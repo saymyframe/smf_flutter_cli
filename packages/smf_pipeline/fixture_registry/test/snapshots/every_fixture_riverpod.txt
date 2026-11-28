@@ -10750,8 +10750,11 @@ class _FixtureOnboardingScreenState extends State<FixtureOnboardingScreen> {
 
   /// Calls the action of [step] with the context of the screen and shows
   /// the next page once its future completes, also when it fails: the error
-  /// goes on to the handlers of the uncaught errors of the app.
+  /// goes on to the handlers of the uncaught errors of the app. A tap while
+  /// the action runs, such as one that comes before the button changes,
+  /// calls it no second time.
   Future<void> _run(OnboardingStep step) async {
+    if (_running) return;
     setState(() => _running = true);
     try {
       await step.run(context);
