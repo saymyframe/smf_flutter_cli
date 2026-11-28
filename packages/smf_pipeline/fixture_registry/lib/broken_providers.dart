@@ -173,11 +173,12 @@ const _goRouterAskingWithinItsCalls = BrokenModule(
 /// The router of go_router that shows the error page of go_router for a
 /// location that it cannot show, in English, rather than the screen of the
 /// router role: the constructor of its `GoRouter` in an app without a main
-/// navigation takes the builder of that screen and does not pass it on to
-/// go_router. That is what every app of go_router showed before the role had
-/// the screen. The router of a fixture takes no location from the platform,
-/// so it has none that it cannot show, and this broken router changes the
-/// module of the CLI, made here as the broken app entry is.
+/// navigation takes the builder of the page of that screen and does not
+/// pass it on to go_router. That is what every app of go_router showed
+/// before the role had the screen. The router of a fixture takes no location
+/// from the platform, so it has none that it cannot show, and this broken
+/// router changes the module of the CLI, made here as the broken app entry
+/// is.
 const _goRouterDroppingItsNotFoundScreen = BrokenModule(
   GoRouterModule(),
   id: ModuleId('broken_go_router_drops_not_found_screen'),
@@ -186,10 +187,10 @@ const _goRouterDroppingItsNotFoundScreen = BrokenModule(
   changes: [
     (
       '    super.observers,\n'
-          '    super.errorBuilder,\n'
+          '    super.errorPageBuilder,\n'
           '  }) : super.routingConfig(\n',
       '    super.observers,\n'
-          '    GoRouterWidgetBuilder? errorBuilder,\n'
+          '    GoRouterPageBuilder? errorPageBuilder,\n'
           '  }) : super.routingConfig(\n',
     ),
   ],
@@ -199,11 +200,11 @@ const _goRouterDroppingItsNotFoundScreen = BrokenModule(
 /// platform that it cannot show, rather than show the screen of the router
 /// role: the constructor of its `GoRouter` in an app without a main
 /// navigation gives go_router a handler of its exceptions in place of the
-/// builder of that screen, and go_router then keeps its pages for such a
-/// location. It still shows a location of a route from the platform. The
-/// router of a fixture takes no location from the platform, so this broken
-/// router changes the module of the CLI, made here as the broken app entry
-/// is.
+/// builder of the page of that screen, and go_router then keeps its pages
+/// for such a location. It still shows a location of a route from the
+/// platform. The router of a fixture takes no location from the platform,
+/// so this broken router changes the module of the CLI, made here as the
+/// broken app entry is.
 const _goRouterDroppingUnknownLinks = BrokenModule(
   GoRouterModule(),
   id: ModuleId('broken_go_router_drops_unknown_links'),
@@ -212,10 +213,10 @@ const _goRouterDroppingUnknownLinks = BrokenModule(
   changes: [
     (
       '    super.observers,\n'
-          '    super.errorBuilder,\n'
+          '    super.errorPageBuilder,\n'
           '  }) : super.routingConfig(\n',
       '    super.observers,\n'
-          '    GoRouterWidgetBuilder? errorBuilder,\n'
+          '    GoRouterPageBuilder? errorPageBuilder,\n'
           '  }) : super.routingConfig(\n'
           '         onException: (context, state, router) {},\n',
     ),
