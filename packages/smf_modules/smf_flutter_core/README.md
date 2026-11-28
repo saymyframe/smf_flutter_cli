@@ -13,7 +13,7 @@ The fallback start screen is for the developer of the app, who sees it until the
 
 The hint and the word that the screen says after a copy are in English and in Ukrainian. With a module for the languages of the app, such as `gen_l10n`, the screen reads them from the texts of the app. Without one they are in English.
 
-The app runs on iOS 15 or newer. For iOS builds with Xcode 27, use Flutter 3.47 or newer; see [troubleshooting](https://doc.saymyframe.com/guides/troubleshooting#ios-builds-with-xcode-27).
+The app runs on iOS 15 or newer. For iOS builds with Xcode 27, use Flutter 3.47 or newer: Flutter 3.44 builds for the simulator only from 3.44.8 on, and keeps a plugin that installs with CocoaPods at the iOS version that the plugin asks for, which Xcode 27 refuses below 15. See [troubleshooting](https://doc.saymyframe.com/guides/troubleshooting#ios-builds-with-xcode-27).
 
 ## Use with the SMF CLI
 
@@ -22,6 +22,15 @@ Every app needs a module that provides the app entry role. While this is the onl
 You don't add this package to an app yourself: `smf create` of the [SMF CLI](https://pub.dev/packages/smf_flutter_cli) puts what the module generates into the app.
 
 SMF generates apps for Flutter 3.44 or newer and Dart 3.12 or newer. It is tested on macOS, Linux and Windows.
+
+## Known bugs of Flutter 3.44
+
+Two bugs of early patch releases of Flutter 3.44 break the builds of the app. Before it generates the app, `smf create` reads the version of its `flutter`, and on a Mac with an affected Flutter the version of Xcode (`xcodebuild -version`). It warns of each bug that the machine has and goes on, also with `--strict`. `--explain` lists the two checks under `Machine`.
+
+- **Flutter 3.44.0 to 3.44.4.** A second release build for Android, such as `flutter build apk --release`, of an app with flavors, which every SMF app is, ships the `libapp.so` of the first build: its Dart code and its values of `.env`. Update Flutter to 3.44.5 or later, or run `flutter clean` before each release build. Flutter fixed it in [flutter/flutter#188119](https://github.com/flutter/flutter/pull/188119), and 3.44.5 has the fix ([flutter/flutter#188516](https://github.com/flutter/flutter/pull/188516)).
+- **Flutter 3.44.0 to 3.44.7 with Xcode 27 or later.** `flutter build ios --simulator`, and every debug build for the simulator, stop at `lipo -verify_arch arm64 x86_64` with "requires exactly one input file". Update Flutter to 3.44.8 or later. Flutter fixed it in [flutter/flutter#188625](https://github.com/flutter/flutter/pull/188625), and 3.44.8 has the fix ([flutter/flutter#189792](https://github.com/flutter/flutter/pull/189792)).
+
+A pre-release counts by its three numbers: `3.44.3-0.0.pre-12`, a commit of the stable branch after 3.44.2, counts as 3.44.3.
 
 ## Updating the Flutter template
 
