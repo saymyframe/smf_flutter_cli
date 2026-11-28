@@ -30,7 +30,10 @@
 // code with SonarCloud. The scanner tells SonarCloud the pull request of the
 // run of a pull request, and SonarCloud stores the scan of a run by hand on
 // another branch as the analysis of main: until the next push to main, the
-// issues of main would be those of that branch.
+// issues of main would be those of that branch. And that only the runs with
+// the token of SonarCloud scan: a pull request from a fork gets no secrets,
+// SonarCloud refuses a scan without a token, and CI would fail on it, so no
+// pull request from a fork could pass.
 //
 // It also checks that the job of the checks gives its tests a pinned
 // actionlint, since the test that runs it over the workflow that SMF generates
@@ -169,13 +172,14 @@ String? _groupOf(YamlMap workflow, String event) {
 }
 
 /// The problems of the scans of SonarCloud in [workflows], the texts of the
-/// workflows of GitHub Actions by the names of their files: a step that
-/// scans in a run that is neither the run of a pull request nor a run on
-/// main, by the conditions of its job and of the step in each run of
-/// [_runsOf] its workflow, and no step that scans a push to main or the run
-/// of a pull request.
+/// workflows of GitHub Actions by the names of their files, by the
+/// conditions of the job and of the step of each scan in each run of
+/// [_runsOf] its workflow: a step that scans in a run that is neither the
+/// run of a pull request nor a run on main, or in a run without the secrets
+/// of the repository, as that of a pull request from a fork, and no step
+/// that scans a push to main or the run of a pull request with them.
 List<String> sonarProblemsOf(Map<String, String> workflows) {
-  final problems = <String>[];
+  final problems = <String>{};
   var main = false;
   var pullRequest = false;
   for (final MapEntry(key: file, value: text) in workflows.entries) {
@@ -183,11 +187,22 @@ List<String> sonarProblemsOf(Map<String, String> workflows) {
     for (final MapEntry(key: id, value: job)
         in (workflow['jobs'] as YamlMap? ?? YamlMap()).entries) {
       final steps = (job as YamlMap)['steps'] as List? ?? const [];
+      // What the condition of a step reads as env: the variables of the
+      // workflow and of the job, those of the job first, and not those of
+      // the step itself, which GitHub sets only once the step runs.
+      final env = <Object?, Object?>{
+        ...workflow['env'] as YamlMap? ?? YamlMap(),
+        ...job['env'] as YamlMap? ?? YamlMap(),
+      };
       for (final step in steps.cast<YamlMap>()) {
         if (!_scan.hasMatch('${step['uses'] ?? ''}')) continue;
         for (final run in _runsOf(workflow)) {
-          if (!_holds(job['if'], run) || !_holds(step['if'], run)) continue;
-          if (run.event == 'pull_request') {
+          if (!_holds(job['if'], run) || !_holds(step['if'], run, env)) {
+            continue;
+          }
+          if (!run.secrets) {
+            problems.add(_scansWithoutToken(file, id, step['name']));
+          } else if (run.event == 'pull_request') {
             pullRequest = true;
           } else if (run.ref == _mainRef) {
             main = main || run.event == 'push';
@@ -213,16 +228,19 @@ final _scan = RegExp(
 
 const _mainRef = 'refs/heads/main';
 
-/// A run of a workflow: the event that started it, the ref it runs on, and
-/// for a pull request the branch that the pull request goes into.
-typedef _Run = ({String event, String ref, String baseRef});
+/// A run of a workflow: the event that started it, the ref it runs on, for a
+/// pull request the branch that the pull request goes into, and whether it
+/// has the secrets of the repository, which GitHub gives no run of a pull
+/// request from a fork.
+typedef _Run = ({String event, String ref, String baseRef, bool secrets});
 
-/// The runs of [workflow] that tell where SonarCloud stores a scan: for each
-/// event that starts it, a run on main and a run on another branch,
-/// `feature`, as far as the event has them. A push runs on the branches that
-/// the workflow lists, all of them when it lists none or a pattern, and a
-/// schedule on main only. The run of a pull request has the ref of its
-/// merge, and goes into main or into another branch.
+/// The runs of [workflow] that tell where SonarCloud stores a scan, and
+/// whether it can: for each event that starts it, a run on main and a run on
+/// another branch, `feature`, as far as the event has them. A push runs on
+/// the branches that the workflow lists, all of them when it lists none or a
+/// pattern, and a schedule on main only. The run of a pull request has the
+/// ref of its merge, goes into main or into another branch, and comes from a
+/// branch of the repository, with its secrets, or from a fork, without them.
 List<_Run> _runsOf(YamlMap workflow) {
   final events = switch (workflow['on']) {
     final String event => {event: null},
@@ -238,17 +256,31 @@ List<_Run> _runsOf(YamlMap workflow) {
       ...switch ((event, filters)) {
         ('pull_request', _) => [
             for (final base in ['main', 'feature'])
-              (event: event, ref: 'refs/pull/42/merge', baseRef: base),
+              for (final secrets in [true, false])
+                (
+                  event: event,
+                  ref: 'refs/pull/42/merge',
+                  baseRef: base,
+                  secrets: secrets,
+                ),
           ],
-        ('schedule', _) => [(event: event, ref: _mainRef, baseRef: '')],
+        ('schedule', _) => [
+            (event: event, ref: _mainRef, baseRef: '', secrets: true),
+          ],
         ('push', {'branches': final YamlList listed})
             when !listed.any((branch) => '$branch'.contains('*')) =>
           [
             for (final branch in listed)
-              (event: event, ref: 'refs/heads/$branch', baseRef: ''),
+              (
+                event: event,
+                ref: 'refs/heads/$branch',
+                baseRef: '',
+                secrets: true,
+              ),
           ],
         _ => [
-            for (final ref in branches) (event: event, ref: ref, baseRef: ''),
+            for (final ref in branches)
+              (event: event, ref: ref, baseRef: '', secrets: true),
           ],
       },
   ];
@@ -258,10 +290,12 @@ List<_Run> _runsOf(YamlMap workflow) {
 /// `${{ }}`, holds in [run]; a job or a step without one runs. It reads `!`,
 /// `==`, `!=`, `&&`, `||`, parentheses, strings, `true` and `false`, the
 /// functions of the status of the job, which take every step before to have
-/// succeeded, and the contexts `github.event_name`, `github.ref` and
-/// `github.base_ref`. Anything else throws, so that the check fails on a
-/// condition that it cannot read rather than guess.
-bool _holds(Object? condition, _Run run) {
+/// succeeded, the contexts `github.event_name`, `github.ref` and
+/// `github.base_ref`, and in the condition of a step the variables of [env],
+/// the `env` of its workflow and of its job, by [_envValue]. Anything else
+/// throws, such as a secret, which GitHub keeps from a condition, so that
+/// the check fails on a condition that it cannot read rather than guess.
+bool _holds(Object? condition, _Run run, [Map<Object?, Object?>? env]) {
   if (condition == null || condition is bool) {
     return condition as bool? ?? true;
   }
@@ -269,25 +303,75 @@ bool _holds(Object? condition, _Run run) {
   if (text.startsWith(r'${{') && text.endsWith('}}')) {
     text = text.substring(3, text.length - 2);
   }
+  return _truthy(_evaluate(text, run, env: env));
+}
+
+/// The value of [value], a variable of the `env` of a workflow or of a job
+/// as YAML reads it, in [run], as GitHub sets it: its text, or the text of
+/// the value of its expression, `true` as 'true'. The expression may read
+/// the secrets of the repository, and no other text with one is read.
+String _envValue(Object? value, _Run run) {
+  final text = '$value'.trim();
+  if (!text.contains(r'${{')) return '$value';
+  if (!text.startsWith(r'${{') || !text.endsWith('}}')) {
+    throw ArgumentError('The check cannot read the value $value of env.');
+  }
+  final result = _evaluate(
+    text.substring(3, text.length - 2),
+    run,
+    secrets: true,
+  );
+  return '${result ?? ''}';
+}
+
+/// Whether GitHub takes [value] for true: a boolean as it is, and a text
+/// that is not empty, 'false' too.
+bool _truthy(Object? value) =>
+    value is bool ? value : value is String && value.isNotEmpty;
+
+/// Whether GitHub takes [left] and [right] for equal: two texts without
+/// their case, and values of two types as numbers, so that the text 'true'
+/// of a variable of env is not the boolean true.
+bool _looselyEqual(Object? left, Object? right) {
+  if (left is String && right is String) {
+    return left.toLowerCase() == right.toLowerCase();
+  }
+  if (left.runtimeType == right.runtimeType) return left == right;
+  double number(Object? value) => switch (value) {
+        null || false || '' => 0,
+        true => 1,
+        final String text => double.tryParse(text) ?? double.nan,
+        _ => double.nan,
+      };
+  return number(left) == number(right);
+}
+
+/// The value of [expression] in [run], which reads what [_holds] says, and
+/// with [secrets], as in the value of a variable of env, the secrets of the
+/// repository: a text, empty in a run without them.
+Object? _evaluate(
+  String expression,
+  _Run run, {
+  Map<Object?, Object?>? env,
+  bool secrets = false,
+}) {
   final tokens = [
     for (final match in RegExp(
       r"\|\||&&|==|!=|!|\(|\)|'(?:[^']|'')*'|[\w.-]+|\S",
-    ).allMatches(text))
+    ).allMatches(expression))
       match[0]!,
   ];
   var at = 0;
   String? peek() => at < tokens.length ? tokens[at] : null;
   String next() => at < tokens.length
       ? tokens[at++]
-      : throw FormatException('The condition $condition ends too early.');
+      : throw FormatException('The condition $expression ends too early.');
   void expect(String token) {
     if (next() != token) {
-      throw FormatException('The condition $condition lacks $token.');
+      throw FormatException('The condition $expression lacks $token.');
     }
   }
 
-  bool truthy(Object? value) =>
-      value is bool ? value : value is String && value.isNotEmpty;
   late final Object? Function() or;
   Object? primary() {
     final token = next();
@@ -306,7 +390,7 @@ bool _holds(Object? condition, _Run run) {
         'success' || 'always' => true,
         'cancelled' || 'failure' => false,
         _ => throw ArgumentError('The check cannot read $token() in '
-            '$condition.'),
+            '$expression.'),
       };
     }
     return switch (token) {
@@ -315,7 +399,13 @@ bool _holds(Object? condition, _Run run) {
       'github.event_name' => run.event,
       'github.ref' => run.ref,
       'github.base_ref' => run.baseRef,
-      _ => throw ArgumentError('The check cannot read $token in $condition.'),
+      _ when secrets && token.startsWith('secrets.') =>
+        run.secrets ? 'a secret' : '',
+      _
+          when token.startsWith('env.') &&
+              (env?.containsKey(token.substring(4)) ?? false) =>
+        _envValue(env![token.substring(4)], run),
+      _ => throw ArgumentError('The check cannot read $token in $expression.'),
     };
   }
 
@@ -323,9 +413,7 @@ bool _holds(Object? condition, _Run run) {
     final left = primary();
     if (peek() case final operator? when operator == '==' || operator == '!=') {
       next();
-      final right = primary();
-      // GitHub compares strings without their case.
-      final equal = '$left'.toLowerCase() == '$right'.toLowerCase();
+      final equal = _looselyEqual(left, primary());
       return operator == '==' ? equal : !equal;
     }
     return left;
@@ -334,7 +422,7 @@ bool _holds(Object? condition, _Run run) {
   Object? unary() {
     if (peek() != '!') return comparison();
     next();
-    return !truthy(unary());
+    return !_truthy(unary());
   }
 
   Object? and() {
@@ -342,7 +430,7 @@ bool _holds(Object? condition, _Run run) {
     while (peek() == '&&') {
       next();
       final right = unary();
-      value = truthy(value) && truthy(right);
+      value = _truthy(value) && _truthy(right);
     }
     return value;
   }
@@ -352,15 +440,15 @@ bool _holds(Object? condition, _Run run) {
     while (peek() == '||') {
       next();
       final right = and();
-      value = truthy(value) || truthy(right);
+      value = _truthy(value) || _truthy(right);
     }
     return value;
   };
   final value = or();
   if (peek() case final rest?) {
-    throw FormatException('The condition $condition has $rest after its end.');
+    throw FormatException('The condition $expression has $rest after its end.');
   }
-  return truthy(value);
+  return value;
 }
 
 /// The problem that the step [step] of the job [job] of the workflow [file]
@@ -372,6 +460,17 @@ String _scansBranch(String file, Object? job, Object? step, _Run run) =>
     'analysis of main: keep the step to the runs of pull requests and of '
     r"main, such as with if: ${{ github.event_name == 'pull_request' || "
     "github.ref == 'refs/heads/main' }}.";
+
+/// The problem that the step [step] of the job [job] of the workflow [file]
+/// scans the code with SonarCloud in the run of a pull request without the
+/// secrets of the repository, as from a fork.
+String _scansWithoutToken(String file, Object? job, Object? step) =>
+    '$file, job $job, step "$step" scans the code with SonarCloud in the run '
+    'of a pull request without the secrets of the repository, as from a '
+    'fork, where it has no token: SonarCloud refuses the scan, and CI fails. '
+    'Keep the step to the runs with the token, such as with HAS_SONAR_TOKEN: '
+    r"${{ secrets.SONAR_TOKEN != '' }} in the env of its job and "
+    "env.HAS_SONAR_TOKEN == 'true' in its condition.";
 
 const _mainUnscanned = 'No step of a workflow scans the code with SonarCloud '
     'in a push to main, so SonarCloud has no analysis of main to show and '
@@ -943,8 +1042,14 @@ concurrency:
 
   group('the scans of SonarCloud', () {
     /// A workflow like build.yml whose step scans with [condition], and
-    /// whose job has [jobCondition].
-    String build({String? condition, String? jobCondition}) => '''
+    /// whose job has [jobCondition] and [env], by default the variable
+    /// HAS_SONAR_TOKEN, whether the run has the token of SonarCloud.
+    String build({
+      String? condition,
+      String? jobCondition,
+      String env = r"HAS_SONAR_TOKEN: ${{ secrets.SONAR_TOKEN != '' }}",
+    }) =>
+        '''
 name: Build
 on:
   push:
@@ -955,27 +1060,38 @@ on:
 jobs:
   checks:
     name: Checks
-${jobCondition == null ? '' : '    if: $jobCondition\n'}    steps:
+${jobCondition == null ? '' : '    if: $jobCondition\n'}    env:
+      $env
+    steps:
       - name: Test
         run: dart test
       - name: SonarQube Scan
 ${condition == null ? '' : '        if: $condition\n'}        uses: SonarSource/sonarqube-scan-action@v8
+        env:
+          SONAR_TOKEN: \${{ secrets.SONAR_TOKEN }}
 ''';
 
+    /// [condition] in a run with the token of SonarCloud.
+    String withToken(String condition) =>
+        "\${{ env.HAS_SONAR_TOKEN == 'true' && ($condition) }}";
+
+    const pullRequestsAndMain =
+        "github.event_name == 'pull_request' || github.ref == 'refs/heads/main'";
+
     test('finds a scan in a run by hand on another branch than main', () {
-      expect(sonarProblemsOf({'build.yml': build()}), [
-        startsWith(
-          'build.yml, job checks, step "SonarQube Scan" scans the code with '
-          'SonarCloud in a run of workflow_dispatch on refs/heads/feature, '
-          'which is neither the run of a pull request nor a run on main',
-        ),
-      ]);
+      expect(
+        sonarProblemsOf({'build.yml': build(condition: withToken('true'))}),
+        [
+          startsWith(
+            'build.yml, job checks, step "SonarQube Scan" scans the code with '
+            'SonarCloud in a run of workflow_dispatch on refs/heads/feature, '
+            'which is neither the run of a pull request nor a run on main',
+          ),
+        ],
+      );
       expect(
         sonarProblemsOf({
-          'build.yml': build(
-            condition: r"${{ github.event_name == 'pull_request' || "
-                "github.ref == 'refs/heads/main' }}",
-          ),
+          'build.yml': build(condition: withToken(pullRequestsAndMain)),
         }),
         isEmpty,
       );
@@ -984,6 +1100,7 @@ ${condition == null ? '' : '        if: $condition\n'}        uses: SonarSource/
         sonarProblemsOf({
           'build.yml': build(
             jobCondition: "github.event_name != 'workflow_dispatch'",
+            condition: "env.HAS_SONAR_TOKEN == 'true'",
           ),
         }),
         isEmpty,
@@ -991,8 +1108,10 @@ ${condition == null ? '' : '        if: $condition\n'}        uses: SonarSource/
       expect(
         sonarProblemsOf({
           'build.yml': build(
-            condition: r'${{ !cancelled() && (github.event_name != '
-                "'workflow_dispatch' || github.ref == 'refs/heads/MAIN') }}",
+            condition: withToken(
+              "!cancelled() && (github.event_name != 'workflow_dispatch' || "
+              "github.ref == 'refs/heads/MAIN')",
+            ),
           ),
         }),
         isEmpty,
@@ -1002,7 +1121,7 @@ ${condition == null ? '' : '        if: $condition\n'}        uses: SonarSource/
     test('finds a scan in a push to another branch than main', () {
       expect(
         sonarProblemsOf({
-          'build.yml': build().replaceFirst(
+          'build.yml': build(condition: withToken('true')).replaceFirst(
             '    branches:\n      - main\n',
             "    branches:\n      - main\n      - 'release/**'\n",
           ),
@@ -1014,11 +1133,78 @@ ${condition == null ? '' : '        if: $condition\n'}        uses: SonarSource/
       );
     });
 
+    test(
+        'finds a scan in the run of a pull request without the secrets of the '
+        'repository, as from a fork, which has no token', () {
+      final withoutToken = startsWith(
+        'build.yml, job checks, step "SonarQube Scan" scans the code with '
+        'SonarCloud in the run of a pull request without the secrets of the '
+        'repository, as from a fork, where it has no token',
+      );
+      // As build.yml had it: one problem for the pull requests into main
+      // and into another branch.
+      expect(
+        sonarProblemsOf({
+          'build.yml': build(condition: '\${{ $pullRequestsAndMain }}'),
+        }),
+        [withoutToken],
+      );
+      // A variable of env is a text, which holds when it is not empty,
+      // 'false' too.
+      expect(
+        sonarProblemsOf({
+          'build.yml': build(
+            condition: '\${{ env.HAS_SONAR_TOKEN && ($pullRequestsAndMain) }}',
+          ),
+        }),
+        [withoutToken],
+      );
+      // A variable of the job that overrides one of the workflow.
+      expect(
+        sonarProblemsOf({
+          'build.yml': build(
+            env: 'HAS_SONAR_TOKEN: true',
+            condition: withToken(pullRequestsAndMain),
+          ).replaceFirst(
+            'jobs:\n',
+            "env:\n  HAS_SONAR_TOKEN: \${{ secrets.SONAR_TOKEN != '' }}\n"
+                'jobs:\n',
+          ),
+        }),
+        [withoutToken],
+      );
+      // The variable in the env of the workflow, which the job takes.
+      expect(
+        sonarProblemsOf({
+          'build.yml': build(
+            env: 'PUB_ENVIRONMENT: ci',
+            condition: withToken(pullRequestsAndMain),
+          ).replaceFirst(
+            'jobs:\n',
+            "env:\n  HAS_SONAR_TOKEN: \${{ secrets.SONAR_TOKEN != '' }}\n"
+                'jobs:\n',
+          ),
+        }),
+        isEmpty,
+      );
+      // The token itself in the env of the job, as GitHub shows it.
+      expect(
+        sonarProblemsOf({
+          'build.yml': build(
+            env: r'SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}',
+            condition: r"${{ env.SONAR_TOKEN != '' && "
+                '($pullRequestsAndMain) }}',
+          ),
+        }),
+        isEmpty,
+      );
+    });
+
     test('finds that nothing scans a push to main or a pull request', () {
       expect(
         sonarProblemsOf({
           'build.yml': build(
-            condition: r"${{ github.event_name == 'pull_request' }}",
+            condition: withToken("github.event_name == 'pull_request'"),
           ),
         }),
         [_mainUnscanned],
@@ -1031,6 +1217,18 @@ ${condition == null ? '' : '        if: $condition\n'}        uses: SonarSource/
       );
       expect(
         sonarProblemsOf({'build.yml': build(condition: 'false')}),
+        [_mainUnscanned, _pullRequestsUnscanned],
+      );
+      // GitHub compares the text 'true' of a variable of env with the
+      // boolean true as numbers, and 'true' is none, so the two are never
+      // equal.
+      expect(
+        sonarProblemsOf({
+          'build.yml': build(
+            condition: r'${{ env.HAS_SONAR_TOKEN == true && '
+                '($pullRequestsAndMain) }}',
+          ),
+        }),
         [_mainUnscanned, _pullRequestsUnscanned],
       );
     });
@@ -1054,11 +1252,49 @@ ${condition == null ? '' : '        if: $condition\n'}        uses: SonarSource/
         }),
         throwsFormatException,
       );
+      // GitHub keeps the secrets from a condition, the env of a step from
+      // its own condition, and env from the condition of a job.
+      for (final (condition, jobCondition, name) in [
+        ("secrets.SONAR_TOKEN != ''", null, 'secrets.SONAR_TOKEN'),
+        ("env.SONAR_TOKEN != ''", null, 'env.SONAR_TOKEN'),
+        (null, "env.HAS_SONAR_TOKEN == 'true'", 'env.HAS_SONAR_TOKEN'),
+      ]) {
+        expect(
+          () => sonarProblemsOf({
+            'build.yml': build(
+              condition: condition,
+              jobCondition: jobCondition,
+            ),
+          }),
+          throwsA(
+            isA<ArgumentError>().having(
+              (error) => '${error.message}',
+              'message',
+              contains('cannot read $name'),
+            ),
+          ),
+        );
+      }
+      expect(
+        () => sonarProblemsOf({
+          'build.yml': build(
+            env: r'HAS_SONAR_TOKEN: token-${{ secrets.SONAR_TOKEN }}',
+            condition: "env.HAS_SONAR_TOKEN != ''",
+          ),
+        }),
+        throwsA(
+          isA<ArgumentError>().having(
+            (error) => '${error.message}',
+            'message',
+            contains('cannot read the value'),
+          ),
+        ),
+      );
     });
 
     test(
         'the workflows of the repository scan only the runs of pull requests '
-        'and of main', () {
+        'and of main, and only with the token', () {
       final top = Process.runSync('git', ['rev-parse', '--show-toplevel']);
       expect(top.exitCode, 0, reason: '${top.stderr}');
       final root = '${top.stdout}'.trim();

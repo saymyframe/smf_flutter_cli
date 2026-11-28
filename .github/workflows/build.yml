@@ -37,6 +37,11 @@ jobs:
     timeout-minutes: 90
     env:
       PUB_ENVIRONMENT: ci
+      # Whether the run has the token of SonarCloud, for the condition of
+      # the scan below, which cannot read a secret. A pull request from a
+      # fork gets no secrets. The token itself goes only into the scan, and
+      # not into the tests, which run the code of the pull request.
+      HAS_SONAR_TOKEN: ${{ secrets.SONAR_TOKEN != '' }}
 
     steps:
       - uses: actions/checkout@v7
@@ -115,17 +120,24 @@ jobs:
       # SonarCloud stores the scan of a run by hand on another branch as the
       # analysis of main, whose issues would then be those of that branch
       # until the next push to main. The run of the pull request of such a
-      # branch scans it.
+      # branch scans it. And only with the token: SonarCloud refuses a scan
+      # without one, so the checks of a pull request from a fork pass
+      # without the scan, and the next step says so. SonarCloud scans the
+      # change once it is on main. tools/build_workflow_test.dart checks
+      # both.
       - name: SonarQube Scan
-        if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
+        if: ${{ env.HAS_SONAR_TOKEN == 'true' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main') }}
         uses: SonarSource/sonarqube-scan-action@v8
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
+      - name: Tell that SonarCloud scans no run without its token
+        if: ${{ env.HAS_SONAR_TOKEN != 'true' }}
+        run: echo "::notice::The secret SONAR_TOKEN is not there, as in a pull request from a fork, so SonarCloud does not scan this run. It scans the change once it is on main."
+
       # Every line and branch of lib/ must be covered. After the scan, so
       # that SonarCloud gets the coverage when this check fails, and whether
-      # the scan passes or not: a pull request from a fork has no token for
-      # SonarCloud.
+      # the scan passed, failed or was skipped.
       - name: Coverage
         if: ${{ !cancelled() && steps.test.outcome == 'success' }}
         run: melos run coverage:check
