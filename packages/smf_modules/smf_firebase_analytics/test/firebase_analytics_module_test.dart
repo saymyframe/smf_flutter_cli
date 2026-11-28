@@ -1401,7 +1401,7 @@ void main() {
                 '`${AppEntryRole.infoPlistFile}`'),
             contains('together with `analyticsCollectedFromFirstStart`, as '
                 'the section ${AnalyticsRole.readmeHeading} tells'),
-            contains('no `first_open` event'),
+            contains('records its `first_open` event then'),
             contains('`com.google.android.gms.permission.AD_ID`'),
             contains('the declaration of the advertising ID in Play Console'),
           ]),

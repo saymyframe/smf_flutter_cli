@@ -28,7 +28,7 @@ const startCheckEvent = 'smf_start_check';
 /// The property of the event of the check with its nonce.
 const nonceProperty = 'smf_check';
 
-/// The property of every event of the app with the flavor of its build.
+/// The property of the events of the app with the flavor of its build.
 const flavorProperty = 'app_flavor';
 
 /// What a text from PostHog has in place of the key.
@@ -120,7 +120,7 @@ final class EventRequest {
   /// The distinct id of the user of the device, whom the event belongs to.
   final String distinctId;
 
-  /// The flavor of the build of the app, which every event of it has.
+  /// The flavor of the build of the app, which its events have.
   final String flavor;
 }
 
