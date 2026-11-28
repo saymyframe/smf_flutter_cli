@@ -251,6 +251,26 @@ Future<void> main(List<String> arguments, SendPort port) async {
 }
 ''';
 
+/// Creates the service of the app, as the start-up of the purchases does,
+/// for a profile or release build of [DartApp.compileAot].
+const _releaseScript = '''
+import 'package:contract_app/core/purchases/revenuecat_purchases_service.dart';
+
+void main() {
+  final service =
+      createRevenueCatPurchasesService() as RevenueCatPurchasesService;
+  print(service.key.name);
+}
+''';
+
+/// A value of each key of the module in `.env`, with the prefix of its kind
+/// of key, which nothing else in a snapshot has.
+final Map<String, String> _releaseValues = {
+  RevenueCatModule.appleKey.name: 'appl_releaseCheck',
+  RevenueCatModule.googleKey.name: 'goog_releaseCheck',
+  RevenueCatModule.testKey.name: 'test_releaseCheck',
+};
+
 void main() {
   const module = RevenueCatModule();
 
@@ -498,7 +518,7 @@ void main() {
         allOf([
           contains('apple: AppEnv.revenuecatAppleKey,'),
           contains('google: AppEnv.revenuecatGoogleKey,'),
-          contains('test: AppEnv.revenuecatTestKey,'),
+          contains('test: kDebugMode ? AppEnv.revenuecatTestKey : null,'),
           contains("const _entitlement = 'premium';"),
           for (final key in RevenueCatModule.keys) contains("'${key.name}'"),
         ]),
@@ -543,9 +563,46 @@ void main() {
           'debug': 'kDebugMode',
           'apple': 'AppEnv.revenuecatAppleKey',
           'google': 'AppEnv.revenuecatGoogleKey',
-          'test': 'AppEnv.revenuecatTestKey',
+          'test': 'kDebugMode ? AppEnv.revenuecatTestKey : null',
         },
       );
+    });
+
+    test(
+        'leaves the key of the Test Store out of a profile or release build, '
+        'which never takes it, and keeps the keys of the stores there',
+        () async {
+      final dartApp = DartApp.write(app);
+      try {
+        for (final mode in AotMode.values) {
+          final snapshot = await dartApp.compileAot(
+            _releaseScript,
+            mode: mode,
+            defines: {
+              for (final key in RevenueCatModule.keys)
+                key.name: _releaseValues[key.name]!,
+            },
+          );
+
+          expect(
+            {
+              for (final key in RevenueCatModule.keys)
+                key.name: snapshot.contains(_releaseValues[key.name]!),
+            },
+            {
+              RevenueCatModule.appleKey.name: true,
+              RevenueCatModule.googleKey.name: true,
+              RevenueCatModule.testKey.name: false,
+            },
+            reason: 'A ${mode.name} build carries each value of .env that its '
+                'code reads, where anyone can read it, and whoever has the '
+                'key of the Test Store grants the entitlements of the project '
+                'with it, so only a debug build may read that key.',
+          );
+        }
+      } finally {
+        dartApp.delete();
+      }
     });
 
     test(
@@ -691,7 +748,8 @@ void main() {
 
       test(
           'tells the way to a first purchase in the Test Store, what a release '
-          'needs, which key a build takes, that a secret key never goes '
+          'needs, which key a build takes and which it carries, who can '
+          'grant with the key of the Test Store, that a secret key never goes '
           'there, and what the app does without a key', () {
         expect(
           readmeSection,
@@ -706,7 +764,14 @@ void main() {
             contains('service account of Google Play'),
             contains('A profile or release build never takes it'),
             contains('leave `REVENUECAT_TEST_KEY` empty'),
+            contains('A profile or release build does not even carry '
+                '`REVENUECAT_TEST_KEY`, since only a debug build reads it.'),
+            contains('A build carries each key that it reads'),
+            contains('Sandbox Testing Access'),
+            contains('share the key of the Test Store only with the people who '
+                'build the app'),
             contains('`sk_`'),
+            contains('the app refuses one, but a build would still carry it'),
             contains('the reason `notConfigured`'),
           ]),
         );
@@ -775,6 +840,7 @@ void main() {
             'premium',
             'Plan',
             'revenueCatKey()',
+            'createRevenueCatPurchasesService()',
             EnvRole.dotEnvFile,
             for (final key in RevenueCatModule.keys) key.name,
             'kDebugMode',
