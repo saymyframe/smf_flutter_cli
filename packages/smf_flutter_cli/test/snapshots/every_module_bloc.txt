@@ -9394,6 +9394,10 @@ const _testKey = 'REVENUECAT_TEST_KEY';
 /// that [revenueCatKey] chooses for this platform and build. It asks the
 /// user nothing and never throws: without a key, every call fails with
 /// [PurchasesFailureReason.notConfigured].
+///
+/// Only a debug build reads the key of the Test Store, so the compiler
+/// leaves it out of a profile or release build, where anyone could read it
+/// and grant the entitlements of the project with it.
 PurchasesService createRevenueCatPurchasesService() =>
     RevenueCatPurchasesService(
       revenueCatKey(
@@ -9401,7 +9405,7 @@ PurchasesService createRevenueCatPurchasesService() =>
         debug: kDebugMode,
         apple: AppEnv.revenuecatAppleKey,
         google: AppEnv.revenuecatGoogleKey,
-        test: AppEnv.revenuecatTestKey,
+        test: kDebugMode ? AppEnv.revenuecatTestKey : null,
       ),
     );
 
