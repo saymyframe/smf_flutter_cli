@@ -2,6 +2,7 @@ import 'package:smf_contracts/smf_contracts.dart';
 import 'package:smf_flutter_core/bundles/flutter_core_bundle.dart';
 import 'package:smf_flutter_core/bundles/flutter_core_fallback_bundle.dart';
 import 'package:smf_flutter_core/src/agents.dart';
+import 'package:smf_flutter_core/src/flutter_bugs.dart';
 import 'package:smf_flutter_core/src/readme.dart';
 
 /// The module that creates the app itself, and so provides the app entry
@@ -65,6 +66,14 @@ import 'package:smf_flutter_core/src/readme.dart';
 /// app entry what its files bring: the root widget and where its arguments
 /// go, where the tests are, the platforms of the app and where its flavors
 /// are.
+///
+/// Its checks of the machine warn of a Flutter 3.44 that is known to break
+/// the builds of these projects, without stopping generation: before
+/// 3.44.5, the second release build for Android ships the Dart code of the
+/// first ([FlutterReleaseBuildCheck]), and before 3.44.8, the builds for
+/// the iOS simulator fail with Xcode 27 or later ([FlutterXcodeCheck]). The
+/// app still allows Flutter 3.44.0, since `flutter clean` works around the
+/// first, and the second needs a Mac with Xcode 27.
 final class FlutterCoreModule extends SmfModule {
   /// Creates the module.
   const FlutterCoreModule();
@@ -146,6 +155,7 @@ final class FlutterCoreModule extends SmfModule {
         sdk: '^3.12.0',
         flutter: '>=3.44.0',
       ),
+      const Preflight([FlutterReleaseBuildCheck(), FlutterXcodeCheck()]),
       const PubspecContribution.sdk('flutter'),
       const PubspecContribution.sdk('flutter_test', dev: true),
       const PubspecContribution.hosted('flutter_lints', '^6.0.0', dev: true),

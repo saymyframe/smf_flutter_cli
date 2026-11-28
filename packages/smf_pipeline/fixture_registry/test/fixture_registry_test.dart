@@ -2258,6 +2258,9 @@ on request staging
       expect(created?.path, '/work/fixture_app');
       expect(created?.skippedSteps, isEmpty);
       expect(runner.lines, [
+        // The checks of the machine of flutter_core read the version of
+        // Flutter.
+        'flutter --version --machine',
         'flutter pub get',
         'dart run build_runner build --force-jit',
         'dart fix --apply',
