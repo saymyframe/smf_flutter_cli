@@ -20,6 +20,7 @@
 // device opens the store page, and shows a new screen of the module over the
 // app for each case. The matrix writes the texts of the module in each
 // language of the app into of_app.dart next to this file.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -10,6 +10,7 @@
 // features. The labels of the destinations of the app, in each of its
 // languages, are checked in the running app by bottom_tabs_tap_test.dart
 // next to it.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

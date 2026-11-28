@@ -37,6 +37,7 @@
 // for a permission: it goes on from the page of a step with its later, or
 // with a swipe. The test starts the app once, since the start-up of an app
 // may not run twice, and each expectation gives its reason.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/core/onboarding/onboarding_steps.dart';

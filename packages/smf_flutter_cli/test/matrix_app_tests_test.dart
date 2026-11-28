@@ -497,6 +497,38 @@ void main() {
   });
 
   test(
+      'the files that the tests generate for the apps of the matrix ignore '
+      'what Flutter 3.50 deprecates of its material and cupertino libraries, '
+      'as the files of app_tests/ do', () {
+    final problems = [
+      for (final test in appTests.tests)
+        if (test.generatedFiles case final generate?)
+          for (final app in apps.where(test.appliesTo))
+            for (final problem in flutterDeprecationProblems(
+              RenderedApp([
+                for (final MapEntry(key: path, value: text)
+                    in generate(app, 'my_app').entries)
+                  RenderedFile(
+                    path: path,
+                    bytes: utf8.encode(text),
+                    owner: ModuleOrigin(ModuleId(p.basename(test.directory))),
+                  ),
+              ]),
+            ))
+              '${app.name}: $problem',
+    ];
+
+    expect(
+      problems,
+      isEmpty,
+      reason: 'The matrix analyzes each app with its tests, and fails on any '
+          'issue, an info too, as flutter analyze of a user does. Give the '
+          'import that a generated file needs of package:flutter/material.dart '
+          "or package:flutter/cupertino.dart ignore: ['deprecated_member_use'].",
+    );
+  });
+
+  test(
       'the apps of the matrices get their values from the file of the env '
       'role, and flutter test gets the tool arguments that the provider of '
       'the role in an app gives the role, none in an app without the role', () {
@@ -6874,6 +6906,15 @@ void main() {
           'package:my_app/core/theme/theme_mode.dart as entry1',
           'package:my_app/features/counter/counter.dart as entry0',
         ],
+      );
+      // Flutter 3.50 deprecates the library of ThemeMode, which the apps
+      // keep, and the analysis of the app with its tests fails on any issue.
+      expect(
+        text,
+        contains(
+          '// ignore: deprecated_member_use\n'
+          "import 'package:flutter/material.dart' show ThemeMode;\n",
+        ),
       );
       expect(
         index.declarations.map((declaration) => declaration.name),

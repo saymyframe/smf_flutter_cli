@@ -19,6 +19,7 @@
 // the settings screen role do, and runs a call in real time as the test of
 // the notifications role does. Both of those tests run in every app that
 // this one runs in. Each expectation gives its reason.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';

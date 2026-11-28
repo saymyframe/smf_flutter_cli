@@ -27,6 +27,7 @@
 // state through the preferences of the app and restores it: on the second
 // launch of a fresh app no review is due, and a tap that asked for the
 // dialog would then reach nothing. Each expectation gives its reason.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -13,6 +13,7 @@
 // the app, whichever module provides it, or English alone in an app without
 // the role. The test starts the app once, since the start-up of an app may
 // not run twice, and each expectation gives its reason.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
