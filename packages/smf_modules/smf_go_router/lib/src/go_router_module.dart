@@ -114,11 +114,27 @@ import 'package:smf_go_router/src/go_routes.dart';
 /// a push showed over a page is a page of go_router, which pushes over it
 /// and replaces it like any other.
 ///
+/// Every route builds its page itself, with `pageBuilder` and `_page()`, a
+/// `MaterialPage` with the key, the name, the arguments and the restoration
+/// id that go_router gives a page of its own. go_router picks the page of a
+/// route that has only a builder by the class of the root of the app: a
+/// `MaterialPage` under the `MaterialApp` of the material library that it
+/// imports, and a page with no transition under any other root, such as the
+/// `MaterialApp` of `package:material_ui`, for which Flutter 3.50
+/// deprecates the material library of Flutter. The brick imports
+/// `MaterialPage` from the material library of the root of the app, with
+/// the ignore of that deprecation that the root has, so an app that moves
+/// to another library moves this import together with its root, and the
+/// pages take the page transitions of the theme of the app, the back swipe
+/// of iOS included, whichever library declares the `MaterialApp`.
+/// Under another root, go_router still gives each navigator a plain
+/// `HeroController`, so a hero flies on a straight line there.
+///
 /// go_router shows the screen of the router role for a location that it
-/// cannot show, `NotFoundScreen`, through its `errorBuilder`: go_router
-/// builds the page of its error screen around that screen, with the key,
-/// the name and the empty route match that it gives the page, so the router
-/// does on that screen what it did before. `goToStart()` goes to `/`, which
+/// cannot show, `NotFoundScreen`, through its `errorPageBuilder`, on a page
+/// of `_page()` with the key and the name that go_router gives the page of
+/// its error screen, which keeps its empty route match, so the router does
+/// on that screen what it did before. `goToStart()` goes to `/`, which
 /// redirects to the route that the app starts on or shows the fallback
 /// screen. In an app with guards, the router first asks them about `/`, as
 /// it asks about the location of `go()`, and on the error screen, where
