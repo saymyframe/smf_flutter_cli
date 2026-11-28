@@ -73,6 +73,14 @@ const _catchAll = IndexedCatch(
   end: 35,
 );
 
+/// The hint of a clause of `main()` that keeps the app on the splash
+/// screen after an error of `bootstrap()`.
+const _clauseHint = 'Call showFailedStart() there too and return, or leave '
+    'the error to the clause that catches every error. An error that a '
+    'clause throws skips the clauses after it, and goes to the try '
+    'statement around its own, whose clause that catches every error then '
+    'has to show the screen.';
+
 /// A call of `showFailedStart()` in `main()` at [offset]: by default in
 /// [_catchAll].
 IndexedInvocation _showFailedStart({int offset = 30}) => IndexedInvocation(
@@ -599,13 +607,12 @@ void main() {
           isEmpty,
         );
         // Before the catch-all clause, a clause that shows the screen of a
-        // failed start too, or that throws.
+        // failed start too.
         expect(
           messagesOf([
             ..._mainCalls(
               clauses: const [
                 IndexedCatch(type: 'TimeoutException', offset: 21, end: 24),
-                IndexedCatch(type: 'StateError', throws: true, offset: 24),
                 _catchAll,
               ],
             ),
@@ -613,15 +620,22 @@ void main() {
           ]),
           isEmpty,
         );
-        // A catch-all clause of an inner statement that throws, around
-        // which a catch-all clause shows the screen.
+        // Clauses of an inner statement that throw, the catch-all one too,
+        // around which a catch-all clause shows the screen: what a clause
+        // throws goes to the statement around its own.
         expect(
           messagesOf(
             _mainCalls(
               tries: const [
                 IndexedTry(
                   clauses: [
-                    IndexedCatch(throws: true, offset: 21, end: 24),
+                    IndexedCatch(
+                      type: 'StateError',
+                      throws: true,
+                      offset: 21,
+                      end: 22,
+                    ),
+                    IndexedCatch(throws: true, offset: 22, end: 24),
                   ],
                 ),
                 IndexedTry(clauses: [_catchAll]),
@@ -629,6 +643,122 @@ void main() {
             ),
           ),
           isEmpty,
+        );
+        // A statement around the one whose catch-all clause shows the
+        // screen gets no error of bootstrap(), so its clauses do not count.
+        expect(
+          messagesOf(
+            _mainCalls(
+              tries: const [
+                IndexedTry(clauses: [_catchAll]),
+                IndexedTry(
+                  clauses: [
+                    IndexedCatch(type: 'Exception', offset: 36, end: 38),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          isEmpty,
+        );
+      });
+
+      test(
+          'report a clause whose throw no clause that catches every error '
+          'gets, which keeps the app on the splash screen: what a clause '
+          'throws skips the clauses after it in its own statement', () {
+        String throwsPast(String type) =>
+            'main() throws in a clause that catches the errors of bootstrap() '
+            'of the type $type, and no clause that catches every error gets '
+            'what it throws, so after such an error the app stays on the '
+            'splash screen of the system.';
+
+        // `on StateError { rethrow; }` next to the clause of a provider: a
+        // StateError of a plugin leaves main(), and the app stays on the
+        // splash screen.
+        final issues = _check(
+          _app(
+            mainCalls: _mainCalls(
+              clauses: const [
+                IndexedCatch(
+                  type: 'StateError',
+                  throws: true,
+                  offset: 21,
+                  end: 24,
+                ),
+                _catchAll,
+              ],
+            ),
+          ),
+        );
+        expect(issues.map((issue) => issue.message), [
+          throwsPast('StateError'),
+        ]);
+        expect(issues.single.hint, _clauseHint);
+        // In an inner statement, around which no statement catches every
+        // error, though a clause of that one shows the screen.
+        expect(
+          messagesOf([
+            ..._mainCalls(
+              tries: const [
+                IndexedTry(
+                  clauses: [
+                    IndexedCatch(
+                      type: 'StateError',
+                      throws: true,
+                      offset: 21,
+                      end: 22,
+                    ),
+                    IndexedCatch(type: 'Object', offset: 22, end: 24),
+                  ],
+                ),
+                IndexedTry(
+                  clauses: [
+                    IndexedCatch(type: 'Exception', offset: 25, end: 35),
+                  ],
+                ),
+              ],
+            ),
+            _showFailedStart(offset: 23),
+          ]),
+          [throwsPast('StateError')],
+        );
+        // A catch-all clause around it gets what it throws, and that clause
+        // is the one that keeps the app on the splash screen.
+        expect(
+          messagesOf(
+            _mainCalls(
+              tries: const [
+                IndexedTry(
+                  clauses: [
+                    IndexedCatch(
+                      type: 'StateError',
+                      throws: true,
+                      offset: 21,
+                      end: 22,
+                    ),
+                    _catchAll,
+                  ],
+                ),
+                IndexedTry(
+                  clauses: [IndexedCatch(offset: 36, end: 38)],
+                ),
+              ],
+            ),
+          ),
+          [notShown],
+        );
+        // A catch-all clause that throws, with no statement around it.
+        expect(
+          messagesOf(
+            _mainCalls(
+              clauses: const [
+                IndexedCatch(throws: true, offset: 25, end: 35),
+              ],
+              show: null,
+            ),
+          ),
+          [notShown],
         );
       });
 
@@ -656,7 +786,9 @@ void main() {
         expect(issues.map((issue) => issue.message), [
           keepsOnSplash('Exception'),
         ]);
-        expect(issues.single.hint, contains('rethrow the error'));
+        // The hint does not offer a rethrow, which would skip the clause
+        // that shows the screen.
+        expect(issues.single.hint, _clauseHint);
         // Each such clause, of an inner statement first.
         expect(
           messagesOf(

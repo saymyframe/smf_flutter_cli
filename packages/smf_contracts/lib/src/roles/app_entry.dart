@@ -980,8 +980,10 @@ final class AppEntryRole extends Role<NoDsl> {
               'and calls runApp() outside the clauses and the finally blocks '
               'of the try statements around bootstrap(), in this order. A '
               'clause before that one shows the screen of a failed start too, '
-              'or throws. Whether main() stops after showFailedStart() only a '
-              'running app shows.',
+              'or throws, and then a clause that catches every error in a try '
+              'statement around its own shows it: what a clause throws skips '
+              'the clauses after it. Whether main() stops after '
+              'showFailedStart() only a running app shows.',
           check: _checkMainSequence,
         ),
         StructuralRule(
@@ -1433,21 +1435,28 @@ const _failedStartHint = 'Without it, an app whose start-up fails stays on '
     '${AppEntryRole.failedStartFile} reports the error and shows the screen '
     'of a failed start; return after it.';
 
+/// The hint of a problem of a clause of `main()` before the one that
+/// catches every error of `bootstrap()`.
+const _clauseHint = 'Call showFailedStart() there too and return, or leave '
+    'the error to the clause that catches every error. An error that a '
+    'clause throws skips the clauses after it, and goes to the try '
+    'statement around its own, whose clause that catches every error then '
+    'has to show the screen.';
+
 /// What `main()` does wrong with the errors of `bootstrap()`, whose call
-/// in `main()` is [bootstrap]: [clauses] are the clauses of the try
-/// statements around it, in the order in which they are asked about an
-/// error of it, and [shows] the calls of `showFailedStart()` in `main()`.
+/// in `main()` is [bootstrap], with [shows], the calls of
+/// `showFailedStart()` in `main()`.
 List<SmfIssue> _bootstrapIssues(
   IndexedInvocation? bootstrap,
-  List<IndexedCatch> clauses,
   List<IndexedInvocation> shows,
   SmfIssue Function(String problem, {String? hint}) issue,
 ) {
   if (bootstrap == null) return [issue('main() does not call bootstrap().')];
   if (!bootstrap.awaited) return [issue('main() does not await bootstrap().')];
-  final (:shown, :keepsOnSplash) = _endsOfAnError(clauses, shows);
+  final (:caught, :shown, :keepsOnSplash, :throwsPast) =
+      _endsOfAnError(bootstrap.tries, shows);
   return [
-    if (!clauses.any((clause) => clause.catchesEverything))
+    if (!caught)
       issue(
         'main() does not catch every error of bootstrap(): await it in a try '
         'statement with a clause such as "on Object catch (error, '
@@ -1466,36 +1475,85 @@ List<SmfIssue> _bootstrapIssues(
         '${clause.type} in a clause that neither calls showFailedStart() '
         'nor throws, so after such an error the app stays on the splash '
         'screen of the system.',
-        hint: 'Call showFailedStart() there too and return, or rethrow the '
-            'error, or leave it to the clause that catches every error.',
+        hint: _clauseHint,
+      ),
+    for (final clause in throwsPast)
+      issue(
+        'main() throws in a clause that catches the errors of bootstrap() '
+        'of the type ${clause.type}, and no clause that catches every error '
+        'gets what it throws, so after such an error the app stays on the '
+        'splash screen of the system.',
+        hint: _clauseHint,
       ),
   ];
 }
 
-/// Where an error of `bootstrap()` ends among [clauses], the clauses that
-/// are asked about it in order, with [shows], the calls of
-/// `showFailedStart()`: it goes to the first clause that catches it, and
-/// ends at a clause that shows the screen of a failed start or keeps the
-/// app on the splash screen, unless the clause throws. `shown` says
-/// whether the clause that catches every error shows the screen, and
-/// `keepsOnSplash` has the clauses before it that keep the app on the
-/// splash screen.
-({bool shown, List<IndexedCatch> keepsOnSplash}) _endsOfAnError(
-  List<IndexedCatch> clauses,
+/// Where the errors of `bootstrap()` end, with [statements], the try
+/// statements around its call, the innermost first, and [shows], the calls
+/// of `showFailedStart()`.
+///
+/// An error goes to the clauses of a statement in their order, and the
+/// first clause that catches it decides: it shows the screen of a failed
+/// start, or keeps the app on the splash screen, unless it throws. What a
+/// clause throws skips the clauses after it and goes to the statement
+/// around its own, as an error that no clause of a statement catches does,
+/// and leaves `main()` after the outermost statement. The index has no
+/// types, so a clause that does not catch every error gets some of the
+/// errors, and the first one that catches every error gets the rest.
+///
+/// `caught` says whether a clause catches every error, `shown` whether
+/// every such clause that gets an error shows the screen, `keepsOnSplash`
+/// has the other clauses that get an error and neither show the screen nor
+/// throw, and `throwsPast` those that throw what no clause that catches
+/// every error gets.
+({
+  bool caught,
+  bool shown,
+  List<IndexedCatch> keepsOnSplash,
+  List<IndexedCatch> throwsPast,
+}) _endsOfAnError(
+  List<IndexedTry> statements,
   List<IndexedInvocation> shows,
 ) {
+  var shown = true;
   final keepsOnSplash = <IndexedCatch>[];
-  for (final clause in clauses) {
-    if (shows.any((show) => clause.holds(show.offset))) {
-      if (clause.catchesEverything) {
-        return (shown: true, keepsOnSplash: keepsOnSplash);
+  // What reaches the statement of the walk: the errors that no clause
+  // caught, and those that the clauses in [thrown] threw.
+  var uncaught = true;
+  var thrown = <IndexedCatch>[];
+  for (final statement in statements) {
+    if (!uncaught && thrown.isEmpty) break;
+    final throwing = <IndexedCatch>[];
+    var catchesEverything = false;
+    for (final clause in statement.clauses) {
+      // The errors of a clause that shows the screen end there.
+      if (!shows.any((show) => clause.holds(show.offset))) {
+        if (clause.throws) {
+          throwing.add(clause);
+        } else if (clause.catchesEverything) {
+          shown = false;
+        } else {
+          keepsOnSplash.add(clause);
+        }
       }
-    } else if (!clause.throws) {
-      if (clause.catchesEverything) break;
-      keepsOnSplash.add(clause);
+      if (clause.catchesEverything) {
+        // The clauses after it get no error.
+        catchesEverything = true;
+        break;
+      }
     }
+    if (catchesEverything) uncaught = false;
+    thrown = [if (!catchesEverything) ...thrown, ...throwing];
   }
-  return (shown: false, keepsOnSplash: keepsOnSplash);
+  return (
+    caught: !uncaught,
+    shown: shown && !thrown.any((clause) => clause.catchesEverything),
+    keepsOnSplash: keepsOnSplash,
+    throwsPast: [
+      for (final clause in thrown)
+        if (!clause.catchesEverything) clause,
+    ],
+  );
 }
 
 List<SmfIssue> _checkMainSequence(StructuralRuleInput<NoDsl> input) {
@@ -1512,8 +1570,7 @@ List<SmfIssue> _checkMainSequence(StructuralRuleInput<NoDsl> input) {
   final ensureInitialized =
       calls('ensureInitialized', target: 'WidgetsFlutterBinding').firstOrNull;
   final bootstrap = calls(AppEntryRole.bootstrap.name).firstOrNull;
-  // The try statements around bootstrap(), and their clauses in the order
-  // in which they are asked about an error of it.
+  // The try statements around bootstrap(), and their clauses.
   final statements = bootstrap?.tries ?? const <IndexedTry>[];
   final clauses = bootstrap?.caughtBy ?? const <IndexedCatch>[];
   final runApps = calls('runApp').toList();
@@ -1532,7 +1589,6 @@ List<SmfIssue> _checkMainSequence(StructuralRuleInput<NoDsl> input) {
       issue('main() does not call WidgetsFlutterBinding.ensureInitialized().'),
     ..._bootstrapIssues(
       bootstrap,
-      clauses,
       calls(AppEntryRole.showFailedStart.name).toList(),
       issue,
     ),

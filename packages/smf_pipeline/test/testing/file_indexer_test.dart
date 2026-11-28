@@ -1066,7 +1066,9 @@ $body
           ),
         ],
       );
-      // A clause that rethrows, or shows the screen itself, is fine.
+      // A clause that shows the screen itself is fine, and so is one that
+      // throws in a try statement around which a clause that catches every
+      // error shows it.
       expect(
         problemsOf('''
   try {
@@ -1085,6 +1087,35 @@ $body
   runApp(const App());'''),
         isEmpty,
       );
+      // What a clause throws skips the clauses after it in its own try
+      // statement, so a StateError of a plugin leaves main(), and the app
+      // stays on the splash screen: with rethrow or throw.
+      for (final body in [
+        'rethrow;',
+        'throw StateError(error.message);',
+      ]) {
+        expect(
+          problemsOf('''
+  try {
+    await bootstrap();
+  } on StateError catch (error) {
+    $body
+  } on Object catch (error, stackTrace) {
+    showFailedStart(error, stackTrace);
+    return;
+  }
+  runApp(const App());'''),
+          [
+            equals(
+              'main() throws in a clause that catches the errors of '
+              'bootstrap() of the type StateError, and no clause that catches '
+              'every error gets what it throws, so after such an error the app '
+              'stays on the splash screen of the system.',
+            ),
+          ],
+          reason: body,
+        );
+      }
       // runApp() next to showFailedStart(), or in a finally block, runs the
       // root of the app over the screen.
       expect(

@@ -379,6 +379,11 @@ final class IndexedInvocation {
   /// The catch clauses of [tries]: those of the innermost statement first,
   /// and the clauses of a statement in their order, which is the order in
   /// which they are asked about an error of the invocation.
+  ///
+  /// An error that a clause throws is not asked about again in its own
+  /// statement: it skips the clauses after that clause and goes to the
+  /// statement around it. So code that follows such an error walks [tries],
+  /// statement by statement.
   List<IndexedCatch> get caughtBy => [
         for (final statement in tries) ...statement.clauses,
       ];
