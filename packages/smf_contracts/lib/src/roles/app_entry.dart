@@ -975,15 +975,15 @@ final class AppEntryRole extends Role<NoDsl> {
           id: 'app_entry.main_sequence',
           description:
               'main() calls WidgetsFlutterBinding.ensureInitialized(), '
-              'awaits bootstrap() in the try block of a try statement with a '
-              'clause that catches every error and calls showFailedStart(), '
-              'and calls runApp() outside the clauses and the finally blocks '
-              'of the try statements around bootstrap(), in this order. A '
-              'clause before that one shows the screen of a failed start too, '
-              'or throws, and then a clause that catches every error in a try '
-              'statement around its own shows it: what a clause throws skips '
-              'the clauses after it. Whether main() stops after '
-              'showFailedStart() only a running app shows.',
+              'awaits bootstrap(), also through timeout(), in the try block '
+              'of a try statement with a clause that catches every error and '
+              'calls showFailedStart(), and calls runApp() outside the '
+              'clauses and the finally blocks of the try statements around '
+              'bootstrap(), in this order. A clause before that one shows the '
+              'screen of a failed start too, or throws, and then a clause that '
+              'catches every error in a try statement around its own shows '
+              'it: what a clause throws skips the clauses after it. Whether '
+              'main() stops after showFailedStart() only a running app shows.',
           check: _checkMainSequence,
         ),
         StructuralRule(

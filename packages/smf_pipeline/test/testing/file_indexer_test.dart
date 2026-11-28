@@ -547,6 +547,30 @@ void main() => run();
     expect(order, orderedEquals([...order]..sort()));
   });
 
+  test(
+      'takes an invocation as awaited also through timeout(), whose future '
+      'completes with what the future of the invocation completes with, but '
+      'not through another method of the future, nor as an argument', () {
+    final index = DartFileIndexer.index('lib/main.dart', '''
+Future<void> main() async {
+  await bootstrap().timeout(limit);
+  await (start()).timeout(limit).timeout(longer);
+  await load().then(use);
+  await clock.timeout(tick());
+  final pending = later().timeout(limit);
+  await pending;
+}
+''');
+
+    expect(
+      [
+        for (final name in ['bootstrap', 'start', 'load', 'tick', 'later'])
+          index.invocationsOf(name).single.awaited,
+      ],
+      [true, true, false, false, false],
+    );
+  });
+
   group('indexes the catch clauses around an invocation', () {
     const source = '''
 Future<void> main() async {
@@ -685,8 +709,9 @@ Future<void> main() async {
     });
 
     test(
-        'whether a clause throws: with throw or rethrow, but not in a '
-        'function or closure that it holds', () {
+        'whether a clause throws: with throw, rethrow or '
+        'Error.throwWithStackTrace(), but not in a function or closure that '
+        'it holds', () {
       List<bool> throwsOf(String clauses) => [
             for (final clause in DartFileIndexer.index('lib/main.dart', '''
 Future<void> main() async {
@@ -703,15 +728,21 @@ Future<void> main() async {
     rethrow;
   } on FormatException catch (error) {
     if (error.offset == null) throw StateError('no offset');
+  } on TimeoutException catch (error, stackTrace) {
+    Error.throwWithStackTrace(error, stackTrace);
   } on Exception {
     run(() => throw StateError('later'));
     void local() {
       throw StateError('later');
     }
+  } on ArgumentError catch (error, stackTrace) {
+    run(() => Error.throwWithStackTrace(error, stackTrace));
+    log.throwWithStackTrace(error, stackTrace);
+    throwWithStackTrace(error, stackTrace);
   } catch (_) {
     return;
   }'''),
-        [true, true, false, false],
+        [true, true, true, false, false, false],
       );
     });
   });
@@ -1076,6 +1107,8 @@ $body
       await bootstrap();
     } on TimeoutException {
       rethrow;
+    } on StateError catch (error, stackTrace) {
+      Error.throwWithStackTrace(error, stackTrace);
     } on FormatException catch (error, stackTrace) {
       showFailedStart(error, stackTrace);
       return;
@@ -1089,16 +1122,18 @@ $body
       );
       // What a clause throws skips the clauses after it in its own try
       // statement, so a StateError of a plugin leaves main(), and the app
-      // stays on the splash screen: with rethrow or throw.
+      // stays on the splash screen: with rethrow, throw or
+      // Error.throwWithStackTrace().
       for (final body in [
         'rethrow;',
         'throw StateError(error.message);',
+        'Error.throwWithStackTrace(error, stackTrace);',
       ]) {
         expect(
           problemsOf('''
   try {
     await bootstrap();
-  } on StateError catch (error) {
+  } on StateError catch (error, stackTrace) {
     $body
   } on Object catch (error, stackTrace) {
     showFailedStart(error, stackTrace);
@@ -1116,6 +1151,19 @@ $body
           reason: body,
         );
       }
+      // A timeout of bootstrap(), whose TimeoutException the clause shows
+      // too, awaits bootstrap().
+      expect(
+        problemsOf('''
+  try {
+    await bootstrap().timeout(const Duration(seconds: 30));
+  } on Object catch (error, stackTrace) {
+    showFailedStart(error, stackTrace);
+    return;
+  }
+  runApp(const App());'''),
+        isEmpty,
+      );
       // runApp() next to showFailedStart(), or in a finally block, runs the
       // root of the app over the screen.
       expect(
