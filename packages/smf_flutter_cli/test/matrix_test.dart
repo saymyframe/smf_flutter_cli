@@ -2078,8 +2078,9 @@ Type type() => Types;
     });
 
     test(
-        'passes an app whose analysis has only the infos of Flutter 3.50 '
-        'that its material library is deprecated', () async {
+        'fails an app whose analysis has only an info that Flutter 3.50 '
+        'deprecates its material library, as flutter analyze of a user does',
+        () async {
       const deprecated = "   info • 'package:flutter/material.dart' is "
           "deprecated and shouldn't be used. Use "
           'package:material_ui/material_ui.dart instead • lib/app.dart:6:1 • '
@@ -2089,19 +2090,6 @@ Type type() => Types;
         await run(
           analyzeCode: 1,
           analyzeOutput: '$deprecated\n\n1 issue found.',
-        ),
-        0,
-      );
-      expect(
-        log,
-        contains(contains('The analyzer found only 1 info of Flutter 3.50')),
-      );
-      expect(
-        await run(
-          analyzeCode: 1,
-          analyzeOutput: '$deprecated\n'
-              '   info • Unused import • lib/app.dart:1:8 • unused_import\n'
-              '\n2 issues found.',
         ),
         1,
       );
@@ -3234,13 +3222,25 @@ Type type() => Types;
     });
 
     test(
-        'lets pass the infos of Flutter 3.50 that its material library is '
-        'deprecated, as the matrix does', () async {
-      final (code, _, said) = await analyze(1, '$deprecated\n\n1 issue found.');
+        'fails with the exit code of an analysis whose only issues are infos '
+        'that Flutter 3.50 deprecates the localizations of its material and '
+        'cupertino libraries, as flutter analyze of a user does', () async {
+      // What flutter analyze of Flutter 3.50 reports of the code that
+      // gen-l10n writes from the l10n.yaml of a published release of the
+      // CLI that does not ignore those deprecations, such as 0.8.1.
+      const material = "   info • 'GlobalMaterialLocalizations' is "
+          "deprecated and shouldn't be used. Use GlobalMaterialLocalizations "
+          'from package:material_ui/material_ui.dart instead • '
+          'lib/l10n/app_localizations.dart:90:9 • deprecated_member_use';
+      const cupertino = "   info • 'GlobalCupertinoLocalizations' is "
+          "deprecated and shouldn't be used. Use GlobalCupertinoLocalizations "
+          'from package:cupertino_ui/cupertino_ui.dart instead • '
+          'lib/l10n/app_localizations.dart:91:9 • deprecated_member_use';
+      final (code, _, said) =
+          await analyze(1, '$material\n$cupertino\n\n2 issues found.');
 
-      expect(code, 0);
-      expect(said.single, startsWith(deprecated.trim()));
-      expect(said.single, contains('The analyzer found only 1 info of'));
+      expect(code, 1);
+      expect(said.single, endsWith('2 issues found.'));
     });
 
     test('fails with the exit code of an analysis with any other issue',
@@ -4215,8 +4215,8 @@ const List<(String, Future<List<String>> Function(Future<void> Function()))>
     });
 
     test(
-        'goes on after an analysis with only the infos of Flutter 3.50 that '
-        'its material library is deprecated', () async {
+        'stops at an analysis with only an info that Flutter 3.50 deprecates '
+        'its material library, and runs no test', () async {
       final tests = [MatrixAppTest('/tests/core', appliesTo: (app) => true)];
 
       final (code, output) = await runAppTests(
@@ -4239,8 +4239,9 @@ const List<(String, Future<List<String>> Function(Future<void> Function()))>
         },
       );
 
-      expect(code, 0, reason: output);
-      expect(commands, ['analyze', 'test']);
+      expect(code, 1, reason: output);
+      expect(commands, ['analyze']);
+      expect(output, endsWith('\nflutter analyze exited with 1.'));
     });
 
     test('stops at the first command that fails, and names it', () async {
