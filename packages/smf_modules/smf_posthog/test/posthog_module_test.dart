@@ -726,6 +726,13 @@ void main() {
             contains('`https://eu.i.posthog.com` for its EU Cloud'),
             contains('it is no secret'),
             contains('Every event has the property `app_flavor`'),
+            contains('PostHog records `Application Installed`, and on Android '
+                'also `Application Opened`, while it starts, before the app '
+                'registers the property'),
+            contains('leave that filter out of an insight that counts '
+                'installs'),
+            contains('PostHog still asks its host for the configuration of '
+                'the project at each start'),
             contains('filter the insights and the dashboards of PostHog on '
                 '`app_flavor` equal to `prod`'),
             contains(r'a `$screen` event under the name of its route'),

@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' show MaterialPage;
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
@@ -29,11 +31,11 @@ final class _GoAppRouter implements AppRouter, AppNavigator {
   late final GoRouter config = _GoRouter{{^main_navigation}}(
     initialLocation: {{{initial_location}}},
     observers: _observers(),
-    errorBuilder: _notFound,{{/main_navigation}}{{#main_navigation}}.routingConfig(
+    errorPageBuilder: _notFound,{{/main_navigation}}{{#main_navigation}}.routingConfig(
     routingConfig: _routes,
     initialLocation: {{{initial_location}}},
     observers: _observers(),
-    errorBuilder: _notFound,{{#guards}}
+    errorPageBuilder: _notFound,{{#guards}}
     own: _own,{{/guards}}
   )..routerDelegate.addListener(_pagesChanged);
 
@@ -640,11 +642,36 @@ void _callAlone(
 
 /// The page of go_router for a location that it cannot show, one that no
 /// route matches or that the redirect of a route refuses: the screen of the
-/// router role for such a location. go_router builds the page around it, so
-/// the page keeps the key, the name and the empty route match of the error
-/// screen of go_router.
-Widget _notFound(BuildContext context, GoRouterState state) =>
-    const NotFoundScreen();
+/// router role for such a location, on a page of [_page] with the key and
+/// the name of the error screen of go_router, which keeps its empty route
+/// match.
+Page<void> _notFound(BuildContext context, GoRouterState state) =>
+    _page(state, const NotFoundScreen());
+
+/// The page of each route of the app, [screen] on a [MaterialPage] with the
+/// key, the name, the arguments and the restoration id that go_router gives
+/// a page of its own.
+///
+/// go_router picks the page of a route that has only a builder by the class
+/// of the root of the app: a [MaterialPage] under the `MaterialApp` of the
+/// material library that go_router imports, and a page with no transition
+/// under any other root, such as the `MaterialApp` of `package:material_ui`,
+/// for which Flutter 3.50 deprecates the material library of Flutter. So
+/// every route builds its page here. The page comes from the material
+/// library of the root of the app, so an app that moves to another library
+/// moves this import together with its root, and the page takes the page
+/// transitions of the theme of the app, the back swipe of iOS included.
+MaterialPage<void> _page(GoRouterState state, Widget screen) =>
+    MaterialPage<void>(
+      key: state.pageKey,
+      name: state.name ?? state.path,
+      arguments: <String, String>{
+        ...state.pathParameters,
+        ...state.uri.queryParameters,
+      },
+      restorationId: state.pageKey.value,
+      child: screen,
+    );
 
 /// The [GoRouter] of the app, which hears of the back button of the system
 /// through [_BackButton]: go_router takes no dispatcher of the button, so
@@ -657,7 +684,7 @@ final class _GoRouter extends GoRouter {
     required this.own,{{/guards}}
     super.initialLocation,
     super.observers,
-    super.errorBuilder,
+    super.errorPageBuilder,
   }) : super.routingConfig(
          routingConfig: ValueNotifier(
            RoutingConfig(routes: routes{{#guards}}, redirect: redirect{{/guards}}),
@@ -667,7 +694,7 @@ final class _GoRouter extends GoRouter {
     required super.routingConfig,
     super.initialLocation,
     super.observers,
-    super.errorBuilder,{{#guards}}
+    super.errorPageBuilder,{{#guards}}
     required this.own,{{/guards}}
   }) : super.routingConfig();{{/main_navigation}}{{#guards}}
 

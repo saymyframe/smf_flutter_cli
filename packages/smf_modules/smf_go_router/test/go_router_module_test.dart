@@ -459,7 +459,7 @@ const String _constructorOfRoutes = '''
     required List<RouteBase> routes,
     super.initialLocation,
     super.observers,
-    super.errorBuilder,
+    super.errorPageBuilder,
   }) : super.routingConfig(
          routingConfig: ValueNotifier(RoutingConfig(routes: routes)),
        );
@@ -475,7 +475,7 @@ const String _constructorOfGuardedRoutes = '''
     required this.own,
     super.initialLocation,
     super.observers,
-    super.errorBuilder,
+    super.errorPageBuilder,
   }) : super.routingConfig(
          routingConfig: ValueNotifier(
            RoutingConfig(routes: routes, redirect: redirect),
@@ -491,7 +491,7 @@ const String _constructorOfRoutingConfig = '''
     required super.routingConfig,
     super.initialLocation,
     super.observers,
-    super.errorBuilder,
+    super.errorPageBuilder,
   }) : super.routingConfig();
 ''';
 
@@ -502,7 +502,7 @@ const String _constructorOfGuardedRoutingConfig = '''
     required super.routingConfig,
     super.initialLocation,
     super.observers,
-    super.errorBuilder,
+    super.errorPageBuilder,
     required this.own,
   }) : super.routingConfig();
 ''';
@@ -553,12 +553,32 @@ const String _expectedWithoutPage =
     '=> config.routerDelegate.currentConfiguration.matches.isEmpty;';
 
 /// `_notFound`, the builder of the page of go_router for a location that it
-/// cannot show, as the analyzer prints its declaration: it creates the screen
-/// of the router role for such a location.
+/// cannot show, as the analyzer prints its declaration: the screen of the
+/// router role for such a location, on a page of `_page`.
 final String _expectedNotFound = parseString(
   content: '''
-Widget _notFound(BuildContext context, GoRouterState state) =>
-    const NotFoundScreen();
+Page<void> _notFound(BuildContext context, GoRouterState state) =>
+    _page(state, const NotFoundScreen());
+''',
+).unit.declarations.single.toSource();
+
+/// `_page`, with which every route builds its page, as the analyzer prints
+/// its declaration: a `MaterialPage` with the key, the name, the arguments
+/// and the restoration id that go_router gives a page that it builds
+/// itself, whatever the class of the root of the app.
+final String _expectedPage = parseString(
+  content: '''
+MaterialPage<void> _page(GoRouterState state, Widget screen) =>
+    MaterialPage<void>(
+      key: state.pageKey,
+      name: state.name ?? state.path,
+      arguments: <String, String>{
+        ...state.pathParameters,
+        ...state.uri.queryParameters,
+      },
+      restorationId: state.pageKey.value,
+      child: screen,
+    );
 ''',
 ).unit.declarations.single.toSource();
 
@@ -688,18 +708,20 @@ final class _GoRoute {
   /// The source of the redirect, or `null`.
   String? get redirect => _argument(call, 'redirect')?.toSource();
 
-  /// The source of the builder, or `null`.
-  String? get builder => _argument(call, 'builder')?.toSource();
+  /// The source of the builder of the page, or `null`.
+  String? get pageBuilder => _argument(call, 'pageBuilder')?.toSource();
 
-  /// The arguments that the builder passes to the screen, by name, as
-  /// source.
+  /// The arguments that the builder of the page passes to the screen, by
+  /// name, as source: the screen is the second argument of `_page`.
   Map<String, String> get screenArguments {
-    final body = (_argument(call, 'builder')! as FunctionExpression).body
+    final body = (_argument(call, 'pageBuilder')! as FunctionExpression).body
         as ExpressionFunctionBody;
-    final arguments = switch (body.expression) {
+    final page = body.expression as MethodInvocation;
+    expect(page.methodName.name, '_page');
+    final arguments = switch (page.argumentList.arguments[1]) {
       MethodInvocation(:final argumentList) => argumentList,
       InstanceCreationExpression(:final argumentList) => argumentList,
-      final other => throw StateError('The builder returns $other'),
+      final other => throw StateError('The page shows $other'),
     };
     return {
       for (final argument in arguments.arguments)
@@ -872,18 +894,18 @@ void _expectPagesChanged(CompilationUnit unit) {
 
 /// Checks that go_router in [unit] shows the screen of the router role for a
 /// location that it cannot show, one that no route matches or that the
-/// redirect of a route refuses: `errorBuilder` of the `GoRouter` is
-/// `_notFound`, which creates the screen. So go_router builds the page of its
-/// error screen as before, with its key, its name and its empty route match,
-/// around that screen.
+/// redirect of a route refuses: `errorPageBuilder` of the `GoRouter` is
+/// `_notFound`, which shows the screen on a page of `_page`, with the key and
+/// the name of the error screen of go_router, which keeps its empty route
+/// match.
 void _expectNotFound(CompilationUnit unit) {
   expect(
-    _argument(_goRouterOf(unit), 'errorBuilder')?.toSource(),
+    _argument(_goRouterOf(unit), 'errorPageBuilder')?.toSource(),
     '_notFound',
-    reason: 'go_router builds the page of its error screen around the widget '
-        'of errorBuilder.',
+    reason: 'The router builds the page of the error screen of go_router '
+        'itself, as it builds the page of every route.',
   );
-  expect(_argument(_goRouterOf(unit), 'errorPageBuilder'), isNull);
+  expect(_argument(_goRouterOf(unit), 'errorBuilder'), isNull);
   expect(
     [
       for (final function in unit.declarations.whereType<FunctionDeclaration>())
@@ -1027,6 +1049,23 @@ final class _CallFinder extends RecursiveAstVisitor<void> {
   }
 }
 
+/// Finds the calls that create a route of go_router: `GoRoute(...)`,
+/// `ShellRoute(...)`, `StatefulShellRoute(...)` and their named
+/// constructors, such as `StatefulShellRoute.indexedStack(...)`.
+final class _RouteFinder extends RecursiveAstVisitor<void> {
+  static const _classes = {'GoRoute', 'ShellRoute', 'StatefulShellRoute'};
+
+  final List<MethodInvocation> calls = [];
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    if (_classes.contains(node.target?.toSource() ?? node.methodName.name)) {
+      calls.add(node);
+    }
+    super.visitMethodInvocation(node);
+  }
+}
+
 /// The declaration of the class that `createAppRouter()` creates in [unit].
 ClassDeclaration _routerClassOf(CompilationUnit unit) {
   final factory = unit.declarations
@@ -1132,6 +1171,91 @@ void main() {
       }
     });
 
+    test(
+        'builds the page of every route itself in every app, a MaterialPage '
+        'of _page, so that the page does not depend on the class of the root '
+        'of the app', () {
+      final checked = <String>[];
+      for (final result in results) {
+        final file = result.app!.files[_factory];
+        if (file?.owner != const ModuleOrigin(GoRouterModule.id)) continue;
+        checked.add(result.contractCase.name);
+        final unit = parseString(content: file!.text).unit;
+        // Every route of go_router: GoRoute, ShellRoute and StatefulShellRoute,
+        // with their named constructors.
+        final routes = _RouteFinder();
+        unit.accept(routes);
+        expect(routes.calls, isNotEmpty, reason: '${result.contractCase}');
+        for (final call in routes.calls) {
+          final reason = '${result.contractCase}: ${call.toSource()}';
+          final labels = {
+            for (final argument in call.argumentList.arguments)
+              if (argument case NamedArgument(:final name)) name.lexeme,
+          };
+          // go_router would pick the page of a route with a builder by the
+          // class of the root of the app.
+          expect(labels, isNot(contains('builder')), reason: reason);
+          final builder = _argument(call, 'pageBuilder');
+          if (builder == null) {
+            // A route without a page only redirects.
+            expect(labels, {'path', 'redirect'}, reason: reason);
+            continue;
+          }
+          final page =
+              ((builder as FunctionExpression).body as ExpressionFunctionBody)
+                  .expression;
+          expect(
+            page,
+            isA<MethodInvocation>()
+                .having((call) => call.target, 'target', isNull)
+                .having((call) => call.methodName.name, 'name', '_page')
+                .having(
+                  (call) => call.argumentList.arguments.first.toSource(),
+                  'first argument',
+                  'state',
+                ),
+            reason: reason,
+          );
+        }
+        _expectNotFound(unit);
+        expect(
+          [
+            for (final function
+                in unit.declarations.whereType<FunctionDeclaration>())
+              if (function.name.lexeme == '_page') function.toSource(),
+          ],
+          [_expectedPage],
+          reason: '${result.contractCase}',
+        );
+        // The page comes from the material library of the root of the app,
+        // with the ignore of its deprecation on Flutter 3.50 that the root
+        // has, so that the two move to another library together.
+        expect(
+          [
+            for (final directive
+                in unit.directives.whereType<ImportDirective>())
+              if (directive.uri.stringValue!.startsWith('package:flutter/'))
+                directive.toSource(),
+          ],
+          [
+            "import 'package:flutter/foundation.dart';",
+            "import 'package:flutter/material.dart' show MaterialPage;",
+            "import 'package:flutter/widgets.dart';",
+          ],
+          reason: '${result.contractCase}',
+        );
+        expect(
+          file.text,
+          contains(
+            '// ignore: deprecated_member_use\n'
+            "import 'package:flutter/material.dart' show MaterialPage;\n",
+          ),
+          reason: '${result.contractCase}',
+        );
+      }
+      expect(checked, isNotEmpty);
+    });
+
     test('renders apps whose code type-checks', () async {
       for (final result in results) {
         expect(
@@ -1194,8 +1318,8 @@ void main() {
       final routes = _routesOf(unit);
       expect(routes.map((route) => route.path), ['/']);
       expect(
-        routes.single.builder,
-        '(context, state) => const FallbackStartScreen()',
+        routes.single.pageBuilder,
+        '(context, state) => _page(state, const FallbackStartScreen())',
       );
       expect(routes.single.redirect, isNull);
       expect(
@@ -1315,7 +1439,7 @@ void main() {
       expect(root.path, '/');
       expect(root.name, isNull);
       expect(root.redirect, "(context, state) => '/catalog'");
-      expect(root.builder, isNull);
+      expect(root.pageBuilder, isNull);
     });
 
     test(
@@ -1370,10 +1494,13 @@ void main() {
           'package:contract_app/core/observing/test_observer.dart': 'observing',
         },
       );
-      expect(routes['catalog.tag']!.builder, contains('screen3.TagScreen('));
       expect(
-        routes['settings.settings']!.builder,
-        '(context, state) => const screen4.SettingsScreen()',
+        routes['catalog.tag']!.pageBuilder,
+        contains('screen3.TagScreen('),
+      );
+      expect(
+        routes['settings.settings']!.pageBuilder,
+        '(context, state) => _page(state, const screen4.SettingsScreen())',
       );
     });
 
@@ -1537,8 +1664,16 @@ void main() {
         contains('config'),
       );
       // A route, with its children in its routes.
-      expect(calls('GoRoute', ['path', 'name', 'builder']), isTrue);
-      expect(calls('GoRoute', ['path', 'name', 'builder', 'routes']), isTrue);
+      expect(calls('GoRoute', ['path', 'name', 'pageBuilder']), isTrue);
+      expect(
+        calls('GoRoute', ['path', 'name', 'pageBuilder', 'routes']),
+        isTrue,
+      );
+      // Its page, a MaterialPage of _page, whatever the class of the root of
+      // the app.
+      expect(index.invocationsOf('_page'), isNotEmpty);
+      expect(index.declaration('_page')?.kind, DeclarationKind.function);
+      expect(index.invocationsOf('MaterialPage'), hasLength(1));
       expect(index.imports.map((import) => import.prefix), contains('screen0'));
       // The values of a route.
       expect(
@@ -1551,7 +1686,10 @@ void main() {
       expect(index.invocationsOf('tryParse'), isNotEmpty);
       // A required value that is missing or does not parse: the redirect of
       // the route throws a GoException.
-      expect(calls('GoRoute', ['path', 'name', 'builder', 'redirect']), isTrue);
+      expect(
+        calls('GoRoute', ['path', 'name', 'pageBuilder', 'redirect']),
+        isTrue,
+      );
       expect(
         {
           for (final call in index.invocationsOf('GoException'))
@@ -1569,6 +1707,9 @@ void main() {
         'routes',
         'path',
         'name',
+        'pageBuilder',
+        '_page',
+        'MaterialPage',
         'state.pathParameters',
         'state.uri.queryParameters',
         'tryParse',
@@ -2133,7 +2274,7 @@ void main() {
       expect(shellCall.target, 'StatefulShellRoute');
       expect(
         shellCall.namedArguments,
-        containsAll(['notifyRootObserver', 'builder', 'branches']),
+        containsAll(['notifyRootObserver', 'pageBuilder', 'branches']),
       );
       expect(
         index.invocationsOf('StatefulShellBranch').first.namedArguments,
@@ -2183,7 +2324,8 @@ void main() {
         'notifyRootObserver: false',
         'StatefulShellBranch',
         'observers: _observers()',
-        'builder',
+        'pageBuilder',
+        '_page',
         LayoutRole.appShell.name,
         LayoutRole.appDestinations,
         LayoutRole.destinationFile,
@@ -2233,11 +2375,12 @@ void main() {
         'shows the shell of the layout with the destinations that the layout '
         'role generates, and renders neither their labels nor their icons', () {
       expect(
-        _argument(shell, 'builder')!.toSource(),
-        '(context, state, shell) => AppShell(destinations: appDestinations, '
-        'currentIndex: shell.currentIndex, onSelect: shell.goBranch, body: '
-        'shell)',
+        _argument(shell, 'pageBuilder')!.toSource(),
+        '(context, state, shell) => _page(state, AppShell(destinations: '
+        'appDestinations, currentIndex: shell.currentIndex, onSelect: '
+        'shell.goBranch, body: shell))',
       );
+      expect(_argument(shell, 'builder'), isNull);
       // The list of the role, and no icons, which the features give the
       // layout role with the labels.
       expect(
@@ -2359,7 +2502,7 @@ void main() {
         ['/settings', '/profile', '/catalog'],
       );
       expect(
-        _argument(shell, 'builder')!.toSource(),
+        _argument(shell, 'pageBuilder')!.toSource(),
         contains('destinations: appDestinations,'),
       );
     });
@@ -2417,7 +2560,7 @@ void main() {
         ['/catalog'],
       );
       expect(
-        _argument(shell, 'builder')!.toSource(),
+        _argument(shell, 'pageBuilder')!.toSource(),
         contains('destinations: appDestinations,'),
       );
       expect(await analysisProblems(result.app!), isEmpty);
@@ -2469,8 +2612,8 @@ void main() {
       final routes = _routesOf(unit);
       expect(routes.map((route) => route.path), ['/', '/settings']);
       expect(
-        routes.first.builder,
-        '(context, state) => const FallbackStartScreen()',
+        routes.first.pageBuilder,
+        '(context, state) => _page(state, const FallbackStartScreen())',
       );
     });
 

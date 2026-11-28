@@ -336,7 +336,7 @@ With `firebase_analytics`:
 With `posthog_flutter`:
 
 - `initPostHogAnalytics()` in `lib/core/analytics/posthog_analytics_service.dart` starts PostHog with `POSTHOG_PROJECT_TOKEN` and `POSTHOG_HOST` of `.env`, and `bootstrap()` awaits it. Without a token, the app starts without PostHog.
-- Every event has `app_flavor`, the flavor of the build.
+- Every event has `app_flavor`, the flavor of the build, but those that PostHog records while it starts on a new install.
 - `setUserId(null)` starts a new anonymous user in PostHog: call it when the user signs out, not at each start.
 - After each start, call `setUserId(id)` for a user who is signed in: until then, the properties of `setUserProperty()` wait in memory, and they are lost if the app closes.
 - Record through `AnalyticsService`, and never call `Posthog().optIn()`, `Posthog().optOut()` or `Posthog().reset()`: `reset()` erases the setting of collection that PostHog keeps on the device, which the service keeps.
@@ -663,7 +663,7 @@ With `firebase_remote_config`:
 
 With `go_router`:
 
-- `lib/core/router/app_router_factory.dart` has the one `GoRouter` of the app. A route is a `GoRoute` in its `routes`, or in the `routes` of its parent: `path` is the full path of a top-level route and the path from its parent otherwise, and `name` is `<feature>.<route>`. The values of a route come from `state.pathParameters` and `state.uri.queryParameters`. Parse one that is not a `String` with `tryParse`, and throw a `GoException` in the `redirect` of the route when a required value is missing or does not parse, so that the router shows its error screen.
+- `lib/core/router/app_router_factory.dart` has the one `GoRouter` of the app. A route is a `GoRoute` in its `routes`, or in the `routes` of its parent: `path` is the full path of a top-level route and the path from its parent otherwise, and `name` is `<feature>.<route>`. Its `pageBuilder` shows the screen on the `MaterialPage` of `_page`, as in `_page(state, const MyScreen())`. Never give a route a `builder`, for which go_router picks the page by the class of the root of the app and may give one with no transition. The values of a route come from `state.pathParameters` and `state.uri.queryParameters`. Parse one that is not a `String` with `tryParse`, and throw a `GoException` in the `redirect` of the route when a required value is missing or does not parse, so that the router shows its error screen.
 - The app opens at `initialLocation`, and the route `/` leads to the same screen: change both together.
 - To follow the screen that the user sees, add a function to `_screenListeners`.
 
@@ -913,7 +913,7 @@ The events of the app reach Google Analytics only once the Firebase project is l
 
 The link belongs to the project, and every app of the project sends its events there. So repeat this in each Firebase project of your flavors. Flavors that share a project need it once, and their events go to one property.
 
-Firebase Analytics keeps what `setAnalyticsCollectionEnabled()` chose on the device, across starts. It starts before any Dart code runs, and records the first open of the app and the start of a session there. So in an app generated with `--analytics-collection=off`, its collection is off by default in the native projects too: `firebase_analytics_collection_enabled` is `false` in `android/app/src/main/AndroidManifest.xml`, and `FIREBASE_ANALYTICS_COLLECTION_ENABLED` is `false` in `ios/Runner/Info.plist`. An app generated with `--analytics-collection=on`, or without the option, has neither line. To change what the app does before its code chose, change those lines together with `analyticsCollectedFromFirstStart`, as the section Analytics tells. An install whose user turns collection on later has no `first_open` event.
+Firebase Analytics keeps what `setAnalyticsCollectionEnabled()` chose on the device, across starts. It starts before any Dart code runs, and records the first open of the app and the start of a session there. So in an app generated with `--analytics-collection=off`, its collection is off by default in the native projects too: `firebase_analytics_collection_enabled` is `false` in `android/app/src/main/AndroidManifest.xml`, and `FIREBASE_ANALYTICS_COLLECTION_ENABLED` is `false` in `ios/Runner/Info.plist`. An app generated with `--analytics-collection=on`, or without the option, has neither line. To change what the app does before its code chose, change those lines together with `analyticsCollectedFromFirstStart`, as the section Analytics tells. An install whose user turns collection on later records its `first_open` event then, with the parameter `deferred_analytics_collection`.
 
 Firebase Analytics adds the permission `com.google.android.gms.permission.AD_ID` to the Android app, so the declaration of the advertising ID in Play Console applies to the app: declare that it uses the advertising ID, for analytics.
 
@@ -1269,7 +1269,7 @@ The app records its events in [PostHog](https://posthog.com) with [posthog_flutt
 
 Create a project in PostHog and copy its project token, which starts with `phc_`, into `POSTHOG_PROJECT_TOKEN`. Leave `POSTHOG_HOST` empty for PostHog's US Cloud, or give it `https://eu.i.posthog.com` for its EU Cloud, or the address of your own PostHog. The section Finish the setup lists this among the steps that you do by hand. A project token only lets an app send events to its project, and it goes into the app, where anyone can read it, so it is no secret. Never put a personal API key of PostHog, which starts with `phx_`, into `.env`: the app refuses one, and a build with it has the key inside.
 
-Every event has the property `app_flavor`, the flavor of the build, such as `dev` or `prod`. A debug build records its events too, so filter the insights and the dashboards of PostHog on `app_flavor` equal to `prod` to count only the users of the release.
+Every event has the property `app_flavor`, the flavor of the build, such as `dev` or `prod`, but for the first events of a new install: PostHog records `Application Installed`, and on Android also `Application Opened`, while it starts, before the app registers the property. A debug build records its events too, so filter the insights and the dashboards of PostHog on `app_flavor` equal to `prod` to count only the users of the release, and leave that filter out of an insight that counts installs.
 
 In an app with a router, the router tells `logPostHogScreen()` of that file each screen that the user sees, which PostHog records as a `$screen` event under the name of its route. The app has no `PosthogObserver`: one with its defaults would record the screens a second time. Surveys, which the app does not show, need `surveys = true` in the config of `initPostHogAnalytics()` and a `PosthogObserver` among the observers of the navigators: give it `routeFilter: (_) => false`, so that it records no screen of its own.
 
@@ -1280,7 +1280,7 @@ PostHog is set up to record no more than the analytics of the app need:
 - nothing about push messages, which the push role handles: `com.posthog.posthog.CAPTURE_PUSH_NOTIFICATION_OPENED` is `false` in `ios/Runner/Info.plist`;
 - the events of the lifecycle of the app, such as `Application Opened`, and no errors, which the crash reporting of the app reports.
 
-`setAnalyticsCollectionEnabled()` of the analytics service opts PostHog in and out, and PostHog keeps that on the device, as the section Analytics tells. PostHog starts from Dart, so `analyticsCollectedFromFirstStart` alone decides what it does before the code chose, and it has no native lines for that: `com.posthog.posthog.AUTO_INIT` is `false` in `android/app/src/main/AndroidManifest.xml` and in `ios/Runner/Info.plist`, so that its SDKs for the platforms do not start on their own before Dart. On iOS, PostHog keeps nothing when the code chose what `analyticsCollectedFromFirstStart` says already. So an app that changes that constant from `false` to `true` collects on the devices of iOS whose users declined before. PostHog keeps the events that it has not sent yet in a queue on the device, and opting out does not empty it: events that the app logged before `setAnalyticsCollectionEnabled(false)` may still leave with the next batch of PostHog, also at a later start.
+`setAnalyticsCollectionEnabled()` of the analytics service opts PostHog in and out, and PostHog keeps that on the device, as the section Analytics tells. PostHog starts from Dart, so `analyticsCollectedFromFirstStart` alone decides what it does before the code chose, and it has no native lines for that: `com.posthog.posthog.AUTO_INIT` is `false` in `android/app/src/main/AndroidManifest.xml` and in `ios/Runner/Info.plist`, so that its SDKs for the platforms do not start on their own before Dart. On iOS, PostHog keeps nothing when the code chose what `analyticsCollectedFromFirstStart` says already. So an app that changes that constant from `false` to `true` collects on the devices of iOS whose users declined before. PostHog keeps the events that it has not sent yet in a queue on the device, and opting out does not empty it: events that the app logged before `setAnalyticsCollectionEnabled(false)` may still leave with the next batch of PostHog, also at a later start. While collection is off, PostHog still asks its host for the configuration of the project at each start, which sends no event but reaches PostHog with the IP address of the device.
 
 `setUserId(null)` starts a new anonymous user in PostHog, so call it when the user signs out, not at each start. PostHog ignores an identify of another id while it has identified a user, also one of an earlier start, so `setUserId(id)` of another user resets PostHog first: the events of the next user never join the user before, and those of an anonymous user stay linked to the user whom PostHog identifies. A property that `setUserProperty()` sets for a user without an id waits for the next id. PostHog keeps the user on the device from one start to the next, but the analytics service does not know that user: after each start, call `setUserId(id)` for a user who is signed in. Until then, the properties that `setUserProperty()` sets wait in memory, and they are lost if the app closes. While collection is off, PostHog gets neither a new user nor a property, and gets them once collection is on again.
 
@@ -13484,6 +13484,8 @@ final class GuardedNavigation<L> {
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' show MaterialPage;
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:my_app/core/analytics/firebase_analytics_service.dart'
@@ -13540,7 +13542,7 @@ final class _GoAppRouter implements AppRouter, AppNavigator {
     routingConfig: _routes,
     initialLocation: '/home',
     observers: _observers(),
-    errorBuilder: _notFound,
+    errorPageBuilder: _notFound,
     own: _own,
   )..routerDelegate.addListener(_pagesChanged);
 
@@ -13557,44 +13559,52 @@ final class _GoAppRouter implements AppRouter, AppNavigator {
         GoRoute(
           path: '/onboarding',
           name: 'onboarding.onboarding',
-          builder: (context, state) => const screen2.OnboardingScreen(),
+          pageBuilder: (context, state) =>
+              _page(state, const screen2.OnboardingScreen()),
         ),
         GoRoute(
           path: '/sign_in',
           name: 'sign_in.signIn',
-          builder: (context, state) => const screen3.SignInScreen(),
+          pageBuilder: (context, state) =>
+              _page(state, const screen3.SignInScreen()),
           routes: [
             GoRoute(
               path: 'sign_up',
               name: 'sign_in.signUp',
-              builder: (context, state) => const screen4.SignUpScreen(),
+              pageBuilder: (context, state) =>
+                  _page(state, const screen4.SignUpScreen()),
             ),
             GoRoute(
               path: 'reset_password',
               name: 'sign_in.resetPassword',
-              builder: (context, state) => const screen5.ResetPasswordScreen(),
+              pageBuilder: (context, state) =>
+                  _page(state, const screen5.ResetPasswordScreen()),
             ),
           ],
         ),
         GoRoute(
           path: '/sign_in/account',
           name: 'sign_in.account',
-          builder: (context, state) => const screen6.AccountScreen(),
+          pageBuilder: (context, state) =>
+              _page(state, const screen6.AccountScreen()),
         ),
         GoRoute(
           path: '/paywall',
           name: 'paywall.paywall',
-          builder: (context, state) => const screen7.PaywallScreen(),
+          pageBuilder: (context, state) =>
+              _page(state, const screen7.PaywallScreen()),
         ),
         GoRoute(
           path: '/paywall/subscription',
           name: 'paywall.subscription',
-          builder: (context, state) => const screen8.SubscriptionScreen(),
+          pageBuilder: (context, state) =>
+              _page(state, const screen8.SubscriptionScreen()),
         ),
         GoRoute(
           path: '/update_required',
           name: 'update_required.updateRequired',
-          builder: (context, state) => const screen9.UpdateRequiredScreen(),
+          pageBuilder: (context, state) =>
+              _page(state, const screen9.UpdateRequiredScreen()),
         ),
       ],
     ),
@@ -14164,11 +14174,14 @@ StatefulShellRoute _mainNavigation() => StatefulShellRoute.indexedStack(
   // The navigator of each branch has observers of its own, so the
   // observers of the root navigator are not told about its pages.
   notifyRootObserver: false,
-  builder: (context, state, shell) => AppShell(
-    destinations: appDestinations,
-    currentIndex: shell.currentIndex,
-    onSelect: shell.goBranch,
-    body: shell,
+  pageBuilder: (context, state, shell) => _page(
+    state,
+    AppShell(
+      destinations: appDestinations,
+      currentIndex: shell.currentIndex,
+      onSelect: shell.goBranch,
+      body: shell,
+    ),
   ),
   branches: [
     StatefulShellBranch(
@@ -14178,7 +14191,8 @@ StatefulShellRoute _mainNavigation() => StatefulShellRoute.indexedStack(
         GoRoute(
           path: '/home',
           name: 'home.home',
-          builder: (context, state) => const screen0.HomeScreen(),
+          pageBuilder: (context, state) =>
+              _page(state, const screen0.HomeScreen()),
         ),
       ],
     ),
@@ -14189,7 +14203,8 @@ StatefulShellRoute _mainNavigation() => StatefulShellRoute.indexedStack(
         GoRoute(
           path: '/settings',
           name: 'settings.settings',
-          builder: (context, state) => const screen1.SettingsScreen(),
+          pageBuilder: (context, state) =>
+              _page(state, const screen1.SettingsScreen()),
         ),
       ],
     ),
@@ -14232,11 +14247,36 @@ void _callAlone(
 
 /// The page of go_router for a location that it cannot show, one that no
 /// route matches or that the redirect of a route refuses: the screen of the
-/// router role for such a location. go_router builds the page around it, so
-/// the page keeps the key, the name and the empty route match of the error
-/// screen of go_router.
-Widget _notFound(BuildContext context, GoRouterState state) =>
-    const NotFoundScreen();
+/// router role for such a location, on a page of [_page] with the key and
+/// the name of the error screen of go_router, which keeps its empty route
+/// match.
+Page<void> _notFound(BuildContext context, GoRouterState state) =>
+    _page(state, const NotFoundScreen());
+
+/// The page of each route of the app, [screen] on a [MaterialPage] with the
+/// key, the name, the arguments and the restoration id that go_router gives
+/// a page of its own.
+///
+/// go_router picks the page of a route that has only a builder by the class
+/// of the root of the app: a [MaterialPage] under the `MaterialApp` of the
+/// material library that go_router imports, and a page with no transition
+/// under any other root, such as the `MaterialApp` of `package:material_ui`,
+/// for which Flutter 3.50 deprecates the material library of Flutter. So
+/// every route builds its page here. The page comes from the material
+/// library of the root of the app, so an app that moves to another library
+/// moves this import together with its root, and the page takes the page
+/// transitions of the theme of the app, the back swipe of iOS included.
+MaterialPage<void> _page(GoRouterState state, Widget screen) =>
+    MaterialPage<void>(
+      key: state.pageKey,
+      name: state.name ?? state.path,
+      arguments: <String, String>{
+        ...state.pathParameters,
+        ...state.uri.queryParameters,
+      },
+      restorationId: state.pageKey.value,
+      child: screen,
+    );
 
 /// The [GoRouter] of the app, which hears of the back button of the system
 /// through [_BackButton]: go_router takes no dispatcher of the button, so
@@ -14247,7 +14287,7 @@ final class _GoRouter extends GoRouter {
     required super.routingConfig,
     super.initialLocation,
     super.observers,
-    super.errorBuilder,
+    super.errorPageBuilder,
     required this.own,
   }) : super.routingConfig();
 

@@ -75,6 +75,23 @@ class Navigator extends StatefulWidget {
   const Navigator({super.key});
 }
 
+abstract class Page<T> {
+  const Page({
+    this.key,
+    this.name,
+    this.arguments,
+    this.restorationId,
+  });
+
+  final LocalKey? key;
+
+  final String? name;
+
+  final Object? arguments;
+
+  final String? restorationId;
+}
+
 class NavigatorState extends State<Navigator> {
   Future<bool> maybePop<T extends Object?>([T? result]) async => false;
 }
@@ -151,12 +168,33 @@ class ValueNotifier<T> extends ValueListenable<T> {
 
 /// Flutter's material library, of which the checked files use what it
 /// exports of the widgets library, such as the classes of the screens of
-/// the app entry, and the icons of the destinations of the features of the
-/// tests.
+/// the app entry, the icons of the destinations of the features of the
+/// tests, and the page of every route of the router.
 const _material = '''
 import 'widgets.dart';
 
 export 'widgets.dart';
+
+class MaterialPage<T> extends Page<T> {
+  const MaterialPage({
+    required this.child,
+    this.maintainState = true,
+    this.fullscreenDialog = false,
+    this.allowSnapshotting = true,
+    super.key,
+    super.name,
+    super.arguments,
+    super.restorationId,
+  });
+
+  final Widget child;
+
+  final bool maintainState;
+
+  final bool fullscreenDialog;
+
+  final bool allowSnapshotting;
+}
 
 abstract final class Icons {
   static const IconData list = IconData(0xe384, fontFamily: 'MaterialIcons');
@@ -187,6 +225,12 @@ abstract class GoRouterState {
   Uri get uri;
 
   GoRoute? get topRoute;
+
+  String? get name;
+
+  String? get path;
+
+  ValueKey<String> get pageKey;
 }
 
 typedef GoRouterRedirect = FutureOr<String?> Function(
@@ -199,6 +243,11 @@ typedef GoRouterWidgetBuilder = Widget Function(
   GoRouterState state,
 );
 
+typedef GoRouterPageBuilder = Page<dynamic> Function(
+  BuildContext context,
+  GoRouterState state,
+);
+
 abstract class RouteBase {}
 
 class GoRoute extends RouteBase {
@@ -206,6 +255,7 @@ class GoRoute extends RouteBase {
     required String path,
     this.name,
     GoRouterWidgetBuilder? builder,
+    GoRouterPageBuilder? pageBuilder,
     GoRouterRedirect? redirect,
     List<RouteBase> routes = const <RouteBase>[],
   });
@@ -214,6 +264,12 @@ class GoRoute extends RouteBase {
 }
 
 typedef StatefulShellRouteBuilder = Widget Function(
+  BuildContext context,
+  GoRouterState state,
+  StatefulNavigationShell navigationShell,
+);
+
+typedef StatefulShellRoutePageBuilder = Page<dynamic> Function(
   BuildContext context,
   GoRouterState state,
   StatefulNavigationShell navigationShell,
@@ -241,6 +297,7 @@ class StatefulShellRoute extends RouteBase {
     bool notifyRootObserver = true,
     GoRouterRedirect? redirect,
     StatefulShellRouteBuilder? builder,
+    StatefulShellRoutePageBuilder? pageBuilder,
   });
 }
 
@@ -341,6 +398,7 @@ class RoutingConfig {
 class GoRouter implements RouterConfig<RouteMatchList> {
   factory GoRouter({
     required List<RouteBase> routes,
+    GoRouterPageBuilder? errorPageBuilder,
     GoRouterWidgetBuilder? errorBuilder,
     GoRouterRedirect? redirect,
     String? initialLocation,
@@ -350,6 +408,7 @@ class GoRouter implements RouterConfig<RouteMatchList> {
 
   GoRouter.routingConfig({
     required ValueListenable<RoutingConfig> routingConfig,
+    GoRouterPageBuilder? errorPageBuilder,
     GoRouterWidgetBuilder? errorBuilder,
     String? initialLocation,
     List<NavigatorObserver>? observers,
