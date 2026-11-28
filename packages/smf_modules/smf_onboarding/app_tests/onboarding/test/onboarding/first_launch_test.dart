@@ -773,6 +773,13 @@ void main() {
             'not finish the onboarding.',
       );
       expect(
+        onboarding,
+        findsOneWidget,
+        reason: 'A tap on the button below the pages while they turn calls '
+            'the action of no step, which may show a screen of its own over '
+            'the onboarding.',
+      );
+      expect(
         titles(tester),
         [titleOf(tester, 1)],
         reason: 'After a double tap on Next, the onboarding shows the page '
