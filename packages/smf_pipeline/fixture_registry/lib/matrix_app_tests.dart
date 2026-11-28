@@ -207,10 +207,12 @@ Future<MatrixAppTests> fixtureAppTests() async {
       // and once the root of the app is mounted anew over the router. And
       // push() and replace() while go_router has no page of a route to push
       // over or to replace, on that error screen and before its first
-      // location, which it gets as go() gives it a location. It checks no
-      // role, so it names its module, as `tools/app_tests_test.dart` lets
-      // it. The apps it applies to have the tests of router_screens, whose
-      // helpers it uses.
+      // location, which it gets as go() gives it a location. And the page
+      // of each route under a root that go_router does not take for a
+      // MaterialApp, which comes in with a transition and goes with the
+      // back swipe of iOS. It checks no role, so it names its module, as
+      // `tools/app_tests_test.dart` lets it. The apps it applies to have the
+      // tests of router_screens, whose helpers it uses.
       MatrixAppTest(
         '$appTests/go_router_screens',
         appliesTo: (app) =>

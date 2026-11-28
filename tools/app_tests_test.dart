@@ -385,8 +385,9 @@ List<String> roleFunctionProblemsOf(
 const _ofOneProvider = {
   // The notifications of the delegate of go_router that leave the page on
   // top as it is, which the listeners of the screen do not hear of, push()
-  // after a refresh of its routes, and push() and replace() while
-  // go_router has no page of a route.
+  // after a refresh of its routes, push() and replace() while go_router
+  // has no page of a route, and the page of each route under a root that
+  // go_router does not take for a MaterialApp.
   'packages/smf_pipeline/fixture_registry/app_tests/go_router_screens': {
     'go_router',
   },
