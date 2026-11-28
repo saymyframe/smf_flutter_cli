@@ -24,10 +24,12 @@ import 'package:smf_revenuecat/src/readme.dart';
 /// buys a plan right after generating the app with nothing but a
 /// RevenueCat account; a profile or release build takes the key of the
 /// store of the platform, since RevenueCat stops such a build that is
-/// configured with a key of the Test Store. The service refuses a secret
-/// key of RevenueCat. Without a key, it never calls RevenueCat, and the
-/// app runs without purchases: every call fails with `notConfigured` and a
-/// hint that names the key.
+/// configured with a key of the Test Store. Such a build does not even
+/// carry the key of the Test Store, since only a debug build reads it:
+/// whoever had it could grant the entitlements of the project. The service
+/// refuses a secret key of RevenueCat. Without a key, it never calls
+/// RevenueCat, and the app runs without purchases: every call fails with
+/// `notConfigured` and a hint that names the key.
 ///
 /// The service keeps what the role promises and the package does not:
 /// - it calls RevenueCat only once RevenueCat is configured, since iOS

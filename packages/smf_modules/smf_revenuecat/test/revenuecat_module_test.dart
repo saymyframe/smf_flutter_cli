@@ -748,7 +748,8 @@ void main() {
 
       test(
           'tells the way to a first purchase in the Test Store, what a release '
-          'needs, which key a build takes, that a secret key never goes '
+          'needs, which key a build takes and which it carries, who can '
+          'grant with the key of the Test Store, that a secret key never goes '
           'there, and what the app does without a key', () {
         expect(
           readmeSection,
@@ -763,7 +764,14 @@ void main() {
             contains('service account of Google Play'),
             contains('A profile or release build never takes it'),
             contains('leave `REVENUECAT_TEST_KEY` empty'),
+            contains('A profile or release build does not even carry '
+                '`REVENUECAT_TEST_KEY`, since only a debug build reads it.'),
+            contains('A build carries each key that it reads'),
+            contains('Sandbox Testing Access'),
+            contains('share the key of the Test Store only with the people who '
+                'build the app'),
             contains('`sk_`'),
+            contains('the app refuses one, but a build would still carry it'),
             contains('the reason `notConfigured`'),
           ]),
         );
@@ -832,6 +840,7 @@ void main() {
             'premium',
             'Plan',
             'revenueCatKey()',
+            'createRevenueCatPurchasesService()',
             EnvRole.dotEnvFile,
             for (final key in RevenueCatModule.keys) key.name,
             'kDebugMode',
