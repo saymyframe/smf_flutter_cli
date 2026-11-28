@@ -362,7 +362,11 @@ final class IndexedInvocation {
   /// an extension without a name, where [enclosingDeclaration] is `null`.
   final String? enclosingMember;
 
-  /// Whether the invocation is the operand of an `await`.
+  /// Whether the invocation is the operand of an `await`, also as the
+  /// target of a `timeout()` that is, as `bootstrap()` in
+  /// `await bootstrap().timeout(limit)`: the future of such a `timeout()`
+  /// completes as that of the invocation does, unless the time is over
+  /// first.
   final bool awaited;
 
   /// The `try` statements whose try block holds the invocation, the
@@ -379,6 +383,11 @@ final class IndexedInvocation {
   /// The catch clauses of [tries]: those of the innermost statement first,
   /// and the clauses of a statement in their order, which is the order in
   /// which they are asked about an error of the invocation.
+  ///
+  /// An error that a clause throws is not asked about again in its own
+  /// statement: it skips the clauses after that clause and goes to the
+  /// statement around it. So code that follows such an error walks [tries],
+  /// statement by statement.
   List<IndexedCatch> get caughtBy => [
         for (final statement in tries) ...statement.clauses,
       ];
@@ -443,8 +452,10 @@ final class IndexedCatch {
   /// has none.
   final String? stackTrace;
 
-  /// Whether the body of the clause has a `throw` or a `rethrow`, outside a
-  /// function or closure in it, so that an error may leave the clause.
+  /// Whether the body of the clause has a `throw` or a `rethrow`, or calls
+  /// `Error.throwWithStackTrace()`, outside a function or closure in it, so
+  /// that an error may leave the clause, for the try statement around its
+  /// own.
   final bool throws;
 
   /// The offset in the file of the body of the clause, its opening brace.

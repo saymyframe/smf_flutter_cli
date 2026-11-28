@@ -331,10 +331,13 @@ String? _variableOf(VariableDeclarationList variables, AstNode node) {
   return null;
 }
 
+/// Whether [node] is the operand of an `await`, also in parentheses or as
+/// the target of a `timeout()` that is; see [IndexedInvocation.awaited].
 bool _isAwaited(AstNode node) {
   var current = node.parent;
-  while (current is ParenthesizedExpression) {
-    current = current.parent;
+  while (current is ParenthesizedExpression ||
+      current is MethodInvocation && current.methodName.name == 'timeout') {
+    current = current!.parent;
   }
   return current is AwaitExpression;
 }
@@ -380,8 +383,9 @@ IndexedCatch _catchOf(CatchClause clause) {
   );
 }
 
-/// Finds a `throw` or a `rethrow` outside the functions and closures in
-/// the code that it visits, which run when they are called.
+/// Finds a `throw`, a `rethrow` or a call of `Error.throwWithStackTrace()`
+/// outside the functions and closures in the code that it visits, which run
+/// when they are called.
 final class _Throws extends RecursiveAstVisitor<void> {
   bool found = false;
 
@@ -390,6 +394,15 @@ final class _Throws extends RecursiveAstVisitor<void> {
 
   @override
   void visitRethrowExpression(RethrowExpression node) => found = true;
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    if (node.methodName.name == 'throwWithStackTrace' &&
+        node.target?.toSource() == 'Error') {
+      found = true;
+    }
+    super.visitMethodInvocation(node);
+  }
 
   @override
   void visitFunctionExpression(FunctionExpression node) {}
