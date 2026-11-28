@@ -78,8 +78,9 @@ final class PostHogModule extends SmfModule {
     'Create a PostHog project and copy its token and host into .env',
   );
 
-  /// The property of every event that names the flavor of the build, such
-  /// as `dev` or `prod`.
+  /// The property that names the flavor of the build, such as `dev` or
+  /// `prod`, on every event but those that PostHog records while it starts
+  /// on a new install.
   static const flavorProperty = 'app_flavor';
 
   /// The meta-data of the application in the manifest of Android, and the
