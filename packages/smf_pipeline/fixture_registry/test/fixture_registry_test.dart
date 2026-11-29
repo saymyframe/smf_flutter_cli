@@ -2156,6 +2156,7 @@ on request staging
       // the fixture way to sign in, with the texts and without them, the
       // apps of the fixture purchases with the fixture sign-in, with the
       // texts and without them, the app of the fixture REST with the fixture
+      // sign-in, the app of the fixture push messages with the fixture
       // sign-in, and each app with every module, with a clock of 24 hours and
       // with one of 12, each also collecting nothing before its code chose.
       expect(withoutMode, contains(named('fake_auth')));
@@ -2163,7 +2164,7 @@ on request staging
         named('fake_auth').hook!.presentRoles,
         isNot(contains(routerRole)),
       );
-      expect(withoutMode, hasLength(43));
+      expect(withoutMode, hasLength(44));
       for (final app in withoutMode) {
         expect(
           app.createArguments('app_1', '/apps'),
@@ -2715,9 +2716,10 @@ const _cases = [
   'fake_notifications with onboarding_screen',
   'fake_notifications with localization',
   'fake_notifications',
-  // The fixture push messages, with the fixture notifications, which the
-  // push role requires, and the fixture preferences, which those require.
-  // The push role uses no role, so its provider has one case.
+  // The fixture push messages with the fixture sign-in and without it, each
+  // with the fixture notifications and the fixture preferences, which the
+  // push role requires: the push role uses the auth role.
+  'fake_push with auth',
   'fake_push',
   // The fixture purchases with the fixture sign-in and without it, and with
   // the texts of the app and without them: the purchases role uses the auth

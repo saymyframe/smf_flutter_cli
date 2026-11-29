@@ -444,6 +444,11 @@ Future<MatrixAppTests> fixtureAppTests() async {
       // notifications the notifications role, which the push role
       // requires.
       await pushRoleAppTest(among: (app) => app.everyModuleWith != null),
+      // The address that follows the session, in the apps with the push
+      // role and the auth role, whichever modules provide them, the test
+      // that the CLI keeps: only in the apps with every module, where the
+      // fixture push messages and the fixture sign-in provide the roles.
+      await pushSessionAppTest(among: (app) => app.everyModuleWith != null),
       // The purchases of the apps with the purchases role, whichever module
       // provides it, the test that the CLI keeps: only in the apps with
       // every module, which run flutter test for other tests already. There

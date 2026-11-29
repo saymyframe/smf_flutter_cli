@@ -129,6 +129,7 @@ void main() {
     Future<void> callEveryMember() async {
       final service = createFirebasePushService();
       await service.address();
+      await service.resetAddress();
       await service.launchMessage();
       final subscriptions = [
         service.messages.listen((_) {}),
@@ -149,6 +150,7 @@ void main() {
       device.methods.toSet(),
       {
         'getToken',
+        'deleteToken',
         'getAPNSToken',
         'getInitialMessage',
         'setForegroundNotificationPresentationOptions',
@@ -298,6 +300,83 @@ void main() {
       whileListened,
       reason: 'No timer of the service outlives the listener, so the next '
           'start of the push messages leaves the service before it alone.',
+    );
+  });
+
+  test(
+      'a reset deletes the registration token, so that Firebase refuses a '
+      'message to it and the next address is a new token, on Android and on '
+      'iOS', () async {
+    final service = createFirebasePushService();
+    final before = await service.address();
+    device.calls.clear();
+    await service.resetAddress();
+    final onAndroid = device.methods;
+    final afterOnAndroid = await service.address();
+    onIOS();
+    device.calls.clear();
+    await service.resetAddress();
+    final onIOSMethods = device.methods;
+    final afterOnIOS = await service.address();
+
+    expect(
+      [onAndroid, onIOSMethods],
+      [
+        ['deleteToken'],
+        ['getAPNSToken', 'deleteToken'],
+      ],
+      reason: 'A reset deletes the registration token of the device, which '
+          'Firebase then refuses a message to, as the push role asks of a '
+          'reset: on iOS the plugin asks for the token of the Apple Push '
+          'Notification service first.',
+    );
+    expect(
+      [before, afterOnAndroid, afterOnIOS],
+      [tokenOfTests, tokenAfterDeletion(1), tokenAfterDeletion(2)],
+      reason: 'After a reset, the address is a new token.',
+    );
+  });
+
+  test(
+      'on iOS, a reset fails before the token of the Apple Push Notification '
+      'service comes, and the token reaches the address changes once it '
+      'comes, so that the app resets it then', () async {
+    onIOS();
+    device.apnsToken = null;
+    final service = createFirebasePushService();
+    final changes = <String>[];
+    final subscription = service.addressChanges.listen(changes.add);
+    addTearDown(subscription.cancel);
+
+    Object? failure;
+    try {
+      await service.resetAddress();
+    } on Object catch (error) {
+      failure = error;
+    }
+    device.apnsToken = 'an APNs token that came late';
+    final until = DateTime.now().add(const Duration(seconds: 5));
+    while (changes.isEmpty && DateTime.now().isBefore(until)) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+
+    expect(
+      '$failure',
+      contains('apns-token-not-set'),
+      reason: 'The plugin deletes no token on iOS while the device has no '
+          'token of the Apple Push Notification service, so the reset fails.',
+    );
+    expect(
+      device.methods,
+      isNot(contains('deleteToken')),
+      reason: 'The device keeps its registration token then.',
+    );
+    expect(
+      changes,
+      [tokenOfTests],
+      reason: 'Once iOS has the token, the service tells of the registration '
+          'token that the device still has, so that the app, whose reset is '
+          'due, resets it then.',
     );
   });
 

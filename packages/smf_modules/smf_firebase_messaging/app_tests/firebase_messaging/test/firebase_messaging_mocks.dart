@@ -29,6 +29,10 @@
 // it asks for one: the iOS plugin of firebase_messaging 16.7 tells the app
 // of no registration token when iOS registers the device.
 //
+// A deletion of the registration token gives the device a new one, which
+// Firebase gives when the plugin next asks for the token, as the Firebase
+// SDK does.
+//
 // It differs from a device in this: it shows nothing, sends nothing to a
 // server, and needs no network.
 import 'dart:async';
@@ -64,6 +68,10 @@ final class MockFirebaseMessaging {
   /// a while after the app started: the platform tells the app nothing
   /// then.
   String? apnsToken = 'apns-token-of-the-tests';
+
+  /// How many times the app deleted the registration token of the device:
+  /// the token after the n-th deletion is [tokenAfterDeletion] of n.
+  int deletions = 0;
 
   /// The calls that reached the platform side, in their order.
   final List<MethodCall> calls = [];
@@ -143,6 +151,9 @@ final class MockFirebaseMessaging {
     switch (call.method) {
       case 'Messaging#getToken':
         return {'token': token};
+      case 'Messaging#deleteToken':
+        token = tokenAfterDeletion(++deletions);
+        return null;
       case 'Messaging#getAPNSToken':
         return {'token': apnsToken};
       case 'Messaging#getInitialMessage':
@@ -155,6 +166,10 @@ final class MockFirebaseMessaging {
     throw MissingPluginException('No answer for ${call.method}');
   }
 }
+
+/// The registration token that the device of the mocks has after the
+/// [deletion]-th deletion of its token, which differs from every other.
+String tokenAfterDeletion(int deletion) => '$tokenOfTests-after-$deletion';
 
 /// A message as the platform sends it to the plugin: [id], a notification
 /// with [title] and [body] if either is given, and [data], whose values iOS

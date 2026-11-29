@@ -12,10 +12,11 @@ void main() {
         // The bundle of its brick, and the module it depends on.
         dependencies: {'mason', 'smf_firebase_core'},
         // The app entry of the apps that the tests render, the provider of
-        // the notifications role, which the push role requires, and the
-        // provider of the preferences role, which the notifications role
-        // requires.
+        // the notifications role and the provider of the preferences role,
+        // which the push role requires, and the provider of the auth role,
+        // which the push role uses.
         testModules: {
+          'smf_firebase_auth',
           'smf_flutter_core',
           'smf_local_notifications',
           'smf_shared_preferences',

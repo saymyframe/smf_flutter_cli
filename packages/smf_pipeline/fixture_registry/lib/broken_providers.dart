@@ -1970,8 +1970,8 @@ List<BrokenProvider> brokenProviders() => const [
             'push messages, so the device gets a new address a while after '
             'each start, and the next start of the app does not have the '
             'address that the backend kept.',
-        // The fixture notifications, which the push role requires, and the
-        // fixture preferences, which those require.
+        // The fixture notifications and the fixture preferences, which the
+        // push role requires.
         app: [FakeNotificationsModule.id, FakePreferencesModule.id],
         failures: [
           MatrixExpectedFailure(
@@ -1982,6 +1982,48 @@ List<BrokenProvider> brokenProviders() => const [
             'A backend keeps the address of a device, so a service that the '
                 'function of the provider creates again has the address that '
                 'the device kept, and the next start has the same one.',
+          ),
+          MatrixExpectedFailure(
+            'test/push_role/reset_test.dart',
+            'a reset gives the device another address, which the service '
+                'gives from then on, and the next start too, and asks for no '
+                'permission',
+            'The service gives the new address from then on, and so does '
+                'the service of the next start of the app.',
+          ),
+        ],
+      ),
+      BrokenProvider(
+        BrokenModule.pushKeepingAddressOnReset,
+        role: pushRole,
+        bug: 'Its reset leaves the device its address, so the backend still '
+            'reaches the device at the address that a former user of the app '
+            'gave it.',
+        // The fixture notifications and the fixture preferences, which the
+        // push role requires, and the fixture sign-in, so that the test of
+        // the address of the users of the session applies to the app too.
+        app: [
+          FakeNotificationsModule.id,
+          FakePreferencesModule.id,
+          FakeAuthModule.id,
+        ],
+        failures: [
+          MatrixExpectedFailure(
+            'test/push_role/reset_test.dart',
+            'a reset gives the device another address, which the service '
+                'gives from then on, and the next start too, and asks for no '
+                'permission',
+            'A reset takes the address away from the device, which gets '
+                'another one, at once or a while later, as the push role says',
+          ),
+          MatrixExpectedFailure(
+            'test/push_session/push_session_test.dart',
+            'a sign-out gives the device a new address, which a user who '
+                'signs up after nobody keeps, and a sign-in of another '
+                'account gives it a new one again, in every mode',
+            'A sign-out gives the device a new address, so what the backend '
+                'sends to the user who signed out no longer reaches the '
+                'device.',
           ),
         ],
       ),

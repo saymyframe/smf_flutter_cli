@@ -341,6 +341,13 @@ const List<String> _localNotifications = [
   _ln,
 ];
 
+/// The apps of firebase_messaging, with Firebase Authentication, a provider
+/// of the auth role that the push role uses, and without it.
+const List<String> _firebaseMessaging = [
+  'firebase_messaging with auth',
+  'firebase_messaging',
+];
+
 /// The app of local_notifications alone, and its apps with the roles that
 /// its role uses: the settings screen, the onboarding screen and the
 /// localization.
@@ -645,6 +652,9 @@ void main() {
     // So does the test of the provider of the notifications role.
     expect(named('local_notifications').roles, isEmpty);
     expect(named('push_role').roles, {pushRole});
+    // So is the test of the address that follows the session, which the
+    // template of the role makes follow it, the same with every provider.
+    expect(named('push_session').roles, {pushRole});
     // And the test of the provider of the push role.
     expect(named('firebase_messaging').roles, isEmpty);
     expect(named('purchases_role').roles, {purchasesRole});
@@ -1420,8 +1430,8 @@ void main() {
         ..._localNotifications,
         'shared_preferences with di',
         'shared_preferences',
-        // And the push role requires the notifications.
-        'firebase_messaging',
+        // And the push role requires them, and the notifications.
+        ..._firebaseMessaging,
         // Firebase Authentication with the localization, which requires
         // the preferences, and Google sign-in, Sign in with Apple and the
         // sign-in with it.
@@ -4751,8 +4761,9 @@ void main() {
           ..._googleSignIn,
           ..._appleSignIn,
           ..._signIn,
-          // The REST role uses the role.
+          // The REST role uses the role, and so does the push role.
           'dio with auth',
+          'firebase_messaging with auth',
         ])
           name: 'required',
         for (final name in _authModes) name: name.split('--auth-mode=').last,
@@ -5250,7 +5261,7 @@ void main() {
     // The matrix of the CLI runs it in every app with the role, which
     // local_notifications provides there: the apps of the module with the
     // settings screen, the onboarding screen and the localization, which
-    // its role uses, and without each, the app of Firebase Cloud
+    // its role uses, and without each, the apps of Firebase Cloud
     // Messaging, whose push role requires the notifications, and the apps
     // with every module.
     final registered = named('notifications_role');
@@ -5264,7 +5275,7 @@ void main() {
       ],
       [
         ..._localNotifications,
-        'firebase_messaging',
+        ..._firebaseMessaging,
         ..._everyModule,
       ],
     );
@@ -5786,8 +5797,8 @@ void main() {
     expect(test.generatedFiles, isNull);
     expect(test.mocks, isNull);
     // The matrix of the CLI runs it in every app with the role, which
-    // firebase_messaging provides there: the app of the module and the
-    // apps with every module.
+    // firebase_messaging provides there: the apps of the module, with the
+    // auth role and without it, and the apps with every module.
     final registered = named('push_role');
     expect(registered.roles, test.roles);
     expect(registered.values!(apps.first), test.values!(apps.first));
@@ -5797,7 +5808,7 @@ void main() {
         for (final app in apps)
           if (registered.appliesTo(app)) app.name,
       ],
-      ['firebase_messaging', ..._everyModule],
+      [..._firebaseMessaging, ..._everyModule],
     );
     expect(
       [
@@ -5843,6 +5854,87 @@ void main() {
           '${parameter.kind.name} ${parameter.type}',
       ],
       ['requiredPositional Future<void> Function()'],
+    );
+  });
+
+  test(
+      'the test of the address that follows the session applies to the apps '
+      'with the push role and the auth role, whichever modules provide them, '
+      'in each mode of the auth role, or to those of them that it is given, '
+      'and has neither values, files, mocks nor a probe', () async {
+    MatrixApp appWith(Set<Role> roles, {List<ModuleId>? everyModuleWith}) =>
+        MatrixApp(
+          'push',
+          const [ModuleId('push')],
+          everyModuleWith: everyModuleWith,
+          hook: RoleHookRequest(
+            data: const [],
+            presentRoles: {...roles, notificationsRole, preferencesRole},
+            context: ContractHarness.defaultContext,
+          ),
+        );
+    final test = await pushSessionAppTest();
+
+    expect(p.basename(test.directory), 'push_session');
+    expect(Directory(test.directory).existsSync(), isTrue);
+    // A test of the push role, whose template follows the session.
+    expect(test.roles, {pushRole});
+    expect(test.appliesTo(appWith({pushRole, authRole})), isTrue);
+    // Without sign-in the address belongs to the device, and without push
+    // messages there is no address.
+    expect(test.appliesTo(appWith({pushRole})), isFalse);
+    expect(test.appliesTo(appWith({authRole})), isFalse);
+    // It reads the mode from authMode of the app, so it needs no value, and
+    // it uses the helpers of the test of the push role.
+    expect(test.values, isNull);
+    expect(test.generatedFiles, isNull);
+    expect(test.mocks, isNull);
+    expect(test.startProbe, isNull);
+    // The matrix of the CLI runs it in the app of Firebase Cloud Messaging
+    // with the auth role and in the apps with every module, in each mode of
+    // the auth role, and the test of the push role, whose helpers it uses,
+    // runs in each of them.
+    final registered = named('push_session');
+    expect(registered.roles, test.roles);
+    expect(
+      [
+        for (final app in apps)
+          if (registered.appliesTo(app)) app.name,
+      ],
+      ['firebase_messaging with auth', ..._everyModule],
+    );
+    expect(
+      [
+        for (final app in apps)
+          if (registered.appliesTo(app)) app.name,
+      ],
+      [
+        for (final app in apps)
+          if (app.hook!.presentRoles.containsAll([pushRole, authRole]))
+            app.name,
+      ],
+    );
+    expect(
+      apps.where(registered.appliesTo).every(named('push_role').appliesTo),
+      isTrue,
+    );
+    // It comes right after the test of the push role among the tests of
+    // the CLI.
+    final names = [
+      for (final test in appTests.tests) p.basename(test.directory),
+    ];
+    expect(names.indexOf('push_session'), names.indexOf('push_role') + 1);
+
+    // As the fixtures take it, only in the apps with every module.
+    final everyModule = await pushSessionAppTest(
+      among: (app) => app.everyModuleWith != null,
+    );
+    expect(everyModule.appliesTo(appWith({pushRole, authRole})), isFalse);
+    expect(
+      everyModule.appliesTo(
+        appWith({pushRole, authRole}, everyModuleWith: const []),
+      ),
+      isTrue,
     );
   });
 
@@ -7690,7 +7782,7 @@ void main() {
       ],
       [
         ..._localNotifications,
-        'firebase_messaging',
+        ..._firebaseMessaging,
         ..._everyModule,
       ],
     );
@@ -7903,7 +7995,7 @@ void main() {
         for (final app in apps)
           if (test.appliesTo(app)) app.name,
       ],
-      ['firebase_messaging', ..._everyModule],
+      [..._firebaseMessaging, ..._everyModule],
     );
     // It tests what only this provider of the push role does, so it names
     // no role: the test of the role checks what every provider keeps to.
@@ -8038,6 +8130,9 @@ void main() {
           if (test.appliesTo(app)) app.name,
       ],
       [
+        // The app of Firebase Cloud Messaging with the auth role, which the
+        // push role uses.
+        'firebase_messaging with auth',
         'firebase_auth with localization, router',
         'firebase_auth with localization',
         'firebase_auth with router',
