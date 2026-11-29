@@ -917,9 +917,9 @@ final class RecordingRunner implements SmfProcessRunner {
 }
 
 /// A file system where some paths fail: directories that cannot be
-/// renamed, as if they were on another file system, deleted or listed, and
-/// files that cannot be written, as [noRename], [noDelete], [unreadable]
-/// and [unwritable] tell.
+/// renamed, as if they were on another file system, deleted, read or
+/// created, and files that cannot be written, as [noRename], [noDelete],
+/// [unreadable], [readOnly] and [unwritable] tell.
 ///
 /// Every directory and file of it asks them when the operation runs, so a
 /// test can name a path that the pipeline creates later, such as a
@@ -931,6 +931,7 @@ final class FaultyFileSystem extends ForwardingFileSystem {
     this.noRename = _nowhere,
     this.noDelete = _nowhere,
     this.unreadable = _nowhere,
+    this.readOnly = _nowhere,
     this.unwritable = _nowhere,
   });
 
@@ -942,8 +943,14 @@ final class FaultyFileSystem extends ForwardingFileSystem {
   /// Whether the directory at a path cannot be deleted.
   final bool Function(String path) noDelete;
 
-  /// Whether the directory at a path cannot be listed.
+  /// Whether the directory at a path cannot be read, as one without any
+  /// permission: it cannot be listed, and nothing below it can be looked
+  /// up.
   final bool Function(String path) unreadable;
+
+  /// Whether a path is on a file system that cannot be written, where no
+  /// directory can be created.
+  final bool Function(String path) readOnly;
 
   /// Whether the file at a path cannot be written.
   final bool Function(String path) unwritable;
@@ -1014,6 +1021,70 @@ final class _FaultyDirectory
       _faulty.unreadable(path)
           ? Stream.error(FileSystemException('Permission denied', path))
           : super.list(recursive: recursive, followLinks: followLinks);
+
+  @override
+  List<FileSystemEntity> listSync({
+    bool recursive = false,
+    bool followLinks = true,
+  }) =>
+      _faulty.unreadable(path)
+          ? throw FileSystemException(
+              'Directory listing failed',
+              path,
+              const OSError('Permission denied', 13),
+            )
+          : super.listSync(recursive: recursive, followLinks: followLinks);
+
+  @override
+  bool existsSync() {
+    final context = _faulty.path;
+    for (var child = path, parent = context.dirname(path);
+        parent != child;
+        child = parent, parent = context.dirname(parent)) {
+      if (_faulty.unreadable(parent)) {
+        throw FileSystemException(
+          'Exists failed',
+          path,
+          const OSError('Permission denied', 13),
+        );
+      }
+    }
+    return super.existsSync();
+  }
+
+  @override
+  Future<bool> exists() async => existsSync();
+
+  @override
+  void createSync({bool recursive = false}) {
+    if (!super.existsSync() && _faulty.readOnly(path)) {
+      throw FileSystemException(
+        'Creation failed',
+        path,
+        const OSError('Read-only file system', 30),
+      );
+    }
+    super.createSync(recursive: recursive);
+  }
+
+  @override
+  Future<Directory> create({bool recursive = false}) async {
+    createSync(recursive: recursive);
+    return this;
+  }
+
+  @override
+  Directory createTempSync([String? prefix]) => _faulty.readOnly(path)
+      ? throw FileSystemException(
+          'Creation of temporary directory failed',
+          _faulty.path.join(path, prefix ?? ''),
+          const OSError('Read-only file system', 30),
+        )
+      : super.createTempSync(prefix);
+
+  @override
+  Future<Directory> createTemp([String? prefix]) async =>
+      createTempSync(prefix);
 }
 
 final class _FaultyFile extends ForwardingFileSystemEntity<File, io.File>
