@@ -96,6 +96,43 @@ void main() {
     );
   });
 
+  test(
+      'indexes a conditional import or export as one of each library that it '
+      'names, its own and that of each configuration in their order, with '
+      'its prefix and combinators', () {
+    // On Android and iOS a build takes io.dart, which holds dart.library.io.
+    final conditional = DartFileIndexer.index('lib/platform.dart', '''
+import 'dart:async';
+import 'stub.dart'
+    if (dart.library.io) 'io.dart'
+    if (dart.library.js_interop) 'package:web/web.dart'
+    as platform show Platform hide Other;
+
+export 'stub.dart' if (dart.library.io) 'io.dart' show Platform;
+''');
+
+    expect(
+      [
+        for (final import in conditional.imports)
+          '${import.uri} ${import.prefix} ${import.show} ${import.hide}',
+      ],
+      [
+        'dart:async null [] []',
+        'stub.dart platform [Platform] [Other]',
+        'io.dart platform [Platform] [Other]',
+        'package:web/web.dart platform [Platform] [Other]',
+      ],
+    );
+    expect(
+      [
+        for (final export in conditional.exports)
+          '${export.uri} ${export.prefix} ${export.show}',
+      ],
+      ['stub.dart null [Platform]', 'io.dart null [Platform]'],
+    );
+    expect(conditional.importsUri('io.dart'), isTrue);
+  });
+
   test('indexes the top-level declarations', () {
     expect(
       [for (final d in index.declarations) '${d.name}:${d.kind.name}'],
@@ -1609,6 +1646,66 @@ final service = serviceLocator.resolve<Thing>();
 
       expect(issues.single.origin, infra);
       expect(issues.single.path, 'lib/core/infra/infra.dart');
+    });
+
+    test(
+        'a library that a configuration of a conditional import names is '
+        'one that the file imports, for the helpers of the rules and for a '
+        'rule that reads the imports itself', () {
+      // The configuration is what a build for Android or iOS takes.
+      const infra = ModuleOrigin(ModuleId('infra'));
+      final resolving = diRole.checkStructure(
+        StructuralRuleRequest(
+          hook: const RoleHookRequest(
+            data: [],
+            presentRoles: {diRole},
+            context: testContext,
+          ),
+          files: {
+            'lib/core/infra/infra.dart': DartFileIndexer.index(
+              'lib/core/infra/infra.dart',
+              '''
+import 'locator_stub.dart' if (dart.library.io) '../di/service_locator.dart';
+
+final service = serviceLocator.resolve<Thing>();
+''',
+            ),
+          },
+          owners: {'lib/core/infra/infra.dart': infra},
+          modules: [
+            TestModule('infra', kind: ModuleKinds.infrastructure).descriptor,
+          ],
+        ),
+      );
+      expect(
+        [for (final issue in resolving) '${issue.origin}: ${issue.message}'],
+        [
+          equals(
+            'infra: lib/core/infra/infra.dart resolves services, but only the '
+            'composition file of a feature may.',
+          ),
+        ],
+      );
+
+      expect(
+        [
+          for (final issue in appEntryIssues({
+            'lib/bootstrap.dart': '''
+import 'package:flutter/foundation.dart'
+    if (dart.library.io) 'package:flutter/material.dart';
+
+Future<void> bootstrap() async {}
+''',
+          }))
+            issue.message,
+        ],
+        [
+          equals(
+            'lib/bootstrap.dart imports package:flutter/material.dart, but '
+            'start-up code must not depend on a design library.',
+          ),
+        ],
+      );
     });
   });
 }

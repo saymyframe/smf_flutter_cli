@@ -212,6 +212,53 @@ const bool quoted = !_release || ($literal as bool);
       );
     });
 
+    test(
+        'writes the library of each configuration of a conditional import or '
+        'export, which the Dart VM takes, and refuses one of another package',
+        () async {
+      final app = DartOnlyApp.write(
+        _app(
+          more: {
+            'lib/platform.dart':
+                "export 'core/name.dart' if (dart.library.io) 'sale.dart';\n",
+          },
+        ),
+        ['lib/platform.dart'],
+      );
+      addTearDown(app.delete);
+
+      expect(
+        app.files,
+        {'lib/platform.dart', 'lib/core/name.dart', 'lib/sale.dart'},
+      );
+      expect(
+        await app.run(
+          "import 'package:shop_app/platform.dart';\n\n"
+          'void main() => print(sale);\n',
+        ),
+        'true\n',
+      );
+      expect(
+        () => DartOnlyApp.write(
+          _app(
+            more: {
+              'lib/io.dart': "import 'core/name.dart' "
+                  "if (dart.library.io) 'package:flutter/widgets.dart';\n",
+            },
+          ),
+          ['lib/io.dart'],
+        ),
+        throwsA(
+          isA<ArgumentError>().having(
+            (error) => error.message,
+            'message',
+            'lib/io.dart imports package:flutter/widgets.dart, a package '
+                'other than the app, which needs more than the Dart SDK.',
+          ),
+        ),
+      );
+    });
+
     test('needs the name of the package of the app in its pubspec.yaml', () {
       for (final app in [
         RenderedApp([_file('lib/a.dart', '')]),
