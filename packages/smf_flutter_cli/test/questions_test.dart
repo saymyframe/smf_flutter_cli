@@ -1937,7 +1937,8 @@ void main() {
     // push messages comes before theirs, which knows then that the app
     // needs them. local_notifications is their only provider, and
     // shared_preferences the only provider of the preferences that the
-    // notifications require, so the run asks for neither.
+    // push messages and the notifications require, so the run asks for
+    // neither.
     final messages = [for (final question in run.asked) question.message];
     final push = messages.indexOf('Push messages: which module provides it?');
     expect(
@@ -1967,7 +1968,7 @@ void main() {
         ),
         equals(
           'Adding shared_preferences: the only provider of the preferences '
-          'role, which local_notifications requires.',
+          'role, which firebase_messaging requires.',
         ),
       ]),
     );
