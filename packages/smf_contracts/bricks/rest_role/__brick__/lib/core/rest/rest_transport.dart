@@ -69,8 +69,9 @@ final class RestConnectionFailed implements Exception {
 ///
 /// Every provider keeps to this. Only a running app shows whether it does:
 /// - [send] makes one attempt. A provider repeats nothing.
-/// - It follows no redirect: a 3xx is a reply. `appRest` follows them, since
-///   it knows which header may go where.
+/// - It follows no redirect: a 3xx is a reply. `appRest` follows them itself,
+///   and a hop to another origin takes away the token and the headers
+///   `authorization`, `cookie` and `proxy-authorization`.
 /// - Any status is a reply, and it keeps the headers of the reply, with their
 ///   names in lower case. A provider whose stack decoded a body leaves out
 ///   `content-encoding` and its `content-length`, which no longer tell of the

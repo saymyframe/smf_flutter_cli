@@ -37,6 +37,7 @@
 // for a permission: it goes on from the page of a step with its later, or
 // with a swipe. The test starts the app once, since the start-up of an app
 // may not run twice, and each expectation gives its reason.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/core/onboarding/onboarding_steps.dart';
@@ -741,6 +742,60 @@ void main() {
         await tester.pumpAndSettle();
         await expectFinished(tester, 'Skip on the page of a step');
       }
+
+      // A double tap on Next. Its second tap comes while the pages still
+      // turn to the page after the first, past half of the way, where the
+      // button below the pages has the label of that page already. The
+      // button acts only on the page that the user has settled on, so that
+      // tap does nothing: it calls the action of no step whose page the
+      // user has not read yet, such as the question for a permission, and
+      // does not finish the onboarding in an app without steps.
+      await restartOnboarding(tester);
+      openSteps();
+      await tester.tap(next());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        tester.widget<PageView>(pages).controller!.page,
+        inExclusiveRange(0.5, 1),
+        reason: 'A tenth of a second after Next, the pages still turn to the '
+            'page after the first, past half of the way.',
+      );
+      await tester.tap(shown(find.byType(FilledButton)));
+      // Frames for two seconds rather than until the screen settles: the
+      // button of the action of a step spins while the action runs.
+      for (var frame = 0; frame < 40; frame++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(
+        onboardingStatus.completed.value,
+        isFalse,
+        reason: 'A tap on the button below the pages while they turn does '
+            'not finish the onboarding.',
+      );
+      expect(
+        onboarding,
+        findsOneWidget,
+        reason: 'A tap on the button below the pages while they turn calls '
+            'the action of no step, which may show a screen of its own over '
+            'the onboarding.',
+      );
+      expect(
+        titles(tester),
+        [titleOf(tester, 1)],
+        reason: 'After a double tap on Next, the onboarding shows the page '
+            'after the first: the second tap, while the pages turn, does not '
+            'take the button of that page.',
+      );
+      expect(
+        shown(find.byType(CircularProgressIndicator)),
+        findsNothing,
+        reason: 'A tap on the button below the pages while they turn calls '
+            'the action of no step, whose button would spin while it runs.',
+      );
+      await tester.tap(steps.isEmpty ? done() : skip());
+      await tester.pumpAndSettle();
+      await expectFinished(tester, 'The button after a double tap on Next');
 
       // An app that asks for less motion: Next shows the page after the
       // first at once, so one frame after the tap the page is there, with

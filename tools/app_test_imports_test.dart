@@ -30,10 +30,16 @@
 // no published package of modules: the app tests of the fixture registry
 // would know that module with it, and could import the files of a provider
 // that another app does not have.
+//
+// It also checks that the app tests ignore what Flutter 3.50 deprecates of
+// its material and cupertino libraries, as the templates of the modules do:
+// the matrix analyzes each app with the tests that go into it, and that
+// analysis fails on any issue, an info too.
 import 'dart:io';
 import 'dart:mirrors';
 
 import 'package:smf_contracts/smf_contracts.dart';
+import 'package:smf_pipeline/testing.dart';
 import 'package:test/test.dart';
 
 import 'workspace.dart';
@@ -235,6 +241,38 @@ Map<String, String> _roleFiles() {
   }
   return guaranteed;
 }
+
+/// The places in the Dart files of the app tests of the [packages] of the
+/// repository at [root] for which `flutter analyze` of Flutter 3.50 reports
+/// that Flutter deprecates its material or cupertino library, or a name of
+/// the localizations of them, and that no `// ignore: deprecated_member_use`
+/// covers (`flutterDeprecationProblems`), each with the path of its file in
+/// the repository.
+///
+/// The matrix analyzes each app with the tests that go into it, and the
+/// analysis fails on any issue, an info too, as `flutter analyze` of a user
+/// does. The apps allow Flutter 3.44 and keep the material library of
+/// Flutter, so the app tests ignore those deprecations as the templates of
+/// the modules do, with the ignore alone on the line above.
+List<String> deprecationProblemsOf(
+  String root,
+  List<WorkspacePackage> packages,
+) =>
+    [
+      for (final package in packages)
+        if (Directory('$root/${package.path}/app_tests') case final tests
+            when tests.existsSync())
+          ...flutterDeprecationProblems(
+            RenderedApp([
+              for (final file in dartFilesIn(tests.path))
+                RenderedFile(
+                  path: '${package.path}/app_tests/$file',
+                  bytes: File('${tests.path}/$file').readAsBytesSync(),
+                  owner: ModuleOrigin(ModuleId(package.name)),
+                ),
+            ]),
+          ),
+    ];
 
 void main() {
   test(
@@ -446,5 +484,83 @@ import 'package:{{app_name}}/app.dart';
       if (package.declaresModules) continue;
       expect(published(package), isEmpty, reason: package.name);
     }
+  });
+
+  test(
+      'finds the imports of the material and cupertino libraries of Flutter, '
+      'and the names of their localizations, in app tests without an ignore '
+      'of their deprecation', () {
+    final temp = Directory.systemTemp.createTempSync('smf_app_test_imports_');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final root = temp.path;
+    final files = {
+      'a/pubspec.yaml': 'name: a\n',
+      'a/app_tests/a/test/a_test.dart': """
+import 'package:flutter/material.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/cupertino.dart' as cupertino;
+import 'package:flutter/widgets.dart';
+// import 'package:flutter/material.dart';
+import 'package:{{app_name}}/app.dart';
+
+const delegates = [
+  // ignore: deprecated_member_use
+  GlobalMaterialLocalizations.delegate,
+  GlobalCupertinoLocalizations.delegate,
+];
+""",
+      'a/app_tests/a/integration_test/start.dart':
+          "export 'package:flutter/cupertino.dart' show CupertinoApp;\n",
+      'a/app_tests/a/.hidden/notes.dart':
+          "import 'package:flutter/material.dart';\n",
+      'b/pubspec.yaml': 'name: b\n',
+    };
+    for (final MapEntry(key: path, value: text) in files.entries) {
+      File('$root/$path')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(text);
+    }
+
+    final problems = deprecationProblemsOf(root, [
+      WorkspacePackage.read(root, 'a'),
+      WorkspacePackage.read(root, 'b'),
+    ]);
+
+    expect(problems, [
+      startsWith(
+        'a/app_tests/a/integration_test/start.dart:1: the export of '
+        'package:flutter/cupertino.dart, of the template of a, has no ',
+      ),
+      startsWith(
+        'a/app_tests/a/test/a_test.dart:1: the import of '
+        'package:flutter/material.dart, of the template of a, has no ',
+      ),
+      startsWith(
+        'a/app_tests/a/test/a_test.dart:11: GlobalCupertinoLocalizations, ',
+      ),
+    ]);
+    expect(
+      problems.first,
+      endsWith('has no // ignore: deprecated_member_use on its line or the '
+          'line above'),
+    );
+  });
+
+  test(
+      'the app tests of the packages of the workspace ignore what Flutter '
+      '3.50 deprecates of its material and cupertino libraries, as the '
+      'templates of the modules do', () {
+    final root = repositoryRoot();
+
+    expect(
+      deprecationProblemsOf(root, workspacePackages(root)),
+      isEmpty,
+      reason: 'The matrix analyzes each app with its tests, and fails on '
+          'any issue, an info too, as flutter analyze of a user does. Put '
+          '// ignore: deprecated_member_use alone on the line above each '
+          'import of package:flutter/material.dart or '
+          'package:flutter/cupertino.dart in app_tests/, and above each name '
+          'of GlobalMaterialLocalizations or GlobalCupertinoLocalizations.',
+    );
   });
 }

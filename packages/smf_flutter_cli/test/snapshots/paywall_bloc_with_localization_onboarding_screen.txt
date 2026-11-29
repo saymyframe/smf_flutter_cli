@@ -653,8 +653,8 @@ pluginManagement {
 
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
-    id("com.android.application") version "9.1.1" apply false
-    id("org.jetbrains.kotlin.android") version "2.3.20" apply false
+    id("com.android.application") version "9.3.1" apply false
+    id("org.jetbrains.kotlin.android") version "2.4.20" apply false
 }
 
 include(":app")
@@ -5392,7 +5392,10 @@ import 'onboarding_status.dart';
 /// future of that function completes, or takes no tap until then in an app
 /// that asks for less motion, and then shows the next page, also when the
 /// future fails. A step may have a second button below it, which
-/// goes on without the action. Skip skips the steps too.
+/// goes on without the action. Skip skips the steps too. The buttons below
+/// the pages act only on the page that the user has settled on: a tap
+/// while the pages turn, such as the second tap of a double tap on Next,
+/// does nothing.
 ///
 /// Skip and the last button finish the onboarding. The screen does not
 /// navigate, and nothing navigates to it: the router shows it while the
@@ -5448,10 +5451,30 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
   }
 
+  /// Whether the pages rest on the page at [page]: the user has settled on
+  /// it, and the pages neither turn nor stand between two pages.
+  bool _restsOn(int page) =>
+      _page == page &&
+      !_controller.position.isScrollingNotifier.value &&
+      ((_controller.page ?? -1) - page).abs() < 0.01;
+
+  /// What a press of a button below the pages does that was built for the
+  /// page at [page]: [action] while the pages rest on that page, and nothing
+  /// while they turn. The button has the label of the next page from half
+  /// of a turn on, so the second tap of a double tap on Next would otherwise
+  /// take the button of a page that the user has not read yet, such as the
+  /// action of a step, which may ask for a permission, or Get started.
+  VoidCallback _onPage(int page, VoidCallback action) => () {
+    if (_restsOn(page)) action();
+  };
+
   /// Calls the action of [step] with the context of the screen, and shows
   /// the next page once its future completes, also when it fails: the error
   /// goes on to the handlers of the errors of the app that nothing caught.
+  /// A tap while the action runs, such as one that comes before the button
+  /// changes, calls it no second time.
   Future<void> _run(OnboardingStep step) async {
+    if (_running) return;
     setState(() => _running = true);
     try {
       await step.run(context);
@@ -5490,13 +5513,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final VoidCallback? onPressed;
     final String label;
     if (step == null) {
-      onPressed = isLast ? onboardingStatus.complete : _next;
+      onPressed = _onPage(_page, isLast ? onboardingStatus.complete : _next);
       label = isLast
           ? context.l10n.onboardingDone
           : context.l10n.onboardingNext;
     } else {
       // A button that spins keeps its colour and does nothing.
-      onPressed = _running ? (spins ? () {} : null) : () => _run(step);
+      onPressed = _running
+          ? (spins ? () {} : null)
+          : _onPage(_page, () => _run(step));
       label = step.action(context);
     }
     // The steps with a second button, which is below the button of the
@@ -5627,7 +5652,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             children: [
                               for (final other in withLater)
                                 TextButton(
-                                  onPressed: _running ? null : _next,
+                                  onPressed: _running
+                                      ? null
+                                      : _onPage(_page, _next),
                                   child: OnboardingWords(other.later!(context)),
                                 ),
                               const SizedBox.shrink(),

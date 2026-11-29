@@ -16,9 +16,9 @@ const readmeSection = '''
 Dio createDio() => Dio()..interceptors.add(TracingInterceptor());
 ```
 
-An interceptor that logs leaves out the header `authorization` and the query of the address, where a token or a key may be. None repeats a request or follows a redirect: `appRest` does both, since it knows which header may go where.
+An interceptor that logs leaves out the header `authorization` and the query of the address, where a token or a key may be. None repeats a request or follows a redirect: `appRest` does both, as the section "${RestRole.readmeHeading}" tells.
 
-What `createDio()` adds to a request goes to every address, also after a redirect and to a full address such as a presigned upload. A credential goes through the token of the session or `headers:` of the call.
+What `createDio()` adds to a request goes to every address, also after a redirect and to a full address such as a presigned upload. So a credential goes through the token of the session or the header `authorization` of a call, which a redirect to another origin takes away.
 
 Several `set-cookie` values cannot be told apart in the `headers` of a response, since a value of that header may have a comma. An API with cookies reads them in an interceptor.
 

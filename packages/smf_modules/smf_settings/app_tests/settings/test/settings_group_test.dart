@@ -24,6 +24,7 @@
 // The matrix writes settings_of_app.dart next to this file, from the
 // settings screen role of the app: how many entries the screen shows,
 // which asks the function of each entry that has one.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';

@@ -20,6 +20,8 @@ import 'package:smf_contracts/smf_contracts.dart';
 import 'package:smf_flutter_cli/matrix.dart';
 import 'package:smf_flutter_cli/matrix_app_tests.dart'
     show routerWalkFile, stateBridgesFile;
+import 'package:smf_pipeline/testing.dart'
+    show RenderedApp, RenderedFile, flutterDeprecationProblems;
 import 'package:test/test.dart';
 
 /// The full names of the routes of the locations that the walk of the
@@ -157,6 +159,38 @@ void main() {
     for (final test in appTests.tests) {
       expect(appsOf(test), isNotEmpty, reason: test.directory);
     }
+  });
+
+  test(
+      'the files that the tests generate for the apps of the matrix ignore '
+      'what Flutter 3.50 deprecates of its material and cupertino libraries, '
+      'as the files of app_tests/ do', () {
+    final problems = [
+      for (final test in appTests.tests)
+        if (test.generatedFiles case final generate?)
+          for (final app in apps.where(test.appliesTo))
+            for (final problem in flutterDeprecationProblems(
+              RenderedApp([
+                for (final MapEntry(key: path, value: text)
+                    in generate(app, 'fixture_app').entries)
+                  RenderedFile(
+                    path: path,
+                    bytes: utf8.encode(text),
+                    owner: ModuleOrigin(ModuleId(nameOf(test))),
+                  ),
+              ]),
+            ))
+              '${app.name}: $problem',
+    ];
+
+    expect(
+      problems,
+      isEmpty,
+      reason: 'The matrix analyzes each app with its tests, and fails on any '
+          'issue, an info too, as flutter analyze of a user does. Give the '
+          'import that a generated file needs of package:flutter/material.dart '
+          "or package:flutter/cupertino.dart ignore: ['deprecated_member_use'].",
+    );
   });
 
   test(

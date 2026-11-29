@@ -27,6 +27,7 @@
 // expectation gives its reason, which a provider of the localization role
 // with a known bug fails the test with (brokenProviders of the fixture
 // registry).
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';

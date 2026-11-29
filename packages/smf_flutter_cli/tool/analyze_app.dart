@@ -8,8 +8,10 @@ import 'package:smf_flutter_cli/matrix.dart';
 ///
 /// CI runs it for the apps that it analyzes outside a run of the matrix: the
 /// apps of the CLI from pub.dev, and the app with every module that a job on
-/// Windows generates as a user does. So they let pass what the apps of the
-/// matrix let pass (`toleratingAnalysis`).
+/// Windows generates as a user does, in a directory whose path has letters
+/// beyond ASCII, where it takes the command of the matrix for such a
+/// directory (`matrixCommand`). Like `flutter analyze` on the machine of a
+/// user, it fails on any issue, an info too.
 Future<void> main(List<String> arguments) async {
   if (arguments.length > 1 ||
       arguments.any((argument) => argument.startsWith('-'))) {

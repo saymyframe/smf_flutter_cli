@@ -13,7 +13,7 @@ The role generates the client, and this module sends its requests over a `Dio`. 
 - A debug build logs the origin and the path of each attempt, and no token and no query.
 - A release build for Android has the `INTERNET` permission.
 
-`createDio()` in the app is where an interceptor goes, such as one of a tracing service. What it adds to a request goes to every address, so a credential goes through the token of the session or `headers:` of the call.
+`createDio()` in the app is where an interceptor goes, such as one of a tracing service. What it adds to a request goes to every address, so a credential goes through the token of the session or the header `authorization` of a call, which a redirect to another origin takes away.
 
 Several `set-cookie` values cannot be told apart in the `headers` of a response. An API with cookies reads them in an interceptor.
 

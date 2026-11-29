@@ -2891,10 +2891,14 @@ typedef _BridgeRestore = ({
   List<ImportRef> imports,
 });
 
-/// The library of Flutter with `ThemeMode`.
+/// The library of Flutter with `ThemeMode`, which Flutter 3.50 deprecates
+/// for `package:material_ui` and the apps keep, so the import ignores the
+/// deprecation, as the code that SMF generates does: the matrix analyzes
+/// the app with its tests, and that analysis fails on any issue.
 const _themeMode = ImportRef(
   'package:flutter/material.dart',
   show: ['ThemeMode'],
+  ignore: ['deprecated_member_use'],
 );
 
 /// The changes that the test of the state management role makes in an app

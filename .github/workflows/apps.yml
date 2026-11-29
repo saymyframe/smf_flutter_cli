@@ -1076,10 +1076,8 @@ jobs:
 
       # packages/smf_flutter_cli/tool/analyze_app.dart of the workspace
       # analyzes each app as the matrix analyzes its apps, with flutter
-      # analyze, and lets pass what the matrix lets pass: with Flutter 3.50,
-      # the code that gen-l10n writes into the app uses names that Flutter
-      # deprecates for package:material_ui and package:cupertino_ui, which
-      # the apps cannot use while they allow Flutter 3.44.
+      # analyze, which fails on any issue, an info too, as on the machine of
+      # a user and in the CI of the app.
       - name: Analyze and test the apps of the CLI from pub.dev, and build them for Android
         run: |
           apps="$RUNNER_TEMP/SMF apps from pub.dev"
@@ -1703,8 +1701,8 @@ jobs:
       # matrix tool generates the app with every module with the options of
       # CI, and --dart-fix after them turns the full dart fix back on.
       # packages/smf_flutter_cli/tool/analyze_app.dart analyzes the app as
-      # the matrix does, with dart analyze in this directory, and lets pass
-      # what the matrix lets pass, as in the job CLI from pub.dev.
+      # the matrix does, with dart analyze --fatal-infos in this directory,
+      # which fails on any issue, as flutter analyze of a user does.
       - name: Generate the app with every module in a directory with letters beyond ASCII
         env: *app_env
         run: |

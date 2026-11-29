@@ -39,6 +39,46 @@ Future<RenderedTemplate> _rendered({bool auth = false}) => renderTemplate(
       present: {envRole, if (auth) authRole},
     );
 
+/// The files of the role and of the session in an app with sign-in, in the
+/// mode `required`, whose names the notes and the README of the role give.
+Future<Map<String, String>> _filesWithSession() async {
+  final rest = await _rendered(auth: true);
+  final session = await renderTemplate(
+    authRole,
+    data: [
+      dataOf(
+        authRole,
+        const AuthImplementation(
+          type: TypeRef('FakeAuth', import: _fakeAuthFile),
+          create: FactoryRef('createFakeAuth', import: _fakeAuthFile),
+        ),
+        module: 'fake_auth',
+      ),
+    ],
+    choice: AuthMode.required,
+  );
+  return {...rest.files, ...session.files};
+}
+
+/// The names of the code that a text of the role for an app with sign-in
+/// gives a test that starts no session, so that its requests wait for none:
+/// the tokens of the test, or none, or a start of the session with a service
+/// of the test.
+const Map<String, List<String>> _testTokenNames = {
+  RestRole.clientFile: [
+    'RestTokens',
+    'AppRestClient.use.tokens',
+    'AppRestClient.use.noTokens',
+    'AppRestClient.use',
+  ],
+  AuthRole.sessionFile: [
+    'appSession',
+    'AppSessionController.start',
+    'AppSessionController.anonymousWait',
+  ],
+  AuthRole.serviceFile: ['AuthService'],
+};
+
 /// A provider of REST for the test app, which keeps to the contract of
 /// `RestTransport` and answers what a test puts into `FakeRest.answers`: a
 /// reply, or what the exchange does instead. Without an answer, it answers
@@ -1858,6 +1898,42 @@ DartFileIndex _calling(String path, String function, {String? target}) =>
       invocations: [IndexedInvocation(function, target: target)],
     );
 
+/// The headers that the generated [client], the code of [RestRole.clientFile],
+/// keeps to the origin they were given for: the strings of its
+/// `_originHeaders`, which a redirect to another origin takes away while every
+/// other header of the caller goes on.
+List<String> _originHeadersOf(String client) {
+  final headers = parseString(content: client)
+      .unit
+      .declarations
+      .whereType<TopLevelVariableDeclaration>()
+      .expand((declaration) => declaration.variables.variables)
+      .singleWhere((variable) => variable.name.lexeme == '_originHeaders')
+      .initializer! as ListLiteral;
+  return [
+    for (final element in headers.elements)
+      (element as SimpleStringLiteral).value,
+  ];
+}
+
+/// Fails unless [text] names [headers] as one list of inline code, in their
+/// order, such as "`authorization`, `cookie` and `proxy-authorization`", so
+/// that a reader learns which headers stay with their origin and that every
+/// other header follows a redirect. A header that the text gives elsewhere,
+/// such as an example of one that goes on, does not count.
+void _expectHeadersNamed(String text, List<String> headers, String what) {
+  expect(headers, hasLength(greaterThan(1)));
+  final named = [for (final header in headers) '`$header`'];
+  final list = '${named.take(named.length - 1).join(', ')} and ${named.last}';
+  expect(
+    text,
+    contains(list),
+    reason: '$what does not name $list, the headers that a redirect to '
+        'another origin takes away while every other header of the call goes '
+        'on, so a reader cannot tell where a credential of a call goes.',
+  );
+}
+
 void main() {
   group('the REST role', () {
     test(
@@ -3152,24 +3228,7 @@ void main() {
   group('the notes of the REST role for coding agents', () {
     late Map<String, String> files;
 
-    setUpAll(() async {
-      final rest = await _rendered(auth: true);
-      final session = await renderTemplate(
-        authRole,
-        data: [
-          dataOf(
-            authRole,
-            const AuthImplementation(
-              type: TypeRef('FakeAuth', import: _fakeAuthFile),
-              create: FactoryRef('createFakeAuth', import: _fakeAuthFile),
-            ),
-            module: 'fake_auth',
-          ),
-        ],
-        choice: AuthMode.required,
-      );
-      files = {...rest.files, ...session.files};
-    });
+    setUpAll(() async => files = await _filesWithSession());
 
     test('name what the files of the role declare', () {
       expectNamesOfCode(
@@ -3193,6 +3252,7 @@ void main() {
             'RestFailure.developerHint',
             'RestFailureReason.invalidResponse',
             'RestFailureReason.notConfigured',
+            'RestFailureReason.unknown',
             'RestCancel',
             'createRestTransport',
           ],
@@ -3216,6 +3276,16 @@ void main() {
     });
 
     test(
+        'tell a test that starts no session how its requests wait for none, '
+        'in an app with sign-in', () {
+      expectNamesOfCode(
+        agentNoteOf(restRole, when: {authRole}),
+        _testTokenNames,
+        files: files,
+      );
+    });
+
+    test(
         'say that the timeout is per attempt, name the key, and tell what a '
         'request at the start-up meets', () {
       final note = agentNoteOf(restRole).text;
@@ -3227,6 +3297,16 @@ void main() {
       expect(token, contains('`${RestRole.sessionTokensFile}`'));
       expect(token, contains('before `initAuth()` is over'));
       expect(token, contains('without a token'));
+    });
+
+    test(
+        'name each header that the client keeps to its origin, in every app '
+        'with the role', () {
+      _expectHeadersNamed(
+        agentNoteOf(restRole).text,
+        _originHeadersOf(files[RestRole.clientFile]!),
+        'The note of the role',
+      );
     });
   });
 
@@ -3266,6 +3346,32 @@ void main() {
       expect(withAuth, isNot(contains('\n\n\n')));
     });
 
+    test(
+        'tells a test that starts no session how its requests wait for none, '
+        'in an app with sign-in alone', () async {
+      expectNamesOfCodeIn(
+        await sectionWith(auth: true),
+        _testTokenNames,
+        files: await _filesWithSession(),
+      );
+      expect(await sectionWith(auth: false), isNot(contains('RestTokens')));
+    });
+
+    test(
+        'names each header that the client keeps to its origin, with sign-in '
+        'and without', () async {
+      final headers = _originHeadersOf(
+        (await _rendered()).files[RestRole.clientFile]!,
+      );
+      for (final auth in [false, true]) {
+        _expectHeadersNamed(
+          await sectionWith(auth: auth),
+          headers,
+          'The section of the README ${auth ? 'with' : 'without'} sign-in',
+        );
+      }
+    });
+
     test('gives only names that the files of the role declare', () async {
       final rest = await _rendered(auth: true);
       expectNamesOfCodeIn(
@@ -3278,6 +3384,7 @@ void main() {
             'RestFailure.developerHint',
             'RestFailure.response',
             'RestFailure.retryAfter',
+            'RestFailureReason.unknown',
             'RestCancel',
             'RestResponse.decoded',
             'AppRestClient.use',

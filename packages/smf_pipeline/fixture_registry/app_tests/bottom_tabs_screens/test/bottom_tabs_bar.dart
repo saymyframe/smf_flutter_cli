@@ -3,6 +3,7 @@
 // of the bar are private to the file of the layout, so the tests find the
 // bar where the layout puts it: in the Scaffold of the AppShell, as its
 // bottomNavigationBar.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/core/layout/app_shell.dart';
