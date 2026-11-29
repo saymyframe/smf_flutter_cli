@@ -1,7 +1,8 @@
 // tool/configure_firebase.dart of the app, run with the Dart SDK: a stand-in
 // for flutterfire_cli, activated in a pub cache of the test, notes each run and
-// writes what flutterfire writes. So the test needs no network and no knob in
-// the generated script, which finds flutterfire as on the machine of a user.
+// writes what flutterfire writes, and a stand-in for Ruby, first on the PATH,
+// answers for the gem xcodeproj. So the test needs no network and no knob in
+// the generated script, which finds both as on the machine of a user.
 @TestOn('vm')
 library;
 
@@ -10,10 +11,42 @@ import 'dart:io';
 
 import 'package:smf_contracts/smf_contracts.dart';
 import 'package:smf_firebase_core/smf_firebase_core.dart';
+import 'package:smf_firebase_core/src/preflight/xcode_project_tools.dart';
 import 'package:smf_flutter_core/smf_flutter_core.dart';
 import 'package:smf_pipeline/smf_pipeline.dart';
 import 'package:smf_pipeline/testing.dart';
 import 'package:test/test.dart';
+
+import 'support/fake_machine.dart';
+
+/// The stand-in for Ruby, a shell script. It notes its directory and its
+/// arguments, each followed by `|`, as one line for each run, and prints
+/// FAKE_XCODEPROJ for the version of the gem xcodeproj, or fails as Ruby does
+/// without the gem when that is empty.
+const _rubyStandIn = r'''
+#!/bin/sh
+{ printf '%s|' "$(pwd -P)" "$@"; printf '\n'; } >> "$FAKE_RUBY_LOG"
+if [ -z "$FAKE_XCODEPROJ" ]; then
+  echo "-e:1:in 'Kernel#require': cannot load such file -- xcodeproj (LoadError)" >&2
+  exit 1
+fi
+printf '%s' "$FAKE_XCODEPROJ"
+''';
+
+/// What the check of `smf create` asks Ruby, and so the script too.
+const _rubyQuestion = "-e|require 'xcodeproj'; print Xcodeproj::VERSION|";
+
+/// What the check of `smf create` tells of the gem xcodeproj on a Mac whose
+/// Ruby answers the question with [answer], or that has no Ruby without one.
+Future<PreflightMissing> _missingOf([SmfProcessResult? answer]) async {
+  final status = await const XcodeProjectToolsCheck().check(
+    FakeMachine(
+      executables: {if (answer != null) 'ruby': '/usr/bin/ruby'},
+      reply: (_) => answer!,
+    ),
+  );
+  return status as PreflightMissing;
+}
 
 /// The stand-in for flutterfire. It notes its arguments, the variable CI,
 /// whether it has a terminal and its directory, as one line of JSON for each
@@ -115,6 +148,7 @@ void main() {
   late String script;
   late Directory root;
   late String pubCache;
+  late String rubyDirectory;
 
   setUpAll(() async {
     const modules = [FlutterCoreModule(), FirebaseCoreModule()];
@@ -144,6 +178,15 @@ executables:
       environment: {'PUB_CACHE': pubCache},
     );
     expect(activated.exitCode, 0, reason: '${activated.stderr}');
+
+    rubyDirectory = '${root.path}/ruby';
+    if (!Platform.isWindows) {
+      final ruby = File('$rubyDirectory/ruby')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(_rubyStandIn);
+      final executable = await Process.run('chmod', ['+x', ruby.path]);
+      expect(executable.exitCode, 0, reason: '${executable.stderr}');
+    }
   });
 
   tearDownAll(() => root.deleteSync(recursive: true));
@@ -184,18 +227,30 @@ void main() {
   }
 
   /// The environment of a run in [app]: that of the test without CI, which a
-  /// runner sets, since the script sets it itself or leaves it out. A run takes
-  /// this one alone, with `includeParentEnvironment: false`.
+  /// runner sets, since the script sets it itself or leaves it out, with the
+  /// stand-in for Ruby first on the PATH, whose gem xcodeproj has the lowest
+  /// version that the script takes. A run takes this one alone, with
+  /// `includeParentEnvironment: false`.
   Map<String, String> environmentOf(
     Directory app,
     Map<String, String> others,
   ) =>
       {
         ...Platform.environment,
+        if (!Platform.isWindows)
+          'PATH': '$rubyDirectory:${Platform.environment['PATH'] ?? ''}',
         'PUB_CACHE': pubCache,
         'FAKE_FLUTTERFIRE_LOG': '${app.path}.log',
+        'FAKE_RUBY_LOG': '${app.path}.ruby.log',
+        'FAKE_XCODEPROJ': minimumXcodeprojVersion,
         ...others,
       }..remove('CI');
+
+  /// What the stand-in for Ruby noted of each run in [app].
+  List<String> rubyRunsIn(Directory app) {
+    final log = File('${app.path}.ruby.log');
+    return log.existsSync() ? log.readAsLinesSync() : const [];
+  }
 
   /// Runs the script in [app] without a terminal.
   Future<ProcessResult> runScript(
@@ -649,18 +704,184 @@ void main() {
       expect(result.stdout, isNot(contains('on a Mac')));
     });
 
-    test('on macOS, the script says nothing of a Mac', () async {
-      final app = newApp(
-        scriptText: script.replaceAll('Platform.isMacOS', 'true'),
+    test(
+        'asks Ruby nothing, so a machine without the gem xcodeproj '
+        'configures the flavor', () async {
+      final app = appElsewhere();
+
+      final result = await runScript(
+        app,
+        [dev.name, '--project=my-project'],
+        environment: {'FAKE_XCODEPROJ': ''},
       );
 
-      final result = await runScript(app, [dev.name, '--project=my-project']);
-
       expect(result.exitCode, 0, reason: '${result.stderr}');
-      expect(runsIn(app), hasLength(dev.xcodeConfigurations.length));
-      expect(result.stdout, isNot(contains('on a Mac')));
+      expect(rubyRunsIn(app), isEmpty);
+      expect(runsIn(app), hasLength(1));
     });
   });
+
+  group(
+    'on macOS',
+    () {
+      /// A new app whose script takes the system of the test for macOS.
+      Directory appOnMac() => newApp(
+            scriptText: script.replaceAll('Platform.isMacOS', 'true'),
+          );
+
+      test('the script says nothing of a Mac', () async {
+        final app = appOnMac();
+
+        final result = await runScript(
+          app,
+          [dev.name, '--project=my-project'],
+        );
+
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+        expect(runsIn(app), hasLength(dev.xcodeConfigurations.length));
+        expect(result.stdout, isNot(contains('on a Mac')));
+      });
+
+      test(
+          'asks Ruby for the gem xcodeproj once before flutterfire, as the '
+          'check of smf create does, and takes the lowest version or a newer '
+          'one', () async {
+        for (final version in [minimumXcodeprojVersion, '1.27.0', '2.0.0']) {
+          final app = appOnMac();
+
+          final result = await runScript(
+            app,
+            [dev.name, '--project=my-project'],
+            environment: {'FAKE_XCODEPROJ': version},
+          );
+
+          expect(result.exitCode, 0, reason: '$version ${result.stderr}');
+          expect(
+            rubyRunsIn(app),
+            ['${app.resolveSymbolicLinksSync()}|$_rubyQuestion'],
+            reason: version,
+          );
+          expect(runsIn(app), hasLength(dev.xcodeConfigurations.length));
+        }
+      });
+
+      test(
+          'stops before flutterfire when Ruby cannot load the gem xcodeproj, '
+          'and tells how to install it, as the check of smf create does',
+          () async {
+        final app = appOnMac();
+
+        final result = await runScript(
+          app,
+          [dev.name, '--project=my-project'],
+          environment: {'FAKE_XCODEPROJ': ''},
+        );
+
+        expect(
+          runsIn(app),
+          isEmpty,
+          reason: 'flutterfire opens the Xcode project with the gem for '
+              '--ios-build-config, and fails there with an error of Ruby',
+        );
+        expect(result.exitCode, 1);
+        final missing = await _missingOf(
+          const SmfProcessResult(
+            exitCode: 1,
+            stderr: 'cannot load such file -- xcodeproj (LoadError)',
+          ),
+        );
+        expect(result.stderr, contains(missing.instructions));
+      });
+
+      test(
+          'stops before flutterfire at an older gem xcodeproj, and names its '
+          'version', () async {
+        final app = appOnMac();
+
+        final result = await runScript(
+          app,
+          [dev.name, '--project=my-project'],
+          environment: {'FAKE_XCODEPROJ': '1.22.0'},
+        );
+
+        expect(
+          runsIn(app),
+          isEmpty,
+          reason: 'flutterfire cannot open the Xcode project of the app, '
+              'which has a Swift package, with that gem',
+        );
+        expect(result.exitCode, 1);
+        final missing = await _missingOf(
+          const SmfProcessResult(exitCode: 0, stdout: '1.22.0'),
+        );
+        expect(
+          result.stderr,
+          allOf(contains('1.22.0'), contains(missing.instructions)),
+        );
+      });
+
+      test('stops before flutterfire without Ruby', () async {
+        final app = appOnMac();
+        // A PATH without Ruby, with the chmod that dart pub global run needs
+        // to write the command of flutterfire.
+        final withoutRuby = root.createTempSync('without_ruby');
+        Link('${withoutRuby.path}/chmod').createSync('/bin/chmod');
+
+        final result = await runScript(
+          app,
+          [dev.name, '--project=my-project'],
+          environment: {'PATH': withoutRuby.path},
+        );
+
+        expect(
+          runsIn(app),
+          isEmpty,
+          reason: 'flutterfire runs Ruby to open the Xcode project',
+        );
+        expect(result.exitCode, 1);
+        expect(result.stderr, contains((await _missingOf()).instructions));
+      });
+
+      test(
+          'asks Ruby in the directory of the app, where flutterfire runs it, '
+          'also from another directory', () async {
+        final app = appOnMac();
+        final elsewhere = root.createTempSync('elsewhere');
+
+        final result = await Process.run(
+          Platform.resolvedExecutable,
+          ['${app.path}/$configureScript', dev.name, '--project=my-project'],
+          workingDirectory: elsewhere.path,
+          environment: environmentOf(app, const {}),
+          includeParentEnvironment: false,
+          stdoutEncoding: utf8,
+          stderrEncoding: utf8,
+        );
+
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+        expect(
+          rubyRunsIn(app),
+          ['${app.resolveSymbolicLinksSync()}|$_rubyQuestion'],
+        );
+      });
+
+      test('asks Ruby nothing in a run for Android alone', () async {
+        final app = appOnMac();
+
+        final result = await runScript(
+          app,
+          [dev.name, '--project=my-project', '--platforms=android'],
+          environment: {'FAKE_XCODEPROJ': ''},
+        );
+
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+        expect(rubyRunsIn(app), isEmpty);
+        expect(runsIn(app), hasLength(1));
+      });
+    },
+    skip:
+        Platform.isWindows ? 'The stand-in for Ruby is a shell script.' : null,
+  );
 
   test(
       'from another directory, runs flutterfire, the format and the hooks in '

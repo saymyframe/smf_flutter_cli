@@ -1,6 +1,7 @@
 import 'package:smf_contracts/smf_contracts.dart';
 import 'package:smf_firebase_core/src/configure.dart';
 import 'package:smf_firebase_core/src/preflight/flutterfire_cli.dart';
+import 'package:smf_firebase_core/src/preflight/xcode_project_tools.dart';
 
 /// The heading of the section of the module in the README of the app.
 const readmeHeading = 'Firebase';
@@ -23,5 +24,5 @@ Once one flavor is configured, a build of a flavor that is not fails on Android,
 
 In Xcode, select the scheme of a flavor. It builds that flavor, whatever `ios/Flutter/Generated.xcconfig` says. The scheme `Runner` takes the flavor from that file, which has none after a fresh `flutter pub get`, so `appFlavor` is `null` there and `firebaseOptionsOfFlavor` throws an `UnsupportedError`. `flutter build ios --config-only --flavor <flavor>` gives the file a flavor.
 
-The script changes the Xcode project only on macOS, and adds a build phase that runs `flutterfire` from `~/.pub-cache/bin`. So every Mac that builds the app for iOS needs the FlutterFire CLI activated, flutterfire_cli $minimumFlutterfireVersion or a later 1.x; if `dart pub global list` shows one already, skip its activation above. flutterfire needs the [Firebase CLI](https://firebase.google.com/docs/cli).
+The script changes the Xcode project only on macOS, and adds a build phase that runs `flutterfire` from `~/.pub-cache/bin`. So every Mac that builds the app for iOS needs the FlutterFire CLI activated, flutterfire_cli $minimumFlutterfireVersion or a later 1.x; if `dart pub global list` shows one already, skip its activation above. flutterfire needs the [Firebase CLI](https://firebase.google.com/docs/cli). On macOS it also needs Ruby and its gem xcodeproj $minimumXcodeprojVersion or newer, with which it changes the Xcode project, and the script checks them before it runs flutterfire: install the gem with `gem install xcodeproj`, with a Ruby version manager or, for the Ruby of macOS, with sudo.
 ''';

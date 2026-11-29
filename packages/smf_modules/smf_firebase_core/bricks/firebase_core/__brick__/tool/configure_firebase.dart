@@ -9,6 +9,8 @@
 // each needs its entry in firebase.json, so on macOS this script runs it once
 // for each. Run it again at any time: it changes nothing but the ids of the
 // build phases that flutterfire added, or moves the flavor to another project.
+// flutterfire changes the Xcode project with Ruby and its gem xcodeproj, so
+// on macOS the script checks them first.
 //
 // Then it formats the options that flutterfire wrote, and runs each Dart file
 // of tool/firebase_configured by the order of their names, for what has to
@@ -31,6 +33,10 @@ const _platforms = '{{{platforms}}}';
 
 /// The directory of what has to follow every run of flutterfire.
 const _hooks = '{{{hooks_directory}}}';
+
+/// The lowest version of the Ruby gem xcodeproj that opens the Xcode project
+/// of the app, which has a Swift package.
+const _minimumXcodeproj = '{{{minimum_xcodeproj}}}';
 
 /// What flutterfire_cli 1.4.1 takes with `--android-package-name`, as
 /// `validateAndroidPackageName` of its `lib/src/common/utils.dart` checks it.
@@ -91,9 +97,10 @@ Future<int> _configure(Directory app, List<String> arguments) async {
 
   // flutterfire changes the Xcode project only on macOS, so the runs differ
   // only there.
-  final configurations = Platform.isMacOS && ios != null
-      ? ofFlavor.configurations
-      : ofFlavor.configurations.take(1);
+  final xcode = Platform.isMacOS && ios != null;
+  if (xcode) await _checkXcodeproj(app);
+  final configurations =
+      xcode ? ofFlavor.configurations : ofFlavor.configurations.take(1);
   for (final configuration in configurations) {
     final process = await Process.start(
       Platform.resolvedExecutable,
@@ -239,6 +246,61 @@ void _checkIds(String? android, String? ios) {
       'end of a part, and at most 63 characters in one): use another org.',
     );
   }
+}
+
+/// Stops when the Ruby that flutterfire runs, that of the PATH in [app], does
+/// not load the gem xcodeproj [_minimumXcodeproj] or newer. flutterfire opens
+/// the Xcode project with it for --ios-build-config, and fails with an error
+/// of Ruby without it.
+Future<void> _checkXcodeproj(Directory app) async {
+  const install = 'install it with "gem install xcodeproj", with a Ruby '
+      'version manager or, for the Ruby of macOS, with sudo';
+  final ProcessResult result;
+  try {
+    result = await Process.run(
+      'ruby',
+      const ['-e', "require 'xcodeproj'; print Xcodeproj::VERSION"],
+      workingDirectory: app.path,
+    );
+  } on ProcessException {
+    throw const _Stop(
+      'flutterfire configure changes the Xcode project with Ruby and its gem '
+      'xcodeproj $_minimumXcodeproj or newer: install Ruby, then the gem with '
+      '"gem install xcodeproj".',
+    );
+  }
+  if (result.exitCode != 0) {
+    throw const _Stop(
+      'flutterfire configure changes the Xcode project with the Ruby gem '
+      'xcodeproj $_minimumXcodeproj or newer: $install.',
+    );
+  }
+  final version = '${result.stdout}'.trim();
+  if (_isOlder(version, _minimumXcodeproj)) {
+    throw _Stop(
+      'The Ruby gem xcodeproj is $version. flutterfire configure needs '
+      '$_minimumXcodeproj or newer to open the Xcode project of the app, which '
+      'has a Swift package: $install.',
+    );
+  }
+}
+
+/// Whether [version] comes before [minimum] by its numbers. One that does not
+/// start with a number is left for flutterfire to judge.
+bool _isOlder(String version, String minimum) {
+  List<int> numbers(String text) => [
+        for (final part in RegExp(r'^\d+(\.\d+)*').stringMatch(text)?.split('.') ??
+            const <String>[])
+          int.parse(part),
+      ];
+  final found = numbers(version);
+  final needed = numbers(minimum);
+  if (found.isEmpty) return false;
+  for (var index = 0; index < needed.length; index++) {
+    final part = index < found.length ? found[index] : 0;
+    if (part != needed[index]) return part < needed[index];
+  }
+  return false;
 }
 
 /// The project of the options of [flavor], which flutterfire wrote into
