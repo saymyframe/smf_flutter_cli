@@ -243,10 +243,15 @@ import 'package:smf_go_router/src/go_routes.dart';
 /// change of its stacks, a switch of branches included, and the router
 /// calls the listeners when another page comes on top or the page on top
 /// shows another location, with the name of the route of the page, `null`
-/// for the fallback screen and the error screen, and its location. It calls
-/// each listener on its own: what one throws keeps no other listener from
-/// hearing the screen, and reaches neither the router nor the handlers of
-/// the errors of the app; in debug mode it is printed.
+/// for the fallback screen and the error screen, and its location. An
+/// observer of the root navigator, `_RootRoutes`, keeps its routes in their
+/// order, so that a page route with a name that code shows there past the
+/// router, as a step of the onboarding shows a screen of its own, is the
+/// screen while it is above the pages of go_router, under its name and at
+/// the location of the page below it. It calls each listener on its own:
+/// what one throws keeps no other listener from hearing the screen, and
+/// reaches neither the router nor the handlers of the errors of the app;
+/// in debug mode it is printed.
 ///
 /// In the guide for coding agents, the module adds to the section of the
 /// router how its file writes a route, and, in an app with a main

@@ -1132,6 +1132,17 @@ void main() {
         screenViewsAgentNote,
         contains('the router calls `$_listener()` with each screen'),
       );
+      // A screen that code shows past the router is logged only under the
+      // name of its route, which the router role tells the listener of.
+      expect(
+        screenViewsAgentNote,
+        contains(
+          'A screen that code pushes itself with '
+          '`Navigator.of(context, rootNavigator: true)` is logged under the '
+          'name of its route too, so pass that route '
+          "`RouteSettings(name: 'my_feature.offer')` as its settings.",
+        ),
+      );
       // The two native files that turn off the screen views of Firebase
       // itself, as the test above shows.
       expect(

@@ -75,22 +75,32 @@ class Navigator extends StatefulWidget {
   const Navigator({super.key});
 }
 
-abstract class Page<T> {
+class RouteSettings {
+  const RouteSettings({this.name, this.arguments});
+
+  final String? name;
+
+  final Object? arguments;
+}
+
+abstract class Page<T> extends RouteSettings {
   const Page({
     this.key,
-    this.name,
-    this.arguments,
+    super.name,
+    super.arguments,
     this.restorationId,
   });
 
   final LocalKey? key;
 
-  final String? name;
-
-  final Object? arguments;
-
   final String? restorationId;
 }
+
+abstract class Route<T> {
+  RouteSettings get settings => const RouteSettings();
+}
+
+abstract class PageRoute<T> extends Route<T> {}
 
 class NavigatorState extends State<Navigator> {
   Future<bool> maybePop<T extends Object?>([T? result]) async => false;
@@ -110,7 +120,17 @@ class RouterConfig<T> {
   final BackButtonDispatcher? backButtonDispatcher;
 }
 
-class NavigatorObserver {}
+class NavigatorObserver {
+  NavigatorState? get navigator => null;
+
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {}
+
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {}
+
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {}
+
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {}
+}
 
 class WidgetsBinding {
   static WidgetsBinding get instance => WidgetsBinding();
@@ -303,6 +323,8 @@ class StatefulShellRoute extends RouteBase {
 
 abstract class RouteMatchBase {
   RouteBase get route;
+
+  ValueKey<String> get pageKey;
 }
 
 class RouteMatch extends RouteMatchBase {
@@ -311,6 +333,7 @@ class RouteMatch extends RouteMatchBase {
   @override
   final GoRoute route;
 
+  @override
   final ValueKey<String> pageKey;
 }
 
@@ -328,10 +351,13 @@ class ImperativeRouteMatch extends RouteMatch {
 }
 
 class ShellRouteMatch extends RouteMatchBase {
-  ShellRouteMatch(this.route);
+  ShellRouteMatch(this.route, this.pageKey);
 
   @override
   final RouteBase route;
+
+  @override
+  final ValueKey<String> pageKey;
 
   final List<RouteMatchBase> matches = const [];
 }

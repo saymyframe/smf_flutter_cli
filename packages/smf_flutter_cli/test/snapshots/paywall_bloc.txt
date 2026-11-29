@@ -3158,7 +3158,7 @@ final class _GoAppRouter implements AppRouter, AppNavigator {
   @override
   late final GoRouter config = _GoRouter(
     initialLocation: '/',
-    observers: _observers(),
+    observers: [..._observers(), _rootRoutes],
     errorPageBuilder: _notFound,
     redirect: (context, state) =>
         _redirect(state.topRoute?.name, '${state.uri}'),
@@ -3184,9 +3184,15 @@ final class _GoAppRouter implements AppRouter, AppNavigator {
     own: _own,
   )..routerDelegate.addListener(_pagesChanged);
 
-  /// The key of the page on top and its location, as the listeners of the
-  /// screen last heard of them.
-  (LocalKey?, String)? _screen;
+  /// The screen as the listeners of the screen last heard of it: the key
+  /// of the page on top and its location, or a page route with a name that
+  /// code shows over the pages of go_router on the root navigator, whatever
+  /// location the page below it shows.
+  Object? _screen;
+
+  /// The routes of the root navigator, for the page routes with a name
+  /// that code shows there past the router.
+  late final _RootRoutes _rootRoutes = _RootRoutes(_routesChanged);
 
   /// The pages that pushes showed, by their keys, as the router last saw
   /// them among the pages of go_router.
@@ -3620,6 +3626,13 @@ final class _GoAppRouter implements AppRouter, AppNavigator {
   /// as that of the configuration leaves pushed pages out. The error screen
   /// of go_router has no route match, or, for a location pushed in error, a
   /// route without a name.
+  ///
+  /// A page route with a name that code shows on the root navigator over
+  /// the pages of go_router, such as the screen of a step of the
+  /// onboarding, is the screen while it is there, under its name and at
+  /// the location of the page below it. The delegate of go_router notifies
+  /// before the navigator has the pages that it changed, so a page that
+  /// left go_router is on its way out.
   void _showScreen() {
     final configuration = config.routerDelegate.currentConfiguration;
     final top = configuration.lastOrNull;
@@ -3627,12 +3640,22 @@ final class _GoAppRouter implements AppRouter, AppNavigator {
       ImperativeRouteMatch(:final matches) => matches.uri.toString(),
       _ => configuration.uri.toString(),
     };
-    final screen = (top?.pageKey, location);
+    final named = _rootRoutes.namedOver({
+      for (final page in configuration.matches) page.pageKey,
+    });
+    final screen = named ?? (top?.pageKey, location);
     if (screen == _screen) return;
     _screen = screen;
     for (final listener in _screenListeners) {
-      _callAlone(listener, top?.route.name, location);
+      _callAlone(listener, named?.settings.name ?? top?.route.name, location);
     }
+  }
+
+  /// Tells the listeners of the screen about a page route with a name that
+  /// comes on top of the root navigator or leaves it; see [_RootRoutes].
+  void _routesChanged() {
+    if (_muted) return;
+    _showScreen();
   }
 }
 
@@ -3664,6 +3687,92 @@ void _callAlone(
       debugPrint('A listener of the screen failed: $error');
     }
   }
+}
+
+/// The routes of the navigator at the root of the app, in their order, as
+/// they come and go.
+///
+/// A page route with a name that code shows there past the router, as a
+/// step of the onboarding shows a screen of its own with
+/// `Navigator.of(context, rootNavigator: true)`, is a screen that the user
+/// sees while it is above the pages of the router. A dialog, and a route
+/// without a name, are no screens: the screen below them stays.
+final class _RootRoutes extends NavigatorObserver {
+  /// Creates the observer, which calls [_changed] after each change of the
+  /// routes.
+  _RootRoutes(this._changed);
+
+  final void Function() _changed;
+
+  /// The routes of [_of], the one on top last.
+  final List<Route<Object?>> _routes = [];
+
+  /// The navigator whose routes [_routes] are.
+  NavigatorState? _of;
+
+  /// The page route with a name on top of the root navigator above the
+  /// pages of the router, whose keys are [pages], or `null` while a page of
+  /// the router is the screen. A page that is not among [pages] is on its
+  /// way out.
+  Route<Object?>? namedOver(Set<LocalKey?> pages) {
+    for (final route in _routes.reversed) {
+      final settings = route.settings;
+      if (settings is Page<Object?>) {
+        if (pages.contains(settings.key)) return null;
+      } else if (_isNamed(route)) {
+        return route;
+      }
+    }
+    return null;
+  }
+
+  /// Whether [route] is a page route with a name that code shows past the
+  /// router, which has no page.
+  static bool _isNamed(Route<Object?> route) =>
+      route.settings is! Page<Object?> &&
+      route is PageRoute &&
+      route.settings.name != null;
+
+  /// Makes [change] to the routes, which start anew on a new navigator, as
+  /// when the root of the app is built anew. It tells of the change only
+  /// while a page route with a name is among the routes, or was before it:
+  /// no other change of the routes changes the screen, which the router
+  /// follows through its pages.
+  void _change(void Function(List<Route<Object?>> routes) change) {
+    if (!identical(navigator, _of)) {
+      _of = navigator;
+      _routes.clear();
+    }
+    final named = _routes.any(_isNamed);
+    change(_routes);
+    if (named || _routes.any(_isNamed)) _changed();
+  }
+
+  @override
+  void didPush(Route<Object?> route, Route<Object?>? previousRoute) => _change(
+    (routes) => routes.insert(
+      previousRoute == null ? 0 : routes.indexOf(previousRoute) + 1,
+      route,
+    ),
+  );
+
+  @override
+  void didPop(Route<Object?> route, Route<Object?>? previousRoute) =>
+      _change((routes) => routes.remove(route));
+
+  @override
+  void didRemove(Route<Object?> route, Route<Object?>? previousRoute) =>
+      _change((routes) => routes.remove(route));
+
+  @override
+  void didReplace({Route<Object?>? newRoute, Route<Object?>? oldRoute}) =>
+      _change((routes) {
+        final index = oldRoute == null ? -1 : routes.indexOf(oldRoute);
+        if (index >= 0) routes.removeAt(index);
+        if (newRoute != null) {
+          routes.insert(index < 0 ? routes.length : index, newRoute);
+        }
+      });
 }
 
 /// The page of go_router for a location that it cannot show, one that no

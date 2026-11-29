@@ -84,7 +84,9 @@ const routerRole = RouterRole._();
 /// - calls every factory of [observers] for each navigator it creates;
 /// - calls the listeners of [screenListeners] each time the screen the user
 ///   sees changes, each on its own, so that a listener that throws keeps no
-///   other from hearing the screen;
+///   other from hearing the screen. A page route with a name that code
+///   shows on its root navigator past the router is such a screen too, so
+///   the provider watches the routes of that navigator;
 /// - imports screens with a prefix of its own and does not name its router
 ///   class `AppRouter`;
 /// - creates `config` once.
@@ -577,17 +579,28 @@ final class RouterRole extends Role<RoutesData> {
   /// `(route, location) => debugPrint('$location: $route')`: functions of
   /// the type `void Function(String? route, String location)`.
   ///
-  /// The screen the user sees is the page of the router on top of the app;
-  /// a page shown past the router, such as with `Navigator.push`, and a
-  /// dialog are not pages of the router. A provider calls every listener
-  /// once for each change of it, a switch to another branch of the main
+  /// The screen the user sees is the page of the router on top of the app,
+  /// or a page route with a name that code shows past the router on the
+  /// navigator at the root of the app, while it is above the pages of the
+  /// router: a `PageRoute` whose `RouteSettings` have a name, such as the
+  /// screen of its own that a step of the onboarding shows with
+  /// `Navigator.of(context, rootNavigator: true)`. A popup route, such as a
+  /// dialog or a sheet, a route without a name, and a route on another
+  /// navigator, such as that of a branch of the main navigation, are no
+  /// screens: the screen below them stays. So the code of a module gives
+  /// each page route that it creates settings with a name (the structural
+  /// rule `router.page_route_names`). A provider calls every listener once
+  /// for each change of the screen, a switch to another branch of the main
   /// navigation, such as another tab, included:
   /// - when the app shows its first screen;
   /// - when another page comes on top, such as a page that a navigation
   ///   shows, a page that shows again as the pages above it close, or the
   ///   page of the branch of the main navigation that the user selects;
   /// - when the page on top shows another location, such as the same route
-  ///   with other values of its parameters.
+  ///   with other values of its parameters;
+  /// - when a page route with a name comes on top of the pages of the
+  ///   router, and when the screen below it shows again as it closes, also
+  ///   when code removes it from below a dialog.
   ///
   /// It does not call them for the pages that a navigation puts below the
   /// one on top, such as the parents of a route that `go()` shows, and
@@ -595,8 +608,8 @@ final class RouterRole extends Role<RoutesData> {
   /// for a navigation that leaves the page on top as it is. So the
   /// listeners hear of the back button of the system, which closes the
   /// route on top of the innermost navigator, only when it closes a page of
-  /// the router: when it closes a dialog, the page below it stays the
-  /// screen the user sees.
+  /// the router or a page route with a name: when it closes a dialog, the
+  /// screen below it stays the screen the user sees.
   ///
   /// Nor does a provider call them for a page that is on top only while it
   /// does what the guards of the routes answer (see [guardedNavigation]),
@@ -612,7 +625,8 @@ final class RouterRole extends Role<RoutesData> {
   /// a screen that is not a route of a module, the route is `null`, and the
   /// location is still that of the screen: `/` for the fallback screen of
   /// the app entry, and for the error screen of the router, the location it
-  /// could not show.
+  /// could not show. For a page route with a name, the route is that name,
+  /// and the location is that of the page of the router below it.
   ///
   /// A provider may call the listeners while the app builds, such as for
   /// its first screen, so a listener only takes note of the screen: it does
@@ -802,6 +816,17 @@ final class RouterRole extends Role<RoutesData> {
               'layout role, the destinations that its main navigation '
               'shows.',
           check: _checkDestinationsShown,
+        ),
+        StructuralRule(
+          id: 'router.page_route_names',
+          description: 'Every page route of Flutter that the code in lib/ '
+              'of a module or of the template of a role creates, a '
+              'MaterialPageRoute, a CupertinoPageRoute or a PageRouteBuilder, '
+              'has settings, so that, shown with a name on the navigator at '
+              'the root of the app, it is a screen that the listeners of the '
+              'screen hear of. The pages of a provider of the role are its '
+              'own.',
+          check: _checkPageRouteNames,
         ),
       ];
 

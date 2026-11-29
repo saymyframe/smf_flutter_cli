@@ -68,14 +68,18 @@ const onboardingScreenRole = OnboardingScreenRole._();
 /// of the routes keeps the user on the onboarding. It pushes a route
 /// without a page on the navigator at the root of the app, with
 /// `Navigator.of(context, rootNavigator: true)`, and its future completes
-/// once that route is popped. Such a route stays over the onboarding while
-/// the guards of the routes notify, also when one of them starts or stops
-/// allowing, as long as the router keeps the page below it: the router
-/// leaves the routes without a page over its pages as they are when the
-/// guards answer nothing (see [RouterRole.guardedNavigation]), and the
-/// onboarding does not take it away either. A guard that keeps the user
-/// from the page below it, such as a gate that stops allowing, takes the
-/// route away with that page.
+/// once that route is popped. The route is a page route with a name in its
+/// `RouteSettings`, such as the full name of the route of the module that
+/// shows the same screen, under which the listeners of the screen of the
+/// router hear of it (see [RouterRole.screenListeners]), as the structural
+/// rule `router.page_route_names` asks. Such a route stays over the
+/// onboarding while the guards of the routes notify, also when one of them
+/// starts or stops allowing, as long as the router keeps the page below
+/// it: the router leaves the routes without a page over its pages as they
+/// are when the guards answer nothing (see [RouterRole.guardedNavigation]),
+/// and the onboarding does not take it away either. A guard that keeps the
+/// user from the page below it, such as a gate that stops allowing, takes
+/// the route away with that page.
 ///
 /// The contract harness checks the functions of the steps (the rule
 /// `onboarding_screen.step_functions`) and that the provider reads the
@@ -511,7 +515,7 @@ String? _fileOf(FunctionRef function) =>
 /// provider.
 final String _agentNote = '''
 - The onboarding shows the steps of `${OnboardingScreenRole.appOnboardingSteps}` in `${OnboardingScreenRole.stepsFile}`, each on a page of its own, in the order of the list. A step is an `${OnboardingScreenRole.step.name}`: an `icon`, a `title`, a `text`, the label of its `action` and the function `run` that the action calls. Its `later` is the label of a button that goes on without calling `run`, and the onboarding leaves the step out when its `showIf` returns `false` as the onboarding opens.
-- To add a step, add an `${OnboardingScreenRole.step.name}` to `${OnboardingScreenRole.appOnboardingSteps}`. Its labels, `run` and `showIf` are top-level functions, so that the list stays `const`: a label takes a `BuildContext` and returns the text, `run` takes the `BuildContext` of the onboarding screen and returns a `Future`, and `showIf` returns a `bool` at once. The onboarding goes on once the future of `run` completes. A `run` that shows a screen of its own over the onboarding pushes it with `Navigator.of(context, rootNavigator: true)` and completes once that screen is closed. Show a label with `step.title(context)` in the `build` of the widget that shows it, and do not keep what it returned: the text follows the language of the app.
+- To add a step, add an `${OnboardingScreenRole.step.name}` to `${OnboardingScreenRole.appOnboardingSteps}`. Its labels, `run` and `showIf` are top-level functions, so that the list stays `const`: a label takes a `BuildContext` and returns the text, `run` takes the `BuildContext` of the onboarding screen and returns a `Future`, and `showIf` returns a `bool` at once. The onboarding goes on once the future of `run` completes. A `run` that shows a screen of its own over the onboarding pushes it with `Navigator.of(context, rootNavigator: true)` and completes once that screen is closed. Give that route a name: pass it `RouteSettings(name: 'my_feature.offer')` as its settings, and the router tells the listeners of the screen, such as analytics, of the screen under that name. Show a label with `step.title(context)` in the `build` of the widget that shows it, and do not keep what it returned: the text follows the language of the app.
 - Skipping the onboarding skips its steps. So the app does not rely on `run` alone for what a step does, such as asking for a permission: the code that needs it calls the same function too.
 ''';
 
