@@ -1898,6 +1898,42 @@ DartFileIndex _calling(String path, String function, {String? target}) =>
       invocations: [IndexedInvocation(function, target: target)],
     );
 
+/// The headers that the generated [client], the code of [RestRole.clientFile],
+/// keeps to the origin they were given for: the strings of its
+/// `_originHeaders`, which a redirect to another origin takes away while every
+/// other header of the caller goes on.
+List<String> _originHeadersOf(String client) {
+  final headers = parseString(content: client)
+      .unit
+      .declarations
+      .whereType<TopLevelVariableDeclaration>()
+      .expand((declaration) => declaration.variables.variables)
+      .singleWhere((variable) => variable.name.lexeme == '_originHeaders')
+      .initializer! as ListLiteral;
+  return [
+    for (final element in headers.elements)
+      (element as SimpleStringLiteral).value,
+  ];
+}
+
+/// Fails unless [text] names [headers] as one list of inline code, in their
+/// order, such as "`authorization`, `cookie` and `proxy-authorization`", so
+/// that a reader learns which headers stay with their origin and that every
+/// other header follows a redirect. A header that the text gives elsewhere,
+/// such as an example of one that goes on, does not count.
+void _expectHeadersNamed(String text, List<String> headers, String what) {
+  expect(headers, hasLength(greaterThan(1)));
+  final named = [for (final header in headers) '`$header`'];
+  final list = '${named.take(named.length - 1).join(', ')} and ${named.last}';
+  expect(
+    text,
+    contains(list),
+    reason: '$what does not name $list, the headers that a redirect to '
+        'another origin takes away while every other header of the call goes '
+        'on, so a reader cannot tell where a credential of a call goes.',
+  );
+}
+
 void main() {
   group('the REST role', () {
     test(
@@ -3216,6 +3252,7 @@ void main() {
             'RestFailure.developerHint',
             'RestFailureReason.invalidResponse',
             'RestFailureReason.notConfigured',
+            'RestFailureReason.unknown',
             'RestCancel',
             'createRestTransport',
           ],
@@ -3260,6 +3297,16 @@ void main() {
       expect(token, contains('`${RestRole.sessionTokensFile}`'));
       expect(token, contains('before `initAuth()` is over'));
       expect(token, contains('without a token'));
+    });
+
+    test(
+        'name each header that the client keeps to its origin, in every app '
+        'with the role', () {
+      _expectHeadersNamed(
+        agentNoteOf(restRole).text,
+        _originHeadersOf(files[RestRole.clientFile]!),
+        'The note of the role',
+      );
     });
   });
 
@@ -3310,6 +3357,21 @@ void main() {
       expect(await sectionWith(auth: false), isNot(contains('RestTokens')));
     });
 
+    test(
+        'names each header that the client keeps to its origin, with sign-in '
+        'and without', () async {
+      final headers = _originHeadersOf(
+        (await _rendered()).files[RestRole.clientFile]!,
+      );
+      for (final auth in [false, true]) {
+        _expectHeadersNamed(
+          await sectionWith(auth: auth),
+          headers,
+          'The section of the README ${auth ? 'with' : 'without'} sign-in',
+        );
+      }
+    });
+
     test('gives only names that the files of the role declare', () async {
       final rest = await _rendered(auth: true);
       expectNamesOfCodeIn(
@@ -3322,6 +3384,7 @@ void main() {
             'RestFailure.developerHint',
             'RestFailure.response',
             'RestFailure.retryAfter',
+            'RestFailureReason.unknown',
             'RestCancel',
             'RestResponse.decoded',
             'AppRestClient.use',
