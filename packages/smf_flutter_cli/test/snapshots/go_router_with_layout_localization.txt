@@ -77,6 +77,25 @@ Format only `lib/` and `test/`: `dart format .` also formats what Flutter writes
 - The entitlements of the iOS app, such as Push Notifications or Sign in with Apple, are in `ios/Runner/Runner.entitlements`. Every build configuration of the Runner target signs with this file, even while it is empty. The Signing & Capabilities tab of Xcode edits the same file.
 - Each flavor is in `productFlavors` of `android/app/build.gradle.kts`, and on iOS in `ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme` and in the build configurations `Debug-<flavor>`, `Profile-<flavor>` and `Release-<flavor>` of `ios/Runner.xcodeproj/project.pbxproj`. Change both places together. A new setting of the Runner target goes into each of its twelve build configurations.
 
+## Router
+
+- Navigate with `context.nav.<feature>.<route>(...)`, never with the package of the router. It returns a `NavLink`, whose `go()`, `push<T>()` and `replace()` show the location. In `context.nav` both names are in lowerCamelCase; elsewhere `<feature>` is the id of the feature.
+- A route is in three places, which agree on its name, `<feature>.<route>`, and on its path, which starts with `/<feature>`:
+  1. its screen, a widget in `lib/features/<feature>/` whose `const` constructor takes each value of the route as a named parameter;
+  2. `lib/core/router/navigation.dart`: its location class, which extends the sealed `AppLocation` with its `routeName`, its `path` and, below another route, its `parent`, and a method that returns its `NavLink` in the class of the routes of its feature. `AppNav` returns that class from a getter with the name of the feature, and both classes pass on the `BuildContext` that `NavLink` takes;
+  3. the route itself, where the provider of the router declares its routes.
+- A value of a route is a `String`, an `int`, a `double` or a `bool`, from a `:<name>` segment of its path or from the query.
+- `appRouter` of `lib/core/router/app_router.dart` is the one router of the app: create no other.
+- `NotFoundScreen` in `lib/core/router/not_found_screen.dart` is the page that the router shows for a location that it cannot show, such as a link to a page that the app does not have. Change its look there, and keep its `const` constructor without arguments. `appRouter.navigatorOf(context).goToStart()` shows the screen that the app starts on, as `go()` shows a location.
+
+With `go_router`:
+
+- `lib/core/router/app_router_factory.dart` has the one `GoRouter` of the app. A route is a `GoRoute` in its `routes`, or in the `routes` of its parent: `path` is the full path of a top-level route and the path from its parent otherwise, and `name` is `<feature>.<route>`. Its `pageBuilder` shows the screen on the `MaterialPage` of `_page`, as in `_page(state, const MyScreen())`. Never give a route a `builder`, for which go_router picks the page by the class of the root of the app and may give one with no transition. The values of a route come from `state.pathParameters` and `state.uri.queryParameters`. Parse one that is not a `String` with `tryParse`, and throw a `GoException` in the `redirect` of the route when a required value is missing or does not parse, so that the router shows its error screen.
+- The app opens at `initialLocation`, and the route `/` leads to the same screen: change both together.
+- To follow the screen that the user sees, add a function to `_screenListeners`.
+
+- The app has no destination yet, so that file has no main navigation. For the first one, add after the route `/` a `StatefulShellRoute.indexedStack` with `notifyRootObserver: false`, a `StatefulShellBranch` with `observers: _observers()` for each destination, and a `pageBuilder` that returns the page of `_page` with `AppShell`, which gets `appDestinations` of `lib/core/layout/destination.dart`, `shell.currentIndex`, `shell.goBranch` and `shell` as its `body`. Then make `push()` and `replace()` throw a `StateError` for a location in the main navigation while a page is shown over it. go_router keeps the pages of the branches with that route, for as long as one of its pages is in the widget tree. So create the route in a function and keep the routes in a `ValueNotifier<RoutingConfig>`. The constructor of `_GoRouter` then takes that notifier in place of the routes and passes it on to `GoRouter.routingConfig`. Put a new route from that function into the notifier each time the main navigation leaves the pages of the router. go_router then matches its location again without the redirects of the routes, so call `restore()` with the pages that it had if they changed.
+
 ## Layout
 
 - `AppShell` of `lib/core/layout/app_shell.dart` only shows the main navigation around the screen of the selected destination. The router creates it, with its `destinations`, `currentIndex`, `onSelect` and `body`, and keeps the stack of each destination, so keep these parameters. Without destinations, the router creates no `AppShell`.
@@ -115,25 +134,6 @@ With `shared_preferences`:
 - A number is read only as the type that it was saved as: `getDouble()` returns `null` for a key with an `int`, and `getInt()` for a key with a `double`.
 - In a test that runs `bootstrap()`, first set `SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty()`. Without it, opening the preferences throws. Both names are from the package `shared_preferences_platform_interface`: add it as a dev dependency.
 - `pubspec.yaml` keeps `shared_preferences_android` at 2.5.2 or later. With 2.5.0 and 2.5.1, a release build fails to open the preferences on Android, because R8 renames Kotlin classes that the package looks up by name. Before you change the constraint, check that a release build of the app starts on Android.
-
-## Router
-
-- Navigate with `context.nav.<feature>.<route>(...)`, never with the package of the router. It returns a `NavLink`, whose `go()`, `push<T>()` and `replace()` show the location. In `context.nav` both names are in lowerCamelCase; elsewhere `<feature>` is the id of the feature.
-- A route is in three places, which agree on its name, `<feature>.<route>`, and on its path, which starts with `/<feature>`:
-  1. its screen, a widget in `lib/features/<feature>/` whose `const` constructor takes each value of the route as a named parameter;
-  2. `lib/core/router/navigation.dart`: its location class, which extends the sealed `AppLocation` with its `routeName`, its `path` and, below another route, its `parent`, and a method that returns its `NavLink` in the class of the routes of its feature. `AppNav` returns that class from a getter with the name of the feature, and both classes pass on the `BuildContext` that `NavLink` takes;
-  3. the route itself, where the provider of the router declares its routes.
-- A value of a route is a `String`, an `int`, a `double` or a `bool`, from a `:<name>` segment of its path or from the query.
-- `appRouter` of `lib/core/router/app_router.dart` is the one router of the app: create no other.
-- `NotFoundScreen` in `lib/core/router/not_found_screen.dart` is the page that the router shows for a location that it cannot show, such as a link to a page that the app does not have. Change its look there, and keep its `const` constructor without arguments. `appRouter.navigatorOf(context).goToStart()` shows the screen that the app starts on, as `go()` shows a location.
-
-With `go_router`:
-
-- `lib/core/router/app_router_factory.dart` has the one `GoRouter` of the app. A route is a `GoRoute` in its `routes`, or in the `routes` of its parent: `path` is the full path of a top-level route and the path from its parent otherwise, and `name` is `<feature>.<route>`. Its `pageBuilder` shows the screen on the `MaterialPage` of `_page`, as in `_page(state, const MyScreen())`. Never give a route a `builder`, for which go_router picks the page by the class of the root of the app and may give one with no transition. The values of a route come from `state.pathParameters` and `state.uri.queryParameters`. Parse one that is not a `String` with `tryParse`, and throw a `GoException` in the `redirect` of the route when a required value is missing or does not parse, so that the router shows its error screen.
-- The app opens at `initialLocation`, and the route `/` leads to the same screen: change both together.
-- To follow the screen that the user sees, add a function to `_screenListeners`.
-
-- The app has no destination yet, so that file has no main navigation. For the first one, add after the route `/` a `StatefulShellRoute.indexedStack` with `notifyRootObserver: false`, a `StatefulShellBranch` with `observers: _observers()` for each destination, and a `pageBuilder` that returns the page of `_page` with `AppShell`, which gets `appDestinations` of `lib/core/layout/destination.dart`, `shell.currentIndex`, `shell.goBranch` and `shell` as its `body`. Then make `push()` and `replace()` throw a `StateError` for a location in the main navigation while a page is shown over it. go_router keeps the pages of the branches with that route, for as long as one of its pages is in the widget tree. So create the route in a function and keep the routes in a `ValueNotifier<RoutingConfig>`. The constructor of `_GoRouter` then takes that notifier in place of the routes and passes it on to `GoRouter.routingConfig`. Put a new route from that function into the notifier each time the main navigation leaves the pages of the router. go_router then matches its location again without the redirects of the routes, so call `restore()` with the pages that it had if they changed.
 === CLAUDE.md (role:app_entry) ===
 @AGENTS.md
 === README.md (flutter_core) ===

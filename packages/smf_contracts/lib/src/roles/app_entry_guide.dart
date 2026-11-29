@@ -182,10 +182,18 @@ final RegExp _opensFence = RegExp(r'^ {0,3}(`{3,}(?=[^`]*$)|~{3,})');
   return (lines: lines, open: closing != null);
 }
 
-/// Each section under its heading, after an empty line: the section of the
-/// app entry first, then the others in the order of their headings.
+/// Each section under its heading, after an empty line: those of the roles
+/// of [AppEntryRole.agentSectionsFirst] first, in its order, then the
+/// others in the order of their headings.
 String _renderAgentSections(List<MapEntry<String, AgentNote>> entries) {
-  int rank(String heading) => heading == appEntryRole.description ? 0 : 1;
+  final first = [
+    for (final role in AppEntryRole.agentSectionsFirst) role.description,
+  ];
+  int rank(String heading) {
+    final index = first.indexOf(heading);
+    return index < 0 ? first.length : index;
+  }
+
   final sections = [...entries]..sort((a, b) {
       final byRank = rank(a.key).compareTo(rank(b.key));
       return byRank != 0 ? byRank : a.key.compareTo(b.key);

@@ -789,14 +789,15 @@ final class AppEntryRole extends Role<NoDsl> {
   /// the same heading. A module without a role has a heading of its own.
   ///
   /// The sections follow the introduction of the guide as `## <heading>`
-  /// sections: that of this role first, then the others in the order of
-  /// their headings. A section has the notes of the roles first, then the
-  /// others in the order of the ids of their contributors, each once, with
-  /// an empty line between two notes. So replacing the provider of a role
-  /// changes only its own note. The socket does not follow the order edges
-  /// of its contributors (see [SocketKind.followsOrderEdges]): a role in
-  /// the [Contribution.when] of a note adds no edge, so no note can make
-  /// the app impossible to generate.
+  /// sections: those of the roles of [agentSectionsFirst] first, in its
+  /// order, then the others in the order of their headings. A section has
+  /// the notes of the roles first, then the others in the order of the ids
+  /// of their contributors, each once, with an empty line between two
+  /// notes. So replacing the provider of a role changes only its own note.
+  /// The socket does not follow the order edges of its contributors (see
+  /// [SocketKind.followsOrderEdges]): a role in the [Contribution.when] of
+  /// a note adds no edge, so no note can make the app impossible to
+  /// generate.
   ///
   /// A heading is one line without spaces around it. A note has text,
   /// starts neither a title nor a section, with a line that starts with
@@ -827,6 +828,29 @@ final class AppEntryRole extends Role<NoDsl> {
       followsOrderEdges: false,
     ),
   );
+
+  /// The roles whose sections open the guide for coding agents
+  /// ([agentSections]), in this order: this role, then the roles that most
+  /// changes of the app touch, such as a new screen with its route, its
+  /// place in the main navigation, its state, the services that its state
+  /// takes, its texts, its look and the values that it reads. The sections
+  /// of the other roles and of the modules follow them, in the order of
+  /// their headings.
+  ///
+  /// An agent may read only the start of the guide, as Codex reads only
+  /// its first 32 KiB unless its configuration says otherwise. So these
+  /// sections come first whatever the headings of the others, and
+  /// replacing the provider of a role moves no section.
+  static const agentSectionsFirst = <Role>[
+    appEntryRole,
+    routerRole,
+    layoutRole,
+    stateManagementRole,
+    diRole,
+    localizationRole,
+    themeRole,
+    envRole,
+  ];
 
   @override
   String get id => 'app_entry';
