@@ -1,3 +1,15 @@
+## 0.8.0
+
+> Note: This release has breaking changes.
+
+ - **FIX**(flutter_core): build for Android with Gradle 9.5.0, the Android Gradle plugin 9.3.1 and Kotlin 2.4.20, which Flutter 3.50 builds without a warning ([#368](https://github.com/saymyframe/smf_flutter_cli/issues/368)). ([cacf1e93](https://github.com/saymyframe/smf_flutter_cli/commit/cacf1e9341e556a6a1326061bc3fbcef6196c9c2))
+ - **FIX**(contracts,pipeline,flutter_core): keep a new app on one Material library on Flutter 3.50, and analyze-clean whatever supported Flutter generated it ([#358](https://github.com/saymyframe/smf_flutter_cli/issues/358)). ([996f1df7](https://github.com/saymyframe/smf_flutter_cli/commit/996f1df750c0242cd5e90f7a51ff7c4fb436e03c))
+ - **FIX**(flutter_core): warn of a Flutter 3.44 whose second release build or whose build with Xcode 27 is known to break ([#362](https://github.com/saymyframe/smf_flutter_cli/issues/362)). ([58c22935](https://github.com/saymyframe/smf_flutter_cli/commit/58c229354bc5997732ffa47ef81dd2d14baa38f6))
+ - **DOCS**(flutter_core): say which commands of flutter give Generated.xcconfig a flavor. ([87dd0b25](https://github.com/saymyframe/smf_flutter_cli/commit/87dd0b255a69df3454a180a567ccedc134eb5e3f))
+ - **BREAKING** **FIX**(google_sign_in): check the iOS setup before the Google Sign-In SDK can stop the app ([#325](https://github.com/saymyframe/smf_flutter_cli/issues/325)). ([1d7b7b55](https://github.com/saymyframe/smf_flutter_cli/commit/1d7b7b557780b120fe1d372dcae07f59752d7a61))
+ - **BREAKING** **FIX**(contracts): an app whose start-up fails shows why ([#322](https://github.com/saymyframe/smf_flutter_cli/issues/322)). ([8cd18447](https://github.com/saymyframe/smf_flutter_cli/commit/8cd18447a2950e230c127b9568a2eec8fcd1f3f1))
+ - **BREAKING** **FEAT**(contracts): show a not-found screen of the router role in the language of the app ([#326](https://github.com/saymyframe/smf_flutter_cli/issues/326)). ([0d5c065c](https://github.com/saymyframe/smf_flutter_cli/commit/0d5c065c249124a5b2ca9d9f709116407a75d023))
+
 ## 0.7.1
 
  - **FIX**(flutter_core): build for Android with Gradle 9.3.1 and the Android Gradle plugin 9.1.1, which Flutter 3.50 asks for at least ([#329](https://github.com/saymyframe/smf_flutter_cli/issues/329)). ([b4252617](https://github.com/saymyframe/smf_flutter_cli/commit/b42526172d6474a16476aa202d1de9be6fc8dd4e))

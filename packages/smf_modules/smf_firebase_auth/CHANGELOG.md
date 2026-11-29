@@ -1,3 +1,7 @@
+## 0.7.1
+
+ - **FIX**(firebase_auth): write the URL scheme of Google after every run of flutterfire ([#320](https://github.com/saymyframe/smf_flutter_cli/issues/320)). ([af85ccdd](https://github.com/saymyframe/smf_flutter_cli/commit/af85ccdd227bdf2cba58c29237ac65450dfb00e9))
+
 ## 0.7.0
 
 > Note: This release has breaking changes.

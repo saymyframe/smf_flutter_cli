@@ -1,3 +1,7 @@
+## 0.8.1
+
+ - Update a dependency to the latest release.
+
 ## 0.8.0
 
  - **FIX**(github_actions): name the build job without an expression ([#312](https://github.com/saymyframe/smf_flutter_cli/issues/312)). ([1b8d9d57](https://github.com/saymyframe/smf_flutter_cli/commit/1b8d9d57ca1354705b31fd63ae4d5676f72463a4))

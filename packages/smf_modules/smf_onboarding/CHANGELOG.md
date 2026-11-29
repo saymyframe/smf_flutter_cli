@@ -1,3 +1,12 @@
+## 0.7.0
+
+> Note: This release has breaking changes.
+
+ - **FIX**(onboarding): let the button below the pages act only on the page that the user sees, and run the action of a step once ([#369](https://github.com/saymyframe/smf_flutter_cli/issues/369)). ([756323a3](https://github.com/saymyframe/smf_flutter_cli/commit/756323a3dd4915ac88dec0c8bdd7e7784f34ff7c))
+ - **FIX**(contracts,pipeline,flutter_core): keep a new app on one Material library on Flutter 3.50, and analyze-clean whatever supported Flutter generated it ([#358](https://github.com/saymyframe/smf_flutter_cli/issues/358)). ([996f1df7](https://github.com/saymyframe/smf_flutter_cli/commit/996f1df750c0242cd5e90f7a51ff7c4fb436e03c))
+ - **FEAT**(contracts): give the state manager the values of remote config and whether the onboarding is finished, and check the bridges in running apps ([#347](https://github.com/saymyframe/smf_flutter_cli/issues/347)). ([586af5c0](https://github.com/saymyframe/smf_flutter_cli/commit/586af5c0172cf049887e1c38edd0a136d96ddf9c))
+ - **BREAKING** **FIX**(contracts): an app whose start-up fails shows why ([#322](https://github.com/saymyframe/smf_flutter_cli/issues/322)). ([8cd18447](https://github.com/saymyframe/smf_flutter_cli/commit/8cd18447a2950e230c127b9568a2eec8fcd1f3f1))
+
 ## 0.6.1
 
  - Update a dependency to the latest release.

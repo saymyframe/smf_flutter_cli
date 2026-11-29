@@ -1,3 +1,12 @@
+## 0.8.0
+
+> Note: This release has breaking changes.
+
+ - **FIX**(google_sign_in): say in the hint of iOS that the handler of the app delegate may fail. ([1636a57e](https://github.com/saymyframe/smf_flutter_cli/commit/1636a57e914b2e5738e70eeb3d37ebe0d222d27f))
+ - **FIX**(google_sign_in): give the iOS client of the app's own to initialize() and the check of the iOS setup from one constant. ([8e7aa66e](https://github.com/saymyframe/smf_flutter_cli/commit/8e7aa66e7565633698765a0b3bccf926d0e35fdc))
+ - **FIX**(google_sign_in): fail with notConfigured when the app delegate fails or answers with no map. ([26c69baa](https://github.com/saymyframe/smf_flutter_cli/commit/26c69baa7a658759ac270e9e1b64c9f259c6a62a))
+ - **BREAKING** **FIX**(google_sign_in): check the iOS setup before the Google Sign-In SDK can stop the app ([#325](https://github.com/saymyframe/smf_flutter_cli/issues/325)). ([1d7b7b55](https://github.com/saymyframe/smf_flutter_cli/commit/1d7b7b557780b120fe1d372dcae07f59752d7a61))
+
 ## 0.7.0
 
 > Note: This release has breaking changes.

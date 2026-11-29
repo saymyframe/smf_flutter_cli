@@ -1,3 +1,10 @@
+## 0.4.0
+
+> Note: This release has breaking changes.
+
+ - **FEAT**(contracts): give the state manager the values of remote config and whether the onboarding is finished, and check the bridges in running apps ([#347](https://github.com/saymyframe/smf_flutter_cli/issues/347)). ([586af5c0](https://github.com/saymyframe/smf_flutter_cli/commit/586af5c0172cf049887e1c38edd0a136d96ddf9c))
+ - **BREAKING** **FEAT**(contracts): follow the values that the controllers of roles keep in the state manager of the app ([#345](https://github.com/saymyframe/smf_flutter_cli/issues/345)). ([696fddc7](https://github.com/saymyframe/smf_flutter_cli/commit/696fddc7d363df4b2e7db5e9164740573f134aa2))
+
 ## 0.3.5
 
  - Update a dependency to the latest release.

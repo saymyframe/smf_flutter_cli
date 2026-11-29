@@ -1,3 +1,11 @@
+## 0.6.0
+
+> Note: This release has breaking changes.
+
+ - **FIX**(flutter_core): build for Android with Gradle 9.5.0, the Android Gradle plugin 9.3.1 and Kotlin 2.4.20, which Flutter 3.50 builds without a warning ([#368](https://github.com/saymyframe/smf_flutter_cli/issues/368)). ([cacf1e93](https://github.com/saymyframe/smf_flutter_cli/commit/cacf1e9341e556a6a1326061bc3fbcef6196c9c2))
+ - **FIX**(firebase_core): install the Firebase CLI on Linux without an npm prefix that breaks nvm ([#360](https://github.com/saymyframe/smf_flutter_cli/issues/360)). ([43d858bb](https://github.com/saymyframe/smf_flutter_cli/commit/43d858bbee776871cf5b730ee5032c2d94c2b417))
+ - **BREAKING** **FIX**(contracts): an app whose start-up fails shows why ([#322](https://github.com/saymyframe/smf_flutter_cli/issues/322)). ([8cd18447](https://github.com/saymyframe/smf_flutter_cli/commit/8cd18447a2950e230c127b9568a2eec8fcd1f3f1))
+
 ## 0.5.1
 
  - **FIX**(flutter_core): build for Android with Gradle 9.3.1 and the Android Gradle plugin 9.1.1, which Flutter 3.50 asks for at least ([#329](https://github.com/saymyframe/smf_flutter_cli/issues/329)). ([b4252617](https://github.com/saymyframe/smf_flutter_cli/commit/b42526172d6474a16476aa202d1de9be6fc8dd4e))
