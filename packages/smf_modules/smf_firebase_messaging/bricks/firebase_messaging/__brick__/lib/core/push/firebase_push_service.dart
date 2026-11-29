@@ -136,6 +136,22 @@ final class FirebasePushService implements PushService {
     }
   }
 
+  /// Deletes the registration token of the device, so that Firebase refuses
+  /// a message to it, and the next [address] is a new token. Firebase needs
+  /// the network for it, and on iOS the token of the Apple Push Notification
+  /// service: without it, the service asks iOS for that token now and then
+  /// while something listens to [addressChanges], and tells of the
+  /// registration token once iOS has it, so that the app resets it then.
+  @override
+  Future<void> resetAddress() async {
+    try {
+      await _messaging.deleteToken();
+    } on FirebaseException catch (error) {
+      if (error.code == 'apns-token-not-set') _awaitApnsToken();
+      rethrow;
+    }
+  }
+
   @override
   Future<PushMessage?> launchMessage() async {
     try {
