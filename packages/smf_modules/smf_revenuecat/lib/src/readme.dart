@@ -21,6 +21,11 @@ const String _entitlement = RevenueCatModule.entitlement;
 /// The file of the values of the app.
 const String _env = EnvRole.dotEnvFile;
 
+/// The flavor whose ids the apps in RevenueCat and the products in the
+/// stores have, and the flavor that a command without `--flavor` builds.
+final String _release = AppEntryRole.releaseFlavor.name;
+final String _fallback = AppEntryRole.defaultFlavor.name;
+
 /// The section of the module in the README of the app, which also has the
 /// sections of the purchases role and of the values in `.env`: what the
 /// app sells in RevenueCat, the way to a first purchase in the Test Store,
@@ -39,7 +44,7 @@ To buy a plan right after generating the app, with no account in a store:
 
 For a release, add the App Store app and the Play Store app to the project in RevenueCat. Give RevenueCat the In-App Purchase key of App Store Connect and a service account of Google Play, so that it checks the purchases in the stores. Create the products in the stores, attach them to `$_entitlement` and add their packages to the offering. On Google Play a lifetime plan is a one-time product: give it the type Non-consumable in RevenueCat, or RevenueCat consumes the purchase and the user can buy the plan again. Then copy the public API keys of the two apps into `$_apple` (`appl_`) and `$_google` (`goog_`). The section ${AppEntryRole.setupHeading} lists these steps.
 
-A debug build takes `$_test` when it is filled in, and the key of the store of the platform otherwise. A profile or release build never takes it: RevenueCat stops such a build that is configured with a key of the Test Store, on purpose. So to try the sandbox of a store in a debug build, leave `$_test` empty. A profile or release build does not even carry `$_test`, since only a debug build reads it.
+A debug build takes `$_test` when it is filled in, and the key of the store of the platform otherwise. A profile or release build never takes it: RevenueCat stops such a build that is configured with a key of the Test Store, on purpose. A profile or release build does not even carry `$_test`, since only a debug build reads it. So to try the sandbox of a store in a debug build, leave `$_test` empty and run `$_release` with `--flavor $_release` or its run configuration (see the section ${EnvRole.readmeHeading}): the apps in RevenueCat and the products in the stores have the ids of `$_release`. A store knows each flavor as an app of its own, so in `$_fallback`, which a command without `--flavor` builds, `appPurchases.plans()` fails with the reason `notConfigured` while only `$_release` has your products (see the section ${AppEntryRole.flavorsHeading}).
 
 These keys are the public API keys of RevenueCat. A build carries each key that it reads, and anyone can find the key in it. Whoever has the key of the Test Store can grant the entitlements of the project from a debug build of their own, as long as the project lets test purchases grant them. RevenueCat calls that setting Sandbox Testing Access, and by default it allows anybody, so share the key of the Test Store only with the people who build the app. A secret API key of RevenueCat, which starts with `sk_`, never goes into `$_env`: the app refuses one, but a build would still carry it. While the key that a build takes has no value, the app runs without purchases: it never calls RevenueCat, every call of `appPurchases` fails with the reason `notConfigured`, and a debug build prints which key to fill in.
 ''';
