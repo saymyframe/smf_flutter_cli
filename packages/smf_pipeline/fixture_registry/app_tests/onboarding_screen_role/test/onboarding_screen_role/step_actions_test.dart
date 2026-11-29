@@ -31,6 +31,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart' show CloseButton;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/core/fixture_steps/fixture_steps.dart';

@@ -64,12 +64,15 @@ executables:
 
 dev_dependencies:
   # The tests of the repository in tools/ read the directives of Dart files
-  # with the analyzer, and the files that the roles guarantee from
-  # smf_contracts, the package of the workspace whatever its version.
+  # with the analyzer, the files that the roles guarantee from
+  # smf_contracts, and the ignores of the deprecations of Flutter in the app
+  # tests with smf_pipeline, the packages of the workspace whatever their
+  # versions.
   analyzer: ^14.4.0
   lints: ^6.0.0
   melos: ^8.9.0
   smf_contracts: any
+  smf_pipeline: any
   test: ^1.32.0
   yaml: ^3.1.2
 

@@ -6,6 +6,7 @@
 // The test starts the app once, since the start-up of an app may not run
 // twice, and shows a new screen of the module over it for each of the two:
 // a screen comes in when it is first shown.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

@@ -18,6 +18,7 @@
 // settings screen role do, and takes the service of the test from the files
 // of the test of the feedback role, both of which run in every app that this
 // one runs in. Each expectation gives its reason.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
