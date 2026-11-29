@@ -372,6 +372,56 @@ void main() {
       ]);
     });
 
+    test(
+        'socket families accept a member whose key ends like the end of a '
+        'tag', () {
+      final families = <SocketFamily<Object?, SocketKind>>[];
+      final shelf = TestRole<NoDsl>('shelf', socketFamilies: families);
+      final wrappers = SocketFamily<String, WrapperSocket>.role(
+        shelf,
+        'wrappers',
+        const WrapperSocket(),
+        keyOf: (key) => [key],
+      );
+      final versions = SocketFamily<String, ValueSocket<String>>.role(
+        shelf,
+        'versions',
+        const ValueSocket.places(
+          policy: MaxPolicy(),
+          places: {'library': _asIs},
+        ),
+        keyOf: (key) => [key],
+      );
+      families.addAll([wrappers, versions]);
+      final result = _validate([
+        entry,
+        TestModule(
+          'drawer',
+          uses: {shelf},
+          contributions: [
+            BrickContribution(
+              bundle(
+                'drawer',
+                files: {
+                  'lib/drawer.dart':
+                      '{{{smf_shelf__wrappers__drawer_open_open}}}\n'
+                          '{{{smf_shelf__wrappers__drawer_open_close}}}\n'
+                          '{{{smf_shelf__versions__drawer_library_library}}}\n',
+                },
+              ),
+            ),
+            SocketContribution.wrap(
+              wrappers('drawer_open'),
+              const Fragment.wrap('W(', ')'),
+            ),
+            versions('drawer_library').value('1.0.0'),
+          ],
+        ),
+      ]);
+
+      expect(_messages(result), isEmpty);
+    });
+
     test('a role template may use the sockets of its visible roles', () {
       final di = TestRole<NoDsl>('di_like');
       final service = TestRole<NoDsl>(
