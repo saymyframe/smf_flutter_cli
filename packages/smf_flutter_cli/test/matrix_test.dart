@@ -1139,6 +1139,15 @@ void main() {
       const MatrixApp('home', [ModuleId('home')]).createArguments('a', '/b'),
       isNot(contains(startsWith('--allow-warning'))),
     );
+    // As smf create makes an app by default, with the full dart fix, and
+    // otherwise the same.
+    expect(
+      app.createArguments('app_1', '/apps', dartFix: true),
+      [
+        for (final argument in app.createArguments('app_1', '/apps'))
+          if (argument != '--no-dart-fix') argument,
+      ],
+    );
   });
 
   group('the apps of the other values of a mode option of a role', () {
@@ -2031,6 +2040,7 @@ Type type() => Types;
       bool everyModule = false,
       EveryModuleSelection everyModuleApps = EveryModuleCombinations.all,
       MatrixEnv? env,
+      bool dartFix = false,
     }) =>
         runMatrix(
           modules,
@@ -2042,6 +2052,7 @@ Type type() => Types;
             everyModuleApps: everyModuleApps,
           ),
           env: env,
+          dartFix: dartFix,
           commands: MatrixCommands(
             log: log.add,
             create: (arguments, onCreated) async {
@@ -2080,6 +2091,20 @@ Type type() => Types;
         'Analyzed /apps/app_1',
         '\n1 apps generated in /apps.',
       ]);
+    });
+
+    test(
+        'generates each app without the full dart fix, to check the '
+        'generated code as it is, and with it when told, as smf create makes '
+        'an app by default', () async {
+      expect(await run(), 0);
+      expect(created.single, contains('--no-dart-fix'));
+
+      created.clear();
+      expect(await run(dartFix: true), 0);
+      expect(created.single.take(2), ['create', 'app_1']);
+      expect(created.single, isNot(contains('--no-dart-fix')));
+      expect(created.single, isNot(contains('--dart-fix')));
     });
 
     test(

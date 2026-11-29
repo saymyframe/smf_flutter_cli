@@ -82,6 +82,14 @@ jobs:
       # into it at once. The push messages, which change nothing that the
       # runs share, go to the apps of each version.
       shared_project_answers: ${{ matrix.flutter == needs.versions.outputs.latest }}
+      # The dart fix of the latest Flutter may change what a new app does,
+      # as that of Flutter 3.50 moves an app whose code does not ignore the
+      # deprecation of the Material library to package:material_ui: so the
+      # jobs with that Flutter also test and start the apps with every module
+      # as smf create makes them by default, with the full dart fix. The
+      # apps of the matrices, without it, stand for the apps that users
+      # generated with an older Flutter.
+      default_output: ${{ matrix.flutter == needs.versions.outputs.latest }}
       # The CLI on pub.dev does not change with a pull request, so only this
       # workflow checks it.
       published_cli: true
