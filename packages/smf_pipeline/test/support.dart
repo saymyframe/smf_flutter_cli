@@ -917,13 +917,14 @@ final class RecordingRunner implements SmfProcessRunner {
 }
 
 /// A file system where some paths fail: directories that cannot be
-/// renamed, as if they were on another file system, deleted or listed, and
-/// files that cannot be written, as [noRename], [noDelete], [unreadable]
-/// and [unwritable] tell.
+/// renamed, as if they were on another file system, deleted, read or
+/// created, and files that cannot be written, as [noRename], [noDelete],
+/// [unreadable], [readOnly] and [unwritable] tell.
 ///
 /// Every directory and file of it asks them when the operation runs, so a
 /// test can name a path that the pipeline creates later, such as a
-/// temporary directory.
+/// temporary directory. It also tells [beforeChange] of each change that a
+/// directory or a file of it is about to make.
 final class FaultyFileSystem extends ForwardingFileSystem {
   /// Creates the file system over [delegate].
   FaultyFileSystem(
@@ -931,10 +932,20 @@ final class FaultyFileSystem extends ForwardingFileSystem {
     this.noRename = _nowhere,
     this.noDelete = _nowhere,
     this.unreadable = _nowhere,
+    this.readOnly = _nowhere,
     this.unwritable = _nowhere,
+    this.beforeChange = _unheard,
   });
 
   static bool _nowhere(String path) => false;
+
+  static void _unheard(String change) {}
+
+  /// Hears of each change that a directory or a file of this file system
+  /// is about to make, also one that then fails: `rename /a to /b` and
+  /// `delete /a` of either, and `copy /a to /b`, `create /a` and `write /a`
+  /// of a file.
+  final void Function(String change) beforeChange;
 
   /// Whether the directory at a path cannot be renamed.
   final bool Function(String path) noRename;
@@ -942,8 +953,14 @@ final class FaultyFileSystem extends ForwardingFileSystem {
   /// Whether the directory at a path cannot be deleted.
   final bool Function(String path) noDelete;
 
-  /// Whether the directory at a path cannot be listed.
+  /// Whether the directory at a path cannot be read, as one without any
+  /// permission: it cannot be listed, and nothing below it can be looked
+  /// up.
   final bool Function(String path) unreadable;
+
+  /// Whether a path is on a file system that cannot be written, where no
+  /// directory can be created.
+  final bool Function(String path) readOnly;
 
   /// Whether the file at a path cannot be written.
   final bool Function(String path) unwritable;
@@ -996,15 +1013,20 @@ final class _FaultyDirectory
       (delegate as Directory).childLink(basename);
 
   @override
-  Future<Directory> rename(String newPath) async => _faulty.noRename(path)
-      ? throw FileSystemException('Cross-device link', path)
-      : super.rename(newPath);
+  Future<Directory> rename(String newPath) async {
+    _faulty.beforeChange('rename $path to $newPath');
+    return _faulty.noRename(path)
+        ? throw FileSystemException('Cross-device link', path)
+        : super.rename(newPath);
+  }
 
   @override
-  Future<Directory> delete({bool recursive = false}) async =>
-      _faulty.noDelete(path)
-          ? throw FileSystemException('Permission denied', path)
-          : super.delete(recursive: recursive);
+  Future<Directory> delete({bool recursive = false}) async {
+    _faulty.beforeChange('delete $path');
+    return _faulty.noDelete(path)
+        ? throw FileSystemException('Permission denied', path)
+        : super.delete(recursive: recursive);
+  }
 
   @override
   Stream<FileSystemEntity> list({
@@ -1014,6 +1036,70 @@ final class _FaultyDirectory
       _faulty.unreadable(path)
           ? Stream.error(FileSystemException('Permission denied', path))
           : super.list(recursive: recursive, followLinks: followLinks);
+
+  @override
+  List<FileSystemEntity> listSync({
+    bool recursive = false,
+    bool followLinks = true,
+  }) =>
+      _faulty.unreadable(path)
+          ? throw FileSystemException(
+              'Directory listing failed',
+              path,
+              const OSError('Permission denied', 13),
+            )
+          : super.listSync(recursive: recursive, followLinks: followLinks);
+
+  @override
+  bool existsSync() {
+    final context = _faulty.path;
+    for (var child = path, parent = context.dirname(path);
+        parent != child;
+        child = parent, parent = context.dirname(parent)) {
+      if (_faulty.unreadable(parent)) {
+        throw FileSystemException(
+          'Exists failed',
+          path,
+          const OSError('Permission denied', 13),
+        );
+      }
+    }
+    return super.existsSync();
+  }
+
+  @override
+  Future<bool> exists() async => existsSync();
+
+  @override
+  void createSync({bool recursive = false}) {
+    if (!super.existsSync() && _faulty.readOnly(path)) {
+      throw FileSystemException(
+        'Creation failed',
+        path,
+        const OSError('Read-only file system', 30),
+      );
+    }
+    super.createSync(recursive: recursive);
+  }
+
+  @override
+  Future<Directory> create({bool recursive = false}) async {
+    createSync(recursive: recursive);
+    return this;
+  }
+
+  @override
+  Directory createTempSync([String? prefix]) => _faulty.readOnly(path)
+      ? throw FileSystemException(
+          'Creation of temporary directory failed',
+          _faulty.path.join(path, prefix ?? ''),
+          const OSError('Read-only file system', 30),
+        )
+      : super.createTempSync(prefix);
+
+  @override
+  Future<Directory> createTemp([String? prefix]) async =>
+      createTempSync(prefix);
 }
 
 final class _FaultyFile extends ForwardingFileSystemEntity<File, io.File>
@@ -1039,12 +1125,38 @@ final class _FaultyFile extends ForwardingFileSystemEntity<File, io.File>
   Link wrapLink(io.Link delegate) => delegate as Link;
 
   @override
+  Future<File> create({bool recursive = false, bool exclusive = false}) {
+    _faulty.beforeChange('create $path');
+    return super.create(recursive: recursive, exclusive: exclusive);
+  }
+
+  @override
+  Future<File> copy(String newPath) {
+    _faulty.beforeChange('copy $path to $newPath');
+    return super.copy(newPath);
+  }
+
+  @override
+  Future<File> rename(String newPath) {
+    _faulty.beforeChange('rename $path to $newPath');
+    return super.rename(newPath);
+  }
+
+  @override
+  Future<File> delete({bool recursive = false}) {
+    _faulty.beforeChange('delete $path');
+    return super.delete(recursive: recursive);
+  }
+
+  @override
   Future<File> writeAsBytes(
     List<int> bytes, {
     FileMode mode = FileMode.write,
     bool flush = false,
-  }) async =>
-      _faulty.unwritable(path)
-          ? throw FileSystemException('No space left on device', path)
-          : super.writeAsBytes(bytes, mode: mode, flush: flush);
+  }) async {
+    _faulty.beforeChange('write $path');
+    return _faulty.unwritable(path)
+        ? throw FileSystemException('No space left on device', path)
+        : super.writeAsBytes(bytes, mode: mode, flush: flush);
+  }
 }
