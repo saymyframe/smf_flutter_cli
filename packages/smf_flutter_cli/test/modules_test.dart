@@ -10,12 +10,16 @@ import 'package:smf_pipeline/smf_pipeline.dart';
 import 'package:smf_pipeline/testing.dart';
 import 'package:test/test.dart';
 
-/// The directory of the package of [module]: the package of the library of
-/// its class.
+/// The package of [moduleOrRole], a module or a role: the package of the
+/// library that declares its class.
+String _packageOf(Object moduleOrRole) =>
+    (reflect(moduleOrRole).type.owner! as LibraryMirror).uri.pathSegments.first;
+
+/// The directory of the package of [module].
 Future<String> _packageDirectoryOf(SmfModule module) async {
-  final library = reflectClass(module.runtimeType).owner! as LibraryMirror;
-  final package = library.uri.pathSegments.first;
-  final lib = await Isolate.resolvePackageUri(Uri.parse('package:$package/'));
+  final lib = await Isolate.resolvePackageUri(
+    Uri.parse('package:${_packageOf(module)}/'),
+  );
   return p.dirname(p.fromUri(lib));
 }
 
@@ -421,6 +425,34 @@ void main() {
         );
       }
     });
+  });
+
+  test(
+      'a module package depends on the package of another module only when '
+      'one of its modules depends on that module', () {
+    // The check is not empty-handed: it finds the package of a module by
+    // the library of its class, such as the package of a module of Firebase
+    // that depends on firebase_core, as its package depends on the package
+    // of firebase_core.
+    expect(
+      {
+        for (final module in smfModules)
+          if (module.descriptor.dependsOn.isNotEmpty)
+            module.descriptor.id.value: _packageOf(module),
+      },
+      containsPair('firebase_analytics', 'smf_firebase_analytics'),
+    );
+    expect(
+      modulePackageDependencyProblems(
+        ModuleRegistry(smfModules),
+        packageOf: _packageOf,
+      ),
+      isEmpty,
+      reason: 'A module knows only the modules of its dependsOn, so its '
+          'package depends on the package of another module only when the '
+          'module declares that module there. ModulePackage, which the '
+          'package checks itself with, does not see dependsOn.',
+    );
   });
 
   test(
