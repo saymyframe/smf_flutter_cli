@@ -81,6 +81,7 @@ void main() {
   Future<List<String>> quitting(
     List<ProcessSignal> sent, {
     bool forwarding = false,
+    void Function()? asking,
   }) async {
     final events = <String>[];
     final stream = StreamController<ProcessSignal>();
@@ -97,6 +98,9 @@ void main() {
     final done = Completer<void>();
     if (forwarding) {
       unawaited(quitting.whileForwarding(() => done.future));
+    }
+    if (asking != null) {
+      unawaited(quitting.whileAsking(asking, () => done.future));
     }
     sent.forEach(stream.add);
     await pumpEventQueue();
@@ -135,6 +139,50 @@ void main() {
       await quitting([ProcessSignal.sigint, ProcessSignal.sigint]),
       ['restore', 'exit 130'],
     );
+  });
+
+  test('a run that quits during a question gives the terminal back first',
+      () async {
+    final events = <String>[];
+
+    expect(
+      await quitting(
+        [ProcessSignal.sigterm, ProcessSignal.sigterm],
+        asking: () => events.add('leave'),
+      ),
+      ['restore', 'exit 130'],
+    );
+    expect(events, ['leave']);
+    // A terminal that is gone keeps no run from quitting.
+    expect(
+      await quitting(
+        [ProcessSignal.sigterm, ProcessSignal.sigterm],
+        asking: () => throw StateError('The terminal is gone.'),
+      ),
+      ['restore', 'exit 130'],
+    );
+  });
+
+  test('a question that ended is not left when the run quits', () async {
+    final events = <String>[];
+    final stream = StreamController<ProcessSignal>();
+    late Interruption quitting;
+    runZonedGuarded(
+      () => quitting = Interruption(
+        signals: stream.stream,
+        exit: (code) => throw _Exited(code),
+      )..listen(),
+      (error, _) => events.add('exit ${(error as _Exited).code}'),
+    );
+    await quitting.whileAsking(() => events.add('leave'), () async {});
+
+    stream
+      ..add(ProcessSignal.sigterm)
+      ..add(ProcessSignal.sigterm);
+    await pumpEventQueue();
+
+    expect(events, ['exit 130']);
+    await stream.close();
   });
 
   test('SIGTERM stops the run like Ctrl-C', () async {
