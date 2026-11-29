@@ -182,7 +182,9 @@ final class CreatePipeline {
   ///
   /// If a stage after rendering fails, the app stays in the temporary
   /// directory, which the error names. If the user cancels the run before
-  /// the app is in its place, nothing of it stays.
+  /// the app is in its place, nothing of it stays, and neither does it when
+  /// `flutter pub get` finds that the app depends on a package of its own
+  /// name, since a run with another name generates the app again.
   ///
   /// Throws a [GenerationFailedException] with the errors found, and with
   /// `--strict` the warnings about what the app is made of that stopped it
@@ -263,6 +265,11 @@ final class CreatePipeline {
       // The user stopped the run, so nothing of it stays behind.
       await _deleteTemporary(temporary, logger);
       rethrow;
+    } on SmfUsageException {
+      // The app cannot have its name, which a run with another name
+      // replaces everywhere in it, so nothing of it stays behind either.
+      await _deleteTemporary(temporary, logger);
+      rethrow;
     } on Object {
       // A bug; the app is still worth finding.
       logger.warn('The app so far is in ${directory.path}.');
@@ -315,7 +322,8 @@ extension CreatePlanning on CreatePipeline {
   /// 5. Validation: the rules of the model and the checks of the roles, and
   ///    the plan of the steps that the developer of the app does by hand,
   ///    with the link to their guide (see [CreatePipeline.setupLink]).
-  /// 6. Preflight: the machine has what generation needs.
+  /// 6. Preflight: the machine has what generation needs, and the app gets
+  ///    no package of its own name from the Flutter SDK that it found.
   /// 7. Choices: what only the user can decide, such as the start screen.
   ///    Then the contributions with conditions on what the roles chose
   ///    apply only where the conditions hold; the stages before take them
@@ -416,6 +424,7 @@ extension CreatePlanning on CreatePipeline {
         strict: request.strict,
         canDoWithout: lenience.canDoWithout,
         pubspec: validation.pubspec,
+        appName: context.appName,
         known: checked,
       );
       if (!request.explain && lenience.leaveOut(preflight.issues)) {

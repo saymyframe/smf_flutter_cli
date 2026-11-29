@@ -104,6 +104,16 @@ abstract final class AppNames {
     'meta',
   };
 
+  /// The usage error of an app whose package name, [package], is also the
+  /// name of a package that the app depends on, through its dependency
+  /// [through] if it is known: a package cannot depend on itself, so pub
+  /// cannot get the packages of the app.
+  static SmfUsageException dependedOn(String package, {String? through}) =>
+      SmfUsageException(
+        '"$package" cannot name an app, because the app depends on the '
+        'package $package${through == null ? '' : ' through $through'}.',
+      );
+
   /// The words that cannot be a part of an Android application id, which
   /// is also the package of the app's Java and Kotlin code: the keywords of
   /// Java and the hard keywords of Kotlin.

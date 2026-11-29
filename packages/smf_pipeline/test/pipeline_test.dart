@@ -1445,6 +1445,184 @@ void main() {
     expect(issueLine(const SmfIssue.machineWarning('Careful.')), 'Careful.');
   });
 
+  group('an app named like a package that it gets from the Flutter SDK', () {
+    /// A host whose Flutter SDK has packages as Flutter 3.50 has them, with
+    /// fewer dependencies: pub takes a package of the SDK from packages/,
+    /// or else from bin/cache/pkg/.
+    FakeHost sdkHost({
+      bool terminal = false,
+      List<Object?> answers = const [],
+    }) {
+      final host = FakeHost(terminal: terminal, answers: answers);
+      void package(String directory, String pubspec) =>
+          host.fileSystem.file('/sdk/$directory/pubspec.yaml')
+            ..createSync(recursive: true)
+            ..writeAsStringSync(pubspec);
+      package('packages/flutter', '''
+name: flutter
+dependencies:
+  characters: ^1.4.1
+  sky_engine:
+    sdk: flutter
+dev_dependencies:
+  platform: any
+''');
+      package('packages/flutter_test', '''
+name: flutter_test
+dependencies:
+  flutter:
+    sdk: flutter
+  clock: ^1.1.3
+  path: ^1.9.1
+''');
+      package('packages/flutter_localizations', '''
+name: flutter_localizations
+dependencies:
+  flutter:
+    sdk: flutter
+  intl: ^0.20.3
+''');
+      // The real sky_engine depends on nothing.
+      package('bin/cache/pkg/sky_engine', '''
+name: sky_engine
+dependencies:
+  engine_part: 1.0.0
+''');
+      return host;
+    }
+
+    /// The scaffold, with flutter_test as every app has it, a module that
+    /// adds flutter_localizations, and home.
+    final modules = [
+      scaffold(
+        contributions: const [
+          PubspecContribution.sdk('flutter_test', dev: true),
+        ],
+      ),
+      TestModule(
+        'l10n',
+        contributions: const [
+          PubspecContribution.sdk('flutter_localizations'),
+        ],
+      ),
+      TestModule('home'),
+    ];
+
+    CreateRequest named(
+      String name, {
+      List<String> modules = const ['home'],
+      bool explain = false,
+    }) =>
+        CreateRequest(
+          appName: name,
+          org: 'com.example',
+          modules: [for (final id in modules) ModuleId(id)],
+          explain: explain,
+        );
+
+    Matcher refused(String name, String through) => throwsA(
+          isA<SmfUsageException>().having(
+            (e) => e.message,
+            'message',
+            '"$name" cannot name an app, because the app depends on the '
+                'package $name through $through.',
+          ),
+        );
+
+    test('stops with a usage error that names the dependency', () async {
+      for (final (name, through) in [
+        ('clock', 'flutter_test'),
+        ('path', 'flutter_test'),
+        // flutter comes first among the dependencies of the app.
+        ('characters', 'flutter'),
+        ('sky_engine', 'flutter'),
+        ('engine_part', 'flutter'),
+      ]) {
+        await expectLater(
+          pipeline(modules, sdkHost()).plan(named(name)),
+          refused(name, through),
+          reason: name,
+        );
+      }
+    });
+
+    test('takes the packages of the SDK that the app depends on', () async {
+      await expectLater(
+        pipeline(modules, sdkHost()).plan(named('intl', modules: ['l10n'])),
+        refused('intl', 'flutter_localizations'),
+      );
+      // Without flutter_localizations, or as a dev dependency of the SDK.
+      for (final name in ['intl', 'platform']) {
+        final plan = await pipeline(modules, sdkHost()).plan(named(name));
+        expect(plan?.context.appName, name);
+        await plan?.environment.dispose();
+      }
+    });
+
+    test('refuses it before it offers to install anything', () async {
+      final host = sdkHost(terminal: true, answers: [true]);
+      final installable = TestCheck(
+        'cli',
+        status: const PreflightMissing(
+          instructions: 'Install it.',
+          installable: true,
+        ),
+        afterInstall: const PreflightPassed(),
+      );
+
+      final withTools = [
+        ...modules,
+        TestModule(
+          'tools',
+          contributions: [
+            Preflight([installable]),
+          ],
+        ),
+      ];
+
+      await expectLater(
+        pipeline(withTools, host)
+            .plan(named('clock', modules: ['home', 'tools'])),
+        refused('clock', 'flutter_test'),
+      );
+      expect(installable.installs, 0);
+      expect(host.prompter.asked, isEmpty);
+    });
+
+    test('--explain refuses it too', () async {
+      final host = sdkHost();
+
+      await expectLater(
+        pipeline(modules, host).plan(named('clock', explain: true)),
+        refused('clock', 'flutter_test'),
+      );
+      expect(host.logger.infos, isEmpty);
+    });
+
+    test('a pubspec of the SDK that it cannot read refuses nothing', () async {
+      for (final pubspec in [
+        'dependencies: [clock',
+        'dependencies:\n  - clock\n',
+        '- clock\n',
+      ]) {
+        final host = sdkHost();
+        host.fileSystem
+            .file('/sdk/packages/flutter_test/pubspec.yaml')
+            .writeAsStringSync(pubspec);
+        final plan = await pipeline(modules, host).plan(named('clock'));
+        expect(plan?.context.appName, 'clock', reason: pubspec);
+        await plan?.environment.dispose();
+      }
+      final host = sdkHost();
+      host.fileSystem.directory('/sdk/packages/flutter_test').deleteSync(
+            recursive: true,
+          );
+      final plan = await pipeline(modules, host).plan(named('clock'));
+      expect(plan?.context.appName, 'clock');
+      await plan?.environment.dispose();
+    });
+  });
+
   test('deletes temporary files when generation fails', () async {
     final host = FakeHost(flutter: false);
     final check = TempFileCheck();
