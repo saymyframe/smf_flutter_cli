@@ -1986,7 +1986,8 @@ List<BrokenProvider> brokenProviders() => const [
           MatrixExpectedFailure(
             'test/push_role/reset_test.dart',
             'a reset gives the device another address, which the service '
-                'gives from then on, and the next start too',
+                'gives from then on, and the next start too, and asks for no '
+                'permission',
             'The service gives the new address from then on, and so does '
                 'the service of the next start of the app.',
           ),
@@ -2010,7 +2011,8 @@ List<BrokenProvider> brokenProviders() => const [
           MatrixExpectedFailure(
             'test/push_role/reset_test.dart',
             'a reset gives the device another address, which the service '
-                'gives from then on, and the next start too',
+                'gives from then on, and the next start too, and asks for no '
+                'permission',
             'A reset takes the address away from the device, which gets '
                 'another one, at once or a while later, as the push role says',
           ),
