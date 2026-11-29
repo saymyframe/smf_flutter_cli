@@ -71,12 +71,16 @@ const _allowed = {
 
 /// The apps of the cases of every module and of every role of [modules],
 /// and their apps with every module, which have each role that the modules
-/// can bring together.
+/// can bring together, also with the other values of the mode options of
+/// the roles.
 Future<List<ContractResult>> _appsOf(List<SmfModule> modules) async {
   final harness = ContractHarness(ModuleRegistry(modules));
   return [
     ...await harness.checkAll(),
-    for (final contractCase in harness.casesOfAll())
+    for (final contractCase in [
+      ...harness.casesOfAll(),
+      ...harness.casesOfModes(),
+    ])
       await harness.check(contractCase),
   ];
 }
@@ -768,10 +772,87 @@ final class _Counter extends SmfModule {
   List<Contribution> contribute(ModuleContext context) => const [];
 }
 
+/// How much of AGENTS.md Codex reads by default (`project_doc_max_bytes`
+/// of its configuration): it leaves out the rest of the file.
+const int _readByAgent = 32 * 1024;
+
+/// A line for each section of a role of [AppEntryRole.agentSectionsFirst]
+/// in the guide for coding agents of an app of [results] that ends after
+/// the first [_readByAgent] bytes of the guide, with the case of the app
+/// and the byte at which the section ends.
+List<String> _unreadFirstSections(Iterable<ContractResult> results) => [
+      for (final result in results)
+        ..._unreadFirstSectionsOf(
+          result.contractCase.name,
+          result.app!.files[AppEntryRole.agentsFile]!.text,
+          {
+            for (final (_, heading, _)
+                in result.app!.entriesOf(AppEntryRole.agentSections))
+              heading,
+          },
+        ),
+    ];
+
+/// The lines of [_unreadFirstSections] for the [guide] of the app of the
+/// case [name], whose sections have the [headings].
+List<String> _unreadFirstSectionsOf(
+  String name,
+  String guide,
+  Set<String> headings,
+) {
+  int bytes(String text) => utf8.encode(text).length;
+  // The byte at which each section starts, by its heading.
+  final starts = {
+    for (final heading in headings)
+      heading: bytes(guide.substring(0, guide.indexOf('\n## $heading\n\n'))),
+  };
+  final size = bytes(guide);
+  final lines = <String>[];
+  for (final role in AppEntryRole.agentSectionsFirst) {
+    final start = starts[role.description];
+    if (start == null) continue;
+    // The section ends where the next one starts, or with the guide.
+    final end = [...starts.values.where((other) => other > start), size]
+        .reduce((a, b) => a < b ? a : b);
+    if (end <= _readByAgent) continue;
+    lines.add(
+      '$name: the section "${role.description}" ends at byte $end of '
+      '${AppEntryRole.agentsFile}, which has $size.',
+    );
+  }
+  return lines;
+}
+
 void main() {
   late List<ContractResult> results;
 
   setUpAll(() async => results = await _appsOf(smfModules));
+
+  test(
+      'the guide for coding agents of every app has the sections that it '
+      'puts first within the bytes that Codex reads of it', () {
+    // The guide of an app with every module is longer than that.
+    expect(
+      [
+        for (final result in results)
+          if (utf8
+                  .encode(result.app!.files[AppEntryRole.agentsFile]!.text)
+                  .length >
+              _readByAgent)
+            result.contractCase.name,
+      ],
+      isNotEmpty,
+    );
+    expect(
+      _unreadFirstSections(results),
+      isEmpty,
+      reason: 'Codex reads ${_readByAgent ~/ 1024} KiB of AGENTS.md by '
+          'default and leaves out the rest, so the sections that an agent '
+          'needs for most changes come first and end within them. Shorten '
+          'a note of these sections, or move a role out of '
+          '`AppEntryRole.agentSectionsFirst`.',
+    );
+  });
 
   test(
       'every module that the CLI offers, and every role with a template, has '
