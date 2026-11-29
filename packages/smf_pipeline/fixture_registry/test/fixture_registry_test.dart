@@ -1,3 +1,5 @@
+import 'dart:mirrors';
+
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
@@ -45,9 +47,45 @@ final Future<({List<MatrixApp> apps, List<ContractResult> failed})>
   severalProvidersModules(),
 );
 
+/// The package of [moduleOrRole], a module or a role: the package of the
+/// library that declares its class.
+String _packageOf(Object moduleOrRole) =>
+    (reflect(moduleOrRole).type.owner! as LibraryMirror).uri.pathSegments.first;
+
 void main() {
   test('the fixtures form a valid registry', () {
     expect(ModuleRegistry.problemsOf(fixtureModules()), isEmpty);
+  });
+
+  test(
+      'the package of a fixture depends on the package of another module '
+      'only when one of its modules depends on that module, or declares or '
+      'feeds a role of that package, as the features do the badge role of '
+      'fake_roles', () {
+    // The registries have the module that declares the badge role.
+    expect(
+      [
+        for (final module in fixtureModules())
+          if (module.descriptor.roles.contains(badgeRole))
+            '${module.descriptor.id} of ${_packageOf(module)}',
+      ],
+      contains('fake_second of fake_feature'),
+    );
+    // The broken providers of fake_broken are in neither registry: they
+    // take the code of the fixtures that they break, whose packages
+    // fake_broken depends on.
+    for (final modules in [fixtureModules(), severalProvidersModules()]) {
+      expect(
+        modulePackageDependencyProblems(
+          ModuleRegistry(modules),
+          packageOf: _packageOf,
+        ),
+        isEmpty,
+        reason: 'A fixture follows the rules of a module: it knows only the '
+            'modules of its dependsOn, and the roles that it declares or '
+            'feeds.',
+      );
+    }
   });
 
   test(

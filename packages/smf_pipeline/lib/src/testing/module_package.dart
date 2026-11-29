@@ -2,6 +2,8 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:file/file.dart';
 import 'package:file/local.dart';
+import 'package:smf_contracts/core.dart';
+import 'package:smf_pipeline/src/registry.dart';
 import 'package:smf_pipeline/src/testing/resolved_packages.dart';
 import 'package:yaml/yaml.dart';
 
@@ -40,8 +42,12 @@ const _machineLibraries = {
 /// - of the module packages, its dev dependencies are `smf_pipeline`, for
 ///   the contract harness, and [testModules].
 ///
-/// So the code of a module knows only the module model and the modules it
-/// depends on.
+/// So the code of a module knows only the module model and the packages
+/// among [dependencies]. The package does not tell which of them are
+/// packages of modules that its modules depend on:
+/// [modulePackageDependencyProblems] checks that over the registry of the
+/// modules, so that the code of a module knows of the other modules only
+/// those it depends on.
 ///
 /// The module packages are `smf_contracts`, `smf_pipeline` and every
 /// package that depends on `smf_contracts`, as the package of a module
@@ -72,6 +78,10 @@ final class ModulePackage {
   /// The packages besides `smf_contracts` that the code of the module uses,
   /// such as `mason` for the bundles of its bricks, or the package of a
   /// module it depends on, which the tests use too.
+  ///
+  /// Of the module packages, it has only the packages of the modules that
+  /// the modules of the package depend on and of the roles that they
+  /// declare or feed, which [modulePackageDependencyProblems] checks.
   final Set<String> dependencies;
 
   /// The packages of other modules that the tests use, besides
@@ -294,3 +304,101 @@ final class ModulePackage {
         '${sorted.last}';
   }
 }
+
+/// The dependencies of the packages of the modules of [registry] on module
+/// packages that none of their modules needs: one line for each, in the
+/// order of the names of the packages and then of their dependencies.
+///
+/// [ModulePackage] holds the code of a module to the packages among the
+/// dependencies of its package, and does not see `dependsOn`. This ties
+/// those packages to the module model: of the module packages, a package of
+/// modules depends only on `smf_contracts`, on the package of each module
+/// that one of its modules depends on, and on the package of each role that
+/// one of its modules declares ([ModuleDescriptor.roles]) or feeds
+/// ([ModuleDescriptor.feeds]), such as a role of a package of its own. So
+/// the code of a module knows of the other modules only those it depends
+/// on.
+///
+/// [packageOf] gives the package of a module or of a role of [registry]:
+/// the package of the library that declares its class, which a test on the
+/// Dart VM reads with `dart:mirrors`. The packages of the modules of
+/// [registry] are checked, and a registry with every module of a package
+/// checks all that the package needs. It tells the module packages and
+/// finds their pubspecs as [ModulePackage] does, from the package in the
+/// directory [root], the current directory by default, and without the
+/// package config, or without the pubspec of a package it has to read, the
+/// problems ask to run `dart pub get`.
+///
+/// It sees the dependencies of a package and not what its code takes of
+/// them: a module that declares a role of a package with modules may import
+/// those modules too.
+///
+/// ```dart
+/// test('the packages of the modules depend on what their modules need',
+///     () {
+///   expect(
+///     modulePackageDependencyProblems(
+///       ModuleRegistry(modules),
+///       packageOf: (moduleOrRole) =>
+///           (reflect(moduleOrRole).type.owner! as LibraryMirror)
+///               .uri
+///               .pathSegments
+///               .first,
+///     ),
+///     isEmpty,
+///   );
+/// });
+/// ```
+List<String> modulePackageDependencyProblems(
+  ModuleRegistry registry, {
+  required String Function(Object moduleOrRole) packageOf,
+  String root = '.',
+  FileSystem fileSystem = const LocalFileSystem(),
+}) {
+  final packages = ResolvedPackages.of(fileSystem.directory(root));
+  if (packages == null) return [ResolvedPackages.missingConfig(root)];
+  final modulesOf = <String, List<SmfModule>>{};
+  for (final module in registry.modules) {
+    (modulesOf[packageOf(module)] ??= []).add(module);
+  }
+  final problems = <String>[];
+  for (final package in ModulePackage._sorted(modulesOf.keys.toSet())) {
+    final needed = {
+      'smf_contracts',
+      for (final ModuleDescriptor(:dependsOn, :roles, :feeds)
+          in modulesOf[package]!.map((module) => module.descriptor)) ...[
+        for (final id in dependsOn) packageOf(registry[id]!),
+        for (final role in {...roles, ...feeds}) packageOf(role),
+      ],
+    };
+    for (final dependency in _dependenciesOf(package, packages)) {
+      if (needed.contains(dependency) || !packages.isModule(dependency)) {
+        continue;
+      }
+      final others = {
+        for (final module in modulesOf[dependency] ?? const <SmfModule>[])
+          '${module.descriptor.id}',
+      };
+      final of = others.isEmpty ? '' : ' (${ModulePackage._list(others)})';
+      problems.add(
+        '$package depends on $dependency, but none of its modules depends on '
+        'a module of $dependency$of or declares or feeds a role of it: a '
+        'module knows only the modules of its dependsOn.',
+      );
+    }
+  }
+  return [...packages.problems, ...problems];
+}
+
+/// The dependencies of [package] by its pubspec, in the order of their
+/// names, or none when [packages] did not resolve it.
+List<String> _dependenciesOf(String package, ResolvedPackages packages) =>
+    switch (packages.rootOf(package)) {
+      null => const [],
+      final root => switch (
+            loadYaml(root.childFile('pubspec.yaml').readAsStringSync())) {
+          {'dependencies': final YamlMap dependencies} =>
+            ModulePackage._sorted({...dependencies.keys.cast<String>()}),
+          _ => const [],
+        },
+    };

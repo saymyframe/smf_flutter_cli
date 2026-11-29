@@ -295,7 +295,8 @@ final class WorkspacePackage {
 /// [package] declares modules, [package] itself, and otherwise the fixture
 /// modules among the packages it depends on, which exist only for its
 /// tests and are never published; then the packages of modules among the
-/// dependencies of each, which its modules depend on.
+/// dependencies of each, which its modules depend on or whose roles they
+/// declare or feed, as `modulePackageDependencyProblems` checks.
 List<WorkspacePackage> knownModules(
   WorkspacePackage package,
   Map<String, WorkspacePackage> packages,
