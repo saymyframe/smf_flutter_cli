@@ -6,7 +6,7 @@
 
 With the modules `onboarding`, `sign_in`, `google_sign_in`, `apple_sign_in`, `paywall`, `home`, `bottom_tabs`, `material_theme`, `gen_l10n` and `local_notifications`, the app opens on an onboarding that asks for the permission to show notifications and offers premium access, and then asks the user to sign in with Google, with Apple on iOS or with an email address. It has a start screen, an account screen, a paywall with the plans of a RevenueCat offering, a settings screen with the subscription, a theme mode, a language and the notifications, and a light and a dark theme:
 
-![The app that smf create generates, on a phone: the onboarding, the sign-in with Google, Apple and an email address, the start screen, and the paywall in the dark theme and in Ukrainian](https://doc.saymyframe.com/demo/0.8/app_look.png)
+![The app that smf create generates, on a phone: the sign-in with Google, Apple and an email address, the start screen, the settings with Rate the app and Write to us, and the paywall in the dark theme and in Ukrainian](https://doc.saymyframe.com/demo/0.9/app_look.png)
 
 `sign_in` needs a Firebase project for its accounts, and `paywall` a RevenueCat project for its plans. The other modules of this app need neither.
 
