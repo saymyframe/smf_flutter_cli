@@ -3,7 +3,8 @@
 // `flutterfire configure` that writes the build phase for Crashlytics again in
 // each run, as flutterfire_cli 1.4.1 does on macOS. flutterfire runs once for
 // each build configuration of a flavor only there, and only there it changes
-// the Xcode project, so the test runs only there.
+// the Xcode project, so the test runs only there. A stand-in for Ruby answers
+// the check of the gem xcodeproj that the script makes there first.
 @TestOn('mac-os')
 library;
 
@@ -54,6 +55,7 @@ void main(List<String> arguments) {
 void main() {
   late Directory root;
   late String pubCache;
+  late String rubyDirectory;
   late File phase;
   late Directory app;
   late File project;
@@ -82,6 +84,13 @@ executables:
       environment: {'PUB_CACHE': pubCache},
     );
     expect(activated.exitCode, 0, reason: '${activated.stderr}');
+    // Ruby with the gem xcodeproj in a version that the script takes.
+    rubyDirectory = '${root.path}/ruby';
+    final ruby = File('$rubyDirectory/ruby')
+      ..createSync(recursive: true)
+      ..writeAsStringSync("#!/bin/sh\nprintf '%s' 1.27.0\n");
+    final executable = await Process.run('chmod', ['+x', ruby.path]);
+    expect(executable.exitCode, 0, reason: '${executable.stderr}');
 
     const modules = [
       FlutterCoreModule(),
@@ -125,6 +134,7 @@ executables:
         ],
         workingDirectory: app.path,
         environment: {
+          'PATH': '$rubyDirectory:${Platform.environment['PATH']}',
           'PUB_CACHE': pubCache,
           'FAKE_FLUTTERFIRE_PHASE': phase.path,
         },

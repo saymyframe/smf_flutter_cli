@@ -8,9 +8,9 @@ import 'sign_in_view.dart';
 /// The screen of the sign-in: the [SignInView] with the state of
 /// [signInProvider].
 ///
-/// It does not navigate once the user is signed in, and nothing navigates
-/// to it: the router shows it while a guard of the sign-in does not allow,
-/// and leaves it once the user is signed in.
+/// It does not navigate once the user is signed in: the router shows it
+/// while a guard of the sign-in does not allow, and leaves it once the user
+/// is signed in.
 {{{smf_router__screen_annotations__sign_in__sign_in_screen}}}
 class SignInScreen extends ConsumerWidget {
   /// Creates the screen.

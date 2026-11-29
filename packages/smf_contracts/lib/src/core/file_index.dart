@@ -27,10 +27,20 @@ final class DartFileIndex {
   /// slashes, such as `lib/main.dart`.
   final String path;
 
-  /// The import directives, in source order.
+  /// The imports, in source order: one for each import directive, and for a
+  /// conditional one, such as
+  /// `import 'stub.dart' if (dart.library.io) 'io.dart';`, one for its own
+  /// URI and then one for the URI of each of its configurations, each with
+  /// the prefix and the combinators of the directive.
+  ///
+  /// A build takes the library of the first configuration whose condition
+  /// holds, such as `dart.library.io` on Android and iOS, and the one of the
+  /// directive otherwise, so the file imports each of them on some platform,
+  /// and a check of what it imports holds each of them alike.
   final List<IndexedImport> imports;
 
-  /// The export directives, in source order; an export has no prefix.
+  /// The exports, in source order, one for each library that an export
+  /// directive names, as [imports] has the imports; an export has no prefix.
   final List<IndexedImport> exports;
 
   /// The top-level declarations, in source order.
@@ -58,7 +68,8 @@ final class DartFileIndex {
   /// `case ClosePages(:final pages)`, names the type here and nowhere else.
   final List<IndexedTypeName> typeNames;
 
-  /// Whether the file imports [uri].
+  /// Whether the file imports [uri], also as the URI of a configuration of a
+  /// conditional import.
   bool importsUri(String uri) => imports.any((import) => import.uri == uri);
 
   /// The top-level declaration named [name], if the file has one.
@@ -87,7 +98,9 @@ final class DartFileIndex {
       memberAccesses.any((access) => access.name == name);
 }
 
-/// An import or export directive of an indexed file.
+/// An import or export of an indexed file: of the library that a directive
+/// names, or one of those that a conditional directive names (see
+/// [DartFileIndex.imports]).
 final class IndexedImport {
   /// Creates the index of an import or export of [uri].
   const IndexedImport(
@@ -97,7 +110,8 @@ final class IndexedImport {
     this.hide = const [],
   });
 
-  /// The imported or exported URI, as written.
+  /// The imported or exported URI, as written: that of the directive, or
+  /// that of one of its configurations.
   final String uri;
 
   /// The import prefix, if any.

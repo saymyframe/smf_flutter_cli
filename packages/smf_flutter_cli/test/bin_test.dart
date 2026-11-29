@@ -32,6 +32,26 @@ Future<void> _compile(Directory directory) async {
   }
 }
 
+/// The environment of a run of the CLI: only [path] as the `PATH`, what the
+/// Dart VM and temporary files need, and [environment].
+Map<String, String> _environmentOf(
+  String path, [
+  Map<String, String> environment = const {},
+]) =>
+    {
+      'PATH': path,
+      // What the Dart VM and temporary files need, on Windows too.
+      for (final name in [
+        'TMPDIR',
+        'TEMP',
+        'TMP',
+        'SYSTEMROOT',
+        'SystemRoot',
+      ])
+        if (Platform.environment[name] case final value?) name: value,
+      ...environment,
+    };
+
 /// Runs the CLI in its own Dart VM, with only [path] as the `PATH`, so the
 /// real exit code and output of the executable are checked.
 Future<ProcessResult> _smf(
@@ -42,24 +62,38 @@ Future<ProcessResult> _smf(
     Process.run(
       Platform.resolvedExecutable,
       [_kernel, ...arguments],
-      environment: {
-        'PATH': path,
-        // What the Dart VM and temporary files need, on Windows too.
-        for (final name in [
-          'TMPDIR',
-          'TEMP',
-          'TMP',
-          'SYSTEMROOT',
-          'SystemRoot',
-        ])
-          if (Platform.environment[name] case final value?) name: value,
-        ...environment,
-      },
+      environment: _environmentOf(path, environment),
       includeParentEnvironment: false,
       // The CLI writes UTF-8, on Windows too.
       stdoutEncoding: utf8,
       stderrEncoding: utf8,
     );
+
+/// Runs the CLI as [_smf] does, but with no reader of its standard output,
+/// or of its standard error if [errors], as a pipe into `head` has none
+/// once `head` has its lines; returns the exit code and the other output.
+///
+/// Cancelling the subscription closes the pipe, so a write of the CLI to it
+/// fails, as one to a pipe whose reader exited does. The Dart VM of the CLI
+/// takes far longer to start, so its first write fails already.
+Future<(int, String)> _smfWithoutReader(
+  List<String> arguments, {
+  bool errors = false,
+  String path = '',
+}) async {
+  final process = await Process.start(
+    Platform.resolvedExecutable,
+    [_kernel, ...arguments],
+    environment: _environmentOf(path),
+    includeParentEnvironment: false,
+  );
+  final (gone, kept) = errors
+      ? (process.stderr, process.stdout)
+      : (process.stdout, process.stderr);
+  await gone.listen(null).cancel();
+  final output = kept.transform(utf8.decoder).join();
+  return (await process.exitCode, await output);
+}
 
 /// A Flutter SDK in [directory] whose `flutter` and `dart` write their
 /// arguments and working directory to `calls.log` next to them and
@@ -138,6 +172,23 @@ void main() {
         contains('Could not find a command named "bogus".'),
       );
       expect(result.stderr, isNot(contains('Unhandled exception')));
+    },
+    timeout: timeout,
+  );
+
+  test(
+    'reports a usage error with exit code 64 when its errors have no '
+    'reader, and still prints the usage',
+    () async {
+      final (exitCode, output) = await _smfWithoutReader(
+        ['bogus'],
+        errors: true,
+      );
+
+      // A crash would report itself on the stderr without a reader, so its
+      // exit code, 255, is what tells it apart.
+      expect(exitCode, 64);
+      expect(output, contains('Usage: smf <command> [arguments]'));
     },
     timeout: timeout,
   );
@@ -269,6 +320,36 @@ void main() {
           expect(run.first, isNot(contains(p.dirname(app))));
           expect(run.last, startsWith(pubGet));
           expect(_resolved(run.last.substring(pubGet.length)), resolved);
+        },
+        timeout: timeout,
+      );
+
+      test(
+        'goes on without its output once the output has no reader, as a '
+        'pipe into head has none once head has its lines, creates the app '
+        'and exits with 0',
+        () async {
+          final output = p.join(temporary.path, 'apps');
+
+          final (exitCode, errors) = await _smfWithoutReader(
+            [
+              'create',
+              'my_app',
+              '--org',
+              'com.example',
+              '--no-input',
+              '-o',
+              output,
+            ],
+            path: sdk,
+          );
+
+          expect(errors, isNot(contains('Unhandled exception')));
+          expect(exitCode, 0, reason: errors);
+          expect(
+            File(p.join(output, 'my_app', 'lib', 'main.dart')).existsSync(),
+            isTrue,
+          );
         },
         timeout: timeout,
       );

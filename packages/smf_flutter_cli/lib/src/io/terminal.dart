@@ -28,10 +28,12 @@ void restoreTerminal([TerminalDevice device = const _IoTerminalDevice()]) {
 /// In raw mode the terminal neither echoes keys nor waits for a whole line,
 /// and Ctrl-C comes as a key rather than as a signal that would stop the
 /// process before it could restore the terminal. On macOS and Linux, `stty`
-/// switches the terminal and restores its exact settings; on Windows, the
-/// mode and the code page of the console. If neither works, Ctrl-C stays a
-/// signal, which takes effect only once the question has its answer, since
-/// reading the key blocks the process.
+/// switches the terminal and restores its exact settings, and a read waits
+/// a tenth of a second at most, so that a question that waits for a key
+/// sees a signal such as `SIGTERM`; on Windows, the mode and the code page
+/// of the console. If neither works, Ctrl-C stays a signal, which takes
+/// effect only once the question has its answer, since reading the key
+/// blocks the process.
 final class IoPromptTerminal implements PromptTerminal {
   /// Creates the terminal of [device], by default that of the process.
   IoPromptTerminal([TerminalDevice device = const _IoTerminalDevice()])
@@ -92,21 +94,17 @@ final class IoPromptTerminal implements PromptTerminal {
     }
   }
 
-  /// The next byte of the input, waiting for it; -1 at the end of the input.
-  int _byte() {
-    while (true) {
-      final byte = _device.readByte();
-      // With stty's timeout, no byte means no key yet.
-      if (byte >= 0 || _sttySettings == null) return byte;
-    }
-  }
-
   /// The next byte of the input if it comes at once, as the rest of an
   /// escape sequence does, or -1.
   int _byteSoon() => _device.readByte();
 
   @override
-  PromptKey readKey() => KeyDecoder(next: _byte, soon: _byteSoon).readKey();
+  PromptKey? readKey() {
+    final byte = _device.readByte();
+    // With stty's timeout, no byte means no key yet.
+    if (byte < 0 && _sttySettings != null) return null;
+    return KeyDecoder(next: () => byte, soon: _byteSoon).readKey();
+  }
 }
 
 /// What [IoPromptTerminal] and [restoreTerminal] need of the operating

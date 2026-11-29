@@ -2618,6 +2618,13 @@ void main() {
       );
       expect(text, contains('without `--flavor` builds `dev`'));
       expect(text, contains('in release mode too'));
+      // What a new flavor changes besides the native projects: the default
+      // one, and what the section of a module names.
+      expect(text, contains('`default-flavor` names a flavor that stays'));
+      expect(
+        text,
+        contains('tells what a new or renamed flavor changes there'),
+      );
       final commands = RegExp(r'```bash\n([^`]+)```').firstMatch(text)![1]!;
       expect(commands.trim().split('\n'), [
         'flutter run --flavor staging',
@@ -2665,6 +2672,17 @@ void main() {
       expect(note, contains('`--flavor prod`'));
       expect(note, contains('`appFlavor` of `package:flutter/services.dart`'));
       expect(note, contains('`main_<flavor>.dart`'));
+      expect(
+        note,
+        contains(
+          '`default-flavor` in `pubspec.yaml` names a flavor that stays',
+        ),
+      );
+      expect(
+        note,
+        contains('each file that a section of this guide names for a new or '
+            'renamed flavor'),
+      );
     });
   });
 

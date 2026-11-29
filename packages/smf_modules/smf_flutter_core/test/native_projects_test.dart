@@ -2,6 +2,7 @@ import 'package:smf_contracts/smf_contracts.dart';
 import 'package:smf_flutter_core/bundles/flutter_core_bundle.dart';
 import 'package:smf_flutter_core/smf_flutter_core.dart';
 import 'package:smf_flutter_core/src/agents.dart';
+import 'package:smf_flutter_core/src/readme.dart';
 import 'package:smf_pipeline/testing.dart';
 import 'package:test/test.dart';
 import 'package:xml/xml.dart';
@@ -615,6 +616,47 @@ void main() {
       expect(agentNote, contains('`productFlavors` of `$appGradle`'));
       expect(agentNote, contains('`$pbxproj`'));
       expect(agentNote, contains('`Debug-<flavor>`'));
+    });
+
+    test(
+        'tell in the README and the guide that these are the places of a '
+        'flavor in the native projects, which are the files of the module '
+        'that name the flavors', () {
+      RegExp word(String name) =>
+          RegExp('(?<![A-Za-z0-9])$name(?![A-Za-z0-9])');
+      final names = [for (final flavor in AppEntryRole.flavors) flavor.name];
+      final places = <String>{};
+      for (final MapEntry(key: path, value: text) in texts.entries) {
+        // What the module writes about the flavors, which no flavor changes.
+        if (path == AppEntryRole.readmeFile ||
+            path == AppEntryRole.agentsFile) {
+          continue;
+        }
+        final inPath = names.where((name) => word(name).hasMatch(path));
+        if (inPath.isNotEmpty) {
+          places.add(path.replaceFirst(word(inPath.first), '<flavor>'));
+        } else if (names.every((name) => word(name).hasMatch(text))) {
+          places.add(path);
+        }
+      }
+
+      expect(places, {
+        appGradle,
+        pbxproj,
+        'ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme',
+      });
+      expect(
+        flavorProjectsSection,
+        startsWith('In the native projects, each flavor is in two places'),
+      );
+      expect(
+        agentNote,
+        contains('- In the native projects, each flavor is in'),
+      );
+      for (final place in places) {
+        expect(flavorProjectsSection, contains('`$place`'), reason: place);
+        expect(agentNote, contains('`$place`'), reason: place);
+      }
     });
 
     test('tell in the README where each flavor is in the native projects', () {
