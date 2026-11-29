@@ -12,6 +12,7 @@
 // (flutter_test_config.dart), so the start-up runs whatever other modules
 // the app has, and a guard of the routes of another module is open.
 import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

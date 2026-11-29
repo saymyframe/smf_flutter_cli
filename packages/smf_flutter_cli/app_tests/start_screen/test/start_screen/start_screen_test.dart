@@ -11,6 +11,7 @@
 // role is the app entry, such as the app of flutter_core alone and the app of
 // firebase_core, and the app of several providers of the fixture registry
 // does not.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/core/app/failed_start.dart';

@@ -14,6 +14,7 @@
 // mode is restored by writing the key itself: after a choice, the app has
 // the mode in memory already. Each expectation gives its reason.
 import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/bootstrap.dart';
