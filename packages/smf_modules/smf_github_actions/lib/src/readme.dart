@@ -21,6 +21,8 @@ gh workflow run ci.yml -f environment=$first
 ```
 
 The file has to be on the default branch of the repository for that. The APK is an artifact of the run.
+
+The environments are the flavors of the app: a new or renamed flavor goes under `options` of the input `environment` in `${GithubActionsModule.workflowFile}`, and a renamed `$first` into its `default` too.
 ''');
   if (hasEnv) {
     buffer.write('''
