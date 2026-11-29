@@ -93,9 +93,11 @@ const localizationRole = LocalizationRole._();
 ///
 /// The entry shows a language by its name in that language when the role
 /// has one, which it has for the languages of [languageNames], English and
-/// Ukrainian, and any other language of the app by its code. The choice of
-/// the languages warns of each such language of an app with a settings
-/// screen: the developer of the app adds its name to `_names` in
+/// Ukrainian, and any other language of the app by its code. It marks each
+/// name, or code, with its language, so that a screen reader reads it in
+/// that language whatever language the app is in. The choice of the
+/// languages warns of each such language of an app with a settings screen:
+/// the developer of the app adds its name to `_names` in
 /// [languageSettingFile].
 ///
 /// A provider generates [textsFile] with the extension [appTexts], whose

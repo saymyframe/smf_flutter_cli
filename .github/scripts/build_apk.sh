@@ -16,6 +16,14 @@
 # install. Any other failure ends the script at once, with the exit code of
 # the build.
 #
+# A build that passes while Flutter warns that it will soon drop the
+# version of Gradle, of the Gradle plugin of Android or of Kotlin that the
+# app has fails all the same, with an error for each such warning: the
+# brick has to move while the version still builds, before a stable of
+# Flutter refuses it. With SMF_SOON_DROPPED_AS_WARNING=1, for apps that only
+# a release of SMF moves, such as those of the CLI from pub.dev, each is a
+# warning and the build passes.
+#
 # The workflows run the script for each app, and start_app.sh sources it
 # for build_apk.
 
@@ -43,6 +51,23 @@ remove_failed_packages() {
   done
 }
 
+# Reports each line of the build whose output is in the file $1 in which
+# Flutter warns that a version will soon be dropped, as said above, and
+# fails when one is an error.
+report_soon_dropped() {
+  local level=error line failed=0
+  if [ "${SMF_SOON_DROPPED_AS_WARNING:-}" = 1 ]; then
+    level=warning
+  fi
+  while IFS= read -r line; do
+    echo "::$level::$line"
+    if [ "$level" = error ]; then
+      failed=1
+    fi
+  done < <(grep -F 'will soon be dropped' "$1" || true)
+  return "$failed"
+}
+
 # Runs `flutter build apk` with the arguments, as said above, in the shell
 # that calls it. The output of the build goes on to stdout as it comes,
 # and through a pipe to a file that the function reads once the build is
@@ -60,6 +85,9 @@ build_apk() {
     rm -f "$dir/output"
     if [ "$code" -eq 0 ] || [ "$attempt" = 3 ] ||
       ! grep -q 'An error occurred while preparing SDK package' "$dir/log"; then
+      if [ "$code" -eq 0 ]; then
+        report_soon_dropped "$dir/log" || code=$?
+      fi
       rm -rf "$dir"
       return "$code"
     fi

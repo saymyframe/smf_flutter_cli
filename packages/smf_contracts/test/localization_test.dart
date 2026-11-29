@@ -106,6 +106,29 @@ final class _NamedArgumentsOf extends RecursiveAstVisitor<void> {
   }
 }
 
+/// Collects the arguments of each call of the top-level function that it is
+/// for in the code that it visits, each as the code of its expressions, in
+/// the order of the code.
+final class _CallsOf extends RecursiveAstVisitor<void> {
+  _CallsOf(this.functionName);
+
+  /// The name of the function.
+  final String functionName;
+
+  /// The arguments of each call, in the order of the code.
+  final found = <List<String>>[];
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    if (node.target == null && node.methodName.name == functionName) {
+      found.add([
+        for (final argument in node.argumentList.arguments) argument.toSource(),
+      ]);
+    }
+    super.visitMethodInvocation(node);
+  }
+}
+
 /// Collects the string literals of the code that it visits.
 final class _StringLiterals extends GeneralizingAstVisitor<void> {
   /// The literals, as the code writes them.
@@ -3215,6 +3238,8 @@ class $name {
           ],
           unorderedEquals([
             'package:flutter/material.dart',
+            // For the mark of the language of a name.
+            'package:flutter/semantics.dart',
             'app_locale.dart',
             // The pipeline adds the import of the texts of the app, which
             // the code of its texts needs.
@@ -3279,16 +3304,18 @@ class $name {
             'theme.textTheme.bodyMedium?.copyWith(color: muted);',
           ),
         );
+        // The name of a language, marked with that language.
         expect(
           row['trailing'],
           'below ? arrow : Row(mainAxisSize: MainAxisSize.min, children: '
-          '[Text(choice, style: style), const SizedBox(width: 4), arrow])',
+          '[_markedWith(chosen, Text(choice, style: style)), '
+          'const SizedBox(width: 4), arrow])',
         );
         // Below the title, the choice wraps between its words too.
         expect(
           row['subtitle'],
-          'below ? DefaultTextStyle.merge(style: style, child: '
-          '_WholeWords(choice)) : null',
+          'below ? _markedWith(chosen, DefaultTextStyle.merge(style: style, '
+          'child: _WholeWords(choice))) : null',
         );
         expect(
           code,
@@ -3357,13 +3384,79 @@ class $name {
           'theme.colorScheme.secondary) : null',
         );
         // The text of an option keeps its colour when the option is
-        // selected: only the check tells the choice to the eye.
+        // selected: only the check tells the choice to the eye. The name of
+        // a language is marked with that language.
         expect(
           option['title'],
-          'DefaultTextStyle.merge(style: '
+          '_markedWith(locale, DefaultTextStyle.merge(style: '
           'theme.textTheme.bodyLarge?.copyWith(fontSize: 19), child: '
           '_WholeWords(locale == null ? context.l10n.localizationSystem : '
-          '_nameOf(locale)))',
+          '_nameOf(locale))))',
+        );
+      });
+
+      test(
+          'marks the name of each language with that language, in the row '
+          'and in the sheet, so that a screen reader reads it in that '
+          'language whatever language the app is in', () {
+        final marked = _CallsOf('_markedWith');
+        unit.accept(marked);
+        final named = _CallsOf('_nameOf');
+        unit.accept(named);
+
+        // Each text that shows the name of a language, the choice of the
+        // row or the name of an option, with the locale of that language,
+        // or with none for the option of the languages of the device.
+        const choiceBelow =
+            'DefaultTextStyle.merge(style: style, child: _WholeWords(choice))';
+        const option = 'DefaultTextStyle.merge(style: '
+            'theme.textTheme.bodyLarge?.copyWith(fontSize: 19), child: '
+            '_WholeWords(locale == null ? context.l10n.localizationSystem : '
+            '_nameOf(locale)))';
+        expect(
+          marked.found,
+          [
+            ['chosen', choiceBelow],
+            ['chosen', 'Text(choice, style: style)'],
+            ['locale', option],
+          ],
+          reason: 'The setting marks every name of a language that it shows.',
+        );
+        // The row shows a name only as its choice and the sheet only in the
+        // title of an option, each inside the mark of its language, which
+        // takes the name that it stands for from the same function.
+        expect(named.found, [
+          ['chosen'],
+          ['locale'],
+          ['locale'],
+        ]);
+        expect(
+          code,
+          contains(
+            'final choice = chosen == null ? '
+            'context.l10n.localizationSystem : _nameOf(chosen);',
+          ),
+        );
+        // A TextSpan or the label of a Semantics gives the semantics of a
+        // text a language; the locale of a Text only picks a font. The
+        // label stands for that of the text, whose words it has. The option
+        // of the languages of the device is a text of the app, in the
+        // language of the app, which the app gives the platform itself.
+        const marking = 'Widget _markedWith(Locale? locale, Widget shown) '
+            '{if (locale == null) return shown; '
+            'final name = _nameOf(locale); '
+            'return Semantics(attributedLabel: AttributedString(name, '
+            'attributes: [LocaleStringAttribute(range: '
+            'TextRange(start: 0, end: name.length), locale: locale)]), '
+            'excludeSemantics: true, child: shown);}';
+        expect(
+          [
+            for (final declaration
+                in unit.declarations.whereType<FunctionDeclaration>())
+              if (declaration.name.lexeme == '_markedWith')
+                declaration.toSource(),
+          ],
+          [marking],
         );
       });
 

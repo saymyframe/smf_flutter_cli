@@ -2972,6 +2972,7 @@ extension AppTexts on BuildContext {
 === lib/core/l10n/language_setting.dart (role:localization) ===
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:my_app/core/l10n/l10n.dart';
 
 import 'app_locale.dart';
@@ -3012,14 +3013,17 @@ class LanguageSetting extends StatelessWidget {
       leading: const Icon(Icons.language),
       title: _WholeWords(context.l10n.localizationLanguage),
       subtitle: below
-          ? DefaultTextStyle.merge(style: style, child: _WholeWords(choice))
+          ? _markedWith(
+              chosen,
+              DefaultTextStyle.merge(style: style, child: _WholeWords(choice)),
+            )
           : null,
       trailing: below
           ? arrow
           : Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(choice, style: style),
+                _markedWith(chosen, Text(choice, style: style)),
                 const SizedBox(width: 4),
                 arrow,
               ],
@@ -3038,6 +3042,30 @@ class LanguageSetting extends StatelessWidget {
 /// The name of the language of [locale] in that language, or its code.
 String _nameOf(Locale locale) =>
     _names[locale.languageCode] ?? locale.languageCode;
+
+/// [shown], a text of the name of the language of [locale], with the name
+/// marked with that language: a screen reader reads it in that language,
+/// whatever language the app is in. Without a [locale], [shown] is a text
+/// of the app, which a screen reader reads in the language of the app, and
+/// stays as it is.
+Widget _markedWith(Locale? locale, Widget shown) {
+  if (locale == null) return shown;
+  final name = _nameOf(locale);
+  return Semantics(
+    attributedLabel: AttributedString(
+      name,
+      attributes: [
+        LocaleStringAttribute(
+          range: TextRange(start: 0, end: name.length),
+          locale: locale,
+        ),
+      ],
+    ),
+    // In place of the semantics of the text, which has the same words.
+    excludeSemantics: true,
+    child: shown,
+  );
+}
 
 /// The sheet of the setting: the choice between the languages of the app
 /// and those of the device. It scrolls where its options do not fit.
@@ -3073,12 +3101,15 @@ class _LanguageSheet extends StatelessWidget {
               ),
               // Larger than the text of a row of the screen, and so the
               // name of a language wraps between its words too.
-              title: DefaultTextStyle.merge(
-                style: theme.textTheme.bodyLarge?.copyWith(fontSize: 19),
-                child: _WholeWords(
-                  locale == null
-                      ? context.l10n.localizationSystem
-                      : _nameOf(locale),
+              title: _markedWith(
+                locale,
+                DefaultTextStyle.merge(
+                  style: theme.textTheme.bodyLarge?.copyWith(fontSize: 19),
+                  child: _WholeWords(
+                    locale == null
+                        ? context.l10n.localizationSystem
+                        : _nameOf(locale),
+                  ),
                 ),
               ),
               selected: locale == chosen,
