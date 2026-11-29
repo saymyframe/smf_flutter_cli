@@ -231,7 +231,8 @@ final class AppPushController {
   /// Takes [address], which the service told of, unless a reset is due: an
   /// address that comes then may be the former one, such as on iOS once the
   /// token of APNs came, so the controller resets it first.
-  void _onAddress(String address) => _resetDue ? _reset() : _setAddress(address);
+  void _onAddress(String address) =>
+      _resetDue ? _reset() : _setAddress(address);
 
   void _setAddress(String address) {
     if (address == _address.value || address == _formerAddress) return;
@@ -281,8 +282,10 @@ final class AppPushController {
       // No caller sees it, and a device without the network fails here: the
       // controller tries again, and the app has no address meanwhile.
       if (kDebugMode) {
-        debugPrint('The address of this device for push messages is still '
-            'to be reset: $error');
+        debugPrint(
+          'The address of this device for push messages is still '
+          'to be reset: $error',
+        );
       }
     } finally {
       if (identical(_resetting, service)) _resetting = null;
