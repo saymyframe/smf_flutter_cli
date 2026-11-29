@@ -67,20 +67,36 @@ final _entitlementsReference = RegExp(
 
 /// The versions of the Android build that the brick may take later than
 /// `flutter create` of the Flutter that it follows, and not earlier, each
-/// by the file that has it: Gradle, in the wrapper, and the Android Gradle
-/// plugin, in the settings. Flutter 3.50 fails the build of a project with
-/// those of the template of Flutter 3.44, so the brick takes the lowest
-/// that Flutter 3.50 builds with, which Flutter 3.44 builds with too.
-final _androidBuildVersions = {
-  'android/gradle/wrapper/gradle-wrapper.properties': (
+/// with the file that has it: Gradle, in the wrapper, and the Android
+/// Gradle plugin and the Kotlin Gradle plugin, in the settings. Flutter
+/// 3.50 warns on every build of a project with those of the template of
+/// Flutter 3.44 that support for them will soon be dropped, so the brick
+/// takes those of the template of Flutter 3.50, which Flutter 3.44 builds
+/// with too.
+final _androidBuildVersions = [
+  (
+    'android/gradle/wrapper/gradle-wrapper.properties',
     'Gradle',
     RegExp(r'gradle-([\d.]+)-all\.zip'),
   ),
-  'android/settings.gradle.kts': (
+  (
+    'android/settings.gradle.kts',
     'the Android Gradle plugin',
     RegExp(r'id\("com\.android\.application"\) version "([\d.]+)"'),
   ),
-};
+  (
+    'android/settings.gradle.kts',
+    'the Kotlin Gradle plugin',
+    RegExp(r'id\("org\.jetbrains\.kotlin\.android"\) version "([\d.]+)"'),
+  ),
+];
+
+/// The versions of [_androidBuildVersions] in the file at [path], each with
+/// what it is the version of.
+Iterable<(String, RegExp)> _androidBuildVersionsOf(String path) => [
+      for (final (file, what, version) in _androidBuildVersions)
+        if (file == path) (what, version),
+    ];
 
 /// A build configuration of a flavor in the Xcode project of the brick,
 /// which `flutter create` does not write: an object whose id starts with
@@ -147,13 +163,17 @@ String _withoutFlavors(String path, String text) {
 ///   project shows in the group of the target;
 /// - the empty `dependencies` block of the app's Gradle file holds a
 ///   socket;
-/// - the versions of Gradle and the Android Gradle plugin may be later (see
-///   [_androidBuildVersions]).
+/// - the versions of Gradle, the Android Gradle plugin and the Kotlin Gradle
+///   plugin may be later (see [_androidBuildVersions]).
 String _normalized(String path, String text) {
-  if (_androidBuildVersions[path] case (_, final version)?) {
-    return text.replaceAllMapped(
-      version,
-      (match) => match[0]!.replaceFirst(match[1]!, '<version>'),
+  final versions = _androidBuildVersionsOf(path);
+  if (versions.isNotEmpty) {
+    return versions.fold(
+      text,
+      (text, entry) => text.replaceAllMapped(
+        entry.$2,
+        (match) => match[0]!.replaceFirst(match[1]!, '<version>'),
+      ),
     );
   }
   return switch (path) {
@@ -292,7 +312,7 @@ void main() {
             );
           }
         }
-        if (_androidBuildVersions[path] case (final what, final pattern)?) {
+        for (final (what, pattern) in _androidBuildVersionsOf(path)) {
           // The brick may take a later version than Flutter, not an earlier.
           final ofBrick = pattern.firstMatch(brick.text)?[1];
           final ofFlutter = pattern.firstMatch(utf8.decode(bytes))?[1];
