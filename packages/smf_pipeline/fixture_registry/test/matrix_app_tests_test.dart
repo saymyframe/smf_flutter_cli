@@ -238,6 +238,10 @@ void main() {
     expect(named('notifications_role').roles, {notificationsRole});
     expect(named('notifications_step').roles, {notificationsRole});
     expect(named('push_role').roles, {pushRole});
+    // The test of the address that follows the session checks the template
+    // of the push role, which follows it, and the contract of its
+    // providers.
+    expect(named('push_session').roles, {pushRole});
     expect(named('purchases_role').roles, {purchasesRole});
     // The test of the purchases of the users of the session checks the
     // template of the purchases role, which follows the session, and the
@@ -994,20 +998,31 @@ void main() {
   });
 
   test(
-      'the test of the push role applies to the apps with every module, '
-      'where the fixture push messages provide the role, and not to the app '
-      'of the fixture alone, which the matrix only analyzes', () {
+      'the tests of the push role apply to the apps with every module, '
+      'where the fixture push messages provide the role, and not to the apps '
+      'of the fixture alone, which the matrix only analyzes; the test of the '
+      'session runs where the fixture sign-in is next to them', () {
     final pushTest = named('push_role');
+    final sessionTest = named('push_session');
     final withRole = [
       for (final app in apps)
         if (app.hook!.presentRoles.contains(pushRole)) app.name,
     ];
 
-    expect(withRole, contains('fake_push'));
+    expect(withRole, containsAll(['fake_push with auth', 'fake_push']));
     expect(appsOf(pushTest), [
       for (final app in apps)
         if (app.everyModuleWith != null) app.name,
     ]);
+    expect(appsOf(sessionTest), [
+      for (final app in apps)
+        if (app.everyModuleWith != null &&
+            app.hook!.presentRoles.contains(authRole))
+          app.name,
+    ]);
+    // Every app with every module has the fixture sign-in, in each mode of
+    // the auth role.
+    expect(appsOf(sessionTest), appsOf(pushTest));
     for (final app in apps.where(pushTest.appliesTo)) {
       expect(
         pushTest.values!(app),
@@ -1535,8 +1550,9 @@ void main() {
     );
     // The apps of each mode: those of the fixture alone, six in the
     // default mode and one in each other mode, the two of the fixture way
-    // to sign in, the two of the fixture purchases with the role and the one
-    // of the fixture REST with the role in the default mode, and each app
+    // to sign in, the two of the fixture purchases with the role, the one
+    // of the fixture REST with the role and the one of the fixture push
+    // messages with the role in the default mode, and each app
     // with every module with a clock of 24 hours and with one of 12, each
     // also collecting nothing before its code chose.
     expect(
@@ -1546,7 +1562,7 @@ void main() {
               .where((app) => authTest.values!(app)['auth_mode'] == mode.name)
               .length,
       },
-      {'required': 43, 'guest': 33, 'anonymous': 33},
+      {'required': 44, 'guest': 33, 'anonymous': 33},
     );
     // The mode comes from the choice of the role, which an app has without
     // the option too.

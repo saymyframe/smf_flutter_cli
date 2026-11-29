@@ -52,9 +52,11 @@ Future<void> _register() async {
 }
 
 /// Push messages in memory, on a device that shows nothing itself, so the
-/// app shows a message that arrives in the foreground. No server sends it a
-/// message, and it has no user who taps one, so the service tells of
-/// neither, and the app was not launched by a tap on a message.
+/// app shows a message that arrives in the foreground. A reset drops the
+/// address of the device, which registers anew and gets another address a
+/// while later. No server sends it a message, and it has no user who taps
+/// one, so the service tells of neither, and the app was not launched by a
+/// tap on a message.
 final class FixturePush implements PushService {
   FixturePush._();
 
@@ -69,6 +71,13 @@ final class FixturePush implements PushService {
 
   @override
   Stream<String> get addressChanges => _addresses.stream;
+
+  @override
+  Future<void> resetAddress() async {
+    await _answer();
+    _address = null;
+    _registration ??= _register();
+  }
 
   @override
   Stream<PushMessage> get messages => const Stream.empty();

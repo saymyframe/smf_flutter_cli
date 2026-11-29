@@ -1229,6 +1229,24 @@ final class BrokenModule extends SmfModule {
     ],
   );
 
+  /// The fixture push messages whose reset leaves the device its address,
+  /// as a provider does that resets nothing, or only in memory: the backend
+  /// still reaches the device at the address that a former user of the app
+  /// gave it.
+  static const pushKeepingAddressOnReset = BrokenModule._(
+    FakePushModule(),
+    ModuleId('broken_push_keeps_address'),
+    'Push messages whose reset keeps the address (fixture)',
+    'lib/core/fixture_push/fixture_push.dart',
+    [
+      (
+        '    await _answer();\n    _address = null;\n'
+            '    _registration ??= _register();\n',
+        '    await _answer();\n',
+      ),
+    ],
+  );
+
   /// The fixture purchases whose service keeps the purchases in a field of
   /// its own, for every user together, rather than for each user in what
   /// stands for the backend of the provider, as a provider does that keeps
