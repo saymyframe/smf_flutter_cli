@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'reset_password_notifier.dart';
 import 'reset_password_view.dart';
+import 'sign_in_navigation.dart';
 
 /// The screen that resets a password: the [ResetPasswordView] with the
 /// state of [resetPasswordProvider].
@@ -20,10 +21,7 @@ class ResetPasswordScreen extends ConsumerWidget {
       sentTo: state.sentTo,
       onSubmit: (email) =>
           ref.read(resetPasswordProvider.notifier).send(email),
-      // Closes this page. The screen of the sign-in is the page below it,
-      // whether that one is the first page of the app or shown over
-      // another screen.
-      onSignIn: () => Navigator.of(context).maybePop(),
+      onSignIn: () => showSignIn(context),
     );
   }
 }

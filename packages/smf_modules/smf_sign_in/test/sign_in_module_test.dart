@@ -54,8 +54,8 @@ const _folder = 'lib/features/sign_in';
 
 /// The files of the look of the screens, which every app with the module
 /// has: the four views, the frame of a screen, the fields and the buttons,
-/// the row of the settings screen, the values of the state, and the
-/// functions of the guards.
+/// the row of the settings screen, the values of the state, the functions
+/// of the guards, and the function that leads to the sign-in.
 const _accountView = '$_folder/account_view.dart';
 const List<String> _views = [
   '$_folder/sign_in_view.dart',
@@ -68,6 +68,7 @@ const _widgets = '$_folder/sign_in_widgets.dart';
 const _settingRow = '$_folder/account_setting_row.dart';
 const _state = '$_folder/sign_in_state.dart';
 const _guards = '$_folder/sign_in_guards.dart';
+const _navigation = '$_folder/sign_in_navigation.dart';
 const List<String> _look = [
   ..._views,
   _page,
@@ -75,6 +76,7 @@ const List<String> _look = [
   _settingRow,
   _state,
   _guards,
+  _navigation,
 ];
 
 /// The files of the screens, which each variant has at the same paths.
@@ -1664,9 +1666,11 @@ void main() {
     test(
         'navigates only to the two screens over the sign-in and, from the '
         'entry of the settings screen, to the account, each on top of the '
-        'stack, and back from the two by closing their page; the screen of '
-        'the account navigates nowhere, and only the sheet of its question '
-        'closes itself, before the call', () {
+        'stack, and from the two to the sign-in: back to it by closing their '
+        'page when it is the page right below, and else to a sign-in in '
+        'place of their page; the screen of the account navigates nowhere, '
+        'and only the sheet of its question closes itself, before the '
+        'call', () {
       for (final variant in _variants) {
         final app = localized[variant.id]!.app!;
         final accesses = {
@@ -1680,7 +1684,7 @@ void main() {
 
         expect(
           accesses.keys,
-          [_setting, _screens['SignInScreen']],
+          [_setting, _navigation, _screens['SignInScreen']],
           reason: '$variant',
         );
         // The entry asks for the route of the account, over the settings
@@ -1701,34 +1705,55 @@ void main() {
           [('signUp', 'push'), ('resetPassword', 'push')],
           reason: '$variant',
         );
+        // The action of each of the two that leads to the sign-in leads
+        // there whatever page is below: back to the sign-in when the page
+        // right below is the sign-in, as the router names the page of its
+        // route, and else to a sign-in in place of the page, as after a
+        // link or a push of the route of the screen from another page.
         for (final screen in ['SignUpScreen', 'ResetPasswordScreen']) {
-          final unit = _parsed(app, _screens[screen]!);
-          final pops = _Invocations('maybePop');
-          unit.accept(pops);
+          final view = screen.replaceFirst('Screen', 'View');
           expect(
-            pops.found.map((call) => call.toSource()),
-            ['Navigator.of(context).maybePop()'],
-            reason: screen,
+            _callsOf(_parsed(app, _screens[screen]!), view).single['onSignIn'],
+            '() => showSignIn(context)',
+            reason: '$variant $screen',
           );
         }
+        final leads = _functionOf(_parsed(app, _navigation), 'showSignIn');
+        expect(
+          leads.functionExpression.body.toSource(),
+          contains(
+            'final signIn = context.nav.signIn.signIn(); '
+            'if (index > 0 && '
+            'pages[index - 1].name == signIn.location.routeName) '
+            '{unawaited(navigator.maybePop());} else {signIn.replace();}',
+          ),
+          reason: '$variant',
+        );
         // No screen goes anywhere once the user is signed in, signed out
-        // or without the account.
+        // or without the account: the only replace is that of the sign-in
+        // on the user's tap.
         for (final path in _ownFilesOf(app)) {
           final unit = _parsed(app, path);
           for (final method in ['go', 'replace', 'pushReplacement']) {
             final calls = _Invocations(method);
             unit.accept(calls);
-            expect(calls.found, isEmpty, reason: '$path: $method');
+            expect(
+              calls.found.map((call) => call.toSource()),
+              path == _navigation && method == 'replace'
+                  ? ['signIn.replace()']
+                  : isEmpty,
+              reason: '$path: $method',
+            );
           }
         }
         // No file of the feature closes a page or asks the router for one,
         // but where the user asks for it: the two actions of the sign-in
-        // that lead on, the entry of the settings screen, the action of
-        // the sign-up and the button of the reset that lead back, and the
-        // two buttons of the sheet, which close it with the answer before
-        // the view calls for the deletion. So no view, no screen and no
-        // state closes a page once the session has changed: the router
-        // closes it.
+        // that lead on, the entry of the settings screen, the function that
+        // the action of the sign-up and the button of the reset call to
+        // lead to the sign-in, and the two buttons of the sheet, which
+        // close it with the answer before the view calls for the
+        // deletion. So no view, no screen and no state closes a page once
+        // the session has changed: the router closes it.
         final navigation = {
           for (final method in ['pop', 'maybePop', 'popUntil', 'push'])
             method: {
@@ -1748,10 +1773,7 @@ void main() {
               ],
             },
             'maybePop': {
-              _screens['SignUpScreen']: ['Navigator.of(context).maybePop()'],
-              _screens['ResetPasswordScreen']: [
-                'Navigator.of(context).maybePop()',
-              ],
+              _navigation: ['navigator.maybePop()'],
             },
             'popUntil': <String, List<String>>{},
             'push': {

@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'sign_in_navigation.dart';
 import 'sign_up_notifier.dart';
 import 'sign_up_view.dart';
 
@@ -25,10 +26,7 @@ class SignUpScreen extends ConsumerWidget {
           .read(signUpProvider.notifier)
           .signUp(email: email, password: password),
       onContinueWith: ref.read(signUpProvider.notifier).continueWith,
-      // Closes this page. The screen of the sign-in is the page below it,
-      // whether that one is the first page of the app or shown over
-      // another screen.
-      onSignIn: () => Navigator.of(context).maybePop(),
+      onSignIn: () => showSignIn(context),
     );
   }
 }

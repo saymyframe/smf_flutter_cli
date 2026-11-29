@@ -13,9 +13,16 @@ import 'package:smf_sign_in/src/agents.dart';
 ///
 /// `SignInScreen` is at `/` of the module, so its full path is `/sign_in`.
 /// `SignUpScreen`, at `/sign_in/sign_up`, and `ResetPasswordScreen`, at
-/// `/sign_in/reset_password`, are below it, so each shows over the sign-in
-/// and its back button leads there. None of them is a destination of the
-/// main navigation, and the app cannot start on them.
+/// `/sign_in/reset_password`, are below it: the sign-in opens each over
+/// itself, and `go()` shows each with the sign-in below it, so its back
+/// button leads there. Code of the app may also push either over another
+/// page, and in an app that everyone may use a link shows either over the
+/// screen that the app starts on. Their action that leads to the sign-in
+/// calls `showSignIn()` of `lib/features/sign_in/sign_in_navigation.dart`:
+/// it closes the page when the page right below is the sign-in, which it
+/// tells by the name of its route, and otherwise shows a sign-in in place of
+/// the page, so back from it leads to the page below. None of them is a
+/// destination of the main navigation, and the app cannot start on them.
 ///
 /// A screen shows the cell of the app, with the symbol and the number of
 /// the name of the app ([SmfNames.elementSymbolOf] and
@@ -112,11 +119,12 @@ import 'package:smf_sign_in/src/agents.dart';
 ///   of an account signs out on such a route, the next user does not come
 ///   to it.
 ///
-/// So no screen navigates once the user is signed in, and nothing navigates
-/// to the sign-in: the session changes, and the router shows the sign-in or
-/// leaves it, whichever module provides the router. The three routes are
-/// the flow of both guards, which is over once both allow: a navigation to
-/// one of them then shows the screen that the app starts on.
+/// So no screen navigates once the user is signed in: the session changes,
+/// and the router shows the sign-in or leaves it, whichever module provides
+/// the router. Of the screens, only the two over the sign-in navigate to it,
+/// when the user asks to go back there. The three routes are the flow of
+/// both guards, which is over once both allow: a navigation to one of them
+/// then shows the screen that the app starts on.
 ///
 /// ## Texts
 ///

@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'reset_password_cubit.dart';
 import 'reset_password_view.dart';
 import 'sign_in_composition.dart';
+import 'sign_in_navigation.dart';
 import 'sign_in_state.dart';
 
 /// The screen that resets a password: the [ResetPasswordView] with the
@@ -22,10 +23,7 @@ class ResetPasswordScreen extends StatelessWidget {
         failure: state.failure,
         sentTo: state.sentTo,
         onSubmit: (email) => context.read<ResetPasswordCubit>().send(email),
-        // Closes this page. The screen of the sign-in is the page below
-        // it, whether that one is the first page of the app or shown over
-        // another screen.
-        onSignIn: () => Navigator.of(context).maybePop(),
+        onSignIn: () => showSignIn(context),
       ),
     ),
   );
