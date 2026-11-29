@@ -164,11 +164,13 @@ void main() {
       'feeds': {'state_management'},
     });
     // The push role shows a message that arrives in the foreground through
-    // the notifications, whose permission lets the app show messages.
+    // the notifications, whose permission lets the app show messages, keeps
+    // in the preferences that a reset of the address is due, and gives the
+    // device a new address when the user of the session changes.
     expect(shape(pushRole), {
       'cardinality': RoleCardinality.atMostOne,
-      'requires': {'notifications'},
-      'uses': <String>{},
+      'requires': {'notifications', 'preferences'},
+      'uses': {'auth'},
       'feeds': {'state_management'},
     });
     // The purchases belong to the user of the auth role, and the template
@@ -593,6 +595,7 @@ void main() {
         'text_off',
         'push_owner',
         'message_key',
+        'reset_key',
         'text_active',
         'text_none',
         'text_failed',
