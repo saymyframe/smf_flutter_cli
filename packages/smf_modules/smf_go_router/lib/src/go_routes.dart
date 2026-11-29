@@ -199,6 +199,9 @@ String? _checkValues(Map<String, Object?> values) {
 /// the imports of the screens, each with a prefix of its own, and whether a
 /// route checks the values of its location.
 final class _RouteCode {
+  /// The line that closes a call four spaces in, before the next item.
+  static const _closeAtFour = '    ),';
+
   /// The imports of the screens by URI, with their prefixes.
   final Map<String, ImportRef> screens = {};
 
@@ -245,7 +248,7 @@ final class _RouteCode {
         '    $widget(',
         for (final param in params)
           '      ${param.name}: ${GoRoutes._argumentOf(param)},',
-        '    ),',
+        _closeAtFour,
         '  ),',
       ],
       if (route.children.isNotEmpty) ...[
@@ -282,7 +285,7 @@ final class _RouteCode {
         '      currentIndex: shell.currentIndex,',
         '      onSelect: shell.goBranch,',
         '      body: shell,',
-        '    ),',
+        _closeAtFour,
         '  ),',
         '  branches: [',
         for (final route in destinations) ...[
@@ -292,7 +295,7 @@ final class _RouteCode {
           '      routes: [',
           '${GoRoutes._indented(of(route), '        ')},',
           '      ],',
-          '    ),',
+          _closeAtFour,
         ],
         '  ],',
         ')',

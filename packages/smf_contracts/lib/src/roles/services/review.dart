@@ -369,9 +369,18 @@ List<SmfIssue> _checkReviewStart(
 /// of the template of the role itself has the keys, which it keeps.
 List<SmfIssue> _checkReviewRequests(
   StructuralRuleInput<RoleImplementation> input,
+) =>
+    [..._reviewRequestIssues(input), ..._reviewKeyIssues(input)];
+
+/// The hint of the problems of [_checkReviewRequests].
+const _reviewRequestHint = 'The code of the app asks for a review at a '
+    'natural break of its own, and the role keeps its state to itself.';
+
+/// The Dart files of modules, and of the templates of other roles, in
+/// [input] that call `appReview.requestIfDue()` or tear it off.
+List<SmfIssue> _reviewRequestIssues(
+  StructuralRuleInput<RoleImplementation> input,
 ) {
-  const hint = 'The code of the app asks for a review at a natural break of '
-      'its own, and the role keeps its state to itself.';
   final issues = <SmfIssue>[];
   for (final MapEntry(key: path, value: index) in input.files.entries) {
     final owner = input.owners[path];
@@ -399,12 +408,21 @@ List<SmfIssue> _checkReviewRequests(
     issues.add(
       SmfIssue(
         '$path $use, which no module calls.',
-        hint: hint,
+        hint: _reviewRequestHint,
         origin: owner,
         path: path,
       ),
     );
   }
+  return issues;
+}
+
+/// The Dart files of modules, and of the templates of other roles, in
+/// [input] that have a key of the role as a string ([ReviewRole.keys]).
+List<SmfIssue> _reviewKeyIssues(
+  StructuralRuleInput<RoleImplementation> input,
+) {
+  final issues = <SmfIssue>[];
   for (final MapEntry(key: path, value: text) in input.texts.entries) {
     final owner = input.owners[path];
     if (!path.endsWith('.dart') || !_usesController(owner, reviewRole)) {
@@ -416,7 +434,7 @@ List<SmfIssue> _checkReviewRequests(
         SmfIssue(
           '$path has the key $key of the review role, which the role keeps '
           'to itself.',
-          hint: hint,
+          hint: _reviewRequestHint,
           origin: owner,
           path: path,
         ),

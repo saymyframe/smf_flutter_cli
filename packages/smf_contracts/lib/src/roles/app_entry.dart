@@ -1547,27 +1547,11 @@ List<SmfIssue> _bootstrapIssues(
   var thrown = <IndexedCatch>[];
   for (final statement in statements) {
     if (!uncaught && thrown.isEmpty) break;
-    final throwing = <IndexedCatch>[];
-    var catchesEverything = false;
-    for (final clause in statement.clauses) {
-      // The errors of a clause that shows the screen end there.
-      if (!shows.any((show) => clause.holds(show.offset))) {
-        if (clause.throws) {
-          throwing.add(clause);
-        } else if (clause.catchesEverything) {
-          shown = false;
-        } else {
-          keepsOnSplash.add(clause);
-        }
-      }
-      if (clause.catchesEverything) {
-        // The clauses after it get no error.
-        catchesEverything = true;
-        break;
-      }
-    }
-    if (catchesEverything) uncaught = false;
-    thrown = [if (!catchesEverything) ...thrown, ...throwing];
+    final ends = _endsInClauses(statement, shows);
+    if (ends.hidden) shown = false;
+    keepsOnSplash.addAll(ends.keepsOnSplash);
+    if (ends.catchesEverything) uncaught = false;
+    thrown = [if (!ends.catchesEverything) ...thrown, ...ends.throwing];
   }
   return (
     caught: !uncaught,
@@ -1577,6 +1561,53 @@ List<SmfIssue> _bootstrapIssues(
       for (final clause in thrown)
         if (!clause.catchesEverything) clause,
     ],
+  );
+}
+
+/// Where the clauses of [statement] take an error that reaches it, in the
+/// order of the clauses, up to the first that catches every error, after
+/// which no clause gets one. [shows] are the calls of the screen of a
+/// failed start, whose clauses end the errors that they get.
+///
+/// `throwing` has the other clauses that throw, `hidden` says whether such
+/// a clause catches every error and neither shows the screen nor throws,
+/// `keepsOnSplash` has the other clauses that neither show the screen nor
+/// throw, and `catchesEverything` says whether a clause catches every
+/// error.
+({
+  List<IndexedCatch> throwing,
+  bool hidden,
+  List<IndexedCatch> keepsOnSplash,
+  bool catchesEverything,
+}) _endsInClauses(IndexedTry statement, List<IndexedInvocation> shows) {
+  final throwing = <IndexedCatch>[];
+  var hidden = false;
+  final keepsOnSplash = <IndexedCatch>[];
+  for (final clause in statement.clauses) {
+    // The errors of a clause that shows the screen end there.
+    if (!shows.any((show) => clause.holds(show.offset))) {
+      if (clause.throws) {
+        throwing.add(clause);
+      } else if (clause.catchesEverything) {
+        hidden = true;
+      } else {
+        keepsOnSplash.add(clause);
+      }
+    }
+    if (clause.catchesEverything) {
+      return (
+        throwing: throwing,
+        hidden: hidden,
+        keepsOnSplash: keepsOnSplash,
+        catchesEverything: true,
+      );
+    }
+  }
+  return (
+    throwing: throwing,
+    hidden: hidden,
+    keepsOnSplash: keepsOnSplash,
+    catchesEverything: false,
   );
 }
 

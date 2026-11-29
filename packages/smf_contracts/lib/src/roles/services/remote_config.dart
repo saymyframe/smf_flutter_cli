@@ -746,27 +746,43 @@ List<SmfIssue> _checkRemoteConfigKeyAccess(
       _ => null,
     };
     if (!_readsParameters(owner, module)) continue;
-    final readable = {
-      owner,
-      for (final dependency in module?.dependsOn ?? const <ModuleId>{})
-        ModuleOrigin(dependency),
-    };
-    final mayRead = owner is ModuleOrigin
-        ? 'its own parameters and those of the modules it depends on'
-        : 'its own parameters';
-    for (final access in file.memberAccesses) {
-      final key = byGetter[access.name];
-      if (key == null || readable.contains(key.owner)) continue;
-      issues.add(
-        SmfIssue(
-          '$path reads ${access.target}.${access.name}, the $key, but '
-          '${_parameterOwnerNamed(owner)} may only read $mayRead.',
-          hint: 'Give the role a parameter of your own.',
-          origin: owner,
-          path: path,
-        ),
-      );
-    }
+    issues
+        .addAll(_forbiddenParameterReads(path, file, owner, module, byGetter));
+  }
+  return issues;
+}
+
+/// The reads in [file], the file at [path] of [owner], of the getters of
+/// [byGetter] whose parameters [owner] may not read. [module] is the
+/// descriptor of a module that owns the file.
+List<SmfIssue> _forbiddenParameterReads(
+  String path,
+  DartFileIndex file,
+  ContributionOrigin owner,
+  ModuleDescriptor? module,
+  Map<String, AppRemoteConfigKey> byGetter,
+) {
+  final readable = {
+    owner,
+    for (final dependency in module?.dependsOn ?? const <ModuleId>{})
+      ModuleOrigin(dependency),
+  };
+  final mayRead = owner is ModuleOrigin
+      ? 'its own parameters and those of the modules it depends on'
+      : 'its own parameters';
+  final issues = <SmfIssue>[];
+  for (final access in file.memberAccesses) {
+    final key = byGetter[access.name];
+    if (key == null || readable.contains(key.owner)) continue;
+    issues.add(
+      SmfIssue(
+        '$path reads ${access.target}.${access.name}, the $key, but '
+        '${_parameterOwnerNamed(owner)} may only read $mayRead.',
+        hint: 'Give the role a parameter of your own.',
+        origin: owner,
+        path: path,
+      ),
+    );
   }
   return issues;
 }

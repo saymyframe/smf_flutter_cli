@@ -391,30 +391,43 @@ List<SmfIssue> _checkEntries(ModuleRuleInput<SettingsData> input) {
       !module.requires.contains(settingsScreenRole);
   return [
     for (final data in input.data)
-      if (data.value case final SettingsEntry entry) ...[
-        if (entry.file != null)
-          ..._fileIssues(
-            entry,
-            origin,
-            [
-              for (final brick in bricks)
-                if (textTemplatesOf([brick]).containsKey(entry.file)) brick,
-            ],
-            conditional: onlyUses,
-          ),
-        if (_functionFileOf(entry) case final path?
-            when !generated.containsKey(path))
-          SmfIssue(
-            'The function ${entry.showIf!.name} of the settings entry '
-            '${entry.widget.name} is in $path, which the bricks of the module '
-            'do not generate.',
-            hint: 'Generate the file of the function in a brick of the module.',
-            origin: origin,
-            path: path,
-          ),
-      ],
+      if (data.value case final SettingsEntry entry)
+        ..._entryIssues(entry, origin, bricks, generated, onlyUses: onlyUses),
   ];
 }
+
+/// The problems of the files of [entry], an entry of the module [origin]
+/// whose [bricks] generate [generated], as [_checkEntries] tells them.
+/// [onlyUses] says whether the module only uses the role.
+List<SmfIssue> _entryIssues(
+  SettingsEntry entry,
+  ModuleOrigin origin,
+  Iterable<BrickContribution> bricks,
+  Map<String, String> generated, {
+  required bool onlyUses,
+}) =>
+    [
+      if (entry.file != null)
+        ..._fileIssues(
+          entry,
+          origin,
+          [
+            for (final brick in bricks)
+              if (textTemplatesOf([brick]).containsKey(entry.file)) brick,
+          ],
+          conditional: onlyUses,
+        ),
+      if (_functionFileOf(entry) case final path?
+          when !generated.containsKey(path))
+        SmfIssue(
+          'The function ${entry.showIf!.name} of the settings entry '
+          '${entry.widget.name} is in $path, which the bricks of the module '
+          'do not generate.',
+          hint: 'Generate the file of the function in a brick of the module.',
+          origin: origin,
+          path: path,
+        ),
+    ];
 
 /// The path of the file of the [SettingsEntry.showIf] of [entry] relative
 /// to the project root, such as `lib/core/review/review_setting.dart`, or
