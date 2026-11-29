@@ -1078,7 +1078,12 @@ jobs:
       # analyzes each app as the matrix analyzes its apps, with flutter
       # analyze, which fails on any issue, an info too, as on the machine of
       # a user and in the CI of the app.
+      # A warning that Flutter will soon drop a version of the Android
+      # toolchain fails no build here: only a release of SMF moves the apps
+      # of the CLI from pub.dev.
       - name: Analyze and test the apps of the CLI from pub.dev, and build them for Android
+        env:
+          SMF_SOON_DROPPED_AS_WARNING: '1'
         run: |
           apps="$RUNNER_TEMP/SMF apps from pub.dev"
           .github/scripts/each_app.sh "$apps" dart "$GITHUB_WORKSPACE/packages/smf_flutter_cli/tool/analyze_app.dart"
