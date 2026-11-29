@@ -4,6 +4,11 @@
 // first of its packages to be published from being analyzed. The modules
 // test with the modules they need, such as smf_flutter_core for the app
 // entry of their apps, so their dev dependencies could close one.
+//
+// It also checks that the CLI takes each published package of the
+// workspace that it reaches with the version of that package in the tree,
+// which a hotfix that runs `melos version --no-dependent-constraints` does
+// not raise.
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -13,7 +18,13 @@ import 'workspace_members.dart';
 
 /// A package of the workspace, as its pubspec describes it.
 final class _Package {
-  const _Package(this.name, {required this.published, required this.uses});
+  const _Package(
+    this.name, {
+    required this.published,
+    required this.uses,
+    this.version,
+    this.dependencies = const {},
+  });
 
   /// Reads the pubspec [text] as YAML, as pub reads it.
   factory _Package.parse(String text) {
@@ -26,6 +37,12 @@ final class _Package {
           if (pubspec[section] case final YamlMap packages)
             ...packages.keys.cast<String>(),
       },
+      version: pubspec['version'] as String?,
+      dependencies: {
+        if (pubspec['dependencies'] case final YamlMap packages)
+          for (final MapEntry(:key, :value) in packages.entries)
+            key as String: value is String ? value : null,
+      },
     );
   }
 
@@ -36,6 +53,54 @@ final class _Package {
 
   /// The packages it depends on, dev dependencies included.
   final Set<String> uses;
+
+  /// The version of the package, if its pubspec has one.
+  final String? version;
+
+  /// The constraint of each package that it depends on, without the dev
+  /// dependencies, or `null` for one that a map describes, such as an SDK.
+  final Map<String, String?> dependencies;
+}
+
+/// The problems of the constraints with which the CLI, `smf_flutter_cli`
+/// of [packages], takes the published packages of the workspace that it
+/// reaches through its dependencies, dev dependencies left out: each must
+/// be a dependency of its own with `^` and the version of the package in
+/// the tree. A package that the CLI reaches only through another one would
+/// get its floor from the constraint of that one, which a hotfix does not
+/// raise either.
+List<String> _cliBoundProblems(List<_Package> packages) {
+  final published = {
+    for (final package in packages)
+      if (package.published) package.name: package,
+  };
+  final cli = published['smf_flutter_cli'];
+  if (cli == null) return const [];
+  final reached = <String>{};
+  void reach(_Package package) {
+    for (final name in package.dependencies.keys) {
+      if (published[name] case final used? when reached.add(name)) reach(used);
+    }
+  }
+
+  reach(cli);
+  final problems = <String>[];
+  for (final name in reached.toList()..sort()) {
+    final bound = '^${published[name]!.version}';
+    final constraint = cli.dependencies[name];
+    if (constraint == bound) continue;
+    problems.add(
+      cli.dependencies.containsKey(name)
+          ? 'smf_flutter_cli takes $name with $constraint, but the tree has '
+              '${published[name]!.version}: raise it to $bound. `melos '
+              'version` does so unless it runs with '
+              '--no-dependent-constraints, as for a hotfix.'
+          : 'smf_flutter_cli reaches $name only through another package: '
+              'depend on it with $bound, so that the CLI takes the version '
+              'of the tree.',
+    );
+  }
+  return problems;
 }
 
 /// The cycles of [graph], the packages each package uses by name: each is
@@ -182,5 +247,135 @@ void main() {
     expect(graph.keys, containsAll(['smf_contracts', 'smf_pipeline']));
     expect(graph['smf_pipeline'], contains('smf_contracts'));
     expect(cyclesOf(graph), isEmpty);
+  });
+
+  group('the bounds of the CLI', () {
+    _Package package(
+      String name,
+      String version, {
+      Map<String, String?> dependencies = const {},
+      bool published = true,
+    }) =>
+        _Package(
+          name,
+          published: published,
+          uses: dependencies.keys.toSet(),
+          version: version,
+          dependencies: dependencies,
+        );
+
+    test('holds nothing against a CLI that takes the versions of the tree', () {
+      expect(
+        _cliBoundProblems([
+          package(
+            'smf_flutter_cli',
+            '0.9.0',
+            dependencies: {
+              'smf_contracts': '^0.9.1',
+              'smf_go_router': '^0.7.0',
+              'flutter': null,
+            },
+          ),
+          package('smf_contracts', '0.9.1'),
+          package(
+            'smf_go_router',
+            '0.7.0',
+            dependencies: {'smf_contracts': '^0.9.0'},
+          ),
+        ]),
+        isEmpty,
+      );
+    });
+
+    test(
+        'reports a bound below the version of the tree, as a hotfix leaves '
+        'it', () {
+      expect(
+        _cliBoundProblems([
+          package(
+            'smf_flutter_cli',
+            '0.8.1',
+            dependencies: {'smf_gen_l10n': '^0.6.0'},
+          ),
+          package('smf_gen_l10n', '0.6.1'),
+        ]),
+        [
+          equals(
+            'smf_flutter_cli takes smf_gen_l10n with ^0.6.0, but the tree has '
+            '0.6.1: raise it to ^0.6.1. `melos version` does so unless it '
+            'runs with --no-dependent-constraints, as for a hotfix.',
+          ),
+        ],
+      );
+    });
+
+    test('reports a package that the CLI reaches only through another', () {
+      expect(
+        _cliBoundProblems([
+          package(
+            'smf_flutter_cli',
+            '0.9.0',
+            dependencies: {'smf_paywall': '^0.8.0'},
+          ),
+          package(
+            'smf_paywall',
+            '0.8.0',
+            dependencies: {'smf_contracts': '^0.9.0'},
+          ),
+          package('smf_contracts', '0.9.1'),
+        ]),
+        [
+          equals(
+            'smf_flutter_cli reaches smf_contracts only through another '
+            'package: depend on it with ^0.9.1, so that the CLI takes the '
+            'version of the tree.',
+          ),
+        ],
+      );
+    });
+
+    test(
+        'leaves out dev dependencies, unpublished packages and packages '
+        'outside the workspace', () {
+      final cli = _Package.parse(
+        'name: smf_flutter_cli\n'
+        'version: 0.9.0\n'
+        'dependencies:\n'
+        '  args: ^2.4.0\n'
+        '  fixture_registry: any\n'
+        'dev_dependencies:\n'
+        '  smf_pipeline: ^0.1.0\n',
+      );
+
+      expect(cli.dependencies, {'args': '^2.4.0', 'fixture_registry': 'any'});
+      expect(
+        _cliBoundProblems([
+          cli,
+          package('smf_pipeline', '0.9.0'),
+          package('fixture_registry', '0.0.1', published: false),
+        ]),
+        isEmpty,
+      );
+    });
+
+    test(
+        'the CLI takes each published package of the workspace that it '
+        'reaches with the version of that package in the tree', () {
+      final top = Process.runSync('git', ['rev-parse', '--show-toplevel']);
+      expect(top.exitCode, 0, reason: '${top.stderr}');
+      final root = '${top.stdout}'.trim();
+      final packages = [
+        for (final member in workspaceMembers(
+          File('$root/pubspec.yaml').readAsStringSync(),
+        ))
+          _Package.parse(File('$root/$member/pubspec.yaml').readAsStringSync()),
+      ];
+
+      expect(
+        packages.map((package) => package.name),
+        contains('smf_flutter_cli'),
+      );
+      expect(_cliBoundProblems(packages), isEmpty);
+    });
   });
 }

@@ -44,11 +44,11 @@ abstract final class DartFileIndexer {
       path: path,
       imports: [
         for (final directive in unit.directives)
-          if (directive is ImportDirective) _import(directive),
+          if (directive is ImportDirective) ..._imports(directive),
       ],
       exports: [
         for (final directive in unit.directives)
-          if (directive is ExportDirective) _import(directive),
+          if (directive is ExportDirective) ..._imports(directive),
       ],
       declarations: [
         for (final declaration in unit.declarations)
@@ -62,20 +62,39 @@ abstract final class DartFileIndexer {
   }
 }
 
-IndexedImport _import(NamespaceDirective directive) => IndexedImport(
-      directive.uri.stringValue ?? '',
-      prefix: directive is ImportDirective ? directive.prefix?.name : null,
-      show: [
-        for (final combinator in directive.combinators)
-          if (combinator is ShowCombinator)
-            for (final name in combinator.shownNames) name.name,
-      ],
-      hide: [
-        for (final combinator in directive.combinators)
-          if (combinator is HideCombinator)
-            for (final name in combinator.hiddenNames) name.name,
-      ],
-    );
+/// The imports or exports of [directive], one of each library that it
+/// names: its own URI, and for a conditional directive then the URI of each
+/// of its configurations, each with the prefix and the combinators of the
+/// directive.
+///
+/// A build takes the library of the first configuration whose condition
+/// holds, such as `dart.library.io` on Android and iOS, and the one of the
+/// directive otherwise, so a check of what a file imports sees each of them.
+List<IndexedImport> _imports(NamespaceDirective directive) {
+  final prefix = directive is ImportDirective ? directive.prefix?.name : null;
+  final show = [
+    for (final combinator in directive.combinators)
+      if (combinator is ShowCombinator)
+        for (final name in combinator.shownNames) name.name,
+  ];
+  final hide = [
+    for (final combinator in directive.combinators)
+      if (combinator is HideCombinator)
+        for (final name in combinator.hiddenNames) name.name,
+  ];
+  return [
+    for (final uri in [
+      directive.uri,
+      for (final configuration in directive.configurations) configuration.uri,
+    ])
+      IndexedImport(
+        uri.stringValue ?? '',
+        prefix: prefix,
+        show: show,
+        hide: hide,
+      ),
+  ];
+}
 
 List<String> _annotations(NodeList<Annotation> metadata) =>
     [for (final annotation in metadata) annotation.toSource()];

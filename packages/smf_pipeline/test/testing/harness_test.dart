@@ -2796,6 +2796,71 @@ void main() {
       });
 
       test(
+          'reports each library that a configuration of a conditional import '
+          'or export names, as it reports a plain one', () async {
+        // A build for Android or iOS takes the library of dart.library.io.
+        String conditional(String directive, String uri) =>
+            "$directive 'dart:async' if (dart.library.io) '$uri';\n";
+        final harness = ContractHarness(
+          ModuleRegistry([
+            ...modules,
+            TestModule(
+              'chooser',
+              uses: {nav},
+              contributions: [
+                dart(
+                  'lib/chooser/chooser.dart',
+                  '${conditional('import', 'package:contract_app/a/a.dart')}'
+                      '${conditional(
+                    'import',
+                    'package:contract_app/nowhere.dart',
+                  )}'
+                      '${conditional('import', 'package:zeta/zeta.dart')}'
+                      '${conditional('export', '../nav/nav.dart')}',
+                ),
+              ],
+            ),
+          ]),
+        );
+
+        final result = await harness.check(
+          const ContractCase(
+            'chooser',
+            requested: [
+              ModuleId('chooser'),
+              ModuleId('lib_a'),
+              ModuleId('go'),
+            ],
+          ),
+        );
+
+        expect(
+          [for (final issue in result.errors) issue.message],
+          [
+            equals(
+              'lib/chooser/chooser.dart imports lib/a/a.dart in the template of '
+              'chooser, but that file is of lib_a, which chooser neither '
+              'depends on nor knows through a role.',
+            ),
+            equals(
+              'lib/chooser/chooser.dart imports '
+              'package:contract_app/nowhere.dart in the template of '
+              'chooser, but the app has no lib/nowhere.dart.',
+            ),
+            equals(
+              'lib/chooser/chooser.dart imports package:zeta/zeta.dart in the '
+              'template of chooser, but the app does not depend on zeta.',
+            ),
+            equals(
+              'lib/chooser/chooser.dart exports lib/nav/nav.dart in the '
+              'template of chooser, but that file is of go, which chooser '
+              'neither depends on nor knows through a role.',
+            ),
+          ],
+        );
+      });
+
+      test(
           'reports an import that the app cannot resolve on the module whose '
           'fragment needs it', () async {
         final harness = ContractHarness(

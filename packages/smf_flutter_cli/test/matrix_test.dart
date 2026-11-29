@@ -1678,6 +1678,30 @@ import 'package:{{app_name}}/core/crash_reporting/crash_reporter.dart'
       });
     }
 
+    test(
+        'also through a conditional import whose configuration names its '
+        'file', () async {
+      expect(
+        await usesIn({
+          'test/a_test.dart': """
+import 'stub.dart'
+    if (dart.library.io) 'package:{{app_name}}/core/crash_reporting/crash_reporter.dart'
+    as role;
+
+void main() {
+  role.createCrashReporter();
+}
+""",
+        }),
+        [
+          {
+            'use': 'test/a_test.dart: createCrashReporter() of $path',
+            'role': 'crash_reporting',
+          },
+        ],
+      );
+    });
+
     test('but no use of a function of the same name from another file',
         () async {
       expect(

@@ -959,8 +959,13 @@ Iterable<SmfIssue> _moduleSocketIssues(
   }
 }
 
+/// Whether [socket] is a member of [family]: each of its tags is a tag of
+/// that member. For a kind with several tags, the tag of the name of a
+/// member is none of its tags, and may end like a tag of another member, as
+/// `<key>_open` of a [WrapperSocket] is a tag of the member `<key>`.
 bool _isMember(SocketFamily<Object?, SocketKind> family, SocketRef socket) =>
-    family.name == socket.name && family.memberOfTag(socket.tag) == socket;
+    family.name == socket.name &&
+    socket.tags.every((tag) => family.memberOfTag(tag) == socket);
 
 /// Whether [path] is the relative path of a Dart file inside the app, with
 /// forward slashes.

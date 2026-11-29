@@ -168,6 +168,117 @@ const Text(
       expect(result, contains("return Text('Hi');"));
     });
 
+    group('keeps the comment after each kept argument on its line', () {
+      // Each argument has a comment after its comma. The last one may have
+      // no comma after it, as in a file of Dart 3.6, whose formatter adds
+      // no trailing commas.
+      String fooWith({required bool trailingComma}) => classWithBuild('''
+const Foo(
+      a: 1, // The comment of a.
+      b: 2, // The comment of b.
+      c: 3${trailingComma ? ',' : ''} // The comment of c.
+    )''');
+      const values = {'a': '1', 'b': '2', 'c': '3'};
+      const removals = [
+        ['a'],
+        ['b'],
+        ['c'],
+        ['a', 'b'],
+        ['a', 'c'],
+        ['b', 'c'],
+      ];
+      const additions = [
+        <String, String>{},
+        {'d': '4'},
+      ];
+
+      for (final (style, header) in [
+        ('in the tall style', ''),
+        ('in a file of Dart 3.6', '// @dart=3.6\n\n'),
+      ]) {
+        for (final trailingComma in [false, true]) {
+          final end = trailingComma ? 'with' : 'without';
+          group('$style, $end a trailing comma,', () {
+            for (final removeArgs in removals) {
+              for (final addArgs in additions) {
+                final appends = addArgs.isEmpty ? '' : ' and appends d';
+                test('when it removes ${removeArgs.join(' and ')}$appends',
+                    () async {
+                  final source =
+                      '$header${fooWith(trailingComma: trailingComma)}';
+
+                  final result = await ModifyWidgetArguments(
+                    file: 'lib/home_page.dart',
+                    widgetName: 'Foo',
+                    removeArgs: removeArgs,
+                    addArgs: addArgs,
+                  ).apply(source);
+
+                  final kept = [
+                    for (final MapEntry(key: name, :value) in values.entries)
+                      if (!removeArgs.contains(name)) '$name: $value',
+                  ];
+                  final arguments = [
+                    ...kept,
+                    for (final MapEntry(key: name, :value) in addArgs.entries)
+                      '$name: $value',
+                  ];
+                  expect(methodStatements(result, 'HomePage', 'build'), [
+                    'return Foo(${arguments.join(', ')});',
+                  ]);
+                  for (final argument in kept) {
+                    final name = argument.split(':').first;
+                    expect(
+                      result,
+                      matches(
+                        RegExp(
+                          '\\b$argument,? // The comment of $name\\.\$',
+                          multiLine: true,
+                        ),
+                      ),
+                      reason: 'The comment of $name trails it.',
+                    );
+                  }
+                });
+              }
+            }
+          });
+        }
+      }
+    });
+
+    test(
+        'keeps a file of Dart 3.6 as its formatter writes it when it swaps '
+        'the last argument', () async {
+      const source = '''
+// @dart=3.6
+
+class HomePage {
+  Widget build() {
+    return MaterialApp(
+        title: 'Shop', // Shown in the task switcher.
+        home: const HomePage());
+  }
+}
+''';
+
+      final result = await const ModifyWidgetArguments(
+        file: 'lib/home_page.dart',
+        widgetName: 'MaterialApp',
+        removeArgs: ['home'],
+        addArgs: {'routerConfig': 'router'},
+      ).apply(source);
+
+      expect(
+        result,
+        contains('''
+    return MaterialApp(
+        title: 'Shop', // Shown in the task switcher.
+        routerConfig: router);
+'''),
+      );
+    });
+
     test('keeps a trailing comma after the appended arguments', () async {
       final source = classWithBuild('''
 const Text(

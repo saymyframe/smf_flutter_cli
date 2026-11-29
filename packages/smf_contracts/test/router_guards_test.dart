@@ -1766,7 +1766,7 @@ two guards with one target, in the other order
           ),
         );
 
-    test('is a structural rule of the role, with the one that follows it', () {
+    test('is a structural rule of the role, with the ones that follow it', () {
       expect(
         routerRole.structuralRules.map((rule) => rule.id),
         [
@@ -1775,6 +1775,7 @@ two guards with one target, in the other order
           'router.guard_functions',
           'router.guards_asked',
           'router.destinations_shown',
+          'router.page_route_names',
         ],
       );
       // The last one of the guards says what a provider uses of the role.

@@ -8,14 +8,15 @@ import 'package:smf_pipeline/smf_pipeline.dart';
 /// `SIGTERM` on macOS or Linux.
 ///
 /// The first one marks the run [interrupted] and stops the commands it
-/// runs, so the pipeline stops at its next command or question, deletes
-/// what it generated so far, and exits with [SmfExitCodes.cancelled]. Once
-/// the app is in its place, the pipeline only warns that `flutter pub get`
-/// did not finish there. A second one quits at once.
+/// runs, so the pipeline stops at the question that waits for a key, or at
+/// its next command or question, deletes what it generated so far, and
+/// exits with [SmfExitCodes.cancelled]. Once the app is in its place, the
+/// pipeline only warns that `flutter pub get` did not finish there. A
+/// second one quits at once.
 ///
 /// A command that owns the terminal, such as a login, gets Ctrl-C itself:
-/// see [whileForwarding]. A question gets it as a key; see
-/// `TerminalPrompter`.
+/// see [whileForwarding]. A question gets Ctrl-C as a key, and a signal
+/// while it waits for one; see `TerminalPrompter`.
 final class Interruption {
   /// Creates the interruption of a run that listens to [signals], by default
   /// `SIGINT`, and `SIGTERM` but on Windows, and quits with [exit], by
@@ -36,6 +37,7 @@ final class Interruption {
   var _forwarding = 0;
   var _forwardedInterrupts = 0;
   var _interrupted = false;
+  void Function()? _leaveQuestion;
 
   /// How many Ctrl-C quit at once while a command owns the terminal, which
   /// may keep Ctrl-C for itself.
@@ -80,6 +82,11 @@ final class Interruption {
   }
 
   Never _quit() {
+    try {
+      _leaveQuestion?.call();
+    } on Object {
+      // The terminal is gone; the run quits all the same.
+    }
     _beforeQuit?.call();
     _exit(SmfExitCodes.cancelled);
   }
@@ -101,6 +108,21 @@ final class Interruption {
     }
     _processes.add(process);
     unawaited(process.exitCode.whenComplete(() => _processes.remove(process)));
+  }
+
+  /// Runs [question], which holds the terminal in raw mode until it ends: a
+  /// run that quits at once meanwhile calls [leave] first, which gives the
+  /// terminal its settings back.
+  Future<T> whileAsking<T>(
+    void Function() leave,
+    Future<T> Function() question,
+  ) async {
+    _leaveQuestion = leave;
+    try {
+      return await question();
+    } finally {
+      _leaveQuestion = null;
+    }
   }
 
   /// Runs [body], which runs a command that owns the terminal: while it

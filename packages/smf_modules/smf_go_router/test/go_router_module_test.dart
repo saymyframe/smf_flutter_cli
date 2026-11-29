@@ -68,11 +68,14 @@ class _GoAppRouter {
       ImperativeRouteMatch(:final matches) => matches.uri.toString(),
       _ => configuration.uri.toString(),
     };
-    final screen = (top?.pageKey, location);
+    final named = _rootRoutes.namedOver({
+      for (final page in configuration.matches) page.pageKey,
+    });
+    final screen = named ?? (top?.pageKey, location);
     if (screen == _screen) return;
     _screen = screen;
     for (final listener in _screenListeners) {
-      _callAlone(listener, top?.route.name, location);
+      _callAlone(listener, named?.settings.name ?? top?.route.name, location);
     }
   }
 }
@@ -86,6 +89,103 @@ class _GoAppRouter {
     .members
     .single
     .toSource();
+
+/// `_RootRoutes`, the observer of the routes of the root navigator, as the
+/// analyzer prints its declaration: it keeps the routes in their order, and
+/// tells the router of a change only while a page route with a name is
+/// among them, or was before the change. Above the pages of the router, the
+/// page route with a name on top is the screen, and a page that left
+/// go_router is on its way out.
+final String _expectedRootRoutes = parseString(
+  content: '''
+final class _RootRoutes extends NavigatorObserver {
+  _RootRoutes(this._changed);
+
+  final void Function() _changed;
+
+  final List<Route<Object?>> _routes = [];
+
+  NavigatorState? _of;
+
+  Route<Object?>? namedOver(Set<LocalKey?> pages) {
+    for (final route in _routes.reversed) {
+      final settings = route.settings;
+      if (settings is Page<Object?>) {
+        if (pages.contains(settings.key)) return null;
+      } else if (_isNamed(route)) {
+        return route;
+      }
+    }
+    return null;
+  }
+
+  static bool _isNamed(Route<Object?> route) =>
+      route.settings is! Page<Object?> &&
+      route is PageRoute &&
+      route.settings.name != null;
+
+  void _change(void Function(List<Route<Object?>> routes) change) {
+    if (!identical(navigator, _of)) {
+      _of = navigator;
+      _routes.clear();
+    }
+    final named = _routes.any(_isNamed);
+    change(_routes);
+    if (named || _routes.any(_isNamed)) _changed();
+  }
+
+  @override
+  void didPush(Route<Object?> route, Route<Object?>? previousRoute) =>
+      _change(
+        (routes) => routes.insert(
+          previousRoute == null ? 0 : routes.indexOf(previousRoute) + 1,
+          route,
+        ),
+      );
+
+  @override
+  void didPop(Route<Object?> route, Route<Object?>? previousRoute) =>
+      _change((routes) => routes.remove(route));
+
+  @override
+  void didRemove(Route<Object?> route, Route<Object?>? previousRoute) =>
+      _change((routes) => routes.remove(route));
+
+  @override
+  void didReplace({Route<Object?>? newRoute, Route<Object?>? oldRoute}) =>
+      _change((routes) {
+        final index = oldRoute == null ? -1 : routes.indexOf(oldRoute);
+        if (index >= 0) routes.removeAt(index);
+        if (newRoute != null) {
+          routes.insert(index < 0 ? routes.length : index, newRoute);
+        }
+      });
+}
+''',
+).unit.declarations.single.toSource();
+
+/// `_routesChanged` of an app, as the analyzer prints its declaration: it
+/// tells the listeners of the screen about the routes of the root
+/// navigator, and with [guards] nothing while the router does what the
+/// guards answered.
+String _expectedRoutesChanged({required bool guards}) => parseString(
+      content: '''
+class _GoAppRouter {
+  void _routesChanged() {
+    ${guards ? 'if (_muted) return;' : ''}
+    _showScreen();
+  }
+}
+''',
+    )
+        .unit
+        .declarations
+        .whereType<ClassDeclaration>()
+        .single
+        .body
+        .members
+        .single
+        .toSource();
 
 /// `_callAlone`, with which the router calls each listener of the screen,
 /// as the analyzer prints its declaration.
@@ -996,13 +1096,41 @@ void _expectScreenListeners(CompilationUnit unit, List<String> listeners) {
   // The delegate of the router tells the router of every change of its
   // configuration, which tells the listeners of the screen.
   _expectPagesChanged(unit);
-  expect(fields['_screen']!.type!.toSource(), '(LocalKey?, String)?');
+  expect(fields['_screen']!.type!.toSource(), 'Object?');
   expect(
     router.body.members
         .whereType<MethodDeclaration>()
         .singleWhere((method) => method.name.lexeme == '_showScreen')
         .toSource(),
     _expectedShowScreen,
+  );
+  // The root navigator has an observer of its routes, which tells the
+  // router of a page route with a name that code shows there past the
+  // router, as a step of the onboarding shows a screen of its own.
+  expect(
+    _argument(_goRouterOf(unit), 'observers')!.toSource(),
+    '[..._observers(), _rootRoutes]',
+  );
+  expect(
+    fields['_rootRoutes']!.variables.single.initializer!.toSource(),
+    '_RootRoutes(_routesChanged)',
+  );
+  expect(
+    router.body.members
+        .whereType<MethodDeclaration>()
+        .singleWhere((method) => method.name.lexeme == '_routesChanged')
+        .toSource(),
+    _expectedRoutesChanged(guards: _asksGuards(unit)),
+  );
+  expect(
+    unit.declarations
+        .whereType<ClassDeclaration>()
+        .singleWhere(
+          (declaration) =>
+              declaration.namePart.typeName.lexeme == '_RootRoutes',
+        )
+        .toSource(),
+    _expectedRootRoutes,
   );
   // Each listener on its own: what one throws keeps no other from hearing
   // the screen, and reaches no handler of the errors of the app.
@@ -1336,7 +1464,10 @@ void main() {
       // No route has values to check, and no module gives an observer or a
       // listener of the screen.
       expect(withRouter.files[_factory]!.text, isNot(contains('_checkValues')));
-      expect(_argument(router, 'observers')!.toSource(), '_observers()');
+      expect(
+        _argument(router, 'observers')!.toSource(),
+        '[..._observers(), _rootRoutes]',
+      );
       expect(
         _observersOf(unit),
         '[for (final create in <NavigatorObserver Function()>[]) create()]',
@@ -1578,8 +1709,9 @@ void main() {
     test('creates the observers of the router role for its navigator', () {
       final observers = _argument(_goRouterOf(unit), 'observers')!;
 
-      // Every call creates instances of its own.
-      expect(observers.toSource(), '_observers()');
+      // Every call creates instances of its own, and the root navigator
+      // also has the observer of its routes.
+      expect(observers.toSource(), '[..._observers(), _rootRoutes]');
       expect(
         _observersOf(unit),
         '[for (final create in <NavigatorObserver Function()>[() => '
@@ -2420,7 +2552,7 @@ void main() {
       );
       expect(
         _argument(_goRouterOf(unit), 'observers')!.toSource(),
-        '_observers()',
+        '[..._observers(), _rootRoutes]',
       );
       expect(
         _observersOf(unit),

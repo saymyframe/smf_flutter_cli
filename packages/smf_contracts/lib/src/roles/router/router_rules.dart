@@ -1012,3 +1012,42 @@ List<SmfIssue> _checkDestinationsShown(StructuralRuleInput<RoutesData> input) {
     ),
   ];
 }
+
+/// The page routes of Flutter that code shows past the router, as a step of
+/// the onboarding shows a screen of its own.
+const Set<String> _pageRoutes = {
+  'MaterialPageRoute',
+  'CupertinoPageRoute',
+  'PageRouteBuilder',
+};
+
+/// The problems of the page routes in [input] that the code of a module or
+/// of the template of a role creates without settings: the listeners of
+/// the screen hear of such a route on the navigator at the root of the app
+/// only by its name (see [RouterRole.screenListeners]). The pages of a
+/// provider of the role are its own.
+List<SmfIssue> _checkPageRouteNames(StructuralRuleInput<RoutesData> input) => [
+      for (final MapEntry(key: path, value: file) in input.files.entries)
+        if (path.startsWith('lib/'))
+          if (switch (input.owners[path]) {
+            ModuleOrigin(:final module) =>
+              !(input.module(module)?.provides.contains(routerRole) ?? false),
+            RoleTemplateOrigin() => true,
+            _ => false,
+          })
+            for (final invocation in file.invocations)
+              if (_pageRoutes.contains(invocation.name) &&
+                  invocation.target == null &&
+                  !invocation.namedArguments.contains('settings'))
+                SmfIssue(
+                  '$path creates a ${invocation.name} without settings, so '
+                  'the listeners of the screen of the router, such as '
+                  'analytics, never hear of the screen that it shows.',
+                  hint: 'Give it settings with a name, such as '
+                      "RouteSettings(name: '<module>.<screen>'), or the full "
+                      'name of the route of the module that shows the same '
+                      'screen.',
+                  origin: input.owners[path],
+                  path: path,
+                ),
+    ];

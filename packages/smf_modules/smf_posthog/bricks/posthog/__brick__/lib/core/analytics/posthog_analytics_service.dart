@@ -331,6 +331,11 @@ Future<void> _unset(List<String> names) =>
 /// tells it about, named by the full name of its route, such as
 /// `home.home`.
 ///
+/// A page route with a name that code shows itself on the navigator at the
+/// root of the app, past the router, is recorded under that name while it
+/// is above the pages of the router; a dialog, a sheet and a route without
+/// a name are not recorded.
+///
 /// A screen that is no route of a module is the fallback start screen of the
 /// app, recorded as `/`, or the error screen of the router, which is not
 /// recorded: the location that the app cannot show may hold anything, such

@@ -5,6 +5,7 @@ import 'package:smf_contracts/core.dart';
 import 'package:smf_flutter_cli/smf_flutter_cli.dart';
 import 'package:smf_flutter_cli/src/io/greeting.dart';
 import 'package:smf_flutter_cli/src/io/prompter.dart';
+import 'package:smf_flutter_cli/src/io/terminal.dart';
 import 'package:test/test.dart';
 
 const _enter = PromptKey.control(PromptControl.enter);
@@ -61,6 +62,75 @@ final class _Terminal implements PromptTerminal {
       .split('\x1b[J')
       .last
       .replaceAll(RegExp(r'\x1b\[[0-9;?]*[A-Za-z]'), '');
+}
+
+/// What the fake `exit` of a test threw.
+final class _Exited implements Exception {
+  const _Exited(this.code);
+
+  final int code;
+}
+
+/// The arguments with which stty switches the terminal to raw mode.
+const _raw = '-icanon -echo -isig -iexten min 0 time 1';
+
+/// A terminal of macOS or Linux that stty switches to raw mode, in which a
+/// read ends after a tenth of a second without a byte.
+///
+/// The input gives one of the bytes that it is created with at each read,
+/// where -1 is a read in which no key came; [onRead] runs at each read, with
+/// how many reads there were. The device records the calls of stty in
+/// [calls], and what is written.
+final class _SttyDevice implements TerminalDevice {
+  _SttyDevice(List<int> bytes, {this.onRead, List<String>? calls})
+      : _bytes = [...bytes],
+        calls = calls ?? [];
+
+  final List<int> _bytes;
+  final void Function(int read)? onRead;
+  int reads = 0;
+  final List<String> calls;
+  final output = StringBuffer();
+
+  @override
+  bool get isWindows => false;
+
+  @override
+  bool get stdinHasTerminal => true;
+
+  @override
+  bool get stdoutHasTerminal => true;
+
+  @override
+  int get terminalColumns => 80;
+
+  @override
+  bool lineMode = true;
+
+  @override
+  bool echoMode = true;
+
+  @override
+  void write(String text) => output.write(text);
+
+  @override
+  int readByte() {
+    onRead?.call(++reads);
+    if (_bytes.isEmpty) throw StateError('No more input.');
+    return _bytes.removeAt(0);
+  }
+
+  @override
+  String? stty(String arguments) {
+    calls.add('stty $arguments');
+    return {'-g': 'saved\n', _raw: ''}[arguments];
+  }
+
+  @override
+  (int, int)? enterConsoleRawMode() => null;
+
+  @override
+  void restoreConsole((int, int) console) {}
 }
 
 void main() {
@@ -325,6 +395,102 @@ void main() {
         throwsA(isA<SmfCancelledException>()),
       );
       await interruption.close();
+    });
+
+    for (final MapEntry(key: kind, value: ask) in questions.entries) {
+      test('SIGTERM cancels $kind while it waits for a key under stty',
+          () async {
+        final signals = StreamController<ProcessSignal>();
+        interruption = Interruption(
+          signals: signals.stream,
+          exit: (code) => throw StateError('exit $code'),
+        )..listen();
+        addTearDown(interruption.close);
+        // The signal comes during the first read, as an event of the event
+        // loop, which is how the VM passes a signal on; a key comes only
+        // after many reads, as when nobody sits at the terminal.
+        final device = _SttyDevice(
+          [for (var i = 0; i < 50; i++) -1, 0x0d],
+          onRead: (read) {
+            if (read == 1) Timer.run(() => signals.add(ProcessSignal.sigterm));
+          },
+        );
+        final asking = TerminalPrompter(
+          IoPromptTerminal(device),
+          interruption: interruption,
+        );
+
+        await expectLater(
+          ask(asking),
+          throwsA(isA<SmfCancelledException>()),
+          reason: 'SIGTERM cancels the question while it waits for a key.',
+        );
+        expect(interruption.interrupted, isTrue);
+        expect(
+          device.calls.last,
+          "stty 'saved'",
+          reason: 'The terminal is back.',
+        );
+        expect(device.output.toString(), endsWith('\n\x1b[?25h'));
+      });
+    }
+
+    test('a second signal at a question quits once the terminal is back',
+        () async {
+      final events = <String>[];
+      final signals = StreamController<ProcessSignal>();
+      late Interruption quitting;
+      // The listener runs in the zone that listens, which catches the exit.
+      runZonedGuarded(
+        () => quitting = Interruption(
+          signals: signals.stream,
+          exit: (code) => throw _Exited(code),
+          beforeQuit: () => events.add('restore'),
+        )..listen(),
+        (error, _) => events.add('exit ${(error as _Exited).code}'),
+      );
+      addTearDown(quitting.close);
+      // Two signals before the question looks again, as when a supervisor
+      // sends SIGTERM twice in a few milliseconds.
+      final device = _SttyDevice(
+        [for (var i = 0; i < 50; i++) -1, 0x0d],
+        calls: events,
+        onRead: (read) {
+          if (read == 1) {
+            Timer.run(
+              () => signals
+                ..add(ProcessSignal.sigterm)
+                ..add(ProcessSignal.sigterm),
+            );
+          }
+        },
+      );
+      final asking = TerminalPrompter(
+        IoPromptTerminal(device),
+        interruption: quitting,
+      );
+
+      await expectLater(
+        asking.input('?'),
+        throwsA(isA<SmfCancelledException>()),
+      );
+      expect(
+        events,
+        ['stty -g', 'stty $_raw', "stty 'saved'", 'restore', 'exit 130'],
+        reason: 'The run quits only once the terminal has its settings back.',
+      );
+    });
+
+    test('under stty, a question waits for its key through empty reads',
+        () async {
+      final device = _SttyDevice([-1, -1, 0x61, -1, 0x0d]);
+      final asking = TerminalPrompter(
+        IoPromptTerminal(device),
+        interruption: interruption,
+      );
+
+      expect(await asking.input('Name'), 'a');
+      expect(device.calls.last, "stty 'saved'");
     });
   });
 }

@@ -418,6 +418,35 @@ List<BrokenProvider> brokenProviders() => const [
             'each screen the user sees is heard of once',
             'go() to the location on top is heard of at most once.',
           ),
+          MatrixExpectedFailure(
+            'test/router_named_routes_test.dart',
+            _namedRoutesTest,
+            'A dialog over a page route with a name is no screen.',
+          ),
+        ],
+      ),
+      BrokenProvider(
+        BrokenModule.routerHearingNoRoutesPastIt,
+        role: routerRole,
+        bug: 'It does not watch its root navigator, so the listeners of the '
+            'screen never hear of a page route with a name that code shows '
+            'there past the router.',
+        app: [
+          FakeFeatureModule.id,
+          FakeBlocModule.id,
+          FakeDiModule.id,
+          FakeAnalyticsModule.id,
+          FakeCrashModule.id,
+          FakeServiceLogModule.id,
+        ],
+        failures: [
+          MatrixExpectedFailure(
+            'test/router_named_routes_test.dart',
+            _namedRoutesTest,
+            'A page route with a name that code shows on the root navigator, '
+                'past the router, is heard of once, under its name and at the '
+                'location of the page of the router below it.',
+          ),
         ],
       ),
       BrokenProvider(
@@ -3027,6 +3056,12 @@ List<MatrixFailingApp> brokenModuleApps() => const [
         ],
       ),
     ];
+
+/// The name of the test of the page routes with a name that code shows on
+/// the root navigator past the router.
+const String _namedRoutesTest =
+    'a page route with a name that code shows on the root navigator is a '
+    'screen that the user sees';
 
 /// The roles whose contract the app tests check but no broken provider
 /// breaks, each with the reason.

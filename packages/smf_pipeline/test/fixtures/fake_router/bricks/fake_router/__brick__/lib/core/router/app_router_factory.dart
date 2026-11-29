@@ -67,7 +67,15 @@ final class _FixtureDelegate extends RouterDelegate<Object>
 
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey();
 
-  final List<NavigatorObserver> _observers = _newObservers();
+  /// The observers of the root navigator: those of the factories, and the
+  /// routes of the root navigator, for the page routes with a name that
+  /// code shows there past the router.
+  late final List<NavigatorObserver> _observers = [
+    ..._newObservers(),
+    _rootRoutes,
+  ];
+
+  late final _RootRoutes _rootRoutes = _RootRoutes(_showScreen);
 
   final _screenListeners = <void Function(String? route, String location)>[
 {{{smf_router__screen_listeners}}}
@@ -92,9 +100,10 @@ final class _FixtureDelegate extends RouterDelegate<Object>
 
   final Map<AppLocation, Completer<Object?>> _results = {};
 
-  /// The page on top, as the listeners of the screen last heard of it, or
-  /// `null` before the first screen; see [_top].
-  (int, AppLocation?)? _shown;
+  /// The screen as the listeners of the screen last heard of it, or `null`
+  /// before the first screen: the page on top (see [_top]), or a page route
+  /// with a name that code shows over the pages of the root navigator.
+  Object? _shown;
 
   /// Shows [location] in place of the whole stack and of the stacks of
   /// every branch of the main navigation, each of which is back on its
@@ -349,14 +358,24 @@ final class _FixtureDelegate extends RouterDelegate<Object>
   /// It calls each listener on its own: what one throws keeps no other
   /// from hearing the screen, and reaches neither the router nor the
   /// handlers of the errors of the app. In debug mode it is printed.
+  ///
+  /// A page route with a name that code shows on the root navigator over
+  /// its pages is the screen while it is there, under its name and at the
+  /// location of the page below it.
   void _showScreen() {
     final top = _top;
-    if (top == _shown) return;
-    _shown = top;
+    final named = _rootRoutes.namedOver({
+      if (_overFallback)
+        for (final page in _fallbackPages) page.key,
+      for (final entry in _stack) ObjectKey(entry),
+    });
+    if ((named ?? top) == _shown) return;
+    _shown = named ?? top;
     final (_, location) = top;
+    final route = named?.settings.name ?? location?.routeName;
     for (final listener in _screenListeners) {
       try {
-        listener(location?.routeName, location?.path ?? '/');
+        listener(route, location?.path ?? '/');
       } on Object catch (error) {
         if (kDebugMode) debugPrint('A listener of the screen failed: $error');
       }
@@ -537,6 +556,80 @@ final class _LocationPage extends MaterialPage<Object?> {
     unawaited(route.popped.then(onPopped));
     return route;
   }
+}
+
+/// The routes of the navigator at the root of the app, in their order, as
+/// they come and go: a page route with a name that code shows there past
+/// the router is a screen that the user sees while it is above the pages of
+/// the router. A dialog, and a route without a name, are no screens.
+final class _RootRoutes extends NavigatorObserver {
+  _RootRoutes(this._changed);
+
+  final void Function() _changed;
+
+  final List<Route<Object?>> _routes = [];
+
+  NavigatorState? _of;
+
+  /// The page route with a name on top above the pages whose keys are
+  /// [pages], or `null`. A page that is not among [pages] is on its way
+  /// out.
+  Route<Object?>? namedOver(Set<LocalKey?> pages) {
+    for (final route in _routes.reversed) {
+      final settings = route.settings;
+      if (settings is Page<Object?>) {
+        if (pages.contains(settings.key)) return null;
+      } else if (_isNamed(route)) {
+        return route;
+      }
+    }
+    return null;
+  }
+
+  static bool _isNamed(Route<Object?> route) =>
+      route.settings is! Page<Object?> &&
+      route is PageRoute &&
+      route.settings.name != null;
+
+  /// Tells of a change only while a page route with a name is among the
+  /// routes, or was before it: no other change of the routes changes the
+  /// screen, which the router follows through its pages.
+  void _change(void Function(List<Route<Object?>> routes) change) {
+    if (!identical(navigator, _of)) {
+      _of = navigator;
+      _routes.clear();
+    }
+    final named = _routes.any(_isNamed);
+    change(_routes);
+    if (named || _routes.any(_isNamed)) _changed();
+  }
+
+  @override
+  void didPush(Route<Object?> route, Route<Object?>? previousRoute) =>
+      _change(
+        (routes) => routes.insert(
+          previousRoute == null ? 0 : routes.indexOf(previousRoute) + 1,
+          route,
+        ),
+      );
+
+  @override
+  void didPop(Route<Object?> route, Route<Object?>? previousRoute) =>
+      _change((routes) => routes.remove(route));
+
+  @override
+  void didRemove(Route<Object?> route, Route<Object?>? previousRoute) =>
+      _change((routes) => routes.remove(route));
+
+  @override
+  void didReplace({Route<Object?>? newRoute, Route<Object?>? oldRoute}) =>
+      _change((routes) {
+        final index = oldRoute == null ? -1 : routes.indexOf(oldRoute);
+        if (index >= 0) routes.removeAt(index);
+        if (newRoute != null) {
+          routes.insert(index < 0 ? routes.length : index, newRoute);
+        }
+      });
 }
 
 /// Creates the observers of a navigator. An observer can watch only one

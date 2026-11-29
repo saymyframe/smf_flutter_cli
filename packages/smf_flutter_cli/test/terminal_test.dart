@@ -134,7 +134,7 @@ void main() {
 
       terminal.enterRawMode();
 
-      expect(terminal.readKey().control, PromptControl.endOfInput);
+      expect(terminal.readKey()!.control, PromptControl.endOfInput);
     });
 
     test('without stty, turns off the echo and the line mode of dart:io', () {
@@ -210,7 +210,7 @@ void main() {
   });
 
   group('keys', () {
-    test('with stty, a read without a key waits for the next key', () {
+    test('with stty, a read without a key is no key yet', () {
       // stty makes a read return after a tenth of a second without a key.
       final device = _Device(
         sttyOutputs: {'-g': 'saved', _raw: ''},
@@ -219,11 +219,14 @@ void main() {
       final terminal = IoPromptTerminal(device)..enterRawMode();
 
       expect(
-        [for (var i = 0; i < 3; i++) '${terminal.readKey()}'],
+        [for (var i = 0; i < 6; i++) '${terminal.readKey()}'],
         [
+          'null',
+          'null',
           'a',
           // An Escape that nothing follows at once is a key of its own.
           'PromptControl.other',
+          'null',
           'b',
         ],
       );
@@ -232,7 +235,7 @@ void main() {
     test('without stty, a read without a key is the end of the input', () {
       final terminal = IoPromptTerminal(_Device())..enterRawMode();
 
-      expect(terminal.readKey().control, PromptControl.endOfInput);
+      expect(terminal.readKey()!.control, PromptControl.endOfInput);
     });
   });
 

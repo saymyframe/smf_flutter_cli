@@ -36,6 +36,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/core/onboarding/onboarding_steps.dart';
 import 'package:{{app_name}}/core/purchases/app_purchases.dart';
+import 'package:{{app_name}}/core/router/navigation.dart';
 import 'package:{{app_name}}/features/paywall/paywall_step.dart';
 
 import '../paywall/paywall.dart';
@@ -403,6 +404,13 @@ void main() {
             'the navigator at the root of the app: while the onboarding is '
             'on, a guard of the routes may keep the router from showing the '
             'route of the paywall.',
+      );
+      expect(
+        (route is PageRoute<Object?>, route.settings.name),
+        (true, const PaywallPaywallLocation().routeName),
+        reason: 'The paywall that the step shows is a page route with the '
+            'name of the route of the paywall, under which the listeners of '
+            'the screen of the router, such as analytics, hear of it.',
       );
       await tester.tap(find.byTooltip(texts['close']!));
       await tester.pumpAndSettle();
