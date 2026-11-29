@@ -4,9 +4,10 @@ import 'package:smf_firebase_messaging/src/readme.dart';
 /// The note of the module in the guide for coding agents of the app, in the
 /// section of the push messages: which file is on firebase_messaging, what
 /// the address of the device is and how the service resets it, why the
-/// service sets the presentation options of iOS, which call of the package the app never makes, what the
-/// manifest of Android has for the package, and what a test of the app
-/// needs in place of the platform side of the package.
+/// service sets the presentation options of iOS, which call of the package
+/// the app never makes, what the manifest of Android has for the package,
+/// and what a test of the app needs in place of the platform side of the
+/// package.
 final String agentNote = '''
 With `firebase_messaging`:
 
