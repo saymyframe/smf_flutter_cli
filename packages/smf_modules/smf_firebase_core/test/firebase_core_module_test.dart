@@ -581,4 +581,113 @@ void main() {
       }
     });
   });
+
+  group('an app whose ids flutterfire refuses', () {
+    /// The context of the app `org_app` with the Android application id
+    /// [android] and the iOS bundle id [ios], each without the suffix of a
+    /// flavor, on [platforms].
+    ModuleContext contextOf(
+      String android,
+      String ios, {
+      List<String> platforms = const ['android', 'ios'],
+    }) =>
+        ModuleContext(
+          appName: 'org_app',
+          orgName: android.substring(0, android.lastIndexOf('.')),
+          appIdentity: AppIdentity(
+            platforms: platforms,
+            androidApplicationId: android,
+            iosBundleId: ios,
+            androidNamespace: android,
+          ),
+        );
+
+    /// The errors of the app of [requested] with [context], before it is
+    /// rendered.
+    Future<List<SmfIssue>> errorsOf(
+      ModuleContext context,
+      ModuleId requested,
+    ) async {
+      final result = await ContractHarness(
+        ModuleRegistry(_modules),
+        context: context,
+        render: false,
+      ).check(ContractCase('$requested', requested: [requested]));
+      return result.errors;
+    }
+
+    // The ids that smf create gives the orgs my-company, com.acme- and one
+    // with a part of 64 characters, by the id of the flavor dev that
+    // flutterfire refuses.
+    final refused = {
+      'my_company.org_app.dev': contextOf(
+        'my_company.org_app',
+        'my-company.org-app',
+      ),
+      'com.acme-.org-app.dev': contextOf(
+        'com.acme_.org_app',
+        'com.acme-.org-app',
+      ),
+      'com.${'a' * 64}.org-app.dev': contextOf(
+        'com.${'a' * 64}.org_app',
+        'com.${'a' * 64}.org-app',
+      ),
+    };
+
+    test(
+        'is refused before it is rendered, with the id of the flavor that '
+        'flutterfire refuses and what to do, as a problem of the module', () {
+      return Future.forEach(refused.entries, (entry) async {
+        final MapEntry(key: id, value: context) = entry;
+
+        final errors = await errorsOf(context, FirebaseCoreModule.id);
+
+        expect(
+          errors.map((error) => error.origin),
+          [const ModuleOrigin(FirebaseCoreModule.id)],
+          reason: '$id: $errors',
+        );
+        expect(
+          errors.single.message,
+          allOf(contains(id), contains('another org')),
+        );
+        // The app without the module takes the same ids.
+        expect(await errorsOf(context, FlutterCoreModule.id), isEmpty);
+      });
+    });
+
+    test('is refused only for a platform of the app', () async {
+      final onlyAndroid = contextOf(
+        'com.acme_.org_app',
+        'com.acme-.org-app',
+        platforms: const ['android'],
+      );
+      final onlyIos = contextOf(
+        'my_company.org_app',
+        'my-company.org-app',
+        platforms: const ['ios'],
+      );
+
+      expect(await errorsOf(onlyAndroid, FirebaseCoreModule.id), isEmpty);
+      expect(await errorsOf(onlyIos, FirebaseCoreModule.id), isEmpty);
+    });
+
+    test('gives an error for each platform whose ids flutterfire refuses',
+        () async {
+      // The Android id has an underscore in its first part, and a part of
+      // the iOS id ends with a hyphen.
+      final both = contextOf('my_.org_app', 'my-.org-app');
+
+      expect(
+        [
+          for (final error in await errorsOf(both, FirebaseCoreModule.id))
+            error.message,
+        ],
+        [
+          allOf(contains('Android'), contains('my_.org_app.dev')),
+          allOf(contains('iOS'), contains('my-.org-app.dev')),
+        ],
+      );
+    });
+  });
 }

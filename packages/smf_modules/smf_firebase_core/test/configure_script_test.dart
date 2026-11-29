@@ -489,8 +489,9 @@ void main() {
     test('stops at an id that flutterfire refuses, and says what to do',
         () async {
       // flutterfire allows no underscore in the first part of an application
-      // id, as for --org my_org, and would otherwise read the id of another
-      // flavor from the files of the app.
+      // id, as for an id that the developer changed by hand: smf create
+      // refuses such an org. flutterfire would otherwise read the id of
+      // another flavor from the files of the app.
       final android = newApp(
         scriptText: script.replaceAll(
           identity.androidApplicationId,
@@ -514,7 +515,8 @@ void main() {
       );
       expect(onlyIos.exitCode, 0, reason: '${onlyIos.stderr}');
 
-      // No hyphen at the end of a part of a bundle id, as for --org com.acme_.
+      // No hyphen at the end of a part of a bundle id, which smf create
+      // refuses for an org such as com.acme_ too.
       final ios = newApp(
         scriptText: script.replaceAll(
           identity.iosBundleId,

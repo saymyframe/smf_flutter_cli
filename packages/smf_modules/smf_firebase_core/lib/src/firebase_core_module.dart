@@ -32,6 +32,10 @@ import 'package:smf_firebase_core/src/readme.dart';
 /// adds a Dart file to [configuredHooksDirectory], which the script runs by
 /// the order of the names and without knowing the module.
 ///
+/// Before anything else, the module refuses an app whose ids flutterfire
+/// would refuse, such as an app of the org `my-company`, whose Android
+/// application id has an underscore in its first part (see [validate]).
+///
 /// Before generation, the module checks that the machine can run
 /// `flutterfire configure`: the Firebase CLI with a logged-in account, the
 /// FlutterFire CLI, and, on macOS, the Ruby gem that changes the Xcode
@@ -90,6 +94,13 @@ final class FirebaseCoreModule extends SmfModule {
         kind: ModuleKinds.infrastructure,
       );
 
+  /// flutterfire would refuse an id of the app only after the app is
+  /// generated, with the ids in every native file of its flavors; see
+  /// [refusedIdsOf].
+  @override
+  List<SmfIssue> validate(ModuleContext context) =>
+      refusedIdsOf(context.appIdentity);
+
   @override
   List<Contribution> contribute(ModuleContext context) {
     final identity = context.appIdentity;
@@ -105,6 +116,8 @@ final class FirebaseCoreModule extends SmfModule {
         firebaseCoreBundle,
         vars: {
           'flavor_ids': flavorIdsCode(identity),
+          'android_id_pattern': androidIdPattern,
+          'ios_id_pattern': iosIdPattern,
           'platforms': identity.platforms.join(','),
           'hooks_directory': configuredHooksDirectory,
           'minimum_xcodeproj': minimumXcodeprojVersion,

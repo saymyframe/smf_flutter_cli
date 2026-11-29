@@ -41,12 +41,12 @@ const _minimumXcodeproj = '{{{minimum_xcodeproj}}}';
 /// What flutterfire_cli 1.4.1 takes with `--android-package-name`, as
 /// `validateAndroidPackageName` of its `lib/src/common/utils.dart` checks it.
 final _packageName =
-    RegExp(r'^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z_][a-zA-Z0-9_]*)+$');
+    RegExp(r'{{{android_id_pattern}}}');
 
 /// What flutterfire_cli 1.4.1 takes with `--ios-bundle-id`, as
 /// `validateAppBundleId` of the same file checks it.
 final _bundleId = RegExp(
-  r'^([a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?|([a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?)+))$',
+  r'{{{ios_id_pattern}}}',
 );
 
 Future<void> main(List<String> arguments) async {

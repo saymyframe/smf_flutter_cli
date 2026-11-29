@@ -5,9 +5,10 @@
 ///
 /// It follows `lib/src/firebase/firebase_android_writes.dart` (the Gradle
 /// files), `lib/src/flutter_app.dart` (the application id and the bundle
-/// id) and `lib/src/firebase/firebase_dart_configuration_write.dart` (the
-/// options) of flutterfire_cli 1.4.1, the version that the module activates
-/// and the lowest that it accepts; 1.4.0 has the same files, byte for byte.
+/// id), `lib/src/common/utils.dart` (the ids that it takes) and
+/// `lib/src/firebase/firebase_dart_configuration_write.dart` (the options)
+/// of flutterfire_cli 1.4.1, the version that the module activates and the
+/// lowest that it accepts; 1.4.0 has the same files, byte for byte.
 /// When the module activates or accepts another flutterfire_cli, compare
 /// these files of the two versions, update this file and add the version to
 /// [emulatedFlutterfireVersions]; a test checks that the list has both.
@@ -261,7 +262,8 @@ abstract final class FlutterfireGradle {
 }
 
 /// The ids of the Android and iOS apps that `flutterfire configure` reads
-/// from the files of the app, when no option gives them.
+/// from the files of the app, when no option gives them, and those that it
+/// takes from an option.
 abstract final class FlutterfireIds {
   /// The application id in the Kotlin build script of the app module.
   static String? androidApplicationIdOf(String appGradle) => RegExp(
@@ -273,6 +275,18 @@ abstract final class FlutterfireIds {
         r'''^[\s]*PRODUCT_BUNDLE_IDENTIFIER\s=\s(?<bundleId>[A-Za-z\d_\-\.]+)[;]*$''',
         multiLine: true,
       ).firstMatch(project)?.namedGroup('bundleId');
+
+  /// Whether `flutterfire configure` takes [applicationId] with
+  /// `--android-package-name`, as `validateAndroidPackageName` checks it.
+  static bool takesAndroidPackageName(String applicationId) => RegExp(
+        r'^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z_][a-zA-Z0-9_]*)+$',
+      ).hasMatch(applicationId);
+
+  /// Whether it takes [bundleId] with `--ios-bundle-id`, as
+  /// `validateAppBundleId` checks it.
+  static bool takesIosBundleId(String bundleId) => RegExp(
+        r'^([a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?|([a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?)+))$',
+      ).hasMatch(bundleId);
 }
 
 /// Whether `flutterfire configure --overwrite-firebase-options` puts the
