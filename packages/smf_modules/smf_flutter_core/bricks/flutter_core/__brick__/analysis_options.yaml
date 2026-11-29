@@ -6,3 +6,7 @@ analyzer:
     # packages of the plugins that depend on other plugins, with the
     # examples of these plugins, which do not analyze in the app.
     - build/**
+    # The native projects, as in an app of flutter create of Flutter 3.50,
+    # which adds these at the first flutter pub get to a file without them.
+    - android/**
+    - ios/**
