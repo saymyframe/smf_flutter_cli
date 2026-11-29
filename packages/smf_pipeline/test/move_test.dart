@@ -97,6 +97,73 @@ void main() {
     expect(logger.warnings, isEmpty);
   });
 
+  test(
+      'keeps the directory that it replaces in place while it copies the '
+      'app', () async {
+    write('/work/app/old.txt');
+    final copies = <String>[];
+    final copiesWithoutIt = <String>[];
+
+    await move(
+      const TargetDecision(path: '/work/app', replaceExisting: true),
+      on: FaultyFileSystem(
+        fileSystem,
+        noRename: {'/tmp/smf/app'}.contains,
+        beforeChange: (change) {
+          if (!change.startsWith('copy ')) return;
+          copies.add(change);
+          if (!fileSystem.file('/work/app/old.txt').existsSync()) {
+            copiesWithoutIt.add(change);
+          }
+        },
+      ),
+    );
+
+    expect(copies, hasLength(moved.length));
+    expect(
+      copiesWithoutIt,
+      isEmpty,
+      reason: 'A run that dies while it copies the app must leave the '
+          'directory that the app replaces in its place.',
+    );
+    expect(filesIn('/work/app'), moved);
+  });
+
+  for (final (way, acrossFileSystems) in [
+    ('renaming moves the app', false),
+    ('the app is copied, as between file systems', true),
+  ]) {
+    test(
+        'the directory that it replaces is missing only while one rename '
+        'puts the app in its place, when $way', () async {
+      write('/work/app/old.txt');
+      final whileMissing = <String>[];
+
+      await move(
+        const TargetDecision(path: '/work/app', replaceExisting: true),
+        on: FaultyFileSystem(
+          fileSystem,
+          noRename: (path) => acrossFileSystems && path == '/tmp/smf/app',
+          beforeChange: (change) {
+            if (!fileSystem.directory('/work/app').existsSync()) {
+              whileMissing.add(change);
+            }
+          },
+        ),
+      );
+
+      expect(
+        whileMissing,
+        [matches(RegExp(r'^rename \S+ to /work/app$'))],
+        reason: 'Nothing but the rename of the app into its place may run '
+            'while the directory that it replaces is set aside.',
+      );
+      expect(filesIn('/work/app'), moved);
+      expect(namesIn('/work'), ['app']);
+      expect(logger.warnings, isEmpty);
+    });
+  }
+
   test('an empty directory at the target is taken over', () async {
     fileSystem.directory('/work/app').createSync(recursive: true);
 
@@ -133,6 +200,7 @@ void main() {
     );
     expect(filesIn('/work/app'), ['mine.txt']);
     expect(filesIn('/tmp/smf/app'), moved);
+    expect(namesIn('/work'), ['app', 'notes']);
   });
 
   test('copies the app next to the target when renaming cannot move it',
@@ -241,13 +309,13 @@ void main() {
     );
     expect(
       logger.warnings.single,
-      startsWith('The partial copy at /work/app.smf-new-1 could not be '
+      startsWith('The copy of the app at /work/app.smf-new-1 could not be '
           'deleted:'),
     );
     expect(filesIn('/tmp/smf/app'), moved);
   });
 
-  test('puts the replaced directory back when the app cannot be moved',
+  test('keeps the directory that it replaces when the app cannot be copied',
       () async {
     write('/work/app/old.txt');
 
@@ -274,6 +342,34 @@ void main() {
     expect(filesIn('/tmp/smf/app'), moved);
   });
 
+  test(
+      'puts the replaced directory back when the app cannot be renamed into '
+      'its place', () async {
+    write('/work/app/old.txt');
+
+    await expectLater(
+      move(
+        const TargetDecision(path: '/work/app', replaceExisting: true),
+        on: FaultyFileSystem(
+          fileSystem,
+          noRename: {'/tmp/smf/app', '/work/app.smf-new-1'}.contains,
+        ),
+      ),
+      throwsA(
+        isA<GenerationFailedException>().having(
+          (e) => e.message,
+          'message',
+          startsWith('The app could not be moved to /work/app, so it stays in '
+              '/tmp/smf/app:'),
+        ),
+      ),
+    );
+    expect(filesIn('/work/app'), ['old.txt']);
+    expect(namesIn('/work'), ['app']);
+    expect(filesIn('/tmp/smf/app'), moved);
+    expect(logger.warnings, isEmpty);
+  });
+
   test('names the replaced directory if it cannot be put back', () async {
     write('/work/app/old.txt');
 
@@ -282,20 +378,29 @@ void main() {
         const TargetDecision(path: '/work/app', replaceExisting: true),
         on: FaultyFileSystem(
           fileSystem,
-          noRename: {'/tmp/smf/app', '/work/app.smf-replaced-1'}.contains,
-          unreadable: {'/tmp/smf/app'}.contains,
+          noRename: {
+            '/tmp/smf/app',
+            '/work/app.smf-new-1',
+            '/work/app.smf-replaced-1',
+          }.contains,
         ),
       ),
       throwsA(
         isA<GenerationFailedException>().having(
           (e) => e.message,
           'message',
-          endsWith('The directory it was to replace is at '
-              '/work/app.smf-replaced-1.'),
+          allOf(
+            startsWith('The app could not be moved to /work/app, so it stays '
+                'in /tmp/smf/app:'),
+            endsWith('The directory it was to replace is at '
+                '/work/app.smf-replaced-1.'),
+          ),
         ),
       ),
     );
     expect(filesIn('/work/app.smf-replaced-1'), ['old.txt']);
+    expect(namesIn('/work'), ['app.smf-replaced-1']);
+    expect(filesIn('/tmp/smf/app'), moved);
   });
 
   test('a directory that cannot be set aside keeps the app where it is',
@@ -317,6 +422,34 @@ void main() {
       ),
     );
     expect(filesIn('/work/app'), ['old.txt']);
+    expect(namesIn('/work'), ['app']);
+    expect(filesIn('/tmp/smf/app'), moved);
+  });
+
+  test(
+      'names where the app is if it cannot go back to its temporary '
+      'directory', () async {
+    write('/work/app/old.txt');
+
+    await expectLater(
+      move(
+        const TargetDecision(path: '/work/app', replaceExisting: true),
+        on: FaultyFileSystem(
+          fileSystem,
+          noRename: {'/work/app', '/work/app.smf-new-1'}.contains,
+        ),
+      ),
+      throwsA(
+        isA<GenerationFailedException>().having(
+          (e) => e.message,
+          'message',
+          startsWith('The app could not be moved to /work/app, so it stays in '
+              '/work/app.smf-new-1:'),
+        ),
+      ),
+    );
+    expect(filesIn('/work/app'), ['old.txt']);
+    expect(filesIn('/work/app.smf-new-1'), moved);
   });
 
   test('a replaced directory that cannot be deleted only warns', () async {
