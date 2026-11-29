@@ -58,33 +58,47 @@ void main() {
     });
 
     test(
-        'take at least the Gradle and the Android Gradle plugin that Flutter '
-        '3.50 builds an Android app with', () {
-      // The minimums of DependencyVersionChecker.kt of the Gradle plugin of
-      // Flutter 3.50, which fails the build of a project with older ones.
-      // The apps allow every Flutter from 3.44 on.
-      const minimums = {
-        'android/gradle/wrapper/gradle-wrapper.properties': (
+        'take the Gradle, the Android Gradle plugin and the Kotlin Gradle '
+        'plugin that Flutter 3.50 builds an Android app with without a '
+        'warning', () {
+      // The warning versions of DependencyVersionChecker.kt of the Gradle
+      // plugin of Flutter 3.50. Every build of a project with an older one
+      // warns that support for it will soon be dropped, and a later Flutter
+      // fails such a build. The Kotlin Gradle plugin of the app is the
+      // later of this one and the one that the Gradle plugin of Flutter
+      // brings. The apps allow every Flutter from 3.44 on, which builds
+      // with these too.
+      const warnings = [
+        (
+          'android/gradle/wrapper/gradle-wrapper.properties',
           'Gradle',
           r'gradle-([\d.]+)-all\.zip',
-          '9.3.1',
+          '9.5.0',
         ),
-        settingsGradle: (
+        (
+          settingsGradle,
           'the Android Gradle plugin',
           r'id\("com\.android\.application"\) version "([\d.]+)"',
-          '9.1.1',
+          '9.3.1',
         ),
-      };
-      for (final MapEntry(key: path, value: (what, pattern, minimum))
-          in minimums.entries) {
-        final version = RegExp(pattern).firstMatch(templates[path]!)![1]!;
-        expect(
-          _compareVersions(version, minimum),
-          greaterThanOrEqualTo(0),
-          reason: '$path has $what $version, and Flutter 3.50 builds with '
-              '$minimum or later.',
-        );
+        (
+          settingsGradle,
+          'the Kotlin Gradle plugin',
+          r'id\("org\.jetbrains\.kotlin\.android"\) version "([\d.]+)"',
+          '2.4.20',
+        ),
+      ];
+      final problems = <String>[];
+      for (final (path, what, pattern, lowest) in warnings) {
+        final version = RegExp(pattern).firstMatch(templates[path]!)?[1];
+        if (version == null || _compareVersions(version, lowest) < 0) {
+          problems.add(
+            '$path has $what $version, and Flutter 3.50 warns of any before '
+            '$lowest',
+          );
+        }
       }
+      expect(problems, isEmpty);
     });
 
     test('have the projects of the platforms of the app only', () {
