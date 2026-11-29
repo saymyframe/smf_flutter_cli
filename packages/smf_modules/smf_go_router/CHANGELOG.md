@@ -1,3 +1,11 @@
+## 0.7.0
+
+> Note: This release has breaking changes.
+
+ - **REFACTOR**(contracts,go_router): split four functions of rules and name a repeated line of a route, which SonarCloud reports. ([dbd69e46](https://github.com/saymyframe/smf_flutter_cli/commit/dbd69e46b37d3eda1e74ace95fbbe6e97185bb07))
+ - **FIX**(go_router): build every route as an explicit MaterialPage, so it keeps its transition and the iOS back swipe whichever library declares the root MaterialApp ([#366](https://github.com/saymyframe/smf_flutter_cli/issues/366)). ([50a3f548](https://github.com/saymyframe/smf_flutter_cli/commit/50a3f548c2a952acd7a46aa110a2bb462abbc776))
+ - **BREAKING** **FEAT**(contracts): show a not-found screen of the router role in the language of the app ([#326](https://github.com/saymyframe/smf_flutter_cli/issues/326)). ([0d5c065c](https://github.com/saymyframe/smf_flutter_cli/commit/0d5c065c249124a5b2ca9d9f709116407a75d023))
+
 ## 0.6.2
 
  - Update a dependency to the latest release.

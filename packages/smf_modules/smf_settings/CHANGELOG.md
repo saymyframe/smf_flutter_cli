@@ -1,3 +1,13 @@
+## 0.5.0
+
+> Note: This release has breaking changes.
+
+ - **FIX**(contracts,pipeline,flutter_core): keep a new app on one Material library on Flutter 3.50, and analyze-clean whatever supported Flutter generated it ([#358](https://github.com/saymyframe/smf_flutter_cli/issues/358)). ([996f1df7](https://github.com/saymyframe/smf_flutter_cli/commit/996f1df750c0242cd5e90f7a51ff7c4fb436e03c))
+ - **FEAT**(in_app_review): add the provider of the review role on in_app_review ([#344](https://github.com/saymyframe/smf_flutter_cli/issues/344)). ([261276aa](https://github.com/saymyframe/smf_flutter_cli/commit/261276aa85539fc96c66b86639cc85c7f3718ede))
+ - **BREAKING** **FIX**(contracts): an app whose start-up fails shows why ([#322](https://github.com/saymyframe/smf_flutter_cli/issues/322)). ([8cd18447](https://github.com/saymyframe/smf_flutter_cli/commit/8cd18447a2950e230c127b9568a2eec8fcd1f3f1))
+ - **BREAKING** **FEAT**(contracts): let an entry of the settings screen hide, through a function that the screen asks ([#334](https://github.com/saymyframe/smf_flutter_cli/issues/334)). ([bd6cfe5d](https://github.com/saymyframe/smf_flutter_cli/commit/bd6cfe5daa43f6edb93a4ca1bfb7ebe7e26edcd5))
+ - **BREAKING** **FEAT**(contracts): show a not-found screen of the router role in the language of the app ([#326](https://github.com/saymyframe/smf_flutter_cli/issues/326)). ([0d5c065c](https://github.com/saymyframe/smf_flutter_cli/commit/0d5c065c249124a5b2ca9d9f709116407a75d023))
+
 ## 0.4.4
 
  - Update a dependency to the latest release.

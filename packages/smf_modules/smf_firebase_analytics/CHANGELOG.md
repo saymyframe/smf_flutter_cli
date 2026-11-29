@@ -1,3 +1,11 @@
+## 0.6.0
+
+> Note: This release has breaking changes.
+
+ - **DOCS**(posthog,firebase_analytics): say what the first launch and an opt-out send, as the devices showed ([#365](https://github.com/saymyframe/smf_flutter_cli/issues/365)). ([bd3e2e4a](https://github.com/saymyframe/smf_flutter_cli/commit/bd3e2e4a40535e76b2a84ce2bb2a8a89290b65c7))
+ - **BREAKING** **FIX**(contracts): an app whose start-up fails shows why ([#322](https://github.com/saymyframe/smf_flutter_cli/issues/322)). ([8cd18447](https://github.com/saymyframe/smf_flutter_cli/commit/8cd18447a2950e230c127b9568a2eec8fcd1f3f1))
+ - **BREAKING** **FEAT**(contracts): keep the setting of analytics collection across restarts, and let an app start with it off ([#338](https://github.com/saymyframe/smf_flutter_cli/issues/338)). ([3e2c37b0](https://github.com/saymyframe/smf_flutter_cli/commit/3e2c37b04c1be0a20ae5971be7d535a134c95426))
+
 ## 0.5.0
 
 > Note: This release has breaking changes.

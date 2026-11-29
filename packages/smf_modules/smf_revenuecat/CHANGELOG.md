@@ -1,3 +1,7 @@
+## 0.7.2
+
+ - **FIX**(revenuecat): read the key of the Test Store only in a debug build, so that no profile or release build carries it ([#361](https://github.com/saymyframe/smf_flutter_cli/issues/361)). ([7d0e17c8](https://github.com/saymyframe/smf_flutter_cli/commit/7d0e17c8d68dce3ac84b0979905aee7ecd18bbd5))
+
 ## 0.7.1
 
  - Update a dependency to the latest release.

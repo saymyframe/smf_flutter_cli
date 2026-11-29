@@ -1,0 +1,6 @@
+## 0.9.0
+
+ - **FIX**(contracts,pipeline,flutter_core): keep a new app on one Material library on Flutter 3.50, and analyze-clean whatever supported Flutter generated it ([#358](https://github.com/saymyframe/smf_flutter_cli/issues/358)). ([996f1df7](https://github.com/saymyframe/smf_flutter_cli/commit/996f1df750c0242cd5e90f7a51ff7c4fb436e03c))
+ - **FEAT**(email_feedback): add the provider of the feedback role that opens a mail to the developer in the mail app ([#348](https://github.com/saymyframe/smf_flutter_cli/issues/348)). ([c2b3489e](https://github.com/saymyframe/smf_flutter_cli/commit/c2b3489e3dfbd6ba717653dfbc820d305d9a0cb6))
+ - **DOCS**: plainer READMEs, pubspec descriptions and agent notes of the 0.9 modules ([#356](https://github.com/saymyframe/smf_flutter_cli/issues/356)). ([9f9b5edf](https://github.com/saymyframe/smf_flutter_cli/commit/9f9b5edfcf6137252645b73fb974d8f8ab09444c))
+

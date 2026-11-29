@@ -3,6 +3,343 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-11-29
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - [`smf_bloc` - `v0.4.0`](#smf_bloc---v040)
+ - [`smf_bottom_tabs` - `v0.5.0`](#smf_bottom_tabs---v050)
+ - [`smf_contracts` - `v0.9.0`](#smf_contracts---v090)
+ - [`smf_dart_define` - `v0.8.0`](#smf_dart_define---v080)
+ - [`smf_firebase_analytics` - `v0.6.0`](#smf_firebase_analytics---v060)
+ - [`smf_firebase_core` - `v0.6.0`](#smf_firebase_core---v060)
+ - [`smf_flutter_cli` - `v0.9.0`](#smf_flutter_cli---v090)
+ - [`smf_flutter_core` - `v0.8.0`](#smf_flutter_core---v080)
+ - [`smf_gen_l10n` - `v0.7.0`](#smf_gen_l10n---v070)
+ - [`smf_go_router` - `v0.7.0`](#smf_go_router---v070)
+ - [`smf_google_sign_in` - `v0.8.0`](#smf_google_sign_in---v080)
+ - [`smf_home_flutter` - `v0.6.0`](#smf_home_flutter---v060)
+ - [`smf_onboarding` - `v0.7.0`](#smf_onboarding---v070)
+ - [`smf_paywall` - `v0.8.0`](#smf_paywall---v080)
+ - [`smf_pipeline` - `v0.9.0`](#smf_pipeline---v090)
+ - [`smf_riverpod` - `v0.4.0`](#smf_riverpod---v040)
+ - [`smf_settings` - `v0.5.0`](#smf_settings---v050)
+ - [`smf_sign_in` - `v0.8.0`](#smf_sign_in---v080)
+
+Packages with other changes:
+
+ - [`smf_in_app_review` - `v0.9.0`](#smf_in_app_review---v090)
+ - [`smf_firebase_remote_config` - `v0.9.0`](#smf_firebase_remote_config---v090)
+ - [`smf_update_required` - `v0.9.0`](#smf_update_required---v090)
+ - [`smf_email_feedback` - `v0.9.0`](#smf_email_feedback---v090)
+ - [`smf_sentry` - `v0.9.0`](#smf_sentry---v090)
+ - [`smf_posthog` - `v0.9.0`](#smf_posthog---v090)
+ - [`smf_apple_sign_in` - `v0.7.1`](#smf_apple_sign_in---v071)
+ - [`smf_firebase_auth` - `v0.7.1`](#smf_firebase_auth---v071)
+ - [`smf_material_theme` - `v0.4.5`](#smf_material_theme---v045)
+ - [`smf_revenuecat` - `v0.7.2`](#smf_revenuecat---v072)
+ - [`smf_dio` - `v0.8.1`](#smf_dio---v081)
+ - [`smf_event_bus` - `v0.3.6`](#smf_event_bus---v036)
+ - [`smf_firebase_crashlytics` - `v0.5.1`](#smf_firebase_crashlytics---v051)
+ - [`smf_firebase_messaging` - `v0.7.1`](#smf_firebase_messaging---v071)
+ - [`smf_get_it` - `v0.4.5`](#smf_get_it---v045)
+ - [`smf_github_actions` - `v0.8.1`](#smf_github_actions---v081)
+ - [`smf_launcher_icons` - `v0.8.1`](#smf_launcher_icons---v081)
+ - [`smf_local_notifications` - `v0.6.3`](#smf_local_notifications---v063)
+ - [`smf_native_splash` - `v0.8.1`](#smf_native_splash---v081)
+ - [`smf_shared_preferences` - `v0.4.6`](#smf_shared_preferences---v046)
+
+Packages with dependency updates only:
+
+> Packages listed below depend on other packages in this workspace that have had changes. Their versions have been incremented to bump the minimum dependency versions of the packages they depend upon in this project.
+
+ - `smf_dio` - `v0.8.1`
+ - `smf_event_bus` - `v0.3.6`
+ - `smf_firebase_crashlytics` - `v0.5.1`
+ - `smf_firebase_messaging` - `v0.7.1`
+ - `smf_get_it` - `v0.4.5`
+ - `smf_github_actions` - `v0.8.1`
+ - `smf_launcher_icons` - `v0.8.1`
+ - `smf_local_notifications` - `v0.6.3`
+ - `smf_native_splash` - `v0.8.1`
+ - `smf_shared_preferences` - `v0.4.6`
+
+---
+
+#### `smf_bloc` - `v0.4.0`
+
+ - **FEAT**(contracts): give the state manager the values of remote config and whether the onboarding is finished, and check the bridges in running apps ([#347](https://github.com/saymyframe/smf_flutter_cli/issues/347)). ([586af5c0](https://github.com/saymyframe/smf_flutter_cli/commit/586af5c0172cf049887e1c38edd0a136d96ddf9c))
+ - **BREAKING** **FEAT**(contracts): follow the values that the controllers of roles keep in the state manager of the app ([#345](https://github.com/saymyframe/smf_flutter_cli/issues/345)). ([696fddc7](https://github.com/saymyframe/smf_flutter_cli/commit/696fddc7d363df4b2e7db5e9164740573f134aa2))
+
+#### `smf_bottom_tabs` - `v0.5.0`
+
+ - **FIX**(contracts,pipeline,flutter_core): keep a new app on one Material library on Flutter 3.50, and analyze-clean whatever supported Flutter generated it ([#358](https://github.com/saymyframe/smf_flutter_cli/issues/358)). ([996f1df7](https://github.com/saymyframe/smf_flutter_cli/commit/996f1df750c0242cd5e90f7a51ff7c4fb436e03c))
+ - **BREAKING** **FEAT**(contracts): show a not-found screen of the router role in the language of the app ([#326](https://github.com/saymyframe/smf_flutter_cli/issues/326)). ([0d5c065c](https://github.com/saymyframe/smf_flutter_cli/commit/0d5c065c249124a5b2ca9d9f709116407a75d023))
+
+#### `smf_contracts` - `v0.9.0`
+
+ - **REFACTOR**(contracts,go_router): split four functions of rules and name a repeated line of a route, which SonarCloud reports. ([dbd69e46](https://github.com/saymyframe/smf_flutter_cli/commit/dbd69e46b37d3eda1e74ace95fbbe6e97185bb07))
+ - **REFACTOR**(contracts): split the rule of the sequence of main() into smaller functions. ([b6a35cd7](https://github.com/saymyframe/smf_flutter_cli/commit/b6a35cd7c502d6403998aeae42dedce8dfd42abb))
+ - **PERF**(pipeline): read each file of a bundle once and check no case twice, so the tests of the matrices take a fraction of the time ([#355](https://github.com/saymyframe/smf_flutter_cli/issues/355)). ([4edb3765](https://github.com/saymyframe/smf_flutter_cli/commit/4edb3765728093e6aac5694170fbd39fe0b0f4c2))
+ - **FIX**(contracts): order the guide for coding agents by what an agent needs first, so that those sections fit the 32 KiB that Codex reads ([#372](https://github.com/saymyframe/smf_flutter_cli/issues/372)). ([6d31eb9c](https://github.com/saymyframe/smf_flutter_cli/commit/6d31eb9ca233cd00d59637505fa5cf59978f47a2))
+ - **FIX**(onboarding): let the button below the pages act only on the page that the user sees, and run the action of a step once ([#369](https://github.com/saymyframe/smf_flutter_cli/issues/369)). ([756323a3](https://github.com/saymyframe/smf_flutter_cli/commit/756323a3dd4915ac88dec0c8bdd7e7784f34ff7c))
+ - **FIX**(contracts,pipeline,flutter_core): keep a new app on one Material library on Flutter 3.50, and analyze-clean whatever supported Flutter generated it ([#358](https://github.com/saymyframe/smf_flutter_cli/issues/358)). ([996f1df7](https://github.com/saymyframe/smf_flutter_cli/commit/996f1df750c0242cd5e90f7a51ff7c4fb436e03c))
+ - **FIX**(contracts,pipeline): report a clause of main() that rethrows past the clause that shows the screen ([#364](https://github.com/saymyframe/smf_flutter_cli/issues/364)). ([ef30c6cc](https://github.com/saymyframe/smf_flutter_cli/commit/ef30c6ccc24f658ea1ecfa07fce51b3776eb254a))
+ - **FIX**(contracts): keep the words of the rows of the settings screen whole at a large text size ([#346](https://github.com/saymyframe/smf_flutter_cli/issues/346)). ([8951f55e](https://github.com/saymyframe/smf_flutter_cli/commit/8951f55eb8aadb2fdfadf614f06fdf185fcc4f9e))
+ - **FIX**(contracts): import flutter_localizations with a prefix, so that the root still compiles after dart fix of Flutter 3.50 ([#328](https://github.com/saymyframe/smf_flutter_cli/issues/328)). ([97325388](https://github.com/saymyframe/smf_flutter_cli/commit/973253883b187d0d5564fd84ceba9696daf90fad))
+ - **FIX**(contracts): the engine code of the app delegate needs a class that conforms to FlutterImplicitEngineDelegate. ([ca640588](https://github.com/saymyframe/smf_flutter_cli/commit/ca640588523300d7c0486ce20e4ff8400baf64bc))
+ - **FIX**(contracts): the env check stops a release build without .env, not one with empty values. ([5041a00a](https://github.com/saymyframe/smf_flutter_cli/commit/5041a00ac0d09ac3da80e13ff9638bbf4c3fda1e))
+ - **FIX**(contracts): the README of an app without keys says when a release build needs the values. ([4324ff3d](https://github.com/saymyframe/smf_flutter_cli/commit/4324ff3d8f8760fc62333048e3c5f407a68a2a48))
+ - **FIX**(contracts): keep a run of spaces whole where a literal of the texts of the env check ends. ([eefe23bc](https://github.com/saymyframe/smf_flutter_cli/commit/eefe23bc18f9e526729382310c369571a6cfa7b4))
+ - **FEAT**(posthog): add the PostHog provider of the analytics role on posthog_flutter ([#350](https://github.com/saymyframe/smf_flutter_cli/issues/350)). ([476582ea](https://github.com/saymyframe/smf_flutter_cli/commit/476582ea339354fa65962f3ea0acc108ccd0fe4f))
+ - **FEAT**(contracts): give the state manager the values of remote config and whether the onboarding is finished, and check the bridges in running apps ([#347](https://github.com/saymyframe/smf_flutter_cli/issues/347)). ([586af5c0](https://github.com/saymyframe/smf_flutter_cli/commit/586af5c0172cf049887e1c38edd0a136d96ddf9c))
+ - **FEAT**(in_app_review): add the provider of the review role on in_app_review ([#344](https://github.com/saymyframe/smf_flutter_cli/issues/344)). ([261276aa](https://github.com/saymyframe/smf_flutter_cli/commit/261276aa85539fc96c66b86639cc85c7f3718ede))
+ - **FEAT**(contracts): add the feedback role, through which a user writes to the developer, with the entry Write to us ([#343](https://github.com/saymyframe/smf_flutter_cli/issues/343)). ([08c2d363](https://github.com/saymyframe/smf_flutter_cli/commit/08c2d363458327ecdfbe4259ac0bf39cc6367f82))
+ - **FEAT**(contracts): add the review role, which asks for the review dialog of the store when one is due and opens the store page ([#339](https://github.com/saymyframe/smf_flutter_cli/issues/339)). ([d1bce387](https://github.com/saymyframe/smf_flutter_cli/commit/d1bce38733d96d5008c4f6aab47b5b2aff042e2c))
+ - **FEAT**(contracts): let a module or the template of a role feed a role with data alone ([#341](https://github.com/saymyframe/smf_flutter_cli/issues/341)). ([cceae92b](https://github.com/saymyframe/smf_flutter_cli/commit/cceae92b4d3611640d21c4264fd83056a5611016))
+ - **FEAT**(contracts): add the remote config role, with typed values from the modules and their defaults, which never hold the start ([#335](https://github.com/saymyframe/smf_flutter_cli/issues/335)). ([736acb62](https://github.com/saymyframe/smf_flutter_cli/commit/736acb62cf8fbc4ce33409fe539ef8e823b7eea8))
+ - **DOCS**(contracts,dio): say which headers appRest keeps to the origin on a redirect, and how a test of an app with sign-in gives appRest tokens of its own ([#370](https://github.com/saymyframe/smf_flutter_cli/issues/370)). ([4ce81aff](https://github.com/saymyframe/smf_flutter_cli/commit/4ce81affb488a9ff87642465f6b0e624b7bdc930))
+ - **DOCS**: plainer READMEs, pubspec descriptions and agent notes of the 0.9 modules ([#356](https://github.com/saymyframe/smf_flutter_cli/issues/356)). ([9f9b5edf](https://github.com/saymyframe/smf_flutter_cli/commit/9f9b5edfcf6137252645b73fb974d8f8ab09444c))
+ - **DOCS**(contracts): say that the texts of the not-found screen bring Ukrainian into an app with a router. ([4fdf4ef6](https://github.com/saymyframe/smf_flutter_cli/commit/4fdf4ef6286ecb7955ffdada36a378b23bf63086))
+ - **DOCS**(contracts): the compiler quotes the release error of the env role with escapes. ([08900a61](https://github.com/saymyframe/smf_flutter_cli/commit/08900a61fa3ddc4e54fd7ff10c7f708bc97aa1a5))
+ - **BREAKING** **FIX**(contracts): stop a release build without the values of .env ([#324](https://github.com/saymyframe/smf_flutter_cli/issues/324)). ([c8aa95e1](https://github.com/saymyframe/smf_flutter_cli/commit/c8aa95e1b57012ebd70da1715d9a33573c8511c1))
+ - **BREAKING** **FIX**(google_sign_in): check the iOS setup before the Google Sign-In SDK can stop the app ([#325](https://github.com/saymyframe/smf_flutter_cli/issues/325)). ([1d7b7b55](https://github.com/saymyframe/smf_flutter_cli/commit/1d7b7b557780b120fe1d372dcae07f59752d7a61))
+ - **BREAKING** **FIX**(contracts): an app whose start-up fails shows why ([#322](https://github.com/saymyframe/smf_flutter_cli/issues/322)). ([8cd18447](https://github.com/saymyframe/smf_flutter_cli/commit/8cd18447a2950e230c127b9568a2eec8fcd1f3f1))
+ - **BREAKING** **FEAT**(contracts): follow the values that the controllers of roles keep in the state manager of the app ([#345](https://github.com/saymyframe/smf_flutter_cli/issues/345)). ([696fddc7](https://github.com/saymyframe/smf_flutter_cli/commit/696fddc7d363df4b2e7db5e9164740573f134aa2))
+ - **BREAKING** **FEAT**(contracts): keep the setting of analytics collection across restarts, and let an app start with it off ([#338](https://github.com/saymyframe/smf_flutter_cli/issues/338)). ([3e2c37b0](https://github.com/saymyframe/smf_flutter_cli/commit/3e2c37b04c1be0a20ae5971be7d535a134c95426))
+ - **BREAKING** **FEAT**(contracts): let an entry of the settings screen hide, through a function that the screen asks ([#334](https://github.com/saymyframe/smf_flutter_cli/issues/334)). ([bd6cfe5d](https://github.com/saymyframe/smf_flutter_cli/commit/bd6cfe5daa43f6edb93a4ca1bfb7ebe7e26edcd5))
+ - **BREAKING** **FEAT**(contracts): show a not-found screen of the router role in the language of the app ([#326](https://github.com/saymyframe/smf_flutter_cli/issues/326)). ([0d5c065c](https://github.com/saymyframe/smf_flutter_cli/commit/0d5c065c249124a5b2ca9d9f709116407a75d023))
+
+#### `smf_dart_define` - `v0.8.0`
+
+ - **REFACTOR**(dart_define): choose the layout of AppEnv.supplied without a nested conditional. ([8f413623](https://github.com/saymyframe/smf_flutter_cli/commit/8f41362337c8009f10836407fb505b5c8c46420e))
+ - **FIX**(dart_define): AppEnv says that only a release build of an app with keys stops. ([efb4b703](https://github.com/saymyframe/smf_flutter_cli/commit/efb4b703f52996b777a6219fe77c325d5671174f))
+ - **DOCS**(flutter_core): say which commands of flutter give Generated.xcconfig a flavor. ([87dd0b25](https://github.com/saymyframe/smf_flutter_cli/commit/87dd0b255a69df3454a180a567ccedc134eb5e3f))
+ - **DOCS**(dart_define): say which commands of flutter write the values that Xcode takes. ([1c9d7de7](https://github.com/saymyframe/smf_flutter_cli/commit/1c9d7de7a91218d5a6a77c119f04762776f5f1a1))
+ - **DOCS**(dart_define): the example shows AppEnv.supplied and the stop of a release build. ([4ec0e495](https://github.com/saymyframe/smf_flutter_cli/commit/4ec0e495f387e8ed32bc0cddba180eb00decc2c1))
+ - **BREAKING** **FIX**(contracts): stop a release build without the values of .env ([#324](https://github.com/saymyframe/smf_flutter_cli/issues/324)). ([c8aa95e1](https://github.com/saymyframe/smf_flutter_cli/commit/c8aa95e1b57012ebd70da1715d9a33573c8511c1))
+
+#### `smf_firebase_analytics` - `v0.6.0`
+
+ - **DOCS**(posthog,firebase_analytics): say what the first launch and an opt-out send, as the devices showed ([#365](https://github.com/saymyframe/smf_flutter_cli/issues/365)). ([bd3e2e4a](https://github.com/saymyframe/smf_flutter_cli/commit/bd3e2e4a40535e76b2a84ce2bb2a8a89290b65c7))
+ - **BREAKING** **FIX**(contracts): an app whose start-up fails shows why ([#322](https://github.com/saymyframe/smf_flutter_cli/issues/322)). ([8cd18447](https://github.com/saymyframe/smf_flutter_cli/commit/8cd18447a2950e230c127b9568a2eec8fcd1f3f1))
+ - **BREAKING** **FEAT**(contracts): keep the setting of analytics collection across restarts, and let an app start with it off ([#338](https://github.com/saymyframe/smf_flutter_cli/issues/338)). ([3e2c37b0](https://github.com/saymyframe/smf_flutter_cli/commit/3e2c37b04c1be0a20ae5971be7d535a134c95426))
+
+#### `smf_firebase_core` - `v0.6.0`
+
+ - **FIX**(flutter_core): build for Android with Gradle 9.5.0, the Android Gradle plugin 9.3.1 and Kotlin 2.4.20, which Flutter 3.50 builds without a warning ([#368](https://github.com/saymyframe/smf_flutter_cli/issues/368)). ([cacf1e93](https://github.com/saymyframe/smf_flutter_cli/commit/cacf1e9341e556a6a1326061bc3fbcef6196c9c2))
+ - **FIX**(firebase_core): install the Firebase CLI on Linux without an npm prefix that breaks nvm ([#360](https://github.com/saymyframe/smf_flutter_cli/issues/360)). ([43d858bb](https://github.com/saymyframe/smf_flutter_cli/commit/43d858bbee776871cf5b730ee5032c2d94c2b417))
+ - **FIX**(flutter_core): build for Android with Gradle 9.3.1 and the Android Gradle plugin 9.1.1, which Flutter 3.50 asks for at least ([#329](https://github.com/saymyframe/smf_flutter_cli/issues/329)). ([91fc2fb4](https://github.com/saymyframe/smf_flutter_cli/commit/91fc2fb4f7f636fe31473a54c63d225c5919f92a))
+ - **BREAKING** **FIX**(contracts): an app whose start-up fails shows why ([#322](https://github.com/saymyframe/smf_flutter_cli/issues/322)). ([8cd18447](https://github.com/saymyframe/smf_flutter_cli/commit/8cd18447a2950e230c127b9568a2eec8fcd1f3f1))
+
+#### `smf_flutter_cli` - `v0.9.0`
+
+ - **REFACTOR**(cli): give createEveryModuleApps the directory of the apps with its file system, and the role options with the apps. ([fd9bd2b0](https://github.com/saymyframe/smf_flutter_cli/commit/fd9bd2b084d462e39d3de192fb48f21fd8b3410c))
+ - **PERF**(pipeline): read each file of a bundle once and check no case twice, so the tests of the matrices take a fraction of the time ([#355](https://github.com/saymyframe/smf_flutter_cli/issues/355)). ([4edb3765](https://github.com/saymyframe/smf_flutter_cli/commit/4edb3765728093e6aac5694170fbd39fe0b0f4c2))
+ - **FIX**(go_router): build every route as an explicit MaterialPage, so it keeps its transition and the iOS back swipe whichever library declares the root MaterialApp ([#366](https://github.com/saymyframe/smf_flutter_cli/issues/366)). ([50a3f548](https://github.com/saymyframe/smf_flutter_cli/commit/50a3f548c2a952acd7a46aa110a2bb462abbc776))
+ - **FIX**(onboarding): let the button below the pages act only on the page that the user sees, and run the action of a step once ([#369](https://github.com/saymyframe/smf_flutter_cli/issues/369)). ([756323a3](https://github.com/saymyframe/smf_flutter_cli/commit/756323a3dd4915ac88dec0c8bdd7e7784f34ff7c))
+ - **FIX**(flutter_core): build for Android with Gradle 9.5.0, the Android Gradle plugin 9.3.1 and Kotlin 2.4.20, which Flutter 3.50 builds without a warning ([#368](https://github.com/saymyframe/smf_flutter_cli/issues/368)). ([cacf1e93](https://github.com/saymyframe/smf_flutter_cli/commit/cacf1e9341e556a6a1326061bc3fbcef6196c9c2))
+ - **FIX**(contracts): order the guide for coding agents by what an agent needs first, so that those sections fit the 32 KiB that Codex reads ([#372](https://github.com/saymyframe/smf_flutter_cli/issues/372)). ([6d31eb9c](https://github.com/saymyframe/smf_flutter_cli/commit/6d31eb9ca233cd00d59637505fa5cf59978f47a2))
+ - **FIX**(cli): the start check fails on the screen of a failed start ([#323](https://github.com/saymyframe/smf_flutter_cli/issues/323)). ([e19ae682](https://github.com/saymyframe/smf_flutter_cli/commit/e19ae6827749b864218017463332c7516821fc18))
+ - **FIX**(contracts,pipeline,flutter_core): keep a new app on one Material library on Flutter 3.50, and analyze-clean whatever supported Flutter generated it ([#358](https://github.com/saymyframe/smf_flutter_cli/issues/358)). ([996f1df7](https://github.com/saymyframe/smf_flutter_cli/commit/996f1df750c0242cd5e90f7a51ff7c4fb436e03c))
+ - **FIX**(flutter_core): warn of a Flutter 3.44 whose second release build or whose build with Xcode 27 is known to break ([#362](https://github.com/saymyframe/smf_flutter_cli/issues/362)). ([58c22935](https://github.com/saymyframe/smf_flutter_cli/commit/58c229354bc5997732ffa47ef81dd2d14baa38f6))
+ - **FIX**(revenuecat): read the key of the Test Store only in a debug build, so that no profile or release build carries it ([#361](https://github.com/saymyframe/smf_flutter_cli/issues/361)). ([7d0e17c8](https://github.com/saymyframe/smf_flutter_cli/commit/7d0e17c8d68dce3ac84b0979905aee7ecd18bbd5))
+ - **FIX**(contracts): keep the words of the rows of the settings screen whole at a large text size ([#346](https://github.com/saymyframe/smf_flutter_cli/issues/346)). ([8951f55e](https://github.com/saymyframe/smf_flutter_cli/commit/8951f55eb8aadb2fdfadf614f06fdf185fcc4f9e))
+ - **FIX**(firebase_auth): write the URL scheme of Google after every run of flutterfire ([#320](https://github.com/saymyframe/smf_flutter_cli/issues/320)). ([af85ccdd](https://github.com/saymyframe/smf_flutter_cli/commit/af85ccdd227bdf2cba58c29237ac65450dfb00e9))
+ - **FIX**(gen_l10n): give gen-l10n a header that ignores deprecated_member_use, so a new app analyzes clean on Flutter 3.50 ([#333](https://github.com/saymyframe/smf_flutter_cli/issues/333)). ([841fbdf4](https://github.com/saymyframe/smf_flutter_cli/commit/841fbdf4cbf5c290a67f1a07c752b1e4f0a74c02))
+ - **FIX**(flutter_core): build for Android with Gradle 9.3.1 and the Android Gradle plugin 9.1.1, which Flutter 3.50 asks for at least ([#329](https://github.com/saymyframe/smf_flutter_cli/issues/329)). ([91fc2fb4](https://github.com/saymyframe/smf_flutter_cli/commit/91fc2fb4f7f636fe31473a54c63d225c5919f92a))
+ - **FIX**(contracts): import flutter_localizations with a prefix, so that the root still compiles after dart fix of Flutter 3.50 ([#328](https://github.com/saymyframe/smf_flutter_cli/issues/328)). ([97325388](https://github.com/saymyframe/smf_flutter_cli/commit/973253883b187d0d5564fd84ceba9696daf90fad))
+ - **FEAT**(update_required): add the update_required feature, a screen in place of an app below the minimum version of remote config ([#351](https://github.com/saymyframe/smf_flutter_cli/issues/351)). ([4cd967b4](https://github.com/saymyframe/smf_flutter_cli/commit/4cd967b47d91940aed9946e43cba889e7efd5106))
+ - **FEAT**(posthog): add the PostHog provider of the analytics role on posthog_flutter ([#350](https://github.com/saymyframe/smf_flutter_cli/issues/350)). ([476582ea](https://github.com/saymyframe/smf_flutter_cli/commit/476582ea339354fa65962f3ea0acc108ccd0fe4f))
+ - **FEAT**(firebase_remote_config): add the provider of the remote config role on firebase_remote_config ([#340](https://github.com/saymyframe/smf_flutter_cli/issues/340)). ([1a4160fd](https://github.com/saymyframe/smf_flutter_cli/commit/1a4160fdb651d086259340d16e580d7dc7ec1ed2))
+ - **FEAT**(email_feedback): add the provider of the feedback role that opens a mail to the developer in the mail app ([#348](https://github.com/saymyframe/smf_flutter_cli/issues/348)). ([c2b3489e](https://github.com/saymyframe/smf_flutter_cli/commit/c2b3489e3dfbd6ba717653dfbc820d305d9a0cb6))
+ - **FEAT**(sentry): add the Sentry provider of the crash reporting role on sentry_flutter ([#342](https://github.com/saymyframe/smf_flutter_cli/issues/342)). ([cb5f800b](https://github.com/saymyframe/smf_flutter_cli/commit/cb5f800b47eec3ee8e2c60dac818408c89e7053c))
+ - **FEAT**(contracts): give the state manager the values of remote config and whether the onboarding is finished, and check the bridges in running apps ([#347](https://github.com/saymyframe/smf_flutter_cli/issues/347)). ([586af5c0](https://github.com/saymyframe/smf_flutter_cli/commit/586af5c0172cf049887e1c38edd0a136d96ddf9c))
+ - **FEAT**(in_app_review): add the provider of the review role on in_app_review ([#344](https://github.com/saymyframe/smf_flutter_cli/issues/344)). ([261276aa](https://github.com/saymyframe/smf_flutter_cli/commit/261276aa85539fc96c66b86639cc85c7f3718ede))
+ - **FEAT**(contracts): add the feedback role, through which a user writes to the developer, with the entry Write to us ([#343](https://github.com/saymyframe/smf_flutter_cli/issues/343)). ([08c2d363](https://github.com/saymyframe/smf_flutter_cli/commit/08c2d363458327ecdfbe4259ac0bf39cc6367f82))
+ - **FEAT**(contracts): add the review role, which asks for the review dialog of the store when one is due and opens the store page ([#339](https://github.com/saymyframe/smf_flutter_cli/issues/339)). ([d1bce387](https://github.com/saymyframe/smf_flutter_cli/commit/d1bce38733d96d5008c4f6aab47b5b2aff042e2c))
+ - **FEAT**(contracts): add the remote config role, with typed values from the modules and their defaults, which never hold the start ([#335](https://github.com/saymyframe/smf_flutter_cli/issues/335)). ([736acb62](https://github.com/saymyframe/smf_flutter_cli/commit/736acb62cf8fbc4ce33409fe539ef8e823b7eea8))
+ - **DOCS**(contracts,dio): say which headers appRest keeps to the origin on a redirect, and how a test of an app with sign-in gives appRest tokens of its own ([#370](https://github.com/saymyframe/smf_flutter_cli/issues/370)). ([4ce81aff](https://github.com/saymyframe/smf_flutter_cli/commit/4ce81affb488a9ff87642465f6b0e624b7bdc930))
+ - **DOCS**(posthog,firebase_analytics): say what the first launch and an opt-out send, as the devices showed ([#365](https://github.com/saymyframe/smf_flutter_cli/issues/365)). ([bd3e2e4a](https://github.com/saymyframe/smf_flutter_cli/commit/bd3e2e4a40535e76b2a84ce2bb2a8a89290b65c7))
+ - **DOCS**: plainer READMEs, pubspec descriptions and agent notes of the 0.9 modules ([#356](https://github.com/saymyframe/smf_flutter_cli/issues/356)). ([9f9b5edf](https://github.com/saymyframe/smf_flutter_cli/commit/9f9b5edfcf6137252645b73fb974d8f8ab09444c))
+ - **DOCS**: show the app of 0.9 in the READMEs, with the settings entries Rate the app and Write to us ([#373](https://github.com/saymyframe/smf_flutter_cli/issues/373)). ([dda9dc1f](https://github.com/saymyframe/smf_flutter_cli/commit/dda9dc1f37a33a117609feb54271dd0688cf0659))
+ - **DOCS**(cli): the test of the first screen runs in each app whose only role is the app entry. ([6fd913f6](https://github.com/saymyframe/smf_flutter_cli/commit/6fd913f694237f5cca81e0f0e978a376c3864108))
+ - **DOCS**(firebase_remote_config): say that on Android the real-time updates may stop until a later start once the app was in the background ([#371](https://github.com/saymyframe/smf_flutter_cli/issues/371)). ([66bbfe01](https://github.com/saymyframe/smf_flutter_cli/commit/66bbfe0115155432a1b654e9ea4a34290dcc2460))
+ - **DOCS**(cli): say why the start check gives problemsOfFirstScreen() its probes as a function. ([924562de](https://github.com/saymyframe/smf_flutter_cli/commit/924562de9b89eb9edc1b1b5dcc3bd6b572008c34))
+ - **BREAKING** **FIX**(contracts): stop a release build without the values of .env ([#324](https://github.com/saymyframe/smf_flutter_cli/issues/324)). ([c8aa95e1](https://github.com/saymyframe/smf_flutter_cli/commit/c8aa95e1b57012ebd70da1715d9a33573c8511c1))
+ - **BREAKING** **FIX**(google_sign_in): check the iOS setup before the Google Sign-In SDK can stop the app ([#325](https://github.com/saymyframe/smf_flutter_cli/issues/325)). ([1d7b7b55](https://github.com/saymyframe/smf_flutter_cli/commit/1d7b7b557780b120fe1d372dcae07f59752d7a61))
+ - **BREAKING** **FIX**(pipeline): take every -m of a command line, and refuse an option of one value that is given twice ([#359](https://github.com/saymyframe/smf_flutter_cli/issues/359)). ([3f33e0d6](https://github.com/saymyframe/smf_flutter_cli/commit/3f33e0d677ddf9e85c55e1c1b52afa50026a04e7))
+ - **BREAKING** **FIX**(contracts): an app whose start-up fails shows why ([#322](https://github.com/saymyframe/smf_flutter_cli/issues/322)). ([8cd18447](https://github.com/saymyframe/smf_flutter_cli/commit/8cd18447a2950e230c127b9568a2eec8fcd1f3f1))
+ - **BREAKING** **FEAT**(contracts): follow the values that the controllers of roles keep in the state manager of the app ([#345](https://github.com/saymyframe/smf_flutter_cli/issues/345)). ([696fddc7](https://github.com/saymyframe/smf_flutter_cli/commit/696fddc7d363df4b2e7db5e9164740573f134aa2))
+ - **BREAKING** **FEAT**(contracts): keep the setting of analytics collection across restarts, and let an app start with it off ([#338](https://github.com/saymyframe/smf_flutter_cli/issues/338)). ([3e2c37b0](https://github.com/saymyframe/smf_flutter_cli/commit/3e2c37b04c1be0a20ae5971be7d535a134c95426))
+ - **BREAKING** **FEAT**(contracts): show a not-found screen of the router role in the language of the app ([#326](https://github.com/saymyframe/smf_flutter_cli/issues/326)). ([0d5c065c](https://github.com/saymyframe/smf_flutter_cli/commit/0d5c065c249124a5b2ca9d9f709116407a75d023))
+ - **BREAKING** **FEAT**(contracts): let an entry of the settings screen hide, through a function that the screen asks ([#334](https://github.com/saymyframe/smf_flutter_cli/issues/334)). ([bd6cfe5d](https://github.com/saymyframe/smf_flutter_cli/commit/bd6cfe5daa43f6edb93a4ca1bfb7ebe7e26edcd5))
+
+#### `smf_flutter_core` - `v0.8.0`
+
+ - **FIX**(flutter_core): build for Android with Gradle 9.5.0, the Android Gradle plugin 9.3.1 and Kotlin 2.4.20, which Flutter 3.50 builds without a warning ([#368](https://github.com/saymyframe/smf_flutter_cli/issues/368)). ([cacf1e93](https://github.com/saymyframe/smf_flutter_cli/commit/cacf1e9341e556a6a1326061bc3fbcef6196c9c2))
+ - **FIX**(contracts,pipeline,flutter_core): keep a new app on one Material library on Flutter 3.50, and analyze-clean whatever supported Flutter generated it ([#358](https://github.com/saymyframe/smf_flutter_cli/issues/358)). ([996f1df7](https://github.com/saymyframe/smf_flutter_cli/commit/996f1df750c0242cd5e90f7a51ff7c4fb436e03c))
+ - **FIX**(flutter_core): warn of a Flutter 3.44 whose second release build or whose build with Xcode 27 is known to break ([#362](https://github.com/saymyframe/smf_flutter_cli/issues/362)). ([58c22935](https://github.com/saymyframe/smf_flutter_cli/commit/58c229354bc5997732ffa47ef81dd2d14baa38f6))
+ - **FIX**(flutter_core): build for Android with Gradle 9.3.1 and the Android Gradle plugin 9.1.1, which Flutter 3.50 asks for at least ([#329](https://github.com/saymyframe/smf_flutter_cli/issues/329)). ([91fc2fb4](https://github.com/saymyframe/smf_flutter_cli/commit/91fc2fb4f7f636fe31473a54c63d225c5919f92a))
+ - **DOCS**(flutter_core): say which commands of flutter give Generated.xcconfig a flavor. ([87dd0b25](https://github.com/saymyframe/smf_flutter_cli/commit/87dd0b255a69df3454a180a567ccedc134eb5e3f))
+ - **BREAKING** **FIX**(google_sign_in): check the iOS setup before the Google Sign-In SDK can stop the app ([#325](https://github.com/saymyframe/smf_flutter_cli/issues/325)). ([1d7b7b55](https://github.com/saymyframe/smf_flutter_cli/commit/1d7b7b557780b120fe1d372dcae07f59752d7a61))
+ - **BREAKING** **FIX**(contracts): an app whose start-up fails shows why ([#322](https://github.com/saymyframe/smf_flutter_cli/issues/322)). ([8cd18447](https://github.com/saymyframe/smf_flutter_cli/commit/8cd18447a2950e230c127b9568a2eec8fcd1f3f1))
+ - **BREAKING** **FEAT**(contracts): show a not-found screen of the router role in the language of the app ([#326](https://github.com/saymyframe/smf_flutter_cli/issues/326)). ([0d5c065c](https://github.com/saymyframe/smf_flutter_cli/commit/0d5c065c249124a5b2ca9d9f709116407a75d023))
+
+#### `smf_gen_l10n` - `v0.7.0`
+
+ - **FIX**(contracts,pipeline,flutter_core): keep a new app on one Material library on Flutter 3.50, and analyze-clean whatever supported Flutter generated it ([#358](https://github.com/saymyframe/smf_flutter_cli/issues/358)). ([996f1df7](https://github.com/saymyframe/smf_flutter_cli/commit/996f1df750c0242cd5e90f7a51ff7c4fb436e03c))
+ - **FIX**(gen_l10n): give gen-l10n a header that ignores deprecated_member_use, so a new app analyzes clean on Flutter 3.50 ([#333](https://github.com/saymyframe/smf_flutter_cli/issues/333)). ([841fbdf4](https://github.com/saymyframe/smf_flutter_cli/commit/841fbdf4cbf5c290a67f1a07c752b1e4f0a74c02))
+ - **FIX**(contracts): import flutter_localizations with a prefix, so that the root still compiles after dart fix of Flutter 3.50 ([#328](https://github.com/saymyframe/smf_flutter_cli/issues/328)). ([97325388](https://github.com/saymyframe/smf_flutter_cli/commit/973253883b187d0d5564fd84ceba9696daf90fad))
+ - **BREAKING** **FIX**(contracts): an app whose start-up fails shows why ([#322](https://github.com/saymyframe/smf_flutter_cli/issues/322)). ([8cd18447](https://github.com/saymyframe/smf_flutter_cli/commit/8cd18447a2950e230c127b9568a2eec8fcd1f3f1))
+
+#### `smf_go_router` - `v0.7.0`
+
+ - **REFACTOR**(contracts,go_router): split four functions of rules and name a repeated line of a route, which SonarCloud reports. ([dbd69e46](https://github.com/saymyframe/smf_flutter_cli/commit/dbd69e46b37d3eda1e74ace95fbbe6e97185bb07))
+ - **FIX**(go_router): build every route as an explicit MaterialPage, so it keeps its transition and the iOS back swipe whichever library declares the root MaterialApp ([#366](https://github.com/saymyframe/smf_flutter_cli/issues/366)). ([50a3f548](https://github.com/saymyframe/smf_flutter_cli/commit/50a3f548c2a952acd7a46aa110a2bb462abbc776))
+ - **BREAKING** **FEAT**(contracts): show a not-found screen of the router role in the language of the app ([#326](https://github.com/saymyframe/smf_flutter_cli/issues/326)). ([0d5c065c](https://github.com/saymyframe/smf_flutter_cli/commit/0d5c065c249124a5b2ca9d9f709116407a75d023))
+
+#### `smf_google_sign_in` - `v0.8.0`
+
+ - **FIX**(google_sign_in): say in the hint of iOS that the handler of the app delegate may fail. ([1636a57e](https://github.com/saymyframe/smf_flutter_cli/commit/1636a57e914b2e5738e70eeb3d37ebe0d222d27f))
+ - **FIX**(google_sign_in): give the iOS client of the app's own to initialize() and the check of the iOS setup from one constant. ([8e7aa66e](https://github.com/saymyframe/smf_flutter_cli/commit/8e7aa66e7565633698765a0b3bccf926d0e35fdc))
+ - **FIX**(google_sign_in): fail with notConfigured when the app delegate fails or answers with no map. ([26c69baa](https://github.com/saymyframe/smf_flutter_cli/commit/26c69baa7a658759ac270e9e1b64c9f259c6a62a))
+ - **BREAKING** **FIX**(google_sign_in): check the iOS setup before the Google Sign-In SDK can stop the app ([#325](https://github.com/saymyframe/smf_flutter_cli/issues/325)). ([1d7b7b55](https://github.com/saymyframe/smf_flutter_cli/commit/1d7b7b557780b120fe1d372dcae07f59752d7a61))
+
+#### `smf_home_flutter` - `v0.6.0`
+
+ - **FIX**(contracts,pipeline,flutter_core): keep a new app on one Material library on Flutter 3.50, and analyze-clean whatever supported Flutter generated it ([#358](https://github.com/saymyframe/smf_flutter_cli/issues/358)). ([996f1df7](https://github.com/saymyframe/smf_flutter_cli/commit/996f1df750c0242cd5e90f7a51ff7c4fb436e03c))
+ - **BREAKING** **FIX**(contracts): an app whose start-up fails shows why ([#322](https://github.com/saymyframe/smf_flutter_cli/issues/322)). ([8cd18447](https://github.com/saymyframe/smf_flutter_cli/commit/8cd18447a2950e230c127b9568a2eec8fcd1f3f1))
+
+#### `smf_onboarding` - `v0.7.0`
+
+ - **FIX**(onboarding): let the button below the pages act only on the page that the user sees, and run the action of a step once ([#369](https://github.com/saymyframe/smf_flutter_cli/issues/369)). ([756323a3](https://github.com/saymyframe/smf_flutter_cli/commit/756323a3dd4915ac88dec0c8bdd7e7784f34ff7c))
+ - **FIX**(contracts,pipeline,flutter_core): keep a new app on one Material library on Flutter 3.50, and analyze-clean whatever supported Flutter generated it ([#358](https://github.com/saymyframe/smf_flutter_cli/issues/358)). ([996f1df7](https://github.com/saymyframe/smf_flutter_cli/commit/996f1df750c0242cd5e90f7a51ff7c4fb436e03c))
+ - **FEAT**(contracts): give the state manager the values of remote config and whether the onboarding is finished, and check the bridges in running apps ([#347](https://github.com/saymyframe/smf_flutter_cli/issues/347)). ([586af5c0](https://github.com/saymyframe/smf_flutter_cli/commit/586af5c0172cf049887e1c38edd0a136d96ddf9c))
+ - **BREAKING** **FIX**(contracts): an app whose start-up fails shows why ([#322](https://github.com/saymyframe/smf_flutter_cli/issues/322)). ([8cd18447](https://github.com/saymyframe/smf_flutter_cli/commit/8cd18447a2950e230c127b9568a2eec8fcd1f3f1))
+
+#### `smf_paywall` - `v0.8.0`
+
+ - **FIX**(contracts,pipeline,flutter_core): keep a new app on one Material library on Flutter 3.50, and analyze-clean whatever supported Flutter generated it ([#358](https://github.com/saymyframe/smf_flutter_cli/issues/358)). ([996f1df7](https://github.com/saymyframe/smf_flutter_cli/commit/996f1df750c0242cd5e90f7a51ff7c4fb436e03c))
+ - **BREAKING** **FIX**(contracts): an app whose start-up fails shows why ([#322](https://github.com/saymyframe/smf_flutter_cli/issues/322)). ([8cd18447](https://github.com/saymyframe/smf_flutter_cli/commit/8cd18447a2950e230c127b9568a2eec8fcd1f3f1))
+
+#### `smf_pipeline` - `v0.9.0`
+
+ - **PERF**(pipeline): read each file of a bundle once and check no case twice, so the tests of the matrices take a fraction of the time ([#355](https://github.com/saymyframe/smf_flutter_cli/issues/355)). ([4edb3765](https://github.com/saymyframe/smf_flutter_cli/commit/4edb3765728093e6aac5694170fbd39fe0b0f4c2))
+ - **FIX**(pipeline): read what a program of DartOnlyApp printed alike on Windows, and split the factory of DartOnlyApp. ([ac131b3a](https://github.com/saymyframe/smf_flutter_cli/commit/ac131b3a7ef1c7ccd0bdaa214739df401ef0752a))
+ - **FIX**(pipeline): read every output of dart in DartOnlyApp with line breaks as \n, also in the failure of a program. ([0539b605](https://github.com/saymyframe/smf_flutter_cli/commit/0539b605c872cde2bccbd46dc1db862a4f09fb43))
+ - **FIX**(onboarding): let the button below the pages act only on the page that the user sees, and run the action of a step once ([#369](https://github.com/saymyframe/smf_flutter_cli/issues/369)). ([756323a3](https://github.com/saymyframe/smf_flutter_cli/commit/756323a3dd4915ac88dec0c8bdd7e7784f34ff7c))
+ - **FIX**(flutter_core): build for Android with Gradle 9.5.0, the Android Gradle plugin 9.3.1 and Kotlin 2.4.20, which Flutter 3.50 builds without a warning ([#368](https://github.com/saymyframe/smf_flutter_cli/issues/368)). ([cacf1e93](https://github.com/saymyframe/smf_flutter_cli/commit/cacf1e9341e556a6a1326061bc3fbcef6196c9c2))
+ - **FIX**(go_router): build every route as an explicit MaterialPage, so it keeps its transition and the iOS back swipe whichever library declares the root MaterialApp ([#366](https://github.com/saymyframe/smf_flutter_cli/issues/366)). ([50a3f548](https://github.com/saymyframe/smf_flutter_cli/commit/50a3f548c2a952acd7a46aa110a2bb462abbc776))
+ - **FIX**(cli): the start check fails on the screen of a failed start ([#323](https://github.com/saymyframe/smf_flutter_cli/issues/323)). ([e19ae682](https://github.com/saymyframe/smf_flutter_cli/commit/e19ae6827749b864218017463332c7516821fc18))
+ - **FIX**(contracts): import flutter_localizations with a prefix, so that the root still compiles after dart fix of Flutter 3.50 ([#328](https://github.com/saymyframe/smf_flutter_cli/issues/328)). ([97325388](https://github.com/saymyframe/smf_flutter_cli/commit/973253883b187d0d5564fd84ceba9696daf90fad))
+ - **FIX**(contracts,pipeline,flutter_core): keep a new app on one Material library on Flutter 3.50, and analyze-clean whatever supported Flutter generated it ([#358](https://github.com/saymyframe/smf_flutter_cli/issues/358)). ([996f1df7](https://github.com/saymyframe/smf_flutter_cli/commit/996f1df750c0242cd5e90f7a51ff7c4fb436e03c))
+ - **FIX**(flutter_core): warn of a Flutter 3.44 whose second release build or whose build with Xcode 27 is known to break ([#362](https://github.com/saymyframe/smf_flutter_cli/issues/362)). ([58c22935](https://github.com/saymyframe/smf_flutter_cli/commit/58c229354bc5997732ffa47ef81dd2d14baa38f6))
+ - **FIX**(revenuecat): read the key of the Test Store only in a debug build, so that no profile or release build carries it ([#361](https://github.com/saymyframe/smf_flutter_cli/issues/361)). ([7d0e17c8](https://github.com/saymyframe/smf_flutter_cli/commit/7d0e17c8d68dce3ac84b0979905aee7ecd18bbd5))
+ - **FIX**(contracts,pipeline): report a clause of main() that rethrows past the clause that shows the screen ([#364](https://github.com/saymyframe/smf_flutter_cli/issues/364)). ([ef30c6cc](https://github.com/saymyframe/smf_flutter_cli/commit/ef30c6ccc24f658ea1ecfa07fce51b3776eb254a))
+ - **FIX**(flutter_core): build for Android with Gradle 9.3.1 and the Android Gradle plugin 9.1.1, which Flutter 3.50 asks for at least ([#329](https://github.com/saymyframe/smf_flutter_cli/issues/329)). ([91fc2fb4](https://github.com/saymyframe/smf_flutter_cli/commit/91fc2fb4f7f636fe31473a54c63d225c5919f92a))
+ - **FIX**(contracts): order the guide for coding agents by what an agent needs first, so that those sections fit the 32 KiB that Codex reads ([#372](https://github.com/saymyframe/smf_flutter_cli/issues/372)). ([6d31eb9c](https://github.com/saymyframe/smf_flutter_cli/commit/6d31eb9ca233cd00d59637505fa5cf59978f47a2))
+ - **FIX**(contracts): keep the words of the rows of the settings screen whole at a large text size ([#346](https://github.com/saymyframe/smf_flutter_cli/issues/346)). ([8951f55e](https://github.com/saymyframe/smf_flutter_cli/commit/8951f55eb8aadb2fdfadf614f06fdf185fcc4f9e))
+ - **FIX**(pipeline): clean up the imports after the full dart fix, once the app has the packages that the fix added ([#330](https://github.com/saymyframe/smf_flutter_cli/issues/330)). ([6046697a](https://github.com/saymyframe/smf_flutter_cli/commit/6046697ab57e7f9cf4249760d0cc0a6f325f6127))
+ - **FIX**(firebase_auth): write the URL scheme of Google after every run of flutterfire ([#320](https://github.com/saymyframe/smf_flutter_cli/issues/320)). ([af85ccdd](https://github.com/saymyframe/smf_flutter_cli/commit/af85ccdd227bdf2cba58c29237ac65450dfb00e9))
+ - **FEAT**(update_required): add the update_required feature, a screen in place of an app below the minimum version of remote config ([#351](https://github.com/saymyframe/smf_flutter_cli/issues/351)). ([4cd967b4](https://github.com/saymyframe/smf_flutter_cli/commit/4cd967b47d91940aed9946e43cba889e7efd5106))
+ - **FEAT**(posthog): add the PostHog provider of the analytics role on posthog_flutter ([#350](https://github.com/saymyframe/smf_flutter_cli/issues/350)). ([476582ea](https://github.com/saymyframe/smf_flutter_cli/commit/476582ea339354fa65962f3ea0acc108ccd0fe4f))
+ - **FEAT**(firebase_remote_config): add the provider of the remote config role on firebase_remote_config ([#340](https://github.com/saymyframe/smf_flutter_cli/issues/340)). ([1a4160fd](https://github.com/saymyframe/smf_flutter_cli/commit/1a4160fdb651d086259340d16e580d7dc7ec1ed2))
+ - **FEAT**(email_feedback): add the provider of the feedback role that opens a mail to the developer in the mail app ([#348](https://github.com/saymyframe/smf_flutter_cli/issues/348)). ([c2b3489e](https://github.com/saymyframe/smf_flutter_cli/commit/c2b3489e3dfbd6ba717653dfbc820d305d9a0cb6))
+ - **FEAT**(sentry): add the Sentry provider of the crash reporting role on sentry_flutter ([#342](https://github.com/saymyframe/smf_flutter_cli/issues/342)). ([cb5f800b](https://github.com/saymyframe/smf_flutter_cli/commit/cb5f800b47eec3ee8e2c60dac818408c89e7053c))
+ - **FEAT**(contracts): give the state manager the values of remote config and whether the onboarding is finished, and check the bridges in running apps ([#347](https://github.com/saymyframe/smf_flutter_cli/issues/347)). ([586af5c0](https://github.com/saymyframe/smf_flutter_cli/commit/586af5c0172cf049887e1c38edd0a136d96ddf9c))
+ - **FEAT**(in_app_review): add the provider of the review role on in_app_review ([#344](https://github.com/saymyframe/smf_flutter_cli/issues/344)). ([261276aa](https://github.com/saymyframe/smf_flutter_cli/commit/261276aa85539fc96c66b86639cc85c7f3718ede))
+ - **FEAT**(contracts): add the feedback role, through which a user writes to the developer, with the entry Write to us ([#343](https://github.com/saymyframe/smf_flutter_cli/issues/343)). ([08c2d363](https://github.com/saymyframe/smf_flutter_cli/commit/08c2d363458327ecdfbe4259ac0bf39cc6367f82))
+ - **FEAT**(contracts): add the review role, which asks for the review dialog of the store when one is due and opens the store page ([#339](https://github.com/saymyframe/smf_flutter_cli/issues/339)). ([d1bce387](https://github.com/saymyframe/smf_flutter_cli/commit/d1bce38733d96d5008c4f6aab47b5b2aff042e2c))
+ - **FEAT**(contracts): add the remote config role, with typed values from the modules and their defaults, which never hold the start ([#335](https://github.com/saymyframe/smf_flutter_cli/issues/335)). ([736acb62](https://github.com/saymyframe/smf_flutter_cli/commit/736acb62cf8fbc4ce33409fe539ef8e823b7eea8))
+ - **FEAT**(contracts): let a module or the template of a role feed a role with data alone ([#341](https://github.com/saymyframe/smf_flutter_cli/issues/341)). ([cceae92b](https://github.com/saymyframe/smf_flutter_cli/commit/cceae92b4d3611640d21c4264fd83056a5611016))
+ - **DOCS**: plainer READMEs, pubspec descriptions and agent notes of the 0.9 modules ([#356](https://github.com/saymyframe/smf_flutter_cli/issues/356)). ([9f9b5edf](https://github.com/saymyframe/smf_flutter_cli/commit/9f9b5edfcf6137252645b73fb974d8f8ab09444c))
+ - **DOCS**(contracts,dio): say which headers appRest keeps to the origin on a redirect, and how a test of an app with sign-in gives appRest tokens of its own ([#370](https://github.com/saymyframe/smf_flutter_cli/issues/370)). ([4ce81aff](https://github.com/saymyframe/smf_flutter_cli/commit/4ce81affb488a9ff87642465f6b0e624b7bdc930))
+ - **DOCS**(posthog,firebase_analytics): say what the first launch and an opt-out send, as the devices showed ([#365](https://github.com/saymyframe/smf_flutter_cli/issues/365)). ([bd3e2e4a](https://github.com/saymyframe/smf_flutter_cli/commit/bd3e2e4a40535e76b2a84ce2bb2a8a89290b65c7))
+ - **DOCS**(firebase_remote_config): say that on Android the real-time updates may stop until a later start once the app was in the background ([#371](https://github.com/saymyframe/smf_flutter_cli/issues/371)). ([66bbfe01](https://github.com/saymyframe/smf_flutter_cli/commit/66bbfe0115155432a1b654e9ea4a34290dcc2460))
+ - **BREAKING** **FIX**(pipeline): take every -m of a command line, and refuse an option of one value that is given twice ([#359](https://github.com/saymyframe/smf_flutter_cli/issues/359)). ([3f33e0d6](https://github.com/saymyframe/smf_flutter_cli/commit/3f33e0d677ddf9e85c55e1c1b52afa50026a04e7))
+ - **BREAKING** **FIX**(contracts): stop a release build without the values of .env ([#324](https://github.com/saymyframe/smf_flutter_cli/issues/324)). ([c8aa95e1](https://github.com/saymyframe/smf_flutter_cli/commit/c8aa95e1b57012ebd70da1715d9a33573c8511c1))
+ - **BREAKING** **FIX**(google_sign_in): check the iOS setup before the Google Sign-In SDK can stop the app ([#325](https://github.com/saymyframe/smf_flutter_cli/issues/325)). ([1d7b7b55](https://github.com/saymyframe/smf_flutter_cli/commit/1d7b7b557780b120fe1d372dcae07f59752d7a61))
+ - **BREAKING** **FIX**(contracts): an app whose start-up fails shows why ([#322](https://github.com/saymyframe/smf_flutter_cli/issues/322)). ([8cd18447](https://github.com/saymyframe/smf_flutter_cli/commit/8cd18447a2950e230c127b9568a2eec8fcd1f3f1))
+ - **BREAKING** **FEAT**(contracts): let an entry of the settings screen hide, through a function that the screen asks ([#334](https://github.com/saymyframe/smf_flutter_cli/issues/334)). ([bd6cfe5d](https://github.com/saymyframe/smf_flutter_cli/commit/bd6cfe5daa43f6edb93a4ca1bfb7ebe7e26edcd5))
+ - **BREAKING** **FEAT**(contracts): follow the values that the controllers of roles keep in the state manager of the app ([#345](https://github.com/saymyframe/smf_flutter_cli/issues/345)). ([696fddc7](https://github.com/saymyframe/smf_flutter_cli/commit/696fddc7d363df4b2e7db5e9164740573f134aa2))
+ - **BREAKING** **FEAT**(contracts): show a not-found screen of the router role in the language of the app ([#326](https://github.com/saymyframe/smf_flutter_cli/issues/326)). ([0d5c065c](https://github.com/saymyframe/smf_flutter_cli/commit/0d5c065c249124a5b2ca9d9f709116407a75d023))
+ - **BREAKING** **FEAT**(contracts): keep the setting of analytics collection across restarts, and let an app start with it off ([#338](https://github.com/saymyframe/smf_flutter_cli/issues/338)). ([3e2c37b0](https://github.com/saymyframe/smf_flutter_cli/commit/3e2c37b04c1be0a20ae5971be7d535a134c95426))
+
+#### `smf_riverpod` - `v0.4.0`
+
+ - **FEAT**(contracts): give the state manager the values of remote config and whether the onboarding is finished, and check the bridges in running apps ([#347](https://github.com/saymyframe/smf_flutter_cli/issues/347)). ([586af5c0](https://github.com/saymyframe/smf_flutter_cli/commit/586af5c0172cf049887e1c38edd0a136d96ddf9c))
+ - **BREAKING** **FIX**(contracts): an app whose start-up fails shows why ([#322](https://github.com/saymyframe/smf_flutter_cli/issues/322)). ([8cd18447](https://github.com/saymyframe/smf_flutter_cli/commit/8cd18447a2950e230c127b9568a2eec8fcd1f3f1))
+ - **BREAKING** **FEAT**(contracts): follow the values that the controllers of roles keep in the state manager of the app ([#345](https://github.com/saymyframe/smf_flutter_cli/issues/345)). ([696fddc7](https://github.com/saymyframe/smf_flutter_cli/commit/696fddc7d363df4b2e7db5e9164740573f134aa2))
+
+#### `smf_settings` - `v0.5.0`
+
+ - **FIX**(contracts,pipeline,flutter_core): keep a new app on one Material library on Flutter 3.50, and analyze-clean whatever supported Flutter generated it ([#358](https://github.com/saymyframe/smf_flutter_cli/issues/358)). ([996f1df7](https://github.com/saymyframe/smf_flutter_cli/commit/996f1df750c0242cd5e90f7a51ff7c4fb436e03c))
+ - **FEAT**(in_app_review): add the provider of the review role on in_app_review ([#344](https://github.com/saymyframe/smf_flutter_cli/issues/344)). ([261276aa](https://github.com/saymyframe/smf_flutter_cli/commit/261276aa85539fc96c66b86639cc85c7f3718ede))
+ - **BREAKING** **FIX**(contracts): an app whose start-up fails shows why ([#322](https://github.com/saymyframe/smf_flutter_cli/issues/322)). ([8cd18447](https://github.com/saymyframe/smf_flutter_cli/commit/8cd18447a2950e230c127b9568a2eec8fcd1f3f1))
+ - **BREAKING** **FEAT**(contracts): let an entry of the settings screen hide, through a function that the screen asks ([#334](https://github.com/saymyframe/smf_flutter_cli/issues/334)). ([bd6cfe5d](https://github.com/saymyframe/smf_flutter_cli/commit/bd6cfe5daa43f6edb93a4ca1bfb7ebe7e26edcd5))
+ - **BREAKING** **FEAT**(contracts): show a not-found screen of the router role in the language of the app ([#326](https://github.com/saymyframe/smf_flutter_cli/issues/326)). ([0d5c065c](https://github.com/saymyframe/smf_flutter_cli/commit/0d5c065c249124a5b2ca9d9f709116407a75d023))
+
+#### `smf_sign_in` - `v0.8.0`
+
+ - **FIX**(contracts,pipeline,flutter_core): keep a new app on one Material library on Flutter 3.50, and analyze-clean whatever supported Flutter generated it ([#358](https://github.com/saymyframe/smf_flutter_cli/issues/358)). ([996f1df7](https://github.com/saymyframe/smf_flutter_cli/commit/996f1df750c0242cd5e90f7a51ff7c4fb436e03c))
+ - **BREAKING** **FIX**(contracts): an app whose start-up fails shows why ([#322](https://github.com/saymyframe/smf_flutter_cli/issues/322)). ([8cd18447](https://github.com/saymyframe/smf_flutter_cli/commit/8cd18447a2950e230c127b9568a2eec8fcd1f3f1))
+
+#### `smf_in_app_review` - `v0.9.0`
+
+ - **FEAT**(in_app_review): add the provider of the review role on in_app_review ([#344](https://github.com/saymyframe/smf_flutter_cli/issues/344)). ([261276aa](https://github.com/saymyframe/smf_flutter_cli/commit/261276aa85539fc96c66b86639cc85c7f3718ede))
+ - **DOCS**: plainer READMEs, pubspec descriptions and agent notes of the 0.9 modules ([#356](https://github.com/saymyframe/smf_flutter_cli/issues/356)). ([9f9b5edf](https://github.com/saymyframe/smf_flutter_cli/commit/9f9b5edfcf6137252645b73fb974d8f8ab09444c))
+
+#### `smf_firebase_remote_config` - `v0.9.0`
+
+ - **FEAT**(firebase_remote_config): add the provider of the remote config role on firebase_remote_config ([#340](https://github.com/saymyframe/smf_flutter_cli/issues/340)). ([1a4160fd](https://github.com/saymyframe/smf_flutter_cli/commit/1a4160fdb651d086259340d16e580d7dc7ec1ed2))
+ - **DOCS**(firebase_remote_config): say that on Android the real-time updates may stop until a later start once the app was in the background ([#371](https://github.com/saymyframe/smf_flutter_cli/issues/371)). ([66bbfe01](https://github.com/saymyframe/smf_flutter_cli/commit/66bbfe0115155432a1b654e9ea4a34290dcc2460))
+ - **DOCS**: plainer READMEs, pubspec descriptions and agent notes of the 0.9 modules ([#356](https://github.com/saymyframe/smf_flutter_cli/issues/356)). ([9f9b5edf](https://github.com/saymyframe/smf_flutter_cli/commit/9f9b5edfcf6137252645b73fb974d8f8ab09444c))
+
+#### `smf_update_required` - `v0.9.0`
+
+ - **FIX**(contracts,pipeline,flutter_core): keep a new app on one Material library on Flutter 3.50, and analyze-clean whatever supported Flutter generated it ([#358](https://github.com/saymyframe/smf_flutter_cli/issues/358)). ([996f1df7](https://github.com/saymyframe/smf_flutter_cli/commit/996f1df750c0242cd5e90f7a51ff7c4fb436e03c))
+ - **FEAT**(update_required): add the update_required feature, a screen in place of an app below the minimum version of remote config ([#351](https://github.com/saymyframe/smf_flutter_cli/issues/351)). ([4cd967b4](https://github.com/saymyframe/smf_flutter_cli/commit/4cd967b47d91940aed9946e43cba889e7efd5106))
+ - **DOCS**: plainer READMEs, pubspec descriptions and agent notes of the 0.9 modules ([#356](https://github.com/saymyframe/smf_flutter_cli/issues/356)). ([9f9b5edf](https://github.com/saymyframe/smf_flutter_cli/commit/9f9b5edfcf6137252645b73fb974d8f8ab09444c))
+
+#### `smf_email_feedback` - `v0.9.0`
+
+ - **FIX**(contracts,pipeline,flutter_core): keep a new app on one Material library on Flutter 3.50, and analyze-clean whatever supported Flutter generated it ([#358](https://github.com/saymyframe/smf_flutter_cli/issues/358)). ([996f1df7](https://github.com/saymyframe/smf_flutter_cli/commit/996f1df750c0242cd5e90f7a51ff7c4fb436e03c))
+ - **FEAT**(email_feedback): add the provider of the feedback role that opens a mail to the developer in the mail app ([#348](https://github.com/saymyframe/smf_flutter_cli/issues/348)). ([c2b3489e](https://github.com/saymyframe/smf_flutter_cli/commit/c2b3489e3dfbd6ba717653dfbc820d305d9a0cb6))
+ - **DOCS**: plainer READMEs, pubspec descriptions and agent notes of the 0.9 modules ([#356](https://github.com/saymyframe/smf_flutter_cli/issues/356)). ([9f9b5edf](https://github.com/saymyframe/smf_flutter_cli/commit/9f9b5edfcf6137252645b73fb974d8f8ab09444c))
+
+#### `smf_sentry` - `v0.9.0`
+
+ - **FEAT**(sentry): add the Sentry provider of the crash reporting role on sentry_flutter ([#342](https://github.com/saymyframe/smf_flutter_cli/issues/342)). ([cb5f800b](https://github.com/saymyframe/smf_flutter_cli/commit/cb5f800b47eec3ee8e2c60dac818408c89e7053c))
+ - **DOCS**: plainer READMEs, pubspec descriptions and agent notes of the 0.9 modules ([#356](https://github.com/saymyframe/smf_flutter_cli/issues/356)). ([9f9b5edf](https://github.com/saymyframe/smf_flutter_cli/commit/9f9b5edfcf6137252645b73fb974d8f8ab09444c))
+
+#### `smf_posthog` - `v0.9.0`
+
+ - **FEAT**(posthog): add the PostHog provider of the analytics role on posthog_flutter ([#350](https://github.com/saymyframe/smf_flutter_cli/issues/350)). ([476582ea](https://github.com/saymyframe/smf_flutter_cli/commit/476582ea339354fa65962f3ea0acc108ccd0fe4f))
+ - **DOCS**(posthog,firebase_analytics): say what the first launch and an opt-out send, as the devices showed ([#365](https://github.com/saymyframe/smf_flutter_cli/issues/365)). ([bd3e2e4a](https://github.com/saymyframe/smf_flutter_cli/commit/bd3e2e4a40535e76b2a84ce2bb2a8a89290b65c7))
+ - **DOCS**: plainer READMEs, pubspec descriptions and agent notes of the 0.9 modules ([#356](https://github.com/saymyframe/smf_flutter_cli/issues/356)). ([9f9b5edf](https://github.com/saymyframe/smf_flutter_cli/commit/9f9b5edfcf6137252645b73fb974d8f8ab09444c))
+
+#### `smf_apple_sign_in` - `v0.7.1`
+
+ - **FIX**(contracts,pipeline,flutter_core): keep a new app on one Material library on Flutter 3.50, and analyze-clean whatever supported Flutter generated it ([#358](https://github.com/saymyframe/smf_flutter_cli/issues/358)). ([996f1df7](https://github.com/saymyframe/smf_flutter_cli/commit/996f1df750c0242cd5e90f7a51ff7c4fb436e03c))
+
+#### `smf_firebase_auth` - `v0.7.1`
+
+ - **FIX**(firebase_auth): write the URL scheme of Google after every run of flutterfire ([#320](https://github.com/saymyframe/smf_flutter_cli/issues/320)). ([af85ccdd](https://github.com/saymyframe/smf_flutter_cli/commit/af85ccdd227bdf2cba58c29237ac65450dfb00e9))
+
+#### `smf_material_theme` - `v0.4.5`
+
+ - **FIX**(contracts,pipeline,flutter_core): keep a new app on one Material library on Flutter 3.50, and analyze-clean whatever supported Flutter generated it ([#358](https://github.com/saymyframe/smf_flutter_cli/issues/358)). ([996f1df7](https://github.com/saymyframe/smf_flutter_cli/commit/996f1df750c0242cd5e90f7a51ff7c4fb436e03c))
+
+#### `smf_revenuecat` - `v0.7.2`
+
+ - **FIX**(revenuecat): read the key of the Test Store only in a debug build, so that no profile or release build carries it ([#361](https://github.com/saymyframe/smf_flutter_cli/issues/361)). ([7d0e17c8](https://github.com/saymyframe/smf_flutter_cli/commit/7d0e17c8d68dce3ac84b0979905aee7ecd18bbd5))
+
+
 ## 2026-11-12
 
 ### Changes
