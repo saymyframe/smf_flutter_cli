@@ -100,6 +100,17 @@ Map<String?, String?> _androidStudioOptions(
         option.getAttribute('name'): option.getAttribute('value'),
     };
 
+/// The paragraph or the item of a list of [markdown] that tells what a new
+/// or renamed flavor changes.
+String _newFlavorPartOf(String markdown) {
+  final parts = [
+    for (final part in markdown.split(RegExp(r'\n\n|\n(?=- )')))
+      if (part.contains('new or renamed flavor')) part,
+  ];
+  expect(parts, hasLength(1), reason: 'What a new or renamed flavor changes');
+  return parts.single;
+}
+
 void main() {
   group('the env role', () {
     test(
@@ -1397,6 +1408,8 @@ Each flavor has a run configuration, which passes the flavor and the arguments t
 
 - In VS Code, they are in `.vscode/launch.json`. Run and Debug (F5) starts the one that you select in the Run and Debug view. The Run and Debug links above `main()` and above a test, and the Testing view, always use the configuration of `dev`, the only one that is a template of those launches (`templateFor`).
 - In Android Studio, each is a file of its own, `.run/<flavor>.run.xml`. A test that you run there gets none of these arguments.
+
+A new or renamed flavor needs its configuration in both: an entry of `configurations` in `.vscode/launch.json`, and a file `.run/<flavor>.run.xml`, each with its name after `--flavor`.
 ''');
     });
 
@@ -1728,6 +1741,37 @@ Each flavor has a run configuration, which passes the flavor and the arguments t
               .first,
           containsPair('name', 'a&"b dev'),
         );
+      });
+
+      test(
+          'are named in the README and in the guide as what a new or renamed '
+          'flavor changes', () {
+        RegExp word(String name) =>
+            RegExp('(?<![A-Za-z0-9])$name(?![A-Za-z0-9])');
+        final names = [for (final flavor in AppEntryRole.flavors) flavor.name];
+        final places = <String>{};
+        for (final MapEntry(key: path, value: text)
+            in _hookFiles(const []).entries) {
+          final inPath = names.where((name) => word(name).hasMatch(path));
+          if (inPath.isNotEmpty) {
+            places.add(path.replaceFirst(word(inPath.first), '<flavor>'));
+          } else if (names.every((name) => word(name).hasMatch(text))) {
+            places.add(path);
+          }
+        }
+        final readme = envRole.template
+            .render(inputOf(envRole))
+            .fragments
+            .single
+            .entryValue! as String;
+
+        expect(places, {EnvRole.vscodeLaunchFile, '.run/<flavor>.run.xml'});
+        for (final text in [readme, agentNoteOf(envRole).text]) {
+          final part = _newFlavorPartOf(text);
+          for (final place in places) {
+            expect(part, contains('`$place`'), reason: place);
+          }
+        }
       });
 
       test('end with a line break, as a text file of an app does', () {
