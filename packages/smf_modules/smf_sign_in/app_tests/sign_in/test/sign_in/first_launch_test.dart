@@ -4,24 +4,26 @@
 // module that provides the sign-in, whose mocks keep the accounts in
 // memory.
 //
-// An app that asks for an account shows the sign-in in place of the screen
-// that it starts on, which it does not build. The sign-in leads to the
-// screen that creates an account and to the one that resets a password, and
-// each leads back. A sign-up and a sign-in show the screen that the app
-// starts on, the next launch has the account, and a sign-out shows the
-// sign-in again. For a user with an account, a link to a route of the
-// sign-in shows the screen that the app starts on. The next user after a
-// sign-out starts on that screen too, wherever the last one was. And when
-// code of the app signs the user out in the turn of the sign-in, before the
-// router took the screen away, the form is back and takes the next sign-in.
+// An app that asks for an account shows the sign-in in place of the screen that
+// it starts on, which it does not build. The sign-in leads to the screen that
+// creates an account and to the one that resets a password, and each leads back
+// to it, as the user left it. A sign-up and a sign-in show the screen that the
+// app starts on, the next launch has the account, and a sign-out shows the
+// sign-in again. For a user with an account, a link to a route of the sign-in
+// shows the screen that the app starts on. The next user after a sign-out
+// starts on that screen too, wherever the last one was. And when code of the
+// app signs the user out in the turn of the sign-in, before the router took the
+// screen away, the form is back and takes the next sign-in.
 //
 // An app that everyone may use shows the screen that it starts on, and the
 // sign-in once code asks for it, over that screen, with a button that leads
-// back. A sign-up closes the sign-in, and the user is back on the screen
-// below. In an app that signs an anonymous user in, that user keeps the id
-// with the account. A sign-out leaves the app open. After a sign-in over a
-// screen, the user is on that same page, and no page of the sign-in is
-// left.
+// back. The sign-in leads to its two other screens there too, and each leads
+// back to it. Code of the app may show one of them over a page without the
+// sign-in below it: its action that leads to the sign-in then shows the sign-in
+// in its place. A sign-up closes the sign-in, and the user is back on the
+// screen below. In an app that signs an anonymous user in, that user keeps the
+// id with the account. A sign-out leaves the app open. After a sign-in over a
+// screen, the user is on that same page, and no page of the sign-in is left.
 //
 // A link to a screen of the sign-in, a location that the platform asks the
 // app for, depends on who uses the app. With nobody signed in, an app that
@@ -29,9 +31,11 @@
 // the link. In an app that everyone may use, a user without an account
 // gets the screen of the link over the screen that the app starts on: the
 // sign-in, or the screen that creates an account without the sign-in below
-// it. The back button of the system leads into the app, a second link to
-// the screen on top leaves it with what the user typed, and after a
-// sign-in there the user is on the screen that the app starts on.
+// it, whose action that leads to the sign-in shows the sign-in in its
+// place, and the same goes for the screen that resets a password. The back
+// button of the system leads into the app, a second link to the screen on
+// top leaves it with what the user typed, and after a sign-in there the
+// user is on the screen that the app starts on.
 //
 // Then the user signs in with each way to sign in of the app on each platform
 // that it works on, through the module of the way to sign in and the module
@@ -122,21 +126,30 @@ Future<void> _signUp(WidgetTester tester) async {
   );
 }
 
-/// The app asks for an account: the sign-in comes first.
-Future<void> _asksForAccount(WidgetTester tester) async {
-  expect(
-    sessionNow(),
-    'nobody',
-    reason: 'On its first launch, the app has nobody signed in.',
-  );
-  _expectSignInAlone('On its first launch');
+/// Goes from the sign-in that the user sees to the screen that creates an
+/// account and back with its action, and to the screen that resets a
+/// password and back with the button below the sent message, [where]: each
+/// leads back to that same sign-in, as the user left it, with what the user
+/// typed, and no other screen of the sign-in is built then.
+Future<void> _toOtherScreensAndBack(WidgetTester tester, String where) async {
+  final session = sessionNow();
+  await fill(tester, email: _email);
+  final shown = tester.element(signInScreen);
+  void expectBack(String after) => expect(
+        (
+          identical(tester.element(signInScreen), shown),
+          anySignInScreen.evaluate().length,
+          find
+              .descendant(of: emailField, matching: find.text(_email))
+              .evaluate()
+              .length,
+        ),
+        (true, 1, 1),
+        reason: '$after, $where, the user is back on the sign-in below, as '
+            'the user left it, with what the user typed: no other screen of '
+            'the sign-in is built.',
+      );
 
-  // A link to the sign-in changes nothing: the gate shows it in place of
-  // every screen already.
-  await followLink(tester, const SignInSignInLocation());
-  _expectSignInAlone('After a link to the sign-in, with nobody signed in');
-
-  // The sign-in leads to its two other screens, and each leads back.
   await tester.tap(otherScreenAction);
   await tester.pumpAndSettle();
   expect(
@@ -153,12 +166,9 @@ Future<void> _asksForAccount(WidgetTester tester) async {
   );
   await tester.tap(otherScreenAction);
   await tester.pumpAndSettle();
-  expect(
-    (signInScreen.evaluate().length, signUpScreen.evaluate().length),
-    (1, 0),
-    reason: 'The action below the button of the screen that creates an '
-        'account leads back to the sign-in.',
-  );
+  expectBack('After the action below the button of the screen that creates '
+      'an account');
+
   await tester.tap(find.widgetWithText(TextButton, texts['forgotPassword']!));
   await tester.pumpAndSettle();
   expect(
@@ -167,6 +177,20 @@ Future<void> _asksForAccount(WidgetTester tester) async {
     reason: 'The action at the field of the password shows the screen that '
         'resets a password.',
   );
+  await _sendResetLink(tester);
+  expect(
+    sessionNow(),
+    session,
+    reason: 'A password reset signs nobody in.',
+  );
+  await tester.tap(find.widgetWithText(FilledButton, texts['backToSignIn']!));
+  await tester.pumpAndSettle();
+  expectBack('After the button of the screen that tells of the message');
+}
+
+/// Sends the message of a password reset to the address of the test, on the
+/// screen that resets a password, which the user sees.
+Future<void> _sendResetLink(WidgetTester tester) async {
   await fill(tester, email: _email);
   await tapInRealTime(
     tester,
@@ -183,19 +207,83 @@ Future<void> _asksForAccount(WidgetTester tester) async {
         'so and shows the address that it went to, whether the address has '
         'an account or not.',
   );
+}
+
+/// Has [open] show [location], the route of the screen that creates an
+/// account or of the one that resets a password, over the screen that the
+/// app starts on, without the sign-in below it, as [how] does, such as a
+/// link; then the action of that screen that leads to the sign-in shows the
+/// sign-in in its place, and [back] leads from there into the app.
+///
+/// In an app that everyone may use, code of the app may push such a route
+/// from a page, and a link shows it over the screen that the app starts
+/// on: the sign-in is the page below it only when the sign-in opened it.
+Future<void> _leadsToSignIn(
+  WidgetTester tester,
+  AppLocation location, {
+  required String how,
+  required Future<void> Function() open,
+  required Future<void> Function() back,
+}) async {
+  final signUp = location is SignInSignUpLocation;
+  final screen = signUp ? signUpScreen : resetScreen;
+  final what = signUp
+      ? 'the screen that creates an account'
+      : 'the screen that resets a password';
+  await open();
+  expect(
+    (
+      screen.evaluate().length,
+      builtSignInScreen.evaluate().length,
+      builtStartScreen.evaluate().length,
+    ),
+    (1, 0, 1),
+    reason: 'After $how, $what shows over the screen that the app starts '
+        'on alone: the sign-in is not built below it.',
+  );
+  if (signUp) {
+    await tester.tap(otherScreenAction);
+  } else {
+    await _sendResetLink(tester);
+    await tester.tap(
+      find.widgetWithText(FilledButton, texts['backToSignIn']!),
+    );
+  }
+  await tester.pumpAndSettle();
+  expect(
+    (
+      signInScreen.evaluate().length,
+      anySignInScreen.evaluate().length,
+      builtStartScreen.evaluate().length,
+      rootCanPop(tester),
+    ),
+    (1, 1, 1, true),
+    reason: 'After $how, the action of $what that leads to the sign-in '
+        'shows the sign-in in its place, over the screen that the app '
+        'starts on, with a way back into the app: the sign-in was not the '
+        'page below it.',
+  );
+  await back();
+  _expectApp('After going back from the sign-in that $what led to');
+}
+
+/// The app asks for an account: the sign-in comes first.
+Future<void> _asksForAccount(WidgetTester tester) async {
   expect(
     sessionNow(),
     'nobody',
-    reason: 'A password reset signs nobody in.',
+    reason: 'On its first launch, the app has nobody signed in.',
   );
-  await tester.tap(find.widgetWithText(FilledButton, texts['backToSignIn']!));
-  await tester.pumpAndSettle();
-  expect(
-    (signInScreen.evaluate().length, resetScreen.evaluate().length),
-    (1, 0),
-    reason: 'The button of the screen that tells of the message leads back '
-        'to the sign-in.',
-  );
+  _expectSignInAlone('On its first launch');
+
+  // A link to the sign-in changes nothing: the gate shows it in place of
+  // every screen already.
+  await followLink(tester, const SignInSignInLocation());
+  _expectSignInAlone('After a link to the sign-in, with nobody signed in');
+
+  // The sign-in leads to its two other screens, and each leads back.
+  await _toOtherScreensAndBack(tester, 'on the sign-in of the gate');
+  _expectSignInAlone('Back from the two other screens of the sign-in');
 
   // A sign-up opens the app.
   await tester.tap(otherScreenAction);
@@ -377,6 +465,37 @@ Future<void> _opensForEveryone(WidgetTester tester) async {
     reason: 'Going back from the sign-in changes nothing of the session.',
   );
 
+  // The sign-in leads to its two other screens, and each leads back to it.
+  await pushSignIn(tester);
+  await _toOtherScreensAndBack(
+    tester,
+    'on a sign-in over the screen that the app starts on',
+  );
+  await tester.tap(find.byType(BackButton));
+  await tester.pumpAndSettle();
+  _expectApp('Once the user went back from that sign-in');
+
+  // Code of the app may show the two other screens over a page, without
+  // the sign-in below them. Each still leads to the sign-in.
+  for (final AppLocation location in const [
+    SignInSignUpLocation(),
+    SignInResetPasswordLocation(),
+  ]) {
+    await _leadsToSignIn(
+      tester,
+      location,
+      how: 'a push of its route from the screen that the app starts on',
+      open: () async {
+        unawaited(navigatorOf(tester).push<void>(location));
+        await tester.pumpAndSettle();
+      },
+      back: () async {
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+      },
+    );
+  }
+
   // A sign-up closes the sign-in.
   await pushSignIn(tester);
   await tester.tap(otherScreenAction);
@@ -521,6 +640,27 @@ Future<void> _followsLinks(WidgetTester tester, String? uid) async {
         'that creates an account that a link opened.',
   );
   _expectApp('After the back button of the system on that screen');
+
+  // Each of the two other screens that a link opened leads to the sign-in.
+  for (final AppLocation location in const [
+    SignInSignUpLocation(),
+    SignInResetPasswordLocation(),
+  ]) {
+    await _leadsToSignIn(
+      tester,
+      location,
+      how: 'a link to its route',
+      open: () => followLink(tester, location),
+      back: () async {
+        expect(
+          await pressSystemBack(tester),
+          isTrue,
+          reason: 'The app handles the back button of the system on the '
+              'sign-in that the screen of a link led to.',
+        );
+      },
+    );
+  }
 
   // A second link to the screen on top leaves it as it is.
   await followLink(tester, const SignInSignInLocation());

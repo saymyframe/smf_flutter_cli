@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'sign_in_composition.dart';
+import 'sign_in_navigation.dart';
 import 'sign_in_state.dart';
 import 'sign_up_cubit.dart';
 import 'sign_up_view.dart';
@@ -29,10 +30,7 @@ class SignUpScreen extends StatelessWidget {
           password: password,
         ),
         onContinueWith: context.read<SignUpCubit>().continueWith,
-        // Closes this page. The screen of the sign-in is the page below
-        // it, whether that one is the first page of the app or shown over
-        // another screen.
-        onSignIn: () => Navigator.of(context).maybePop(),
+        onSignIn: () => showSignIn(context),
       ),
     ),
   );

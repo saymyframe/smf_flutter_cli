@@ -21997,6 +21997,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'reset_password_cubit.dart';
 import 'reset_password_view.dart';
 import 'sign_in_composition.dart';
+import 'sign_in_navigation.dart';
 import 'sign_in_state.dart';
 
 /// The screen that resets a password: the [ResetPasswordView] with the
@@ -22014,10 +22015,7 @@ class ResetPasswordScreen extends StatelessWidget {
         failure: state.failure,
         sentTo: state.sentTo,
         onSubmit: (email) => context.read<ResetPasswordCubit>().send(email),
-        // Closes this page. The screen of the sign-in is the page below
-        // it, whether that one is the first page of the app or shown over
-        // another screen.
-        onSignIn: () => Navigator.of(context).maybePop(),
+        onSignIn: () => showSignIn(context),
       ),
     ),
   );
@@ -22310,6 +22308,37 @@ ValueListenable<bool> signInAllowsApp() => appSession.allowsApp;
 /// that need an account asks it: while the value is `false`, the router
 /// shows the sign-in in place of such a route.
 ValueListenable<bool> signInHasAccount() => appSession.hasAccount;
+=== lib/features/sign_in/sign_in_navigation.dart (sign_in) ===
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../../core/router/navigation.dart';
+
+/// Shows the sign-in from the screen that creates an account or from the
+/// one that resets a password, whose page is that of [context]: the action
+/// of each that leads to the sign-in calls it.
+///
+/// When the page right below is the sign-in, as when the sign-in opened the
+/// screen, or `go()` showed the screen with the chain of its routes, it
+/// closes the page, and the user is back on that sign-in as they left it.
+/// Otherwise the screen shows over another page, as when code of the app
+/// pushed its route there, or a link showed it over the screen that the app
+/// starts on in an app that everyone may use: the sign-in then takes the
+/// place of the page, so back from it leads to the page below. The router
+/// names each page after its route, which is how it knows the sign-in.
+void showSignIn(BuildContext context) {
+  final navigator = Navigator.of(context);
+  final page = ModalRoute.of(context)?.settings;
+  final pages = navigator.widget.pages;
+  final index = pages.indexWhere((shown) => identical(shown, page));
+  final signIn = context.nav.signIn.signIn();
+  if (index > 0 && pages[index - 1].name == signIn.location.routeName) {
+    unawaited(navigator.maybePop());
+  } else {
+    signIn.replace();
+  }
+}
 === lib/features/sign_in/sign_in_page.dart (sign_in) ===
 import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
@@ -22698,9 +22727,9 @@ import 'sign_in_view.dart';
 /// The screen of the sign-in: the [SignInView] with the state of a
 /// [SignInCubit].
 ///
-/// It does not navigate once the user is signed in, and nothing navigates
-/// to it: the router shows it while a guard of the sign-in does not allow,
-/// and leaves it once the user is signed in.
+/// It does not navigate once the user is signed in: the router shows it
+/// while a guard of the sign-in does not allow, and leaves it once the user
+/// is signed in.
 class SignInScreen extends StatelessWidget {
   /// Creates the screen.
   const SignInScreen({super.key});
@@ -23903,6 +23932,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'sign_in_composition.dart';
+import 'sign_in_navigation.dart';
 import 'sign_in_state.dart';
 import 'sign_up_cubit.dart';
 import 'sign_up_view.dart';
@@ -23929,10 +23959,7 @@ class SignUpScreen extends StatelessWidget {
           password: password,
         ),
         onContinueWith: context.read<SignUpCubit>().continueWith,
-        // Closes this page. The screen of the sign-in is the page below
-        // it, whether that one is the first page of the app or shown over
-        // another screen.
-        onSignIn: () => Navigator.of(context).maybePop(),
+        onSignIn: () => showSignIn(context),
       ),
     ),
   );
