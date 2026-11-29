@@ -613,6 +613,7 @@ With `firebase_messaging`:
 - `response.decoded(Note.fromJson)` turns the JSON of the body into your type, and a body that it does not take fails with `invalidResponse`. A list of JSON is a `List<dynamic>`, so a function of a list takes that and casts its items inside.
 - A call fails only with a `RestFailure`: show a text of the app for its `reason`, and its `developerHint` in debug mode only. `failure.response` has the body of a refusal. While `REST_BASE_URL` is empty, a relative path fails with `notConfigured`, and the app still builds and starts.
 - `GET` and `HEAD` repeat by themselves after a broken connection and after 429, 502, 503 and 504, keeping to `Retry-After`. Other methods never do. Never wrap a call in a loop of your own.
+- `GET` and `HEAD` follow redirects, and a redirect of another method fails with `unknown`. A hop to another origin takes away the headers `authorization`, `cookie` and `proxy-authorization` of the call, and every other header goes on: a credential of a call goes in `authorization`, since in a header such as `x-api-key` it reaches whatever address a redirect names.
 - The `timeout` of a call is per attempt, 30 seconds by default, so a `GET` with its repeats may take longer. `RestCancel` ends a call: cancel it where the state of a screen is disposed of.
 - A new provider implements `RestTransport` of `lib/core/rest/rest_transport.dart`, and only the files of that implementation import it. The code of the app calls neither `createRestTransport()` nor `appRest.use()`, which is for tests.
 - In a test, `RestTestServer` of `test/core/rest/rest_test_server.dart` is a local server, or `appRest.use(transport: …)` scripts the answers. `flutter test` otherwise answers 400 to every request, and inside `testWidgets` a request to that server runs in `tester.runAsync`. A request that is still running when a `testWidgets` body ends fails the test with a pending timer.
@@ -620,12 +621,13 @@ With `firebase_messaging`:
 - `appRest` adds the token of `appSession` to each request to the origin of `REST_BASE_URL`, through `lib/core/rest/session_tokens.dart`, and to nothing else. A header `authorization` that a call gives stays in its place.
 - On a 401 it gets a new token once and repeats once, for any method. Then it fails with `unauthorized`, which signs nobody out: decide in the app what that means.
 - A request made while the app starts, before `initAuth()` is over, waits for the start at most `anonymousWait`, and goes without a token if there is still no session. So make a request that needs the user after `bootstrap()`.
+- So does each request of a test that does not run `bootstrap()`, since nothing starts the session there. Inside `testWidgets` the request waits in fake time, and the test fails with a pending timer unless it pumps past the wait. Such a test gives the client tokens of its own with `appRest.use(tokens: …)` and a `RestTokens` of the test, or none with `appRest.use(noTokens: true)`, or it starts the session with `appSession.start()` and an `AuthService` of the test.
 
 With `dio`:
 
 - `DioRestTransport` in `lib/core/rest/dio_rest_transport.dart` implements `RestTransport` on `Dio`. In `lib/`, only that file imports the package: other code makes requests through `appRest`.
 - `createDio()` in that file creates the `Dio` of the app, and an interceptor goes there. One that logs leaves out the header `authorization` and the query of the address, and none repeats a request or follows a redirect, which `appRest` does.
-- What `createDio()` adds to a request goes to every address, also after a redirect and to a full address such as a presigned upload. A credential goes through the token of the session or `headers:` of the call.
+- What `createDio()` adds to a request goes to every address, also after a redirect and to a full address such as a presigned upload. So a credential goes through the token of the session or the header `authorization` of a call, which a redirect to another origin takes away.
 
 ## Remote config
 
@@ -1220,9 +1222,9 @@ Each flavor has a run configuration, which passes the flavor and the arguments t
 Dio createDio() => Dio()..interceptors.add(TracingInterceptor());
 ```
 
-An interceptor that logs leaves out the header `authorization` and the query of the address, where a token or a key may be. None repeats a request or follows a redirect: `appRest` does both, since it knows which header may go where.
+An interceptor that logs leaves out the header `authorization` and the query of the address, where a token or a key may be. None repeats a request or follows a redirect: `appRest` does both, as the section "REST API" tells.
 
-What `createDio()` adds to a request goes to every address, also after a redirect and to a full address such as a presigned upload. A credential goes through the token of the session or `headers:` of the call.
+What `createDio()` adds to a request goes to every address, also after a redirect and to a full address such as a presigned upload. So a credential goes through the token of the session or the header `authorization` of a call, which a redirect to another origin takes away.
 
 Several `set-cookie` values cannot be told apart in the `headers` of a response, since a value of that header may have a comma. An API with cookies reads them in an interceptor.
 
@@ -1487,13 +1489,17 @@ A call fails only with a `RestFailure`. Show a text of the app for its `reason`,
 
 `GET` and `HEAD` repeat twice at most after a connection that broke and after 429, 502, 503 and 504, keeping to a `Retry-After` of up to 30 seconds. Other methods never repeat, since the server may have done what they asked, and their failure has the `retryAfter` that the server named.
 
+`GET` and `HEAD` also follow at most 5 redirects, and a redirect of another method fails with `unknown`. A hop to another origin (another scheme, host or port) takes away the headers `authorization`, `cookie` and `proxy-authorization` of the call, and every other header of the call goes on. So a credential of a call goes in `authorization`. In a header of another name, such as `x-api-key`, it reaches whatever address a redirect names.
+
 The `timeout` of a call is per attempt, 30 seconds by default, so a `GET` with its repeats may take longer. A `RestCancel` ends a call at once: cancel it where the state of a screen is disposed of.
 
-In this app, each request to the origin of `REST_BASE_URL` carries the token of `appSession` as `Authorization: Bearer <token>`, and no other request does, also after a redirect. Your server checks the token itself. On a 401, the client gets a new token once and repeats the request once, for any method. Then it fails with `unauthorized`, which signs nobody out, since a server may refuse for other reasons: decide in the app what that means. A request made while the app starts, before the session is known, may go without a token, so make a request that needs the user after `bootstrap()`.
+In this app, each request to the origin of `REST_BASE_URL` carries the token of `appSession` as `Authorization: Bearer <token>`, and no other request does, also after a redirect. A header `authorization` that a call gives takes the place of the token. Your server checks the token itself. On a 401, the client gets a new token once and repeats the request once, for any method. Then it fails with `unauthorized`, which signs nobody out, since a server may refuse for other reasons: decide in the app what that means. A request made while the app starts, before the session is known, may go without a token, so make a request that needs the user after `bootstrap()`.
 
 `response.decoded(Note.fromJson)` turns the JSON of the body into your type, and a body that it does not take fails with `invalidResponse`. A list of JSON is a `List<dynamic>`, so a function of a list takes that and casts its items inside, as above. For generated models, run `flutter pub add json_annotation dev:json_serializable dev:build_runner` and pass the `fromJson` of the model.
 
 In a test, `RestTestServer` of `test/core/rest/rest_test_server.dart` is a local server, and `appRest.use(transport: …)` scripts the answers. `flutter test` otherwise answers 400 to every request, and inside `testWidgets` a real request runs in `tester.runAsync`. A request that is still running when a `testWidgets` body ends fails the test with a pending timer. `test/core/rest/app_rest_test.dart` shows the first.
+
+Before the session has started, a request to the origin of `REST_BASE_URL` waits up to `anonymousWait`, 3 seconds, for the token of `appSession`. A test that does not run `bootstrap()` never starts the session. So it gives the client tokens of its own with `appRest.use(tokens: …)` and a `RestTokens` of the test, or none with `appRest.use(noTokens: true)`, or it starts the session with `appSession.start()` and an `AuthService` of the test. Otherwise each request waits: inside `testWidgets` the test fails with a pending timer unless it pumps past the wait, and a `test()` with many requests runs out of time.
 
 ## Store reviews
 
@@ -11384,8 +11390,11 @@ final Random _random = Random();
 ///   [RestFailureReason.rejected] before anything is sent. An address with
 ///   `http://` or `https://` goes where it says.
 /// - A call fails only with a [RestFailure].
-/// - The token of the user goes only to the origin of [baseAddress], and a
-///   redirect to another origin takes it away, with the cookies of the caller.
+/// - The token of the user goes only to the origin of [baseAddress]. A
+///   redirect to another origin takes it away, with the headers
+///   `authorization`, `cookie` and `proxy-authorization` of the caller, and
+///   every other header of the caller goes on: a credential of a call goes in
+///   `authorization`.
 /// - A 401 of a request with that token gets a new token once and repeats
 ///   once, whatever the method, for the same user only.
 /// - `GET` and `HEAD` repeat twice at most after a connection that failed and
@@ -12093,8 +12102,8 @@ import 'rest_transport.dart';
 /// query of the address, and none repeats a request or follows a redirect:
 /// `appRest` does both. What this function adds to a request goes to every
 /// address, also after a redirect and to a full address such as a presigned
-/// upload. A credential goes through the token of the session or `headers:` of
-/// the call.
+/// upload. So a credential goes through the token of the session or the header
+/// `authorization` of a call, which a redirect to another origin takes away.
 Dio createDio() => Dio();
 
 /// Creates the transport of the app. It creates its [Dio] at the first request.
@@ -12296,8 +12305,9 @@ final class RestConnectionFailed implements Exception {
 ///
 /// Every provider keeps to this. Only a running app shows whether it does:
 /// - [send] makes one attempt. A provider repeats nothing.
-/// - It follows no redirect: a 3xx is a reply. `appRest` follows them, since
-///   it knows which header may go where.
+/// - It follows no redirect: a 3xx is a reply. `appRest` follows them itself,
+///   and a hop to another origin takes away the token and the headers
+///   `authorization`, `cookie` and `proxy-authorization`.
 /// - Any status is a reply, and it keeps the headers of the reply, with their
 ///   names in lower case. A provider whose stack decoded a body leaves out
 ///   `content-encoding` and its `content-length`, which no longer tell of the

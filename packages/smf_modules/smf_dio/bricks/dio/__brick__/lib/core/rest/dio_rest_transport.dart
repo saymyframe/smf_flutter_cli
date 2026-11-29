@@ -11,8 +11,8 @@ import 'rest_transport.dart';
 /// query of the address, and none repeats a request or follows a redirect:
 /// `appRest` does both. What this function adds to a request goes to every
 /// address, also after a redirect and to a full address such as a presigned
-/// upload. A credential goes through the token of the session or `headers:` of
-/// the call.
+/// upload. So a credential goes through the token of the session or the header
+/// `authorization` of a call, which a redirect to another origin takes away.
 Dio createDio() => Dio();
 
 /// Creates the transport of the app. It creates its [Dio] at the first request.

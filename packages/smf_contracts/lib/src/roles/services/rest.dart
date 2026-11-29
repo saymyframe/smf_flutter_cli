@@ -53,13 +53,17 @@ const restRole = RestRole._();
 ///   Without a usable address, a relative path fails with `notConfigured`,
 ///   whose hint names the key, and the transport is not called;
 /// - a call fails only with a `RestFailure`, of a closed set of reasons;
+/// - `GET` and `HEAD` follow at most 5 redirects, and a redirect of another
+///   method fails with `unknown`. A hop to another origin takes away the
+///   `authorization`, `cookie` and `proxy-authorization` of the caller, and
+///   every other header of the caller goes on, so the README and the note of
+///   the role say that a credential of a call goes in `authorization`;
 /// - in an app with the [AuthRole], the token of the user goes only to the
 ///   origin of the address: the same scheme, host and port. A redirect to
-///   another origin takes it away, with the `authorization`, `cookie` and
-///   `proxy-authorization` of the caller, and only a hop back gets the token
-///   again. A header `authorization` of the caller stays, in place of the
-///   token. A token over `http://` in a release build is up to the developer,
-///   and the README says to use `https`;
+///   another origin takes it away, and only a hop back gets the token again.
+///   A header `authorization` of the caller stays, in place of the token. A
+///   token over `http://` in a release build is up to the developer, and the
+///   README says to use `https`;
 /// - a 401 of a request with that token gets a new token once and repeats
 ///   once, for every method, since the server refused before it did anything.
 ///   Requests at the same time share one refresh, in the session. A second
@@ -265,17 +269,20 @@ List<SmfIssue> _checkRestUse(StructuralRuleInput<RoleImplementation> input) => [
     ];
 
 /// What the role adds to its note in an app with sign-in: where the token goes,
-/// what a 401 does, and what a request at start-up meets.
+/// what a 401 does, what a request at start-up meets, and how a test that
+/// starts no session keeps its requests from waiting for one.
 const String _restTokenNote = '''
 - `appRest` adds the token of `appSession` to each request to the origin of `REST_BASE_URL`, through `${RestRole.sessionTokensFile}`, and to nothing else. A header `authorization` that a call gives stays in its place.
 - On a 401 it gets a new token once and repeats once, for any method. Then it fails with `unauthorized`, which signs nobody out: decide in the app what that means.
 - A request made while the app starts, before `initAuth()` is over, waits for the start at most `anonymousWait`, and goes without a token if there is still no session. So make a request that needs the user after `bootstrap()`.
+- So does each request of a test that does not run `bootstrap()`, since nothing starts the session there. Inside `testWidgets` the request waits in fake time, and the test fails with a pending timer unless it pumps past the wait. Such a test gives the client tokens of its own with `appRest.use(tokens: …)` and a `RestTokens` of the test, or none with `appRest.use(noTokens: true)`, or it starts the session with `appSession.start()` and an `AuthService` of the test.
 ''';
 
 /// The section of the role in the README of an app: how a request is made, the
 /// address, the failures, what repeats, the timeout, the token in an app with
-/// [auth], the body as a type and the tests. It holds with every provider and
-/// names none.
+/// [auth], the body as a type and the tests, which in an app with [auth] give
+/// the client tokens of their own or start the session. It holds with every
+/// provider and names none.
 String _restReadme({required bool auth}) => '''
 `appRest` in `${RestRole.clientFile}` makes the requests of the app:
 
@@ -293,15 +300,20 @@ A call fails only with a `RestFailure`. Show a text of the app for its `reason`,
 
 `GET` and `HEAD` repeat twice at most after a connection that broke and after 429, 502, 503 and 504, keeping to a `Retry-After` of up to 30 seconds. Other methods never repeat, since the server may have done what they asked, and their failure has the `retryAfter` that the server named.
 
+`GET` and `HEAD` also follow at most 5 redirects, and a redirect of another method fails with `unknown`. A hop to another origin (another scheme, host or port) takes away the headers `authorization`, `cookie` and `proxy-authorization` of the call, and every other header of the call goes on. So a credential of a call goes in `authorization`. In a header of another name, such as `x-api-key`, it reaches whatever address a redirect names.
+
 The `timeout` of a call is per attempt, 30 seconds by default, so a `GET` with its repeats may take longer. A `RestCancel` ends a call at once: cancel it where the state of a screen is disposed of.
 ${auth ? '''
 
-In this app, each request to the origin of `${RestRole.baseAddressKey.name}` carries the token of `appSession` as `Authorization: Bearer <token>`, and no other request does, also after a redirect. Your server checks the token itself. On a 401, the client gets a new token once and repeats the request once, for any method. Then it fails with `unauthorized`, which signs nobody out, since a server may refuse for other reasons: decide in the app what that means. A request made while the app starts, before the session is known, may go without a token, so make a request that needs the user after `bootstrap()`.
+In this app, each request to the origin of `${RestRole.baseAddressKey.name}` carries the token of `appSession` as `Authorization: Bearer <token>`, and no other request does, also after a redirect. A header `authorization` that a call gives takes the place of the token. Your server checks the token itself. On a 401, the client gets a new token once and repeats the request once, for any method. Then it fails with `unauthorized`, which signs nobody out, since a server may refuse for other reasons: decide in the app what that means. A request made while the app starts, before the session is known, may go without a token, so make a request that needs the user after `bootstrap()`.
 ''' : ''}
 `response.decoded(Note.fromJson)` turns the JSON of the body into your type, and a body that it does not take fails with `invalidResponse`. A list of JSON is a `List<dynamic>`, so a function of a list takes that and casts its items inside, as above. For generated models, run `flutter pub add json_annotation dev:json_serializable dev:build_runner` and pass the `fromJson` of the model.
 
 In a test, `RestTestServer` of `${RestRole.testServerFile}` is a local server, and `appRest.use(transport: …)` scripts the answers. `flutter test` otherwise answers 400 to every request, and inside `testWidgets` a real request runs in `tester.runAsync`. A request that is still running when a `testWidgets` body ends fails the test with a pending timer. `${RestRole.clientTestFile}` shows the first.
-''';
+${auth ? '''
+
+Before the session has started, a request to the origin of `${RestRole.baseAddressKey.name}` waits up to `anonymousWait`, 3 seconds, for the token of `appSession`. A test that does not run `bootstrap()` never starts the session. So it gives the client tokens of its own with `appRest.use(tokens: …)` and a `RestTokens` of the test, or none with `appRest.use(noTokens: true)`, or it starts the session with `appSession.start()` and an `AuthService` of the test. Otherwise each request waits: inside `testWidgets` the test fails with a pending timer unless it pumps past the wait, and a `test()` with many requests runs out of time.
+''' : ''}''';
 
 /// The template of the [RestRole]: the files of the role, the implementation
 /// of the provider, the key of the address, the permission of the Android app,
@@ -346,6 +358,7 @@ final class _RestTemplate extends _ServiceTemplate<RoleImplementation> {
 - `response.decoded(Note.fromJson)` turns the JSON of the body into your type, and a body that it does not take fails with `invalidResponse`. A list of JSON is a `List<dynamic>`, so a function of a list takes that and casts its items inside.
 - A call fails only with a `RestFailure`: show a text of the app for its `reason`, and its `developerHint` in debug mode only. `failure.response` has the body of a refusal. While `REST_BASE_URL` is empty, a relative path fails with `notConfigured`, and the app still builds and starts.
 - `GET` and `HEAD` repeat by themselves after a broken connection and after 429, 502, 503 and 504, keeping to `Retry-After`. Other methods never do. Never wrap a call in a loop of your own.
+- `GET` and `HEAD` follow redirects, and a redirect of another method fails with `unknown`. A hop to another origin takes away the headers `authorization`, `cookie` and `proxy-authorization` of the call, and every other header goes on: a credential of a call goes in `authorization`, since in a header such as `x-api-key` it reaches whatever address a redirect names.
 - The `timeout` of a call is per attempt, 30 seconds by default, so a `GET` with its repeats may take longer. `RestCancel` ends a call: cancel it where the state of a screen is disposed of.
 - A new provider implements `$service` of `${RestRole.transportFile}`, and only the files of that implementation import it. The code of the app calls neither `$factory()` nor `appRest.use()`, which is for tests.
 - In a test, `RestTestServer` of `${RestRole.testServerFile}` is a local server, or `appRest.use(transport: …)` scripts the answers. `flutter test` otherwise answers 400 to every request, and inside `testWidgets` a request to that server runs in `tester.runAsync`. A request that is still running when a `testWidgets` body ends fails the test with a pending timer.

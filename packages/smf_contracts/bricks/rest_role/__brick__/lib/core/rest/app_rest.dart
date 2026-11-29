@@ -304,8 +304,11 @@ final Random _random = Random();
 ///   [RestFailureReason.rejected] before anything is sent. An address with
 ///   `http://` or `https://` goes where it says.
 /// - A call fails only with a [RestFailure].
-/// - The token of the user goes only to the origin of [baseAddress], and a
-///   redirect to another origin takes it away, with the cookies of the caller.
+/// - The token of the user goes only to the origin of [baseAddress]. A
+///   redirect to another origin takes it away, with the headers
+///   `authorization`, `cookie` and `proxy-authorization` of the caller, and
+///   every other header of the caller goes on: a credential of a call goes in
+///   `authorization`.
 /// - A 401 of a request with that token gets a new token once and repeats
 ///   once, whatever the method, for the same user only.
 /// - `GET` and `HEAD` repeat twice at most after a connection that failed and
