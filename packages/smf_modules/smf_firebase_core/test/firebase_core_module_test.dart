@@ -344,6 +344,37 @@ void main() {
     });
 
     test(
+        'names in the README what each check of the step needs, since the '
+        'script also runs on machines that smf create did not check', () {
+      final step = module
+          .contribute(ContractHarness.defaultContext)
+          .whereType<PostGenStep>()
+          .single;
+      final readme = withFirebase.files[AppEntryRole.readmeFile]!.text;
+      // What the README says of each check, by its id.
+      const named = {
+        'firebase_cli': '[Firebase CLI](https://firebase.google.com/docs/cli)',
+        'firebase_login': '\nfirebase login\n',
+        'flutterfire_cli': 'dart pub global activate flutterfire_cli 1.4.1',
+        'xcode_project_tools': 'On macOS it also needs Ruby and its gem '
+            'xcodeproj 1.23.0 or newer, with which it changes the Xcode '
+            'project, and the script checks them before it runs flutterfire: '
+            'install the gem with `gem install xcodeproj`, with a Ruby '
+            'version manager or, for the Ruby of macOS, with sudo.',
+      };
+
+      expect(step.needs, unorderedEquals(named.keys));
+      for (final MapEntry(key: check, value: text) in named.entries) {
+        expect(
+          readme,
+          contains(text),
+          reason: 'The README names what $check looks for: the script of '
+              'another machine fails without it.',
+        );
+      }
+    });
+
+    test(
         'has a section of its own in the guide for coding agents, which '
         'names the options and the section of the README as the app has '
         'them', () {
