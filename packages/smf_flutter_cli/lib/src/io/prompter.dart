@@ -59,8 +59,9 @@ abstract interface class PromptTerminal {
   /// Restores the terminal as it was before [enterRawMode].
   void leaveRawMode();
 
-  /// Waits for the next key.
-  PromptKey readKey();
+  /// Waits for the next key, or `null` when the terminal waits only a while
+  /// and no key came in that while.
+  PromptKey? readKey();
 
   /// Writes [text] at the cursor.
   void write(String text);
@@ -74,7 +75,10 @@ abstract interface class PromptTerminal {
 ///
 /// Ctrl-C, the end of the input, or Ctrl-D at an empty line cancel the
 /// question: it throws an [SmfCancelledException] and marks the run
-/// interrupted. The terminal is restored whatever happens.
+/// interrupted. So does a signal, such as `SIGTERM`, that interrupts the run
+/// while the question waits for a key, as soon as the terminal says that no
+/// key came (see [PromptTerminal.readKey]). The terminal is restored
+/// whatever happens.
 final class TerminalPrompter implements SmfPrompter {
   /// Creates the prompter that asks in a terminal, and says [greeting]
   /// before its first question, if given and not dropped by then.
@@ -110,22 +114,26 @@ final class TerminalPrompter implements SmfPrompter {
     return max((visible.runes.length + width - 1) ~/ width, 1);
   }
 
-  Future<T> _ask<T>(String question, T Function() answer) async {
+  Future<T> _ask<T>(String question, Future<T> Function() answer) async {
     _interruption.throwIfInterrupted();
     if (greeting?.take() case final text?) _terminal.write('$text\n');
-    try {
-      _terminal
-        ..enterRawMode()
-        ..write(_asking(question));
-      return answer();
-    } on SmfCancelledException {
-      _interruption.markInterrupted();
-      rethrow;
-    } finally {
-      _terminal
-        ..write(_showCursor)
-        ..leaveRawMode();
-    }
+    // A run that quits at once during the question restores the terminal
+    // first.
+    return _interruption.whileAsking(_terminal.leaveRawMode, () async {
+      try {
+        _terminal
+          ..enterRawMode()
+          ..write(_asking(question));
+        return await answer();
+      } on SmfCancelledException {
+        _interruption.markInterrupted();
+        rethrow;
+      } finally {
+        _terminal
+          ..write(_showCursor)
+          ..leaveRawMode();
+      }
+    });
   }
 
   /// Writes the [answer] to [question] where the question started, [lines]
@@ -135,6 +143,22 @@ final class TerminalPrompter implements SmfPrompter {
         '${_upAndClear(lines)}${_asking(question)} '
         '${lightCyan.wrap(answer)}\n',
       );
+
+  /// The next key. While none comes, the event loop runs between the waits
+  /// of the terminal, so that a signal reaches the [Interruption], which
+  /// then cancels the question.
+  Future<PromptKey> _key() async {
+    while (true) {
+      if (_terminal.readKey() case final key?) return key;
+      // A timer and not a microtask: the VM passes a signal on as an event,
+      // which only a turn of the event loop delivers.
+      await Future<void>.delayed(Duration.zero);
+      if (_interruption.interrupted) {
+        _terminal.write('\n');
+        throw const SmfCancelledException();
+      }
+    }
+  }
 
   /// Throws an [SmfCancelledException] if [key] cancels the question, which
   /// Ctrl-D does unless [ctrlD] is `false`.
@@ -151,9 +175,9 @@ final class TerminalPrompter implements SmfPrompter {
   Future<bool> confirm(String message, {bool defaultValue = false}) {
     final question =
         '$message ${darkGray.wrap(defaultValue ? '(Y/n)' : '(y/N)')} ';
-    return _ask(question, () {
+    return _ask(question, () async {
       while (true) {
-        final key = _terminal.readKey();
+        final key = await _key();
         _cancelOn(key);
         final answer = switch ((key.control, key.character?.toLowerCase())) {
           (PromptControl.enter, _) => defaultValue,
@@ -177,10 +201,10 @@ final class TerminalPrompter implements SmfPrompter {
     final question = defaultValue == null
         ? '$message:'
         : '$message ${darkGray.wrap('($defaultValue)')}:';
-    return _ask('$question ', () {
+    return _ask('$question ', () async {
       final typed = <String>[];
       while (true) {
-        final key = _terminal.readKey();
+        final key = await _key();
         _cancelOn(key, ctrlD: typed.isEmpty);
         switch (key) {
           case PromptKey(control: PromptControl.enter):
@@ -221,12 +245,12 @@ final class TerminalPrompter implements SmfPrompter {
         '$message ${darkGray.wrap('(↑↓ to move, enter to choose)')}';
     return _ask(
       '$question\n$_hideCursor',
-      () {
+      () async {
         var index =
             defaultValue == null ? 0 : max(choices.indexOf(defaultValue), 0);
         _list(labels, (i) => i == index, marks: false);
         while (true) {
-          final key = _terminal.readKey();
+          final key = await _key();
           _cancelOn(key);
           switch (key) {
             case PromptKey(control: PromptControl.up) ||
@@ -265,7 +289,7 @@ final class TerminalPrompter implements SmfPrompter {
         '${darkGray.wrap('(↑↓ to move, space to select, enter to confirm)')}';
     return _ask(
       '$question\n$_hideCursor',
-      () {
+      () async {
         final selected = _indexesIn(choices, defaultValues);
         var index = 0;
         void draw({bool again = false}) => _list(
@@ -276,7 +300,7 @@ final class TerminalPrompter implements SmfPrompter {
             );
         draw();
         while (true) {
-          final key = _terminal.readKey();
+          final key = await _key();
           _cancelOn(key);
           switch (key) {
             case PromptKey(control: PromptControl.up) ||
