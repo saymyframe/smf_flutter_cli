@@ -923,7 +923,8 @@ final class RecordingRunner implements SmfProcessRunner {
 ///
 /// Every directory and file of it asks them when the operation runs, so a
 /// test can name a path that the pipeline creates later, such as a
-/// temporary directory.
+/// temporary directory. It also tells [beforeChange] of each change that a
+/// directory or a file of it is about to make.
 final class FaultyFileSystem extends ForwardingFileSystem {
   /// Creates the file system over [delegate].
   FaultyFileSystem(
@@ -933,9 +934,18 @@ final class FaultyFileSystem extends ForwardingFileSystem {
     this.unreadable = _nowhere,
     this.readOnly = _nowhere,
     this.unwritable = _nowhere,
+    this.beforeChange = _unheard,
   });
 
   static bool _nowhere(String path) => false;
+
+  static void _unheard(String change) {}
+
+  /// Hears of each change that a directory or a file of this file system
+  /// is about to make, also one that then fails: `rename /a to /b` and
+  /// `delete /a` of either, and `copy /a to /b`, `create /a` and `write /a`
+  /// of a file.
+  final void Function(String change) beforeChange;
 
   /// Whether the directory at a path cannot be renamed.
   final bool Function(String path) noRename;
@@ -1003,15 +1013,20 @@ final class _FaultyDirectory
       (delegate as Directory).childLink(basename);
 
   @override
-  Future<Directory> rename(String newPath) async => _faulty.noRename(path)
-      ? throw FileSystemException('Cross-device link', path)
-      : super.rename(newPath);
+  Future<Directory> rename(String newPath) async {
+    _faulty.beforeChange('rename $path to $newPath');
+    return _faulty.noRename(path)
+        ? throw FileSystemException('Cross-device link', path)
+        : super.rename(newPath);
+  }
 
   @override
-  Future<Directory> delete({bool recursive = false}) async =>
-      _faulty.noDelete(path)
-          ? throw FileSystemException('Permission denied', path)
-          : super.delete(recursive: recursive);
+  Future<Directory> delete({bool recursive = false}) async {
+    _faulty.beforeChange('delete $path');
+    return _faulty.noDelete(path)
+        ? throw FileSystemException('Permission denied', path)
+        : super.delete(recursive: recursive);
+  }
 
   @override
   Stream<FileSystemEntity> list({
@@ -1110,12 +1125,38 @@ final class _FaultyFile extends ForwardingFileSystemEntity<File, io.File>
   Link wrapLink(io.Link delegate) => delegate as Link;
 
   @override
+  Future<File> create({bool recursive = false, bool exclusive = false}) {
+    _faulty.beforeChange('create $path');
+    return super.create(recursive: recursive, exclusive: exclusive);
+  }
+
+  @override
+  Future<File> copy(String newPath) {
+    _faulty.beforeChange('copy $path to $newPath');
+    return super.copy(newPath);
+  }
+
+  @override
+  Future<File> rename(String newPath) {
+    _faulty.beforeChange('rename $path to $newPath');
+    return super.rename(newPath);
+  }
+
+  @override
+  Future<File> delete({bool recursive = false}) {
+    _faulty.beforeChange('delete $path');
+    return super.delete(recursive: recursive);
+  }
+
+  @override
   Future<File> writeAsBytes(
     List<int> bytes, {
     FileMode mode = FileMode.write,
     bool flush = false,
-  }) async =>
-      _faulty.unwritable(path)
-          ? throw FileSystemException('No space left on device', path)
-          : super.writeAsBytes(bytes, mode: mode, flush: flush);
+  }) async {
+    _faulty.beforeChange('write $path');
+    return _faulty.unwritable(path)
+        ? throw FileSystemException('No space left on device', path)
+        : super.writeAsBytes(bytes, mode: mode, flush: flush);
+  }
 }
