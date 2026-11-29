@@ -789,6 +789,40 @@ void main() {
           ]),
         );
       });
+
+      test(
+          'sends the developer to the sandbox of a store with the flavor whose '
+          'ids the stores know, since a command without --flavor builds an '
+          'app that they know apart', () {
+        final release = AppEntryRole.releaseFlavor.name;
+        final fallback = AppEntryRole.defaultFlavor.name;
+        final sandbox = [
+          for (final paragraph in readmeSection.split('\n\n'))
+            if (paragraph.contains('sandbox')) paragraph,
+        ];
+
+        expect(sandbox, isNotEmpty);
+        for (final paragraph in sandbox) {
+          expect(
+            paragraph,
+            allOf([
+              contains('`--flavor $release`'),
+              contains('`$fallback`'),
+              contains('the section ${AppEntryRole.flavorsHeading}'),
+              contains('the section ${EnvRole.readmeHeading}'),
+            ]),
+            reason: 'The stores sell the products of the steps by hand to '
+                'the ids of $release alone, and a command without --flavor '
+                'builds $fallback, under ids of its own, so a debug build '
+                'that the README sends to the sandbox of a store never loads '
+                'its plans.',
+          );
+        }
+        expect(
+          app.files[AppEntryRole.readmeFile]!.text,
+          contains('\n## ${AppEntryRole.flavorsHeading}\n'),
+        );
+      });
     });
 
     group('the note of the module for coding agents', () {

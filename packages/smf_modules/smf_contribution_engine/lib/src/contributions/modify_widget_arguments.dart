@@ -100,7 +100,7 @@ class ModifyWidgetArguments extends Contribution {
     final kept = arguments.where((arg) => !_isRemoved(arg)).toList();
     return [
       ..._constEdits(creation),
-      for (final arg in arguments.where(_isRemoved)) _removal(arg, kept),
+      for (final arg in arguments.where(_isRemoved)) _removal(arg),
       ..._additions(creation.argumentList, kept),
     ];
   }
@@ -119,19 +119,22 @@ class ModifyWidgetArguments extends Contribution {
           (offset: keyword.offset, end: keyword.next!.offset, text: ''),
       ];
 
-  /// The edit that removes [arg] with its comma. The last argument may have
-  /// none, and then takes the comma after the last of [kept] instead.
-  static _Edit _removal(Argument arg, List<Argument> kept) {
+  /// The edit that removes [arg] with the comma after it. The last argument
+  /// may have none, and then [_additions] sees to the comma before it.
+  static _Edit _removal(Argument arg) {
     final next = arg.endToken.next!;
-    final (start, end) = next.type == TokenType.COMMA
-        ? (arg.offset, next.end)
-        : (kept.lastOrNull?.end ?? arg.offset, arg.end);
-    return (offset: start, end: end, text: '');
+    final end = next.type == TokenType.COMMA ? next.end : arg.end;
+    return (offset: arg.offset, end: end, text: '');
   }
 
   /// The edits of [addArgs] to [argumentList], whose arguments after the
   /// removals are [kept]: a value replaces that of a kept argument of its
   /// name, and the other arguments go at the end of the list.
+  ///
+  /// When the last argument goes without a comma after it, the comma after
+  /// the last of [kept] comes before the appended arguments, or goes when
+  /// none are appended. Only that comma is touched, so a comment after it
+  /// stays on the line of its argument.
   List<_Edit> _additions(ArgumentList argumentList, List<Argument> kept) {
     final keptByName = {
       for (final arg in kept.whereType<NamedArgument>())
@@ -147,15 +150,25 @@ class ModifyWidgetArguments extends Contribution {
         appended.add('$name: $value');
       }
     });
-    if (appended.isEmpty) return edits;
+
+    final rightParenthesis = argumentList.rightParenthesis;
+    final hasTrailingComma = rightParenthesis.previous?.type == TokenType.COMMA;
+    final comma = kept.isNotEmpty &&
+            !hasTrailingComma &&
+            _isRemoved(argumentList.arguments.last)
+        ? kept.last.endToken.next!
+        : null;
+    if (appended.isEmpty) {
+      return [
+        ...edits,
+        if (comma != null) (offset: comma.offset, end: comma.end, text: ''),
+      ];
+    }
 
     var text = appended.join(', ');
-    final rightParenthesis = argumentList.rightParenthesis;
-    if (kept.isNotEmpty) {
+    if (kept.isNotEmpty && comma == null) {
       // A trailing comma stays at the end of the list.
-      text = rightParenthesis.previous?.type == TokenType.COMMA
-          ? ' $text,'
-          : ', $text';
+      text = hasTrailingComma ? ' $text,' : ', $text';
     }
     final offset = rightParenthesis.offset;
     return edits..add((offset: offset, end: offset, text: text));

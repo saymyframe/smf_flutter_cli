@@ -5,8 +5,10 @@ import 'package:pub_semver/pub_semver.dart';
 import 'package:smf_contracts/core.dart';
 import 'package:smf_pipeline/src/collector.dart';
 import 'package:smf_pipeline/src/environment.dart';
+import 'package:smf_pipeline/src/identity.dart';
 import 'package:smf_pipeline/src/pubspec.dart';
 import 'package:smf_pipeline/src/resolver.dart';
+import 'package:yaml/yaml.dart';
 
 /// The check of the Flutter SDK that every app needs, which the pipeline
 /// runs before the checks of the modules.
@@ -94,10 +96,12 @@ final class FlutterSdkCheck extends PreflightCheck {
         instructions: 'Reinstall Flutter, or run "flutter doctor".',
       );
     }
-    final versions = await _versions(context.dirname(context.dirname(dart)));
+    final root = context.dirname(context.dirname(dart));
+    final versions = await _versions(root);
     found = FlutterSdk(
       flutter: flutter,
       dart: dart,
+      root: root,
       flutterVersion: versions?['flutterVersion'],
       dartVersion: versions?['dartSdkVersion'],
     );
@@ -219,6 +223,81 @@ String _upgradeHint(
 /// A default of [runPreflight] and [sdkVersionIssues]: an app can be made
 /// without any modules.
 bool _anyModules(Set<ModuleId> modules) => true;
+
+/// The packages that an app with [pubspec] gets from the Flutter SDK at
+/// [root], by name, each with the dependency of the app that brings it,
+/// such as `clock` with `flutter_test`.
+///
+/// They are the dependencies of the packages of the SDK that [pubspec]
+/// depends on, as dependencies or dev dependencies, and of the packages of
+/// the SDK among those, in the order of [pubspec]: pub takes a package of
+/// the SDK from its `packages` directory, or else from `bin/cache/pkg`.
+/// What a package of the SDK depends on depends on the version of Flutter,
+/// so the pipeline reads it from the SDK rather than keeping a list. The
+/// dev dependencies of a package of the SDK are not among them, since an
+/// app does not get them, and a package whose pubspec cannot be read adds
+/// nothing.
+Future<Map<String, String>> sdkPackagesOf(
+  FileSystem fileSystem,
+  String root,
+  MergedPubspec pubspec,
+) async {
+  final through = <String, String>{};
+  final read = <String>{};
+
+  Future<void> add(String package, String dependency) async {
+    if (!read.add(package)) return;
+    final dependencies = await _sdkDependenciesOf(fileSystem, root, package);
+    for (final MapEntry(:key, :value) in dependencies.entries) {
+      final name = '$key';
+      through.putIfAbsent(name, () => dependency);
+      if (value is YamlMap && value['sdk'] == 'flutter') {
+        await add(name, dependency);
+      }
+    }
+  }
+
+  for (final dependency in [
+    ...pubspec.dependencies.values,
+    ...pubspec.devDependencies.values,
+  ]) {
+    if (dependency.source == PubspecSource.sdk && dependency.sdk == 'flutter') {
+      await add(dependency.package, dependency.package);
+    }
+  }
+  return through;
+}
+
+/// The dependencies of [package] of the Flutter SDK at [root], from its
+/// `packages` directory or else from `bin/cache/pkg`, or none when its
+/// pubspec cannot be read.
+Future<YamlMap> _sdkDependenciesOf(
+  FileSystem fileSystem,
+  String root,
+  String package,
+) async {
+  final context = fileSystem.path;
+  final directory =
+      await fileSystem.isDirectory(context.join(root, 'packages', package))
+          ? context.join(root, 'packages', package)
+          : context.join(root, 'bin', 'cache', 'pkg', package);
+  final Object? yaml;
+  try {
+    yaml = loadYaml(
+      await fileSystem
+          .file(context.join(directory, 'pubspec.yaml'))
+          .readAsString(),
+    );
+  } on FileSystemException {
+    return YamlMap();
+  } on YamlException {
+    return YamlMap();
+  }
+  return switch (yaml) {
+    {'dependencies': final YamlMap dependencies} => dependencies,
+    _ => YamlMap(),
+  };
+}
 
 /// A preflight check with who needs it.
 final class PlannedCheck {
@@ -344,9 +423,15 @@ List<PlannedCheck> plannedChecks(
 /// missing gets instructions: an error for a [PreflightCheck.required]
 /// check, a warning otherwise.
 ///
-/// The versions of the SDK are compared with the SDK constraints of
-/// [pubspec] right after the checks, before anything is installed; see
+/// The versions of the SDK are compared with the SDK constraints of the
+/// pubspec of [app] right after the checks, before anything is installed; see
 /// [sdkVersionIssues].
+///
+/// Before that, once the checks found the SDK, it throws the
+/// [SmfUsageException] of [AppNames.dependedOn] when [app], whose package
+/// name is its `name`, gets a package of that name from the SDK (see
+/// [sdkPackagesOf]): pub could not get the packages of such an app, so no
+/// installation is offered for it, and [explain] stops on it too.
 ///
 /// [known] holds the results of an earlier run of the stage by
 /// [PlannedCheck.key]: a check with a result there is not run again, so the
@@ -358,7 +443,7 @@ Future<PreflightReport> runPreflight(
   bool explain = false,
   bool strict = false,
   bool Function(Set<ModuleId> modules) canDoWithout = _anyModules,
-  MergedPubspec? pubspec,
+  ({MergedPubspec pubspec, String name})? app,
   Map<String, CheckResult>? known,
 }) async {
   final canInstall =
@@ -372,6 +457,16 @@ Future<PreflightReport> runPreflight(
           'Checking the machine',
           () => _checkAll(checks, environment, known),
         );
+
+  // Before anything is installed, since the app cannot have the name.
+  if ((environment.sdk?.root, app) case (final root?, final app?)) {
+    final packages =
+        await sdkPackagesOf(environment.fileSystem, root, app.pubspec);
+    if (packages[app.name] case final dependency?) {
+      throw AppNames.dependedOn(app.name, through: dependency);
+    }
+  }
+  final pubspec = app?.pubspec;
 
   final doomed = _doomedBy(first);
   final versionIssues = pubspec == null

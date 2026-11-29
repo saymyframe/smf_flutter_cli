@@ -170,7 +170,7 @@ The app is plain Flutter code that nothing regenerates. Change it by hand, unles
 - The root of the app is a `MaterialApp` of Flutter's own Material library, `package:flutter/material.dart`, and the screens are written for it. Flutter 3.50 deprecates that library, `package:flutter/cupertino.dart` and their localizations, `GlobalMaterialLocalizations` and `GlobalCupertinoLocalizations`, for `package:material_ui` and `package:cupertino_ui`, while the app also allows older Flutter. So each import of the two libraries, and each name of the two localizations, has `// ignore: deprecated_member_use` on the line above it: `flutter analyze` finds no issue on any Flutter that the app allows, and `dart fix` leaves the code as it is. Do the same in new code. Move no file to `package:material_ui` or `package:cupertino_ui`, also not through `dart fix`: their widgets find neither the theme nor the localizations of this root.
 - Put code that features share into `lib/core/<concern>/`, one directory for each concern. Put a feature, with its screens and their state, into `lib/features/<feature>/`.
 - The root of the app asks the system for the icons of the status bar that suit the theme, around every screen, with `StatusBarIcons` of `lib/core/app/status_bar_icons.dart`: dark icons on a light theme, light ones on a dark theme. A screen without an app bar needs no `AnnotatedRegion` for them. Add one only to a screen whose top has another brightness than the theme, such as a picture behind the status bar.
-- The app has the flavors `dev`, `staging` and `prod`. A `flutter` command without `--flavor` builds `dev`, in release mode too, so a build for a store takes `--flavor prod`. Code reads the flavor from `appFlavor` of `package:flutter/services.dart`. The app has one entry: add no `main_<flavor>.dart`.
+- The app has the flavors `dev`, `staging` and `prod`. A `flutter` command without `--flavor` builds `dev`, in release mode too, so a build for a store takes `--flavor prod`. Code reads the flavor from `appFlavor` of `package:flutter/services.dart`. The app has one entry: add no `main_<flavor>.dart`. A new, renamed or removed flavor changes the native projects and each file that a section of this guide names for a new or renamed flavor, and `default-flavor` in `pubspec.yaml` names a flavor that stays.
 
 - The section "Finish the setup" of the README lists the steps of the setup that no command can do, such as a step in the web console of a service that the app uses. Only the developer of the app does them: when a task depends on one of them, point the developer to that section, and do not try to do the step yourself.
 
@@ -189,7 +189,7 @@ Format only `lib/` and `test/`: `dart format .` also formats what Flutter writes
 - Tests mirror `lib/`: the test of `lib/<path>.dart` is `test/<path>_test.dart`.
 - The app has only an Android and an iOS project, in `android/` and `ios/`.
 - The entitlements of the iOS app, such as Push Notifications or Sign in with Apple, are in `ios/Runner/Runner.entitlements`. Every build configuration of the Runner target signs with this file, even while it is empty. The Signing & Capabilities tab of Xcode edits the same file.
-- Each flavor is in `productFlavors` of `android/app/build.gradle.kts`, and on iOS in `ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme` and in the build configurations `Debug-<flavor>`, `Profile-<flavor>` and `Release-<flavor>` of `ios/Runner.xcodeproj/project.pbxproj`. Change both places together. A new setting of the Runner target goes into each of its twelve build configurations.
+- In the native projects, each flavor is in `productFlavors` of `android/app/build.gradle.kts`, and on iOS in `ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme` and in the build configurations `Debug-<flavor>`, `Profile-<flavor>` and `Release-<flavor>` of `ios/Runner.xcodeproj/project.pbxproj`. Change both places together. A new setting of the Runner target goes into each of its twelve build configurations.
 
 ## Router
 
@@ -251,6 +251,7 @@ With `gen-l10n` of Flutter:
 - `.env` stays out of git. A new key goes into both `.env.example` and `.env`, in UPPER_SNAKE_CASE with a comment line above it, and `AppEnv` gets a getter for it.
 - A release build of an app with keys stops with an error unless its command gives the app the values of `.env`; the note of the provider names the arguments. Never remove or work around the check in `lib/core/env/env_check.dart`, which `bootstrap()` calls in its first phase: give the build the arguments. `AppEnv.supplied` tells whether a build has the values.
 - `.vscode/launch.json` and `.run/<flavor>.run.xml` are the run configurations of VS Code and Android Studio, one for each flavor. Each passes the flavor and the arguments that the values need. In VS Code, F5 starts the selected configuration, while the links above `main()` and above a test and the Testing view always use `dev`, whose configuration alone has `templateFor`. In Android Studio, a test gets none of these arguments.
+- A new or renamed flavor needs a configuration of its own in `.vscode/launch.json` and in `.run/<flavor>.run.xml`, with its name after `--flavor`.
 
 With `--dart-define-from-file`:
 
@@ -271,7 +272,7 @@ With `--dart-define-from-file`:
 ## Onboarding screen
 
 - The onboarding shows the steps of `appOnboardingSteps` in `lib/core/onboarding/onboarding_steps.dart`, each on a page of its own, in the order of the list. A step is an `OnboardingStep`: an `icon`, a `title`, a `text`, the label of its `action` and the function `run` that the action calls. Its `later` is the label of a button that goes on without calling `run`, and the onboarding leaves the step out when its `showIf` returns `false` as the onboarding opens.
-- To add a step, add an `OnboardingStep` to `appOnboardingSteps`. Its labels, `run` and `showIf` are top-level functions, so that the list stays `const`: a label takes a `BuildContext` and returns the text, `run` takes the `BuildContext` of the onboarding screen and returns a `Future`, and `showIf` returns a `bool` at once. The onboarding goes on once the future of `run` completes. A `run` that shows a screen of its own over the onboarding pushes it with `Navigator.of(context, rootNavigator: true)` and completes once that screen is closed. Show a label with `step.title(context)` in the `build` of the widget that shows it, and do not keep what it returned: the text follows the language of the app.
+- To add a step, add an `OnboardingStep` to `appOnboardingSteps`. Its labels, `run` and `showIf` are top-level functions, so that the list stays `const`: a label takes a `BuildContext` and returns the text, `run` takes the `BuildContext` of the onboarding screen and returns a `Future`, and `showIf` returns a `bool` at once. The onboarding goes on once the future of `run` completes. A `run` that shows a screen of its own over the onboarding pushes it with `Navigator.of(context, rootNavigator: true)` and completes once that screen is closed. Give that route a name: pass it `RouteSettings(name: 'my_feature.offer')` as its settings, and the router tells the listeners of the screen, such as analytics, of the screen under that name. Show a label with `step.title(context)` in the `build` of the widget that shows it, and do not keep what it returned: the text follows the language of the app.
 - Skipping the onboarding skips its steps. So the app does not rely on `run` alone for what a step does, such as asking for a permission: the code that needs it calls the same function too.
 
 ## Paywall
@@ -377,9 +378,11 @@ flutter build ipa --flavor prod
 
 Code reads the flavor from `appFlavor` of `package:flutter/services.dart`. A service that knows your app by its id, such as a store or a push provider, knows each flavor as an app of its own, so you repeat a step of its setup for each flavor that needs it.
 
+A new, renamed or removed flavor changes the native projects, and `default-flavor` names a flavor that stays. The section of a module that keeps something for each flavor, such as its options or a list of the flavors, tells what a new or renamed flavor changes there.
+
 ## Flavors in the native projects
 
-Each flavor is in two places, so change both when you rename, add or remove one:
+In the native projects, each flavor is in two places, so change both when you rename, add or remove one:
 
 - Android: `productFlavors` in `android/app/build.gradle.kts`, with its id suffix and its name on the device.
 - iOS: `ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme`, and the build configurations `Debug-<flavor>`, `Profile-<flavor>` and `Release-<flavor>` in each configuration list of `ios/Runner.xcodeproj/project.pbxproj`. The name of a flavor has no hyphen, since Flutter splits the name of a configuration on it.
@@ -465,6 +468,8 @@ Each flavor has a run configuration, which passes the flavor and the arguments t
 - In VS Code, they are in `.vscode/launch.json`. Run and Debug (F5) starts the one that you select in the Run and Debug view. The Run and Debug links above `main()` and above a test, and the Testing view, always use the configuration of `dev`, the only one that is a template of those launches (`templateFor`).
 - In Android Studio, each is a file of its own, `.run/<flavor>.run.xml`. A test that you run there gets none of these arguments.
 
+A new or renamed flavor needs its configuration in both: an entry of `configurations` in `.vscode/launch.json`, and a file `.run/<flavor>.run.xml`, each with its name after `--flavor`.
+
 ## RevenueCat
 
 The app sells its premium access with [RevenueCat](https://www.revenuecat.com) and [purchases_flutter](https://pub.dev/packages/purchases_flutter): `lib/core/purchases/revenuecat_purchases_service.dart` implements the purchases service of the app on it (see the section Purchases). The premium access is the entitlement `premium` in RevenueCat, and the plans of the app are the packages of the default offering, which the SDK calls the current offering. Every package of that offering unlocks the same access, so attach each of its products to `premium`.
@@ -479,7 +484,7 @@ To buy a plan right after generating the app, with no account in a store:
 
 For a release, add the App Store app and the Play Store app to the project in RevenueCat. Give RevenueCat the In-App Purchase key of App Store Connect and a service account of Google Play, so that it checks the purchases in the stores. Create the products in the stores, attach them to `premium` and add their packages to the offering. On Google Play a lifetime plan is a one-time product: give it the type Non-consumable in RevenueCat, or RevenueCat consumes the purchase and the user can buy the plan again. Then copy the public API keys of the two apps into `REVENUECAT_APPLE_KEY` (`appl_`) and `REVENUECAT_GOOGLE_KEY` (`goog_`). The section Finish the setup lists these steps.
 
-A debug build takes `REVENUECAT_TEST_KEY` when it is filled in, and the key of the store of the platform otherwise. A profile or release build never takes it: RevenueCat stops such a build that is configured with a key of the Test Store, on purpose. So to try the sandbox of a store in a debug build, leave `REVENUECAT_TEST_KEY` empty. A profile or release build does not even carry `REVENUECAT_TEST_KEY`, since only a debug build reads it.
+A debug build takes `REVENUECAT_TEST_KEY` when it is filled in, and the key of the store of the platform otherwise. A profile or release build never takes it: RevenueCat stops such a build that is configured with a key of the Test Store, on purpose. A profile or release build does not even carry `REVENUECAT_TEST_KEY`, since only a debug build reads it. So to try the sandbox of a store in a debug build, leave `REVENUECAT_TEST_KEY` empty and run `prod` with `--flavor prod` or its run configuration (see the section Values in .env): the apps in RevenueCat and the products in the stores have the ids of `prod`. A store knows each flavor as an app of its own, so in `dev`, which a command without `--flavor` builds, `appPurchases.plans()` fails with the reason `notConfigured` while only `prod` has your products (see the section Flavors).
 
 These keys are the public API keys of RevenueCat. A build carries each key that it reads, and anyone can find the key in it. Whoever has the key of the Test Store can grant the entitlements of the project from a debug build of their own, as long as the project lets test purchases grant them. RevenueCat calls that setting Sandbox Testing Access, and by default it allows anybody, so share the key of the Test Store only with the people who build the app. A secret API key of RevenueCat, which starts with `sk_`, never goes into `.env`: the app refuses one, but a build would still carry it. While the key that a build takes has no value, the app runs without purchases: it never calls RevenueCat, every call of `appPurchases` fails with the reason `notConfigured`, and a debug build prints which key to fill in.
 
@@ -1477,6 +1482,7 @@ extension AppTexts on BuildContext {
 === lib/core/l10n/language_setting.dart (role:localization) ===
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:my_app/core/l10n/l10n.dart';
 
 import 'app_locale.dart';
@@ -1517,14 +1523,17 @@ class LanguageSetting extends StatelessWidget {
       leading: const Icon(Icons.language),
       title: _WholeWords(context.l10n.localizationLanguage),
       subtitle: below
-          ? DefaultTextStyle.merge(style: style, child: _WholeWords(choice))
+          ? _markedWith(
+              chosen,
+              DefaultTextStyle.merge(style: style, child: _WholeWords(choice)),
+            )
           : null,
       trailing: below
           ? arrow
           : Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(choice, style: style),
+                _markedWith(chosen, Text(choice, style: style)),
                 const SizedBox(width: 4),
                 arrow,
               ],
@@ -1543,6 +1552,30 @@ class LanguageSetting extends StatelessWidget {
 /// The name of the language of [locale] in that language, or its code.
 String _nameOf(Locale locale) =>
     _names[locale.languageCode] ?? locale.languageCode;
+
+/// [shown], a text of the name of the language of [locale], with the name
+/// marked with that language: a screen reader reads it in that language,
+/// whatever language the app is in. Without a [locale], [shown] is a text
+/// of the app, which a screen reader reads in the language of the app, and
+/// stays as it is.
+Widget _markedWith(Locale? locale, Widget shown) {
+  if (locale == null) return shown;
+  final name = _nameOf(locale);
+  return Semantics(
+    attributedLabel: AttributedString(
+      name,
+      attributes: [
+        LocaleStringAttribute(
+          range: TextRange(start: 0, end: name.length),
+          locale: locale,
+        ),
+      ],
+    ),
+    // In place of the semantics of the text, which has the same words.
+    excludeSemantics: true,
+    child: shown,
+  );
+}
 
 /// The sheet of the setting: the choice between the languages of the app
 /// and those of the device. It scrolls where its options do not fit.
@@ -1578,12 +1611,15 @@ class _LanguageSheet extends StatelessWidget {
               ),
               // Larger than the text of a row of the screen, and so the
               // name of a language wraps between its words too.
-              title: DefaultTextStyle.merge(
-                style: theme.textTheme.bodyLarge?.copyWith(fontSize: 19),
-                child: _WholeWords(
-                  locale == null
-                      ? context.l10n.localizationSystem
-                      : _nameOf(locale),
+              title: _markedWith(
+                locale,
+                DefaultTextStyle.merge(
+                  style: theme.textTheme.bodyLarge?.copyWith(fontSize: 19),
+                  child: _WholeWords(
+                    locale == null
+                        ? context.l10n.localizationSystem
+                        : _nameOf(locale),
+                  ),
                 ),
               ),
               selected: locale == chosen,
@@ -4085,7 +4121,7 @@ final class _GoAppRouter implements AppRouter, AppNavigator {
   @override
   late final GoRouter config = _GoRouter(
     initialLocation: '/',
-    observers: _observers(),
+    observers: [..._observers(), _rootRoutes],
     errorPageBuilder: _notFound,
     redirect: (context, state) =>
         _redirect(state.topRoute?.name, '${state.uri}'),
@@ -4123,9 +4159,15 @@ final class _GoAppRouter implements AppRouter, AppNavigator {
     own: _own,
   )..routerDelegate.addListener(_pagesChanged);
 
-  /// The key of the page on top and its location, as the listeners of the
-  /// screen last heard of them.
-  (LocalKey?, String)? _screen;
+  /// The screen as the listeners of the screen last heard of it: the key
+  /// of the page on top and its location, or a page route with a name that
+  /// code shows over the pages of go_router on the root navigator, whatever
+  /// location the page below it shows.
+  Object? _screen;
+
+  /// The routes of the root navigator, for the page routes with a name
+  /// that code shows there past the router.
+  late final _RootRoutes _rootRoutes = _RootRoutes(_routesChanged);
 
   /// The pages that pushes showed, by their keys, as the router last saw
   /// them among the pages of go_router.
@@ -4559,6 +4601,13 @@ final class _GoAppRouter implements AppRouter, AppNavigator {
   /// as that of the configuration leaves pushed pages out. The error screen
   /// of go_router has no route match, or, for a location pushed in error, a
   /// route without a name.
+  ///
+  /// A page route with a name that code shows on the root navigator over
+  /// the pages of go_router, such as the screen of a step of the
+  /// onboarding, is the screen while it is there, under its name and at
+  /// the location of the page below it. The delegate of go_router notifies
+  /// before the navigator has the pages that it changed, so a page that
+  /// left go_router is on its way out.
   void _showScreen() {
     final configuration = config.routerDelegate.currentConfiguration;
     final top = configuration.lastOrNull;
@@ -4566,12 +4615,22 @@ final class _GoAppRouter implements AppRouter, AppNavigator {
       ImperativeRouteMatch(:final matches) => matches.uri.toString(),
       _ => configuration.uri.toString(),
     };
-    final screen = (top?.pageKey, location);
+    final named = _rootRoutes.namedOver({
+      for (final page in configuration.matches) page.pageKey,
+    });
+    final screen = named ?? (top?.pageKey, location);
     if (screen == _screen) return;
     _screen = screen;
     for (final listener in _screenListeners) {
-      _callAlone(listener, top?.route.name, location);
+      _callAlone(listener, named?.settings.name ?? top?.route.name, location);
     }
+  }
+
+  /// Tells the listeners of the screen about a page route with a name that
+  /// comes on top of the root navigator or leaves it; see [_RootRoutes].
+  void _routesChanged() {
+    if (_muted) return;
+    _showScreen();
   }
 }
 
@@ -4603,6 +4662,92 @@ void _callAlone(
       debugPrint('A listener of the screen failed: $error');
     }
   }
+}
+
+/// The routes of the navigator at the root of the app, in their order, as
+/// they come and go.
+///
+/// A page route with a name that code shows there past the router, as a
+/// step of the onboarding shows a screen of its own with
+/// `Navigator.of(context, rootNavigator: true)`, is a screen that the user
+/// sees while it is above the pages of the router. A dialog, and a route
+/// without a name, are no screens: the screen below them stays.
+final class _RootRoutes extends NavigatorObserver {
+  /// Creates the observer, which calls [_changed] after each change of the
+  /// routes.
+  _RootRoutes(this._changed);
+
+  final void Function() _changed;
+
+  /// The routes of [_of], the one on top last.
+  final List<Route<Object?>> _routes = [];
+
+  /// The navigator whose routes [_routes] are.
+  NavigatorState? _of;
+
+  /// The page route with a name on top of the root navigator above the
+  /// pages of the router, whose keys are [pages], or `null` while a page of
+  /// the router is the screen. A page that is not among [pages] is on its
+  /// way out.
+  Route<Object?>? namedOver(Set<LocalKey?> pages) {
+    for (final route in _routes.reversed) {
+      final settings = route.settings;
+      if (settings is Page<Object?>) {
+        if (pages.contains(settings.key)) return null;
+      } else if (_isNamed(route)) {
+        return route;
+      }
+    }
+    return null;
+  }
+
+  /// Whether [route] is a page route with a name that code shows past the
+  /// router, which has no page.
+  static bool _isNamed(Route<Object?> route) =>
+      route.settings is! Page<Object?> &&
+      route is PageRoute &&
+      route.settings.name != null;
+
+  /// Makes [change] to the routes, which start anew on a new navigator, as
+  /// when the root of the app is built anew. It tells of the change only
+  /// while a page route with a name is among the routes, or was before it:
+  /// no other change of the routes changes the screen, which the router
+  /// follows through its pages.
+  void _change(void Function(List<Route<Object?>> routes) change) {
+    if (!identical(navigator, _of)) {
+      _of = navigator;
+      _routes.clear();
+    }
+    final named = _routes.any(_isNamed);
+    change(_routes);
+    if (named || _routes.any(_isNamed)) _changed();
+  }
+
+  @override
+  void didPush(Route<Object?> route, Route<Object?>? previousRoute) => _change(
+    (routes) => routes.insert(
+      previousRoute == null ? 0 : routes.indexOf(previousRoute) + 1,
+      route,
+    ),
+  );
+
+  @override
+  void didPop(Route<Object?> route, Route<Object?>? previousRoute) =>
+      _change((routes) => routes.remove(route));
+
+  @override
+  void didRemove(Route<Object?> route, Route<Object?>? previousRoute) =>
+      _change((routes) => routes.remove(route));
+
+  @override
+  void didReplace({Route<Object?>? newRoute, Route<Object?>? oldRoute}) =>
+      _change((routes) {
+        final index = oldRoute == null ? -1 : routes.indexOf(oldRoute);
+        if (index >= 0) routes.removeAt(index);
+        if (newRoute != null) {
+          routes.insert(index < 0 ? routes.length : index, newRoute);
+        }
+      });
 }
 
 /// The page of go_router for a location that it cannot show, one that no
@@ -7088,6 +7233,7 @@ bool _yearly(Plan plan) => switch (plan.period) {
 import 'package:flutter/material.dart';
 
 import '../../core/purchases/app_purchases.dart';
+import '../../core/router/navigation.dart';
 import 'paywall_screen.dart';
 
 /// Whether the onboarding shows its step that offers premium access: while
@@ -7102,7 +7248,10 @@ bool paywallStepShows() => !appPurchases.hasPremium.value;
 ///
 /// While the onboarding is on, a guard of the routes may keep the router
 /// from showing the route of the paywall, so the paywall is a route of its
-/// own on the navigator at the root of the app, over the onboarding.
+/// own on the navigator at the root of the app, over the onboarding. It is
+/// a page route with the name of the route of the paywall, so that the
+/// listeners of the screen that the router calls, such as analytics, hear
+/// of the paywall under the same name over the onboarding as anywhere else.
 ///
 /// Elsewhere the paywall never closes itself after a purchase or a restore:
 /// it is a page of the router, which closes it once the guard of premium
@@ -7119,6 +7268,9 @@ Future<void> showPaywall(BuildContext context) async {
   final navigator = Navigator.of(context, rootNavigator: true);
   final route = MaterialPageRoute<void>(
     fullscreenDialog: true,
+    settings: RouteSettings(
+      name: context.nav.paywall.paywall().location.routeName,
+    ),
     builder: (context) => const PaywallScreen(),
   );
   void closeOnPremium() {

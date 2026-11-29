@@ -25,11 +25,14 @@ import 'package:smf_firebase_core/smf_firebase_core.dart';
 /// switches to, such as a tab. The name of the screen is the full name of
 /// its route, such as `home.home`, or `/` for the fallback start screen of
 /// the app; the error screen of the router is not logged, as the location
-/// that the app cannot show may hold anything. A navigation that puts
-/// several pages on a stack at once, such as going to a page whose parents
-/// are not on it yet, logs only the page on top. Nothing waits for a screen
-/// view, so an error of the platform is printed rather than left to the
-/// handler of the uncaught errors of the app.
+/// that the app cannot show may hold anything. A page route with a name
+/// that code shows itself on the navigator at the root of the app, past the
+/// router, is logged under that name while it is above the pages of the
+/// router; a dialog, a sheet and a route without a name are not logged. A
+/// navigation that puts several pages on a stack at once, such as going to
+/// a page whose parents are not on it yet, logs only the page on top.
+/// Nothing waits for a screen view, so an error of the platform is printed
+/// rather than left to the handler of the uncaught errors of the app.
 ///
 /// In such an app, the manifest of Android and `Info.plist` also turn off
 /// the screen views that Firebase Analytics logs itself, one for each

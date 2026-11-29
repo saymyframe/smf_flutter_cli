@@ -927,6 +927,17 @@ void main() {
         _codeOf(screensAgentNote),
         containsAll(['logPostHogScreen()', 'PosthogObserver']),
       );
+      // A screen that code shows past the router is recorded only under the
+      // name of its route, which the router role tells the listener of.
+      expect(
+        screensAgentNote,
+        contains(
+          'A screen that code pushes itself with '
+          '`Navigator.of(context, rootNavigator: true)` is recorded under the '
+          'name of its route too, so pass that route '
+          "`RouteSettings(name: 'my_feature.offer')` as its settings.",
+        ),
+      );
       expect(
         DartFileIndexer.index(serviceFile, app.files[serviceFile]!.text)
             .declaration(_listener),

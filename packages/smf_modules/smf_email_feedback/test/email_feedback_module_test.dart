@@ -586,6 +586,32 @@ void main() {
       });
 
       test(
+          'tells in the README and in the note that a renamed flavor for a '
+          'release goes into the mail too, since the mail names every other '
+          'flavor', () {
+        final release = AppEntryRole.releaseFlavor.name;
+
+        // The mail keeps the name of the flavor for a release.
+        expect(
+          app.files[mailFile]!.text,
+          contains("const String _releaseFlavor = '$release';"),
+        );
+        for (final text in [readmeSection, agentNote]) {
+          expect(
+            text,
+            allOf([
+              contains('`_releaseFlavor`'),
+              contains('`$mailFile`'),
+              contains('renamed flavor for a release'),
+            ]),
+            reason: 'A developer who renames $release changes the places that '
+                'the texts name, and the mail would then name the flavor '
+                'for a release as any other.',
+          );
+        }
+      });
+
+      test(
           'tells that the address is public, what the mail holds, that the '
           'app needs nothing of the platform to open it, what shows where no '
           'mail app opens it, and how to see it', () {
@@ -761,9 +787,11 @@ void main() {
           '<queries>',
           'showEmailFeedbackSheet()',
           sheetFile,
+          '_releaseFlavor',
         });
         expect(service.declaration('EmailFeedbackService'), isNotNull);
         expect(mail.declaration('emailFeedbackLink'), isNotNull);
+        expect(mail.declaration('_releaseFlavor'), isNotNull);
         expect(sheet.declaration('showEmailFeedbackSheet'), isNotNull);
         expect(
           app.files[serviceFile]!.text,

@@ -537,6 +537,7 @@ final class MatrixSelection {
     this.everyModule = false,
     this.everyModuleApps = EveryModuleCombinations.all,
     this.shard,
+    this.dartFix = false,
   });
 
   /// The names of the apps of the matrix that the run checks, such as
@@ -564,6 +565,13 @@ final class MatrixSelection {
   /// The share of the apps that the run would check otherwise, so that jobs
   /// of CI check the matrix side by side, or `null` for all of them.
   final MatrixShard? shard;
+
+  /// Whether the run checks the apps as `smf create` makes them by default,
+  /// with the full `dart fix` (see [MatrixApp.createArguments]), rather than
+  /// the generated code as it is: the nightly run of CI checks so the apps
+  /// with every module with its latest Flutter, whose `dart fix` may change
+  /// what an app does.
+  final bool dartFix;
 
   /// The apps of [apps], the apps of the matrix, that the run checks, each
   /// with its position in the matrix, from 0, which it keeps when only some
@@ -628,20 +636,26 @@ final class EveryModuleApps {
 /// by default; `--app <name>`, only the app with every module of that name,
 /// with `--every-module` or `--create`, or the app that `--add-app-tests`
 /// adds tests to, which was generated as that app; and
-/// `--shard <index>/<count>`, a share of the apps that a run checks.
+/// `--shard <index>/<count>`, a share of the apps that a run checks. And
+/// `--dart-fix`, with which a run that checks apps generates each with the
+/// full `dart fix`, as `smf create` makes an app by default (see
+/// [runMatrix]); `--create` gives `smf create` the options after its name
+/// instead, `--dart-fix` among them.
 final class MatrixToolOptions {
   const MatrixToolOptions._(
     this.arguments,
     this.selection,
     this.shard,
-    this.problem,
-  );
+    this.problem, {
+    required this.dartFix,
+  });
 
   /// Takes the options out of [arguments], the arguments of a matrix tool;
   /// the others stay, with those after the directory, which may be options
   /// of `smf create`.
   factory MatrixToolOptions.parse(List<String> arguments) {
-    final (:rest, :flags, :values, :problems) = _leadingOptionsOf(arguments);
+    final (:rest, :flags, :values, :problems, :dartFix) =
+        _leadingOptionsOf(arguments);
     final combinations = switch (values[_combinationsOption]) {
       final value? => EveryModuleCombinations.parse(value),
       null => EveryModuleCombinations.pairwise,
@@ -663,6 +677,14 @@ final class MatrixToolOptions {
       );
     }
     problems.addAll(_misusesOf(flags, values));
+    if (dartFix &&
+        const {_createFlag, '--add-app-tests', '--ci-commands', '--app-tests'}
+            .any(flags.contains)) {
+      problems.add(
+        '--dart-fix goes with a run that checks apps; --create gives smf '
+        'create the options after its name, --dart-fix among them.',
+      );
+    }
     final app = values[_appOption];
     return MatrixToolOptions._(
       rest,
@@ -671,31 +693,39 @@ final class MatrixToolOptions {
           : combinations ?? EveryModuleCombinations.pairwise,
       shard,
       problems.isEmpty ? null : problems.join(' '),
+      dartFix: dartFix,
     );
   }
 
   static const _combinationsOption = '--combinations';
   static const _appOption = '--app';
   static const _shardOption = '--shard';
+  static const _dartFixOption = '--dart-fix';
+  static const _createFlag = '--create';
 
   /// The options at the start of [arguments], before the directory of the
   /// tool: the `values` of those that take one, by their names, with a
-  /// problem for one without its value or given more than once; the others,
-  /// its `flags`; and `rest`, the arguments without the options that take a
-  /// value.
+  /// problem for one without its value or given more than once; whether
+  /// `--dart-fix` is among them; the others, its `flags`; and `rest`, the
+  /// arguments without the options that take a value and `--dart-fix`.
   static ({
     List<String> rest,
     Set<String> flags,
     Map<String, String> values,
     List<String> problems,
+    bool dartFix,
   }) _leadingOptionsOf(List<String> arguments) {
     final rest = <String>[];
     final values = <String, String>{};
     final problems = <String>[];
+    var dartFix = false;
     var index = 0;
     while (index < arguments.length && arguments[index].startsWith('-')) {
       final option = arguments[index];
-      if (!const {_combinationsOption, _appOption, _shardOption}
+      if (option == _dartFixOption) {
+        dartFix = true;
+        index++;
+      } else if (!const {_combinationsOption, _appOption, _shardOption}
           .contains(option)) {
         rest.add(option);
         index++;
@@ -712,7 +742,13 @@ final class MatrixToolOptions {
     }
     final flags = {...rest};
     rest.addAll(arguments.skip(index));
-    return (rest: rest, flags: flags, values: values, problems: problems);
+    return (
+      rest: rest,
+      flags: flags,
+      values: values,
+      problems: problems,
+      dartFix: dartFix,
+    );
   }
 
   /// The problems of the options with [values] that do not go with the
@@ -724,7 +760,7 @@ final class MatrixToolOptions {
     final problems = <String>[];
     if (values.containsKey(_appOption)) {
       if (!flags.contains('--every-module') &&
-          !flags.contains('--create') &&
+          !flags.contains(_createFlag) &&
           !flags.contains('--add-app-tests') &&
           !flags.contains('--ci-commands')) {
         problems.add(
@@ -736,7 +772,7 @@ final class MatrixToolOptions {
         problems.add('--app takes one app, so it goes without --combinations.');
       }
     }
-    if (flags.contains('--create') && values.containsKey(_shardOption)) {
+    if (flags.contains(_createFlag) && values.containsKey(_shardOption)) {
       problems.add(
         '--shard takes a share of the apps that a run checks, not of those '
         'that --create generates.',
@@ -754,6 +790,10 @@ final class MatrixToolOptions {
 
   /// The share of the apps that the run checks, or `null` for all of them.
   final MatrixShard? shard;
+
+  /// Whether the run generates the apps that it checks with the full
+  /// `dart fix`, as `smf create` makes an app by default: `--dart-fix`.
+  final bool dartFix;
 
   /// What is wrong with the options, or `null`.
   final String? problem;

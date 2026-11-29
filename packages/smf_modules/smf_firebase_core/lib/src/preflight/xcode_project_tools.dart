@@ -10,13 +10,15 @@ const minimumXcodeprojVersion = '1.23.0';
 /// in its Xcode project: Ruby and its gem xcodeproj, which must open the
 /// Xcode project of the app, [minimumXcodeprojVersion] or newer.
 ///
-/// Without them, flutterfire_cli 1.4 fails on macOS after it registered the
-/// apps in the Firebase project and wrote the files of Android and the
-/// `GoogleService-Info.plist` of iOS, but before it writes the options, so
-/// the step that runs it needs this check. On any other system flutterfire
-/// does not change the Xcode project, so the check passes there, and
-/// [XcodeProjectOnMacCheck] tells what that leaves to do. Nothing here can
-/// be installed for the user.
+/// Without them, flutterfire_cli 1.4 fails on macOS with an error of Ruby
+/// when it reads the build configurations of the Xcode project for
+/// `--ios-build-config`, which the script of the app gives it, once it has
+/// listed the Firebase projects. So the step that runs the script needs this
+/// check, and the script asks Ruby the same before it runs flutterfire, on
+/// any Mac, and stops with the same instructions. On any other system
+/// flutterfire does not change the Xcode project, so the check passes there,
+/// and [XcodeProjectOnMacCheck] tells what that leaves to do. Nothing here
+/// can be installed for the user.
 final class XcodeProjectToolsCheck extends PreflightCheck {
   /// Creates the check.
   const XcodeProjectToolsCheck();

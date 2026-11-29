@@ -1,7 +1,7 @@
 /// The section of the README of the app on where its flavors are in the
 /// native projects, for a developer who renames, adds or removes one.
 const flavorProjectsSection = '''
-Each flavor is in two places, so change both when you rename, add or remove one:
+In the native projects, each flavor is in two places, so change both when you rename, add or remove one:
 
 - Android: `productFlavors` in `android/app/build.gradle.kts`, with its id suffix and its name on the device.
 - iOS: `ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme`, and the build configurations `Debug-<flavor>`, `Profile-<flavor>` and `Release-<flavor>` in each configuration list of `ios/Runner.xcodeproj/project.pbxproj`. The name of a flavor has no hyphen, since Flutter splits the name of a configuration on it.

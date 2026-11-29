@@ -4,6 +4,7 @@ part of '../env.dart';
 /// of the template.
 final String _runConfigurationsNote = '''
 - `${EnvRole.vscodeLaunchFile}` and `.run/<flavor>.run.xml` are the run configurations of VS Code and Android Studio, one for each flavor. Each passes the flavor and the arguments that the values need. In VS Code, F5 starts the selected configuration, while the links above `main()` and above a test and the Testing view always use `${AppEntryRole.defaultFlavor.name}`, whose configuration alone has `templateFor`. In Android Studio, a test gets none of these arguments.
+- A new or renamed flavor needs a configuration of its own in `${EnvRole.vscodeLaunchFile}` and in `.run/<flavor>.run.xml`, with its name after `--flavor`.
 ''';
 
 /// What the section of the role in the README of the app says of the run
@@ -13,6 +14,8 @@ Each flavor has a run configuration, which passes the flavor and the arguments t
 
 - In VS Code, they are in `${EnvRole.vscodeLaunchFile}`. Run and Debug (F5) starts the one that you select in the Run and Debug view. The Run and Debug links above `main()` and above a test, and the Testing view, always use the configuration of `${AppEntryRole.defaultFlavor.name}`, the only one that is a template of those launches (`templateFor`).
 - In Android Studio, each is a file of its own, `.run/<flavor>.run.xml`. A test that you run there gets none of these arguments.
+
+A new or renamed flavor needs its configuration in both: an entry of `configurations` in `${EnvRole.vscodeLaunchFile}`, and a file `.run/<flavor>.run.xml`, each with its name after `--flavor`.
 ''';
 
 /// The run configurations of the IDEs of an app named [appName], by their

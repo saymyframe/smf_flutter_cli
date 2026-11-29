@@ -910,9 +910,16 @@ String? _createdName(List<String> words, bool Function(String) isTool) =>
 /// module cover, one of them by its name, or a shard of them.
 const _choiceOptions = {'--combinations', '--app', '--shard'};
 
+/// The option of a matrix tool before the directory of a run that checks
+/// apps with which it generates them with the full `dart fix`, as
+/// `smf create` makes an app by default; after the name of `--create`, it is
+/// an option of `smf create`, which the tool gives it.
+const _dartFix = '--dart-fix';
+
 /// [arguments], the arguments of a matrix tool, without the options of
 /// [_choiceOptions] among the options before its directory, and those
-/// options with their values; no arguments for `null`.
+/// options with their values, and without [_dartFix] among them, which says
+/// how a run generates its apps rather than which; no arguments for `null`.
 ({List<String> arguments, Map<String, String> choice}) _choiceOf(
   List<String>? arguments,
 ) {
@@ -925,6 +932,8 @@ const _choiceOptions = {'--combinations', '--app', '--shard'};
     if (_choiceOptions.contains(option) && index + 1 < given.length) {
       choice[option] = given[index + 1];
       index += 2;
+    } else if (option == _dartFix) {
+      index++;
     } else {
       rest.add(option);
       index++;
@@ -1423,7 +1432,8 @@ String _restoresWhenNotFound(
 ///   `gh api --method DELETE` of `repos/<repository>/actions/caches/<id>`,
 ///   for each prefix of the keys of the writers.
 /// - A job, or a workflow, with the permission `actions: write`, which
-///   such a deletion needs, but for the jobs that delete the entries, and
+///   such a deletion needs, but for the jobs that delete the entries and
+///   the jobs that only start runs of workflows with gh workflow run, and
 ///   such a job with any other permission. The jobs that build the apps
 ///   run the code of their dependencies, which must not get a token that
 ///   can delete caches or start and cancel runs.
@@ -1601,6 +1611,21 @@ Map<Object?, YamlMap> _deletingJobsOf(YamlMap root) => {
           job: value,
     };
 
+/// The jobs of [root], a workflow, that only start runs of workflows of the
+/// repository: a step of each runs gh workflow run, and none uses an
+/// action, so they check out nothing and run no code of a dependency, by
+/// their ids.
+Map<Object?, YamlMap> _startingJobsOf(YamlMap root) => {
+      for (final MapEntry(key: job, :value) in _jobsOf(root).entries)
+        if (_stepsOf(value as YamlMap) case final steps
+            when steps.every((step) => !step.containsKey('uses')) &&
+                steps.any(
+                  (step) => RegExp(r'\bgh\s+workflow\s+run\b')
+                      .hasMatch('${step['run'] ?? ''}'),
+                ))
+          job: value,
+    };
+
 /// The problems of the permission `actions: write` in [roots], the
 /// workflows by the names of their files (see
 /// [nativeCacheWriterProblemsOf]).
@@ -1614,16 +1639,21 @@ List<String> _actionsWriteProblemsOf(Map<String, YamlMap> roots) {
       problems.add(_writesActions(file));
     }
     final deleting = _deletingJobsOf(root);
+    final starting = _startingJobsOf(root);
     for (final MapEntry(key: job, :value) in _jobsOf(root).entries) {
       final permissions = (value as YamlMap)['permissions'];
-      if (!deleting.containsKey(job)) {
+      if (!deleting.containsKey(job) && !starting.containsKey(job)) {
         if (writesActions(permissions)) {
           problems.add(_writesActions('$file, job $job'));
         }
       } else if (permissions is! YamlMap ||
           permissions.length != 1 ||
           permissions['actions'] != 'write') {
-        problems.add(_deletesWithOtherPermissions(file, job, permissions));
+        problems.add(
+          deleting.containsKey(job)
+              ? _deletesWithOtherPermissions(file, job, permissions)
+              : _startsWithOtherPermissions(file, job, permissions),
+        );
       }
     }
   }
@@ -1742,12 +1772,25 @@ String _notDeleted(
 }
 
 /// The problem that [where], a workflow or a job of one, has the permission
-/// `actions: write` without deleting the entries of the caches.
+/// `actions: write` without deleting the entries of the caches or only
+/// starting runs of workflows.
 String _writesActions(String where) =>
-    '$where has the permission actions: write, but deletes no entry of the '
-    'caches, the only job that needs it. The jobs that build the apps run '
-    'the code of their dependencies, which must not get a token that can '
-    'delete caches or start and cancel runs.';
+    '$where has the permission actions: write, but neither deletes entries '
+    'of the caches nor only starts runs of workflows with gh workflow run, '
+    'the only jobs that need it. The jobs that build the apps run the code '
+    'of their dependencies, which must not get a token that can delete '
+    'caches or start and cancel runs.';
+
+/// The problem that the job [job] of the workflow [file] starts runs of
+/// workflows with [permissions] other than `actions: write` alone.
+String _startsWithOtherPermissions(
+  String file,
+  Object? job,
+  Object? permissions,
+) =>
+    '$file, job $job starts runs of workflows with the permissions '
+    '${permissions ?? 'of the workflow'}: give it actions: write, and '
+    'nothing else.';
 
 /// The problem that the job [job] of the workflow [file] deletes entries of
 /// the caches with [permissions] other than `actions: write` alone.
@@ -2506,6 +2549,155 @@ Set<String> _packagesIn(String text) => {
           in RegExp(r'packages[/\\]smf_modules[/\\](\w+)').allMatches(text))
         match[1]!,
     };
+
+/// The input of the reusable workflow of the jobs with Flutter with which a
+/// run also checks the apps with every module as `smf create` makes them by
+/// default, with the full `dart fix` (see [defaultOutputProblemsOf]).
+const defaultOutputInput = 'default_output';
+
+/// The problems of [workflows], the texts of the workflows of GitHub Actions
+/// by their file names, with the apps that users get. The matrix tools
+/// generate their apps without the full `dart fix`, so that they check the
+/// generated code as it is, while `smf create` runs it by default, and the
+/// `dart fix` of a newer Flutter may change what an app does: that of
+/// Flutter 3.50 moved an app whose code did not ignore the deprecation of
+/// the Material library to package:material_ui, under whose MaterialApp
+/// go_router 17 built every page without a transition, and no app test or
+/// start of CI ran such an app. So the check fails:
+/// - when no workflow with a schedule, the nightly run, passes
+///   [defaultOutputInput] to the workflow that it calls with a value other
+///   than false, as for its latest Flutter;
+/// - when that workflow does not declare the input with the default false,
+///   so that its other callers check the apps of the matrix alone;
+/// - when no step of that workflow under the input, in its `if` or in that
+///   of its job, runs a matrix tool with --every-module and [_dartFix]
+///   before its directory, which tests the apps with every module as a run
+///   of the matrix tests its apps;
+/// - and, for android and for ios, when no job of it has a step under the
+///   input that generates apps with --create and [_dartFix] after their
+///   name, an option of smf create, and a step after that one that starts
+///   apps on the platform with start_app.sh.
+List<String> defaultOutputProblemsOf(Map<String, String> workflows) {
+  final problems = <String>[];
+  final roots = {
+    for (final MapEntry(:key, :value) in workflows.entries)
+      key: loadYaml(value) as YamlMap,
+  };
+  final called = <String>{};
+  for (final root in roots.values) {
+    if (root['on'] case final YamlMap on when on.containsKey('schedule')) {
+      for (final job in _jobsOf(root).values) {
+        final definition = job as YamlMap;
+        final given = switch (definition['with']) {
+          {defaultOutputInput: final Object given} => '$given',
+          _ => 'false',
+        };
+        if (definition['uses'] case final String uses when given != 'false') {
+          called.add(uses.split('/').last);
+        }
+      }
+    }
+  }
+  if (called.isEmpty) {
+    problems.add(
+      'No workflow with a schedule passes $defaultOutputInput to the '
+      'workflow of the jobs with Flutter, so no run checks the apps with '
+      'every module as smf create makes them by default, with the full dart '
+      'fix, which the dart fix of a newer Flutter may change: set it in the '
+      'nightly run for its latest Flutter.',
+    );
+  }
+  for (final file in called) {
+    final root = roots[file];
+    if (root == null) {
+      problems.add(
+        '$file, to which a nightly run passes $defaultOutputInput, is no '
+        'workflow of the repository.',
+      );
+      continue;
+    }
+    final declared = switch (root['on']) {
+      {
+        'workflow_call': {
+          'inputs': {defaultOutputInput: {'default': false}},
+        },
+      } =>
+        true,
+      _ => false,
+    };
+    if (!declared) {
+      problems.add(
+        '$file has no input $defaultOutputInput that is false by default, '
+        'for the runs that check the apps of the matrix alone.',
+      );
+    }
+    var tested = false;
+    final started = <String>{};
+    for (final MapEntry(key: job, :value) in _jobsOf(root).entries) {
+      final definition = value as YamlMap;
+      var created = false;
+      for (final step in _stepsOf(definition)) {
+        final under =
+            _mentions(definition['if'], 'inputs.$defaultOutputInput') ||
+                _mentions(step['if'], 'inputs.$defaultOutputInput');
+        final script = _Script(
+          '$file, job $job, step "${_nameOf(step)}"',
+          '${step['run'] ?? ''}',
+          powerShell: _isPowerShell(
+            step['shell'] ??
+                _default(definition, 'shell') ??
+                _default(root, 'shell'),
+          ),
+          environment: {
+            ..._map(root['env']),
+            ..._map(definition['env']),
+            ..._map(step['env']),
+          },
+        );
+        for (final words in script.commands) {
+          final arguments = _argumentsOfTool(words, script._isTool) ?? [];
+          final rest = _choiceOf(arguments).arguments;
+          if (under) {
+            // _choiceOf takes --dart-fix out of the options before the
+            // directory, and leaves it after the name of --create, where the
+            // tool gives it to smf create.
+            int count(List<String> words) =>
+                words.where((word) => word == _dartFix).length;
+            tested |= rest.firstOrNull == '--every-module' &&
+                count(arguments) > count(rest);
+            created |=
+                rest.firstOrNull == '--create' && rest.contains(_dartFix);
+          }
+          final start =
+              words.indexWhere((word) => word.endsWith('start_app.sh'));
+          if (created && start >= 0 && start + 1 < words.length) {
+            started.add(words[start + 1]);
+          }
+        }
+      }
+    }
+    if (!tested) {
+      problems.add(
+        '$file has no step under its input $defaultOutputInput that tests '
+        'the apps with every module as smf create makes them by default: a '
+        'run of a matrix tool with --every-module and $_dartFix before its '
+        'directory.',
+      );
+    }
+    for (final platform in ['android', 'ios']) {
+      if (!started.contains(platform)) {
+        problems.add(
+          '$file has no job that starts on $platform an app with every module '
+          'as smf create makes it by default: a step under its input '
+          '$defaultOutputInput that generates the apps with --create and '
+          '$_dartFix after their name, and a step after it that starts them '
+          'with start_app.sh $platform.',
+        );
+      }
+    }
+  }
+  return problems;
+}
 
 void main() {
   String workflow(String steps) => 'jobs:\n  a:\n    steps:\n$steps';
@@ -4306,14 +4498,15 @@ jobs:
             'permissions: contents: read at its top.',
           ),
           equals(
-            'apps.yml has the permission actions: write, but deletes no entry '
-            'of the caches, the only job that needs it. The jobs that build '
-            'the apps run the code of their dependencies, which must not get a '
+            'apps.yml has the permission actions: write, but neither deletes '
+            'entries of the caches nor only starts runs of workflows with gh '
+            'workflow run, the only jobs that need it. The jobs that build the '
+            'apps run the code of their dependencies, which must not get a '
             'token that can delete caches or start and cancel runs.',
           ),
           startsWith(
             'apps.yml, job android-start has the permission actions: write, '
-            'but deletes no entry of the caches,',
+            'but neither deletes entries of the caches',
           ),
           equals(
             'build.yml, job native-caches deletes entries of the caches with '
@@ -4334,6 +4527,59 @@ jobs:
           startsWith(
             'apps.yml gives its jobs the permissions of the workflow that '
             'calls it rather than contents: read alone:',
+          ),
+        ],
+      );
+    });
+
+    test(
+        'lets a job that only starts runs of workflows with gh workflow run '
+        'have the permission actions: write, and nothing else', () {
+      const retarget = r'''
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run build.yml --ref "$GITHUB_HEAD_REF"
+''';
+      final workflows = {'apps.yml': apps, 'build.yml': build};
+      expect(
+        nativeCacheWriterProblemsOf({...workflows, 'retarget.yml': retarget}),
+        isEmpty,
+      );
+      expect(
+        nativeCacheWriterProblemsOf({
+          ...workflows,
+          'retarget.yml': retarget.replaceFirst(
+            '      actions: write\n',
+            '      actions: write\n      contents: read\n',
+          ),
+        }),
+        [
+          equals(
+            'retarget.yml, job build starts runs of workflows with the '
+            'permissions {actions: write, contents: read}: give it actions: '
+            'write, and nothing else.',
+          ),
+        ],
+      );
+      // A job that checks out the repository may run the code of its
+      // dependencies.
+      expect(
+        nativeCacheWriterProblemsOf({
+          ...workflows,
+          'retarget.yml': retarget.replaceFirst(
+            '    steps:\n',
+            '    steps:\n      - uses: actions/checkout@v7\n',
+          ),
+        }),
+        [
+          startsWith(
+            'retarget.yml, job build has the permission actions: write, but '
+            'neither deletes entries of the caches nor only starts runs of '
+            'workflows',
           ),
         ],
       );
@@ -4510,6 +4756,177 @@ jobs:
         startsWith(
           'apps.yml, job build runs Gradle for Android from the step "Run the '
           'build of the CI of the app" on, but no step before it puts ',
+        ),
+      ]);
+    });
+  });
+
+  group('the apps as smf create makes them by default', () {
+    const nightly = r'''
+on:
+  schedule:
+    - cron: "37 23 * * *"
+jobs:
+  apps:
+    uses: ./.github/workflows/apps.yml
+    with:
+      every_combination: true
+      default_output: ${{ matrix.flutter == needs.versions.outputs.latest }}
+''';
+    const apps = r'''
+on:
+  workflow_call:
+    inputs:
+      default_output:
+        type: boolean
+        default: false
+jobs:
+  matrix:
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - name: Default
+        if: ${{ !cancelled() && inputs.default_output }}
+        run: |
+          tool=packages/smf_flutter_cli/tool/matrix.dart
+          dart run "$tool" --every-module --shard "$SHARD" --dart-fix "$RUNNER_TEMP/a"
+  android-start:
+    steps:
+      - name: Generate
+        run: dart run packages/smf_flutter_cli/tool/matrix.dart --create --app "$APP" "$RUNNER_TEMP/s" start_app
+      - name: Start
+        run: .github/scripts/each_app.sh "$RUNNER_TEMP/s" .github/scripts/start_app.sh android emulator-5554 240
+      - name: Generate by default
+        id: default_app
+        if: inputs.default_output
+        run: dart run packages/smf_flutter_cli/tool/matrix.dart --create --app "$APP" "$RUNNER_TEMP/d" default_app --dart-fix
+      - name: Start by default
+        if: steps.default_app.outcome == 'success'
+        run: .github/scripts/each_app.sh "$RUNNER_TEMP/d" .github/scripts/start_app.sh android emulator-5554 240
+  ios-start:
+    if: inputs.default_output
+    steps:
+      - name: Generate by default
+        run: dart run packages/smf_flutter_cli/tool/matrix.dart --create --app "$APP" "$RUNNER_TEMP/d" default_app --dart-fix
+      - name: Start by default
+        run: .github/scripts/each_app.sh "$RUNNER_TEMP/d" .github/scripts/start_app.sh ios "$SIMULATOR" 240
+''';
+
+    test(
+        'pass a nightly run that tests and starts the apps with every module '
+        'as smf create makes them by default with its latest Flutter', () {
+      expect(
+        defaultOutputProblemsOf({'nightly.yml': nightly, 'apps.yml': apps}),
+        isEmpty,
+      );
+    });
+
+    test('fail when no nightly run passes the input', () {
+      expect(
+        defaultOutputProblemsOf({
+          'nightly.yml': nightly.replaceAll(
+            RegExp('default_output: .*'),
+            'default_output: false',
+          ),
+          'apps.yml': apps,
+        }),
+        [startsWith('No workflow with a schedule passes default_output')],
+      );
+      // A workflow without a schedule, such as build.yml, does not count.
+      expect(
+        defaultOutputProblemsOf({
+          'build.yml': nightly.replaceAll('schedule', 'push'),
+          'apps.yml': apps,
+        }),
+        [startsWith('No workflow with a schedule passes default_output')],
+      );
+    });
+
+    test(
+        'fail when the workflow of the jobs with Flutter does not test or '
+        'start the apps with the full dart fix under the input', () {
+      String without(String text) =>
+          text.replaceAll(' --dart-fix', '').replaceAll(
+                RegExp(r'default_output:\n\s+type: boolean\n\s+default: false'),
+                'other: {}',
+              );
+
+      final missing = [
+        startsWith(
+          'apps.yml has no step under its input default_output that tests '
+          'the apps with every module',
+        ),
+        startsWith('apps.yml has no job that starts on android an app'),
+        startsWith('apps.yml has no job that starts on ios an app'),
+      ];
+      expect(defaultOutputProblemsOf({'nightly.yml': nightly}), [
+        equals(
+          'apps.yml, to which a nightly run passes default_output, is no '
+          'workflow of the repository.',
+        ),
+      ]);
+      expect(
+        defaultOutputProblemsOf({
+          'nightly.yml': nightly,
+          'apps.yml': without(apps),
+        }),
+        [
+          equals(
+            'apps.yml has no input default_output that is false by default, '
+            'for the runs that check the apps of the matrix alone.',
+          ),
+          ...missing,
+        ],
+      );
+      // Steps that are not under the input run in every run of the
+      // workflow, as with the pinned Flutter of build.yml.
+      expect(
+        defaultOutputProblemsOf({
+          'nightly.yml': nightly,
+          'apps.yml': apps
+              .replaceAll(
+                r'${{ !cancelled() && inputs.default_output }}',
+                'always()',
+              )
+              .replaceAll('if: inputs.default_output', 'if: true'),
+        }),
+        missing,
+      );
+      // --dart-fix where the tool does not take it: after the directory of a
+      // run, and before the directory of --create, where the tool refuses
+      // it rather than give it to smf create.
+      expect(
+        defaultOutputProblemsOf({
+          'nightly.yml': nightly,
+          'apps.yml': apps
+              .replaceAll(
+                r'--dart-fix "$RUNNER_TEMP/a"',
+                r'"$RUNNER_TEMP/a" --dart-fix',
+              )
+              .replaceAll(
+                r'--create --app "$APP" "$RUNNER_TEMP/d" default_app --dart-fix',
+                r'--create --dart-fix --app "$APP" "$RUNNER_TEMP/d" default_app',
+              ),
+        }),
+        missing,
+      );
+    });
+
+    test(
+        'read --dart-fix of a run of a matrix tool as an option, not as its '
+        'directory', () {
+      final text = workflow(r'''
+      - name: Default
+        run: dart run packages/smf_flutter_cli/tool/matrix.dart --every-module --app "${{ matrix.app }}" --dart-fix "$RUNNER_TEMP/a"
+      - name: Whole
+        run: dart run packages/smf_flutter_cli/tool/matrix.dart --dart-fix --every-module "$RUNNER_TEMP/a"
+''');
+      expect(problemsOf(text, file: 'apps.yml'), isEmpty);
+      expect(planProblemsOf(text, file: 'apps.yml'), [
+        contains('step "Default" takes --app'),
+        contains(
+          'step "Whole" checks every app with every module of a selection',
         ),
       ]);
     });
@@ -5244,6 +5661,28 @@ jobs:
       steps[commands]['run'],
       contains(r"${{ strategy.job-index == 0 && '--build' || '' }}"),
     );
+  });
+
+  test(
+      'the nightly run with its latest Flutter tests and starts the apps with '
+      'every module as smf create makes them by default, with the full dart '
+      'fix', () {
+    final root = repositoryRoot();
+    final workflows = {
+      for (final entity in Directory('$root/.github/workflows').listSync())
+        if (entity is File && RegExp(r'\.ya?ml$').hasMatch(entity.path))
+          entity.uri.pathSegments.last: entity.readAsStringSync(),
+    };
+
+    expect(defaultOutputProblemsOf(workflows), isEmpty);
+    // Only with its latest Flutter, with which it checks the broken
+    // providers, so that the apps cost minutes of the nightly run and not
+    // hours: the fixes of an older release mostly stay in the newer ones.
+    final nightly = switch (loadYaml(workflows['nightly.yml']!)) {
+      {'jobs': {'apps': {'with': final YamlMap inputs}}} => inputs,
+      _ => throw StateError('nightly.yml has no job apps with inputs.'),
+    };
+    expect(nightly[defaultOutputInput], nightly['broken_providers']);
   });
 
   test(

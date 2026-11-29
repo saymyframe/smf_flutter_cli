@@ -3,12 +3,15 @@
 /// they make in memory. `DartOnlyApp` writes the files of a rendered app
 /// that need only the Dart SDK as a package, so that a test compiles them as
 /// a release build does, or runs them. `ModulePackage` checks what the
-/// package of a module imports and depends on, `roleClassNameProblems` that
-/// the code of packages of modules takes the names of the classes of roles
-/// from the roles, and `roleNoteProblems` that what the template of a role
-/// says in a socket of notes names nothing of the modules that provide the
-/// roles, and `flutterDeprecationProblems` that a rendered app ignores what
-/// Flutter 3.50 deprecates of its material and cupertino libraries.
+/// package of a module imports and depends on,
+/// `modulePackageDependencyProblems` that the packages of the modules of a
+/// registry depend on the packages of other modules only as their modules
+/// do, `roleClassNameProblems` that the code of packages of modules takes
+/// the names of the classes of roles from the roles, and `roleNoteProblems`
+/// that what the template of a role says in a socket of notes names nothing
+/// of the modules that provide the roles, and `flutterDeprecationProblems`
+/// that a rendered app ignores what Flutter 3.50 deprecates of its material
+/// and cupertino libraries.
 ///
 /// It runs without `package:test`, so both the tests of this package and the
 /// contract tests of the CLI can use it.

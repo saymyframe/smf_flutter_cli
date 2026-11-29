@@ -1139,6 +1139,15 @@ void main() {
       const MatrixApp('home', [ModuleId('home')]).createArguments('a', '/b'),
       isNot(contains(startsWith('--allow-warning'))),
     );
+    // As smf create makes an app by default, with the full dart fix, and
+    // otherwise the same.
+    expect(
+      app.createArguments('app_1', '/apps', dartFix: true),
+      [
+        for (final argument in app.createArguments('app_1', '/apps'))
+          if (argument != '--no-dart-fix') argument,
+      ],
+    );
   });
 
   group('the apps of the other values of a mode option of a role', () {
@@ -1678,6 +1687,30 @@ import 'package:{{app_name}}/core/crash_reporting/crash_reporter.dart'
       });
     }
 
+    test(
+        'also through a conditional import whose configuration names its '
+        'file', () async {
+      expect(
+        await usesIn({
+          'test/a_test.dart': """
+import 'stub.dart'
+    if (dart.library.io) 'package:{{app_name}}/core/crash_reporting/crash_reporter.dart'
+    as role;
+
+void main() {
+  role.createCrashReporter();
+}
+""",
+        }),
+        [
+          {
+            'use': 'test/a_test.dart: createCrashReporter() of $path',
+            'role': 'crash_reporting',
+          },
+        ],
+      );
+    });
+
     test('but no use of a function of the same name from another file',
         () async {
       expect(
@@ -2007,6 +2040,7 @@ Type type() => Types;
       bool everyModule = false,
       EveryModuleSelection everyModuleApps = EveryModuleCombinations.all,
       MatrixEnv? env,
+      bool dartFix = false,
     }) =>
         runMatrix(
           modules,
@@ -2016,6 +2050,7 @@ Type type() => Types;
             only: only,
             everyModule: everyModule,
             everyModuleApps: everyModuleApps,
+            dartFix: dartFix,
           ),
           env: env,
           commands: MatrixCommands(
@@ -2056,6 +2091,20 @@ Type type() => Types;
         'Analyzed /apps/app_1',
         '\n1 apps generated in /apps.',
       ]);
+    });
+
+    test(
+        'generates each app without the full dart fix, to check the '
+        'generated code as it is, and with it when told, as smf create makes '
+        'an app by default', () async {
+      expect(await run(), 0);
+      expect(created.single, contains('--no-dart-fix'));
+
+      created.clear();
+      expect(await run(dartFix: true), 0);
+      expect(created.single.take(2), ['create', 'app_1']);
+      expect(created.single, isNot(contains('--no-dart-fix')));
+      expect(created.single, isNot(contains('--dart-fix')));
     });
 
     test(

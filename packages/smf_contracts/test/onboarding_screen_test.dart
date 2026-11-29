@@ -2053,6 +2053,9 @@ void main() {
         'step.title(context)',
         'build',
         'Navigator.of(context, rootNavigator: true)',
+        // The name of a page route that a step shows, under which the
+        // listeners of the screen of the router hear of it.
+        "RouteSettings(name: 'my_feature.offer')",
       });
     });
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
 import 'package:smf_contracts/core.dart';
 import 'package:smf_flutter_cli/smf_flutter_cli.dart';
 import 'package:test/test.dart';
@@ -81,6 +82,7 @@ void main() {
   Future<List<String>> quitting(
     List<ProcessSignal> sent, {
     bool forwarding = false,
+    void Function()? asking,
   }) async {
     final events = <String>[];
     final stream = StreamController<ProcessSignal>();
@@ -97,6 +99,9 @@ void main() {
     final done = Completer<void>();
     if (forwarding) {
       unawaited(quitting.whileForwarding(() => done.future));
+    }
+    if (asking != null) {
+      unawaited(quitting.whileAsking(asking, () => done.future));
     }
     sent.forEach(stream.add);
     await pumpEventQueue();
@@ -137,6 +142,50 @@ void main() {
     );
   });
 
+  test('a run that quits during a question gives the terminal back first',
+      () async {
+    final events = <String>[];
+
+    expect(
+      await quitting(
+        [ProcessSignal.sigterm, ProcessSignal.sigterm],
+        asking: () => events.add('leave'),
+      ),
+      ['restore', 'exit 130'],
+    );
+    expect(events, ['leave']);
+    // A terminal that is gone keeps no run from quitting.
+    expect(
+      await quitting(
+        [ProcessSignal.sigterm, ProcessSignal.sigterm],
+        asking: () => throw StateError('The terminal is gone.'),
+      ),
+      ['restore', 'exit 130'],
+    );
+  });
+
+  test('a question that ended is not left when the run quits', () async {
+    final events = <String>[];
+    final stream = StreamController<ProcessSignal>();
+    late Interruption quitting;
+    runZonedGuarded(
+      () => quitting = Interruption(
+        signals: stream.stream,
+        exit: (code) => throw _Exited(code),
+      )..listen(),
+      (error, _) => events.add('exit ${(error as _Exited).code}'),
+    );
+    await quitting.whileAsking(() => events.add('leave'), () async {});
+
+    stream
+      ..add(ProcessSignal.sigterm)
+      ..add(ProcessSignal.sigterm);
+    await pumpEventQueue();
+
+    expect(events, ['exit 130']);
+    await stream.close();
+  });
+
   test('SIGTERM stops the run like Ctrl-C', () async {
     expect(await quitting([ProcessSignal.sigterm]), isEmpty);
     expect(
@@ -167,6 +216,129 @@ void main() {
       forwarding: true,
     );
     expect(events, ['restore', 'exit 130']);
+  });
+
+  test(
+      'quitting at once stops the commands that still run, the one that '
+      'owns the terminal too, before it restores the terminal', () async {
+    final events = <String>[];
+    final stream = StreamController<ProcessSignal>();
+    final process = _Process();
+    late Interruption quitting;
+    runZonedGuarded(
+      () => quitting = Interruption(
+        signals: stream.stream,
+        exit: (code) => throw _Exited(code),
+        beforeQuit: () => events.add('restore, ${process.kills.length} kill'),
+      )..listen(),
+      (error, _) => events.add('exit ${(error as _Exited).code}'),
+    );
+    final done = Completer<void>();
+    unawaited(
+      quitting.whileForwarding(() async {
+        quitting.track(process);
+        await done.future;
+      }),
+    );
+    for (var press = 0; press < Interruption.forwardedToQuit; press++) {
+      stream.add(ProcessSignal.sigint);
+    }
+    await pumpEventQueue();
+
+    expect(events, ['restore, 1 kill', 'exit 130']);
+    expect(process.kills, [ProcessSignal.sigterm]);
+    done.complete();
+    await quitting.close();
+    await stream.close();
+  });
+
+  group('quitting at once', () {
+    late Directory root;
+    late List<Directory> watched;
+    late List<String> events;
+    late StreamController<ProcessSignal> stream;
+    late Interruption quitting;
+
+    Directory made(String name) =>
+        Directory(p.join(root.path, name))..createSync();
+
+    setUp(() {
+      root = Directory.systemTemp.createTempSync('smf_quit_');
+      watched = [];
+      events = [];
+      stream = StreamController<ProcessSignal>();
+      String left() => [
+            for (final directory in watched)
+              if (directory.existsSync()) p.basename(directory.path),
+          ].join(' ');
+      runZonedGuarded(
+        () => quitting = Interruption(
+          signals: stream.stream,
+          exit: (code) {
+            events.add('exit $code, left: ${left()}');
+            throw _Exited(code);
+          },
+          beforeQuit: () => events.add('restore, left: ${left()}'),
+        )..listen(),
+        (error, _) => expect(error, isA<_Exited>()),
+      );
+    });
+
+    tearDown(() async {
+      await quitting.close();
+      await stream.close();
+      root.deleteSync(recursive: true);
+    });
+
+    Future<void> quit() async {
+      stream
+        ..add(ProcessSignal.sigint)
+        ..add(ProcessSignal.sigint);
+      await pumpEventQueue();
+    }
+
+    test(
+        'deletes the temporary directories of the run that are still there, '
+        'once the terminal is restored', () async {
+      final app = made('smf_create_1');
+      File(p.join(app.path, 'pubspec.yaml')).writeAsStringSync('name: a\n');
+      final files = made('smf_1');
+      final deleted = made('smf_create_2')..deleteSync();
+      watched.addAll([app, files]);
+      quitting
+        ..deleteOnQuit(app)
+        ..deleteOnQuit(deleted)
+        ..deleteOnQuit(files);
+
+      await quit();
+
+      expect(events, [
+        'restore, left: smf_create_1 smf_1',
+        'exit 130, left: ',
+      ]);
+    });
+
+    test(
+        'tries again while the run deletes a directory too, and exits anyway '
+        'when it cannot delete one', () async {
+      final racing = _Failing(failures: 1);
+      final stuck = _Failing(failures: 1 << 30);
+      final app = made('smf_create_1');
+      watched.add(app);
+      quitting
+        ..deleteOnQuit(racing)
+        ..deleteOnQuit(stuck)
+        ..deleteOnQuit(app);
+      final clock = Stopwatch()..start();
+
+      await quit();
+
+      expect(events, ['restore, left: smf_create_1', 'exit 130, left: ']);
+      expect(racing.existsSync(), isFalse, reason: 'the second try deletes it');
+      expect(stuck.existsSync(), isTrue);
+      expect(clock.elapsed, greaterThanOrEqualTo(Interruption.deleteWait));
+      expect(clock.elapsed, lessThan(Interruption.deleteWait * 3));
+    });
   });
 
   test('a command that started after Ctrl-C is stopped at once', () async {
@@ -213,4 +385,31 @@ void main() {
     expect(signals.hasListener, isFalse);
     await interruption.close();
   });
+}
+
+/// A temporary directory whose deletion fails [failures] times, as when the
+/// run deletes it at the same time, or a command still holds a file in it.
+final class _Failing implements Directory {
+  _Failing({required this.failures});
+
+  final int failures;
+  int attempts = 0;
+  var _deleted = false;
+
+  @override
+  String get path => 'smf_failing';
+
+  @override
+  bool existsSync() => !_deleted;
+
+  @override
+  void deleteSync({bool recursive = false}) {
+    if (++attempts <= failures) {
+      throw const FileSystemException('Directory not empty', 'smf_failing');
+    }
+    _deleted = true;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

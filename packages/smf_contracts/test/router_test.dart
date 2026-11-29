@@ -2702,8 +2702,9 @@ class DetailsScreen extends StatelessWidget {
           memberAccesses: accesses,
         );
 
-    test('is the last structural rule of the role', () {
-      final rule = routerRole.structuralRules.last;
+    test('is the structural rule of the role before the last one', () {
+      final rules = routerRole.structuralRules;
+      final rule = rules[rules.length - 2];
 
       expect(rule.id, 'router.destinations_shown');
       expect(
@@ -2806,6 +2807,110 @@ class DetailsScreen extends StatelessWidget {
         ),
         isEmpty,
       );
+    });
+  });
+
+  group('the structural rule router.page_route_names', () {
+    const feature = ModuleOrigin(ModuleId('home'));
+    const provider = ModuleOrigin(ModuleId('navigator'));
+
+    /// The issues of the rule for a file at [path] of [owner] that creates
+    /// [invocations].
+    List<SmfIssue> check(
+      List<IndexedInvocation> invocations, {
+      ContributionOrigin owner = feature,
+      String path = 'lib/features/home/step.dart',
+    }) =>
+        [
+          for (final issue in routerRole.checkStructure(
+            StructuralRuleRequest(
+              hook: RoleHookRequest(
+                data: _data,
+                presentRoles: {routerRole},
+                context: testContext,
+              ),
+              files: {
+                path: DartFileIndex(path: path, invocations: invocations),
+              },
+              owners: {path: owner},
+              modules: [
+                ModuleDescriptor(
+                  id: feature.module,
+                  description: 'Home',
+                  kind: ModuleKinds.feature,
+                ),
+                ModuleDescriptor(
+                  id: provider.module,
+                  description: 'Navigator',
+                  kind: ModuleKinds.infrastructure,
+                  providers: const [RoleProvider.plain(routerRole)],
+                ),
+              ],
+            ),
+          ))
+            if (issue.message.contains('without settings')) issue,
+        ];
+
+    test('is the last structural rule of the role', () {
+      final rule = routerRole.structuralRules.last;
+
+      expect(rule.id, 'router.page_route_names');
+      expect(
+        rule.description,
+        'Every page route of Flutter that the code in lib/ of a module or of '
+        'the template of a role creates, a MaterialPageRoute, a '
+        'CupertinoPageRoute or a PageRouteBuilder, has settings, so that, '
+        'shown with a name on the navigator at the root of the app, it is a '
+        'screen that the listeners of the screen hear of. The pages of a '
+        'provider of the role are its own.',
+      );
+    });
+
+    test('reports each page route of Flutter without settings', () {
+      final issues = check(const [
+        IndexedInvocation('MaterialPageRoute', namedArguments: ['builder']),
+        IndexedInvocation('CupertinoPageRoute', namedArguments: ['builder']),
+        IndexedInvocation('PageRouteBuilder', namedArguments: ['pageBuilder']),
+      ]);
+
+      expect(issues, hasLength(3));
+      expect(
+        issues.first.message,
+        'lib/features/home/step.dart creates a MaterialPageRoute without '
+        'settings, so the listeners of the screen of the router, such as '
+        'analytics, never hear of the screen that it shows.',
+      );
+      expect(issues.first.origin, feature);
+      expect(issues.first.path, 'lib/features/home/step.dart');
+    });
+
+    test('takes a page route with settings, and other routes', () {
+      expect(
+        check(const [
+          IndexedInvocation(
+            'MaterialPageRoute',
+            namedArguments: ['settings', 'builder'],
+          ),
+          IndexedInvocation('DialogRoute', namedArguments: ['builder']),
+          IndexedInvocation('MaterialPageRoute', target: 'other'),
+        ]),
+        isEmpty,
+      );
+    });
+
+    test('checks the templates of roles, and not the router or tests', () {
+      const route = IndexedInvocation('MaterialPageRoute');
+      expect(
+        check(const [route], owner: const RoleTemplateOrigin(layoutRole)),
+        hasLength(1),
+      );
+      expect(check(const [route], owner: provider), isEmpty);
+      expect(
+        check(const [route], owner: const ModuleOrigin(ModuleId('unknown'))),
+        hasLength(1),
+      );
+      expect(check(const [route], path: 'test/step_test.dart'), isEmpty);
+      expect(check(const [route], owner: const PipelineOrigin()), isEmpty);
     });
   });
 }

@@ -1,11 +1,14 @@
+import 'package:file/file.dart';
 import 'package:smf_contracts/core.dart';
 import 'package:smf_pipeline/src/collector.dart';
 import 'package:smf_pipeline/src/environment.dart';
 import 'package:smf_pipeline/src/errors.dart';
+import 'package:smf_pipeline/src/identity.dart';
 import 'package:smf_pipeline/src/order.dart';
 import 'package:smf_pipeline/src/preflight.dart';
 import 'package:smf_pipeline/src/shell.dart';
 import 'package:smf_pipeline/src/steps.dart';
+import 'package:yaml/yaml.dart';
 
 /// A post-generation step that did not run or did not succeed, with the
 /// command to run later, and the notice of the step, if it has one.
@@ -117,7 +120,9 @@ const importCleanupCodes = [
 ///
 /// Throws a [GenerationFailedException] when `pub get`, code generation or
 /// a step that is not skippable fails or cannot run, unless it continues a
-/// step that is not done, and an
+/// step that is not done, an [SmfUsageException] when `pub get` fails since
+/// the app depends on a package of its own name, which the app cannot have
+/// (see [AppNames.dependedOn]), and an
 /// [SmfCancelledException] when the user cancels the run. `dart fix` and
 /// `dart format` only warn when they fail, since the app is complete
 /// without them.
@@ -131,11 +136,19 @@ Future<List<SkippedStep>> runPostGen({
 }) async {
   final commands = _Commands(environment, directory);
 
-  await commands.require(
+  const getPackages = ['pub', 'get'];
+  final packages = await commands.run(
     'Getting the packages of the app',
     const ToolRef('flutter'),
-    const ['pub', 'get'],
+    getPackages,
   );
+  if (packages != null) {
+    throw await _namedLikeDependency(environment, directory, packages.detail) ??
+        GenerationFailedException(
+          '${commands.display(const ToolRef('flutter'), getPackages)} '
+          'failed: ${packages.detail}',
+        );
+  }
   if (codegen.isNotEmpty) {
     await commands.require(
       'Generating code with build_runner',
@@ -197,6 +210,49 @@ Future<List<SkippedStep>> runPostGen({
     const ['format', '.'],
   );
   return moduleSteps.skipped;
+}
+
+/// The usage error of the app in [directory], whose `pub get` failed with
+/// [output], if it failed since the app depends on a package of its own
+/// name, or `null`.
+///
+/// Pub ends such a failure with a line such as `So, because clock is
+/// 1.0.0+1, version solving failed.`, which may have more between
+/// `because` and the name of the app, and names the dependency of the app
+/// that brings the package as in `Because clock depends on flutter_test`.
+/// The name of the app is the one of its `pubspec.yaml`, which pub read.
+Future<SmfUsageException?> _namedLikeDependency(
+  PipelineEnvironment environment,
+  String directory,
+  String output,
+) async {
+  final fileSystem = environment.fileSystem;
+  final String app;
+  try {
+    final yaml = loadYaml(
+      await fileSystem
+          .file(fileSystem.path.join(directory, 'pubspec.yaml'))
+          .readAsString(),
+    );
+    if (yaml case {'name': final String name}) {
+      app = name;
+    } else {
+      return null;
+    }
+  } on FileSystemException {
+    return null;
+  } on YamlException {
+    return null;
+  }
+  final name = RegExp.escape(app);
+  if (!RegExp('\\b$name is [^\\s,]+, version solving failed')
+      .hasMatch(output)) {
+    return null;
+  }
+  final through = RegExp('[Bb]ecause $name depends on ([a-z][a-z0-9_]*)')
+      .firstMatch(output)
+      ?.group(1);
+  return AppNames.dependedOn(app, through: through);
 }
 
 /// Runs the post-generation steps of the modules, each with the steps that

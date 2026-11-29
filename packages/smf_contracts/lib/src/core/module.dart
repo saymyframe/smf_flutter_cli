@@ -24,6 +24,21 @@ abstract base class SmfModule {
   /// [Contribution.whenChosen], and what depends on the provider of a role
   /// goes into [Variants].
   List<Contribution> contribute(ModuleContext context) => const [];
+
+  /// The problems that keep the module from working in the app described by
+  /// [context], such as ids of the app that a tool of the module refuses.
+  ///
+  /// The pipeline reports each as an error of the module when it validates
+  /// the app, before anything is checked on the machine or rendered: lenient
+  /// mode leaves the module out, `--strict` stops, and `--explain` shows it.
+  /// The module keeps its contributions while the pipeline validates the
+  /// app, so a module that builds on them, such as one that continues a step
+  /// of the module, has no problem of its own there.
+  ///
+  /// It must not branch on anything but [context], as [contribute]. A
+  /// problem that depends on other roles or modules belongs to the rules of
+  /// a role instead, since a module knows nothing of them.
+  List<SmfIssue> validate(ModuleContext context) => const [];
 }
 
 /// What a module is and how it relates to other modules and roles.

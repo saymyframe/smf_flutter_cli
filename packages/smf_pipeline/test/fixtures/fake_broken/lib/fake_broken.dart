@@ -79,14 +79,21 @@ final class BrokenModule extends SmfModule {
     RouterRole.appRouterFactoryFile,
     [
       (
-        '  /// The page on top, as the listeners of the screen last heard of '
-            'it, or\n'
-            '  /// `null` before the first screen; see [_top].\n'
-            '  (int, AppLocation?)? _shown;\n'
+        '  /// The screen as the listeners of the screen last heard of it, '
+            'or `null`\n'
+            '  /// before the first screen: the page on top (see [_top]), or '
+            'a page route\n'
+            '  /// with a name that code shows over the pages of the root '
+            'navigator.\n'
+            '  Object? _shown;\n'
             '\n',
         '',
       ),
-      ('    if (top == _shown) return;\n    _shown = top;\n', ''),
+      (
+        '    if ((named ?? top) == _shown) return;\n'
+            '    _shown = named ?? top;\n',
+        '',
+      ),
     ],
   );
 
@@ -117,7 +124,24 @@ final class BrokenModule extends SmfModule {
 
   /// How a router calls a listener of the screen.
   static const _callsListener =
-      "      listener(location?.routeName, location?.path ?? '/');\n";
+      "      listener(route, location?.path ?? '/');\n";
+
+  /// The fake router that gives its root navigator only the observers of
+  /// the factories, so it never sees a page route with a name that code
+  /// shows there past the router: the listeners of the screen never hear of
+  /// such a screen, such as the screen of a step of the onboarding.
+  static const routerHearingNoRoutesPastIt = BrokenModule._(
+    FakeRouterModule(),
+    ModuleId('broken_router_hears_no_routes_past_it'),
+    'A plain navigator deaf to the named routes past it (fixture)',
+    RouterRole.appRouterFactoryFile,
+    [
+      (
+        '    ..._newObservers(),\n    _rootRoutes,\n',
+        '    ..._newObservers(),\n',
+      ),
+    ],
+  );
 
   /// The fake router that pushes a location in the main navigation over a
   /// page shown over the main navigation, rather than refusing it with a

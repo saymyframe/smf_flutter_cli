@@ -339,6 +339,44 @@ void main() {
     expect(host.fileSystem.directory('/work/my_app').existsSync(), isFalse);
   });
 
+  test(
+      'an app named like a package that it depends on stops with the usage '
+      'error and leaves nothing behind', () async {
+    final temporary = host.fileSystem.systemTempDirectory;
+    final before = temporary.listSafely().length;
+    runner.onRun = (call) => const SmfProcessResult(
+          exitCode: 1,
+          stdout: 'Resolving dependencies...\n',
+          stderr: 'Because image depends on flutter_launcher_icons ^0.14.4 '
+              'which depends on image ^4.2.0, image ^4.2.0 is required.\n'
+              'So, because image is 1.0.0+1, version solving failed.\n'
+              'Failed to update packages.\n',
+        );
+
+    await expectLater(
+      pipeline(modulesWith()).run(
+        const CreateRequest(
+          appName: 'image',
+          outputDirectory: '/work',
+          modules: [ModuleId('extra')],
+          skipExternalSetup: true,
+        ),
+      ),
+      throwsA(
+        isA<SmfUsageException>().having(
+          (e) => e.message,
+          'message',
+          '"image" cannot name an app, because the app depends on the '
+              'package image through flutter_launcher_icons.',
+        ),
+      ),
+    );
+    // A run with another name generates the app again.
+    expect(temporary.listSafely(), hasLength(before));
+    expect(host.fileSystem.directory('/work/image').existsSync(), isFalse);
+    expect(host.logger.warnings, isEmpty);
+  });
+
   test('a run the user cancels leaves nothing behind', () async {
     host.fileSystem.directory('/work/my_app/old').createSync(recursive: true);
     final temporary = host.fileSystem.systemTempDirectory;
@@ -504,6 +542,44 @@ void main() {
       startsWith('The temporary directory ${temporaryOf(runner.calls.first)} '
           'could not be deleted: FileSystemException: Permission denied'),
     );
+  });
+
+  test(
+      'a directory of the app that cannot be written stops the run before '
+      'anything runs', () async {
+    // As -o /projects does on macOS, whose / is read-only.
+    host.fileSystem.directory('/ro').createSync();
+    host.hostFileSystem = FaultyFileSystem(
+      host.fileSystem,
+      readOnly: (path) => path == '/ro' || path.startsWith('/ro/'),
+    );
+    final temporary = host.fileSystem.systemTempDirectory;
+    final before = temporary.listSafely().length;
+
+    for (final explain in [false, true]) {
+      await expectLater(
+        pipeline(modulesWith()).run(
+          CreateRequest(
+            appName: 'my_app',
+            outputDirectory: '/ro/projects',
+            modules: const [ModuleId('extra')],
+            explain: explain,
+            skipExternalSetup: true,
+          ),
+        ),
+        throwsA(
+          isA<SmfUsageException>().having(
+            (e) => e.message,
+            'message',
+            'Cannot create the app at /ro/projects/my_app, because /ro '
+                'cannot be written: Read-only file system.',
+          ),
+        ),
+      );
+    }
+    expect(runner.calls, isEmpty);
+    expect(temporary.listSafely(), hasLength(before));
+    expect(host.fileSystem.directory('/ro').listSync(), isEmpty);
   });
 
   test('--explain generates nothing', () async {

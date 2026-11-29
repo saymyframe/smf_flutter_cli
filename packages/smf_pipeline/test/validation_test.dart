@@ -31,6 +31,37 @@ final class _ThrowingProvider extends RoleProvider<String> {
 
 String _asIs(String value) => value;
 
+/// A module that finds [problems] in every app, or throws [thrown], with
+/// [contributions], such as the module `core` of the steps below.
+final class _Validating extends SmfModule {
+  _Validating(
+    String id, {
+    this.problems = const [],
+    this.thrown,
+    this.contributions = const [],
+  }) : descriptor = ModuleDescriptor(
+          id: ModuleId(id),
+          description: 'The module $id',
+          kind: plainKind,
+        );
+
+  @override
+  final ModuleDescriptor descriptor;
+
+  final List<SmfIssue> problems;
+  final Error? thrown;
+  final List<Contribution> contributions;
+
+  @override
+  List<Contribution> contribute(ModuleContext context) => contributions;
+
+  @override
+  List<SmfIssue> validate(ModuleContext context) {
+    if (thrown case final thrown?) throw thrown;
+    return problems;
+  }
+}
+
 /// The tag of the minimum iOS version.
 const _ios = '{{{smf_app_entry__ios_deployment_target}}}';
 
@@ -370,6 +401,56 @@ void main() {
       expect(_messages(result), [
         'home: The family role has no socket family.other.home.',
       ]);
+    });
+
+    test(
+        'socket families accept a member whose key ends like the end of a '
+        'tag', () {
+      final families = <SocketFamily<Object?, SocketKind>>[];
+      final shelf = TestRole<NoDsl>('shelf', socketFamilies: families);
+      final wrappers = SocketFamily<String, WrapperSocket>.role(
+        shelf,
+        'wrappers',
+        const WrapperSocket(),
+        keyOf: (key) => [key],
+      );
+      final versions = SocketFamily<String, ValueSocket<String>>.role(
+        shelf,
+        'versions',
+        const ValueSocket.places(
+          policy: MaxPolicy(),
+          places: {'library': _asIs},
+        ),
+        keyOf: (key) => [key],
+      );
+      families.addAll([wrappers, versions]);
+      final result = _validate([
+        entry,
+        TestModule(
+          'drawer',
+          uses: {shelf},
+          contributions: [
+            BrickContribution(
+              bundle(
+                'drawer',
+                files: {
+                  'lib/drawer.dart':
+                      '{{{smf_shelf__wrappers__drawer_open_open}}}\n'
+                          '{{{smf_shelf__wrappers__drawer_open_close}}}\n'
+                          '{{{smf_shelf__versions__drawer_library_library}}}\n',
+                },
+              ),
+            ),
+            SocketContribution.wrap(
+              wrappers('drawer_open'),
+              const Fragment.wrap('W(', ')'),
+            ),
+            versions('drawer_library').value('1.0.0'),
+          ],
+        ),
+      ]);
+
+      expect(_messages(result), isEmpty);
     });
 
     test('a role template may use the sockets of its visible roles', () {
@@ -1173,6 +1254,67 @@ void main() {
       equals('other: The step x of other needs the preflight check "tool", '
           'which other does not have.'),
     ]);
+  });
+
+  group('the problems that a module finds in the app', () {
+    test('are errors of the module, whatever they say of themselves', () {
+      final result = _validate([
+        entry,
+        _Validating(
+          'core',
+          problems: const [
+            SmfIssue('The org is refused.', hint: 'Use another.'),
+            SmfIssue.warning(
+              'The name is long.',
+              code: 'other.long',
+              origin: ModuleOrigin(ModuleId('other')),
+              path: 'README.md',
+            ),
+          ],
+        ),
+      ]);
+
+      expect(result.issues.map((issue) => '$issue'), [
+        'error [core]: The org is refused. (Use another.)',
+        'error [core] README.md: The name is long.',
+      ]);
+    });
+
+    test('are an error of the module when its hook throws', () {
+      final result = _validate([
+        entry,
+        _Validating('core', thrown: StateError('boom')),
+      ]);
+
+      expect(_messages(result), [
+        'core: core failed to validate the app: Bad state: boom',
+      ]);
+    });
+
+    test(
+        'leave its contributions to the app, so that a module that builds on '
+        'them has no problem of its own', () {
+      const configure = PostGenStepId(ModuleId('core'), 'configure');
+      final result = _validate([
+        entry,
+        _Validating(
+          'core',
+          problems: const [SmfIssue('The org is refused.')],
+          contributions: const [
+            PostGenStep(ToolRef('configure'), [], id: configure),
+          ],
+        ),
+        TestModule(
+          'crash',
+          dependsOn: {'core'},
+          contributions: const [
+            PostGenStep(ToolRef('fix'), [], followUpOf: configure),
+          ],
+        ),
+      ]);
+
+      expect(_messages(result), ['core: The org is refused.']);
+    });
   });
 
   group('steps that continue other steps', () {

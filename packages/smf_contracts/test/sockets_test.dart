@@ -262,7 +262,32 @@ void main() {
     });
 
     test('recognizes the tag of each place of a member for one value', () {
-      // The name of one place ends like that of the other.
+      final versions = SocketFamily<String, ValueSocket<String>>.role(
+        role,
+        'versions',
+        const ValueSocket.places(
+          policy: MaxPolicy(),
+          places: {'enabled': _renderSwitch, 'library': _renderLibrary},
+        ),
+        keyOf: (module) => [module],
+      );
+
+      expect(versions.problems(), isEmpty);
+      // A key may end like a place.
+      for (final key in ['home', 'home_library', 'home_enabled']) {
+        for (final tag in versions(key).tags) {
+          expect(versions.memberOfTag(tag), versions(key), reason: tag);
+        }
+      }
+      expect(versions('home').tags, [
+        'smf_router__versions__home_enabled',
+        'smf_router__versions__home_library',
+      ]);
+    });
+
+    test(
+        'reports places of a value of which one ends with an underscore and '
+        'the name of another, since two members would share a tag', () {
       final versions = SocketFamily<String, ValueSocket<String>>.role(
         role,
         'versions',
@@ -273,17 +298,75 @@ void main() {
         keyOf: (module) => [module],
       );
 
-      for (final place in ['library', 'test_library']) {
-        expect(
-          versions.memberOfTag('smf_router__versions__home_$place'),
-          versions('home'),
-          reason: place,
-        );
-      }
-      expect(versions('home').tags, [
-        'smf_router__versions__home_library',
-        'smf_router__versions__home_test_library',
+      expect(
+        versions('x_test').tags,
+        contains('smf_router__versions__x_test_library'),
+      );
+      expect(
+        versions('x').tags,
+        contains('smf_router__versions__x_test_library'),
+      );
+      expect(versions.problems(), [
+        equals(
+          'The socket family router.versions ends the tags of its members '
+          'with _test_library and with _library, so the members <key> and '
+          '<key>_test would share the tag '
+          'smf_router__versions__<key>_test_library.',
+        ),
       ]);
+    });
+
+    test(
+        'reports the ends of the tags of its members exactly when two '
+        'members would share a tag', () {
+      final kinds = <String, SocketKind>{
+        'code': const CodeSocket(),
+        'wrapper': const WrapperSocket(),
+        'value': const ValueSocket(policy: MaxPolicy(), renderer: _renderValue),
+        'places': desugaring.kind,
+        'places that start alike': const ValueSocket.places(
+          policy: MaxPolicy(),
+          places: {'library': _renderLibrary, 'library_test': _renderLibrary},
+        ),
+        'places that end alike': const ValueSocket.places(
+          policy: MaxPolicy(),
+          places: {'key': _renderLibrary, 'api_key': _renderLibrary},
+        ),
+      };
+      for (final MapEntry(key: name, value: kind) in kinds.entries) {
+        final items = SocketFamily<String, SocketKind>.role(
+          role,
+          'items',
+          kind,
+          keyOf: (key) => [key],
+        );
+        // x, and x followed by the words that follow its key in one of its
+        // tags, such as x_test and x_test_library for _test_library.
+        final keys = {'x'};
+        for (final tag in items('x').tags) {
+          final words = tag.substring(items('x').tag.length).split('_')
+            ..removeAt(0);
+          for (var count = 1; count <= words.length; count++) {
+            keys.add(['x', ...words.take(count)].join('_'));
+          }
+        }
+        final owners = <String, SocketRef>{};
+        var shared = false;
+        for (final key in keys) {
+          for (final tag in items(key).tags) {
+            if (owners.putIfAbsent(tag, () => items(key)) != items(key)) {
+              shared = true;
+            }
+          }
+        }
+        expect(items.problems().isNotEmpty, shared, reason: name);
+        if (shared) continue;
+        for (final key in keys) {
+          for (final tag in items(key).tags) {
+            expect(items.memberOfTag(tag), items(key), reason: '$name: $tag');
+          }
+        }
+      }
     });
 
     test(

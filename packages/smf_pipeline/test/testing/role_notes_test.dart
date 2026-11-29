@@ -676,6 +676,27 @@ void main() {
       );
     });
 
+    test(
+        'is taken for a name of a package that a configuration of a '
+        'conditional import names', () {
+      expect(
+        problemsOf(
+          'The router keeps a `NavState`.',
+          files: [
+            file(
+              'lib/core/nav/platform.dart',
+              ofNav,
+              "import 'dart:async' "
+                  "if (dart.library.io) 'package:nav_kit/nav_kit.dart';\n"
+                  'final state = NavState();\n',
+            ),
+          ],
+          dependencies: dependencies,
+        ),
+        [ofKit('NavState')],
+      );
+    });
+
     test('is named with the first of the things from outside', () {
       expect(
         problemsOf(

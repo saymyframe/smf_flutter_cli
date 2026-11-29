@@ -12,6 +12,8 @@ Create account leads to the sign-up at `/sign_in/sign_up`, with the same two fie
 
 Forgot password? leads to the password reset at `/sign_in/reset_password`, which asks for the email address of an account. Once the message with the link is sent, the screen shows the address that it went to. It says the same whether the address has an account or not, so nobody learns from the app which addresses have one.
 
+I already have an account on the sign-up, and Back to sign in on the password reset once the message is sent, lead to the sign-in. When the sign-in opened the screen, they go back to it, as the user left it. A screen of your app may also open the sign-up or the password reset over another page, and in an app that everyone may use a link shows either over the screen that the app starts on. There they show the sign-in in place of the screen, so back still leads to the page below.
+
 Each screen shows the cell of the app, with the symbol that SMF makes from its name, `Ma` for `my_app`, next to the cells of a table that light up one after another. Below it are a title, a line of text and the form. A field has its label above it, and the password field has a button that shows the password. The button that submits is as wide as the form. While its call is on its way, it spins and the form takes no input: a field takes no typing, though one that has the focus keeps it, and the actions of the screen take neither a tap nor a key. A failure shows above the button, in a text of its own for each reason, such as a wrong password or no connection.
 
 The fields, the buttons and the cards of the screens are those of the theme of the app, in its light and in its dark mode. The screens give a field no colour, border or padding of their own, so for another look of the fields, change the theme of the app. The cells of the picture, which a screen draws itself, take their colours from the theme too.
@@ -50,6 +52,7 @@ The module generates its files in `lib/features/sign_in/`. The look of the scree
 - `sign_in_widgets.dart` has the fields, the button that submits, `OtherScreenAction` for the way to the other screen, `DestructiveAction` for what cannot be undone, and `FailureMessage`. `SignInMethods` and `SignInMethodButton` are the buttons of the ways to sign in, and `signInMethodsHere()` lists the ways that work on the platform. It also has `authFailureText()`, which has a text for every reason of a failure, and `WholeWords`, the text of a title or of the label of a button, which keeps its words whole.
 - `sign_in_state.dart` has `AuthActionState`, `ResetPasswordState` and `AccountState`, the values of the state of a screen. It also has `continueWithMethod()`, which asks a way to sign in for its credential and gives it to the session, for the state of the sign-in and of the sign-up.
 - `sign_in_guards.dart` has the functions of the two guards.
+- `sign_in_navigation.dart` has `showSignIn()`, which the sign-up and the password reset call to lead to the sign-in.
 
 What keeps the state of a screen depends on the module that manages state in the app, so the module has a variant for each:
 

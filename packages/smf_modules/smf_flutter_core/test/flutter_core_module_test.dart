@@ -530,7 +530,7 @@ void main() {
 
     test(
         'analyzes the app with the lints of a new Flutter app, without what '
-        'the Flutter tools write', () {
+        'the Flutter tools write and without the native projects', () {
       final options = loadYaml(texts['analysis_options.yaml']!) as YamlMap;
 
       // On macOS, Flutter copies into build/ the Swift packages of plugins
@@ -538,9 +538,25 @@ void main() {
       expect(options, {
         'include': 'package:flutter_lints/flutter.yaml',
         'analyzer': {
-          'exclude': ['build/**'],
+          'exclude': ['build/**', 'android/**', 'ios/**'],
         },
       });
+      // Flutter 3.50 writes these excludes into a new app, and adds each that
+      // an app lacks at its first flutter pub get or analyze: build/** and
+      // the directory of each platform that the app has.
+      final platforms = {
+        for (final path in texts.keys)
+          if (RegExp('^(android|ios|web|windows|macos|linux)/').firstMatch(path)
+              case final match?)
+            '${match[1]}/**',
+      };
+      expect(
+        (options['analyzer'] as YamlMap)['exclude'],
+        containsAll({'build/**', ...platforms}),
+        reason: 'Flutter 3.50 adds an exclude that the file lacks at the '
+            'first flutter pub get, so a new app would have a change in git '
+            'before its developer changed anything.',
+      );
     });
 
     test(

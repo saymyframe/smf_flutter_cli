@@ -62,6 +62,37 @@ Map<String, Object?> _yamlOf(String text) {
   return plain(loadYaml(text))! as Map<String, Object?>;
 }
 
+/// The places of a flavor among the files of [owner] in [app]: each file
+/// whose path names a flavor of the role, with `<flavor>` in place of the
+/// name, and each file whose text names every flavor as a word, which a new
+/// or renamed flavor changes too.
+Set<String> _flavorPlacesOf(RenderedApp app, ContributionOrigin owner) {
+  RegExp word(String name) => RegExp('(?<![A-Za-z0-9])$name(?![A-Za-z0-9])');
+  final names = [for (final flavor in AppEntryRole.flavors) flavor.name];
+  final places = <String>{};
+  for (final file in app.files.values.where((file) => file.owner == owner)) {
+    final inPath = names.where((name) => word(name).hasMatch(file.path));
+    if (inPath.isNotEmpty) {
+      places.add(file.path.replaceFirst(word(inPath.first), '<flavor>'));
+    } else if (file.isText &&
+        names.every((name) => word(name).hasMatch(file.text))) {
+      places.add(file.path);
+    }
+  }
+  return places;
+}
+
+/// The paragraph or the item of a list of [markdown] that tells what a new
+/// or renamed flavor changes.
+String _newFlavorPartOf(String markdown) {
+  final parts = [
+    for (final part in markdown.split(RegExp(r'\n\n|\n(?=- )')))
+      if (part.contains('new or renamed flavor')) part,
+  ];
+  expect(parts, hasLength(1), reason: 'What a new or renamed flavor changes');
+  return parts.single;
+}
+
 void main() {
   const module = FirebaseCoreModule();
 
@@ -344,6 +375,37 @@ void main() {
     });
 
     test(
+        'names in the README what each check of the step needs, since the '
+        'script also runs on machines that smf create did not check', () {
+      final step = module
+          .contribute(ContractHarness.defaultContext)
+          .whereType<PostGenStep>()
+          .single;
+      final readme = withFirebase.files[AppEntryRole.readmeFile]!.text;
+      // What the README says of each check, by its id.
+      const named = {
+        'firebase_cli': '[Firebase CLI](https://firebase.google.com/docs/cli)',
+        'firebase_login': '\nfirebase login\n',
+        'flutterfire_cli': 'dart pub global activate flutterfire_cli 1.4.1',
+        'xcode_project_tools': 'On macOS it also needs Ruby and its gem '
+            'xcodeproj 1.23.0 or newer, with which it changes the Xcode '
+            'project, and the script checks them before it runs flutterfire: '
+            'install the gem with `gem install xcodeproj`, with a Ruby '
+            'version manager or, for the Ruby of macOS, with sudo.',
+      };
+
+      expect(step.needs, unorderedEquals(named.keys));
+      for (final MapEntry(key: check, value: text) in named.entries) {
+        expect(
+          readme,
+          contains(text),
+          reason: 'The README names what $check looks for: the script of '
+              'another machine fails without it.',
+        );
+      }
+    });
+
+    test(
         'has a section of its own in the guide for coding agents, which '
         'names the options and the section of the README as the app has '
         'them', () {
@@ -414,6 +476,26 @@ void main() {
           'the section $readmeHeading of `${AppEntryRole.readmeFile}`.',
         ),
       );
+    });
+
+    test(
+        'tells in the README and in the guide which of its files a new or '
+        'renamed flavor changes', () {
+      const owner = ModuleOrigin(FirebaseCoreModule.id);
+      final places = _flavorPlacesOf(withFirebase, owner);
+
+      expect(places, {
+        FirebaseCoreModule.optionsSelectorFile,
+        'lib/firebase_options_<flavor>.dart',
+        FirebaseCoreModule.configureScript,
+      });
+      for (final text in [readmeSection, agentNote]) {
+        final part = _newFlavorPartOf(text);
+        for (final place in places) {
+          expect(part, contains('`$place`'), reason: place);
+        }
+        expect(part, contains('`_flavors`'));
+      }
     });
 
     test('initializes Firebase with the options of the flavor in bootstrap()',
@@ -497,6 +579,115 @@ void main() {
           ),
         );
       }
+    });
+  });
+
+  group('an app whose ids flutterfire refuses', () {
+    /// The context of the app `org_app` with the Android application id
+    /// [android] and the iOS bundle id [ios], each without the suffix of a
+    /// flavor, on [platforms].
+    ModuleContext contextOf(
+      String android,
+      String ios, {
+      List<String> platforms = const ['android', 'ios'],
+    }) =>
+        ModuleContext(
+          appName: 'org_app',
+          orgName: android.substring(0, android.lastIndexOf('.')),
+          appIdentity: AppIdentity(
+            platforms: platforms,
+            androidApplicationId: android,
+            iosBundleId: ios,
+            androidNamespace: android,
+          ),
+        );
+
+    /// The errors of the app of [requested] with [context], before it is
+    /// rendered.
+    Future<List<SmfIssue>> errorsOf(
+      ModuleContext context,
+      ModuleId requested,
+    ) async {
+      final result = await ContractHarness(
+        ModuleRegistry(_modules),
+        context: context,
+        render: false,
+      ).check(ContractCase('$requested', requested: [requested]));
+      return result.errors;
+    }
+
+    // The ids that smf create gives the orgs my-company, com.acme- and one
+    // with a part of 64 characters, by the id of the flavor dev that
+    // flutterfire refuses.
+    final refused = {
+      'my_company.org_app.dev': contextOf(
+        'my_company.org_app',
+        'my-company.org-app',
+      ),
+      'com.acme-.org-app.dev': contextOf(
+        'com.acme_.org_app',
+        'com.acme-.org-app',
+      ),
+      'com.${'a' * 64}.org-app.dev': contextOf(
+        'com.${'a' * 64}.org_app',
+        'com.${'a' * 64}.org-app',
+      ),
+    };
+
+    test(
+        'is refused before it is rendered, with the id of the flavor that '
+        'flutterfire refuses and what to do, as a problem of the module', () {
+      return Future.forEach(refused.entries, (entry) async {
+        final MapEntry(key: id, value: context) = entry;
+
+        final errors = await errorsOf(context, FirebaseCoreModule.id);
+
+        expect(
+          errors.map((error) => error.origin),
+          [const ModuleOrigin(FirebaseCoreModule.id)],
+          reason: '$id: $errors',
+        );
+        expect(
+          errors.single.message,
+          allOf(contains(id), contains('another org')),
+        );
+        // The app without the module takes the same ids.
+        expect(await errorsOf(context, FlutterCoreModule.id), isEmpty);
+      });
+    });
+
+    test('is refused only for a platform of the app', () async {
+      final onlyAndroid = contextOf(
+        'com.acme_.org_app',
+        'com.acme-.org-app',
+        platforms: const ['android'],
+      );
+      final onlyIos = contextOf(
+        'my_company.org_app',
+        'my-company.org-app',
+        platforms: const ['ios'],
+      );
+
+      expect(await errorsOf(onlyAndroid, FirebaseCoreModule.id), isEmpty);
+      expect(await errorsOf(onlyIos, FirebaseCoreModule.id), isEmpty);
+    });
+
+    test('gives an error for each platform whose ids flutterfire refuses',
+        () async {
+      // The Android id has an underscore in its first part, and a part of
+      // the iOS id ends with a hyphen.
+      final both = contextOf('my_.org_app', 'my-.org-app');
+
+      expect(
+        [
+          for (final error in await errorsOf(both, FirebaseCoreModule.id))
+            error.message,
+        ],
+        [
+          allOf(contains('Android'), contains('my_.org_app.dev')),
+          allOf(contains('iOS'), contains('my-.org-app.dev')),
+        ],
+      );
     });
   });
 }

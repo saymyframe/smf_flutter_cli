@@ -167,10 +167,12 @@ Future<MatrixAppTests> smfAppTests() async {
         ),
       ),
       // The first screen of an app with a router is logged once, under the
-      // name of the screen that the app starts on (see _startScreenOf),
-      // whichever module provides the router, which calls the listener of
-      // the screen of Firebase Analytics: a test of the router role too, so
-      // it finds the apps with a router by their roles.
+      // name of the screen that the app starts on (see _startScreenOf), and
+      // a page route with a name that code shows on the root navigator past
+      // the router under that name, whichever module provides the router,
+      // which calls the listener of the screen of Firebase Analytics: a
+      // test of the router role too, so it finds the apps with a router by
+      // their roles.
       MatrixAppTest(
         '$analytics/screen_views',
         appliesTo: (app) =>
@@ -584,19 +586,21 @@ Future<MatrixAppTests> smfAppTests() async {
       // provides it: the list of the steps of the app has the step once, a
       // new onboarding screen shows it while the user has no premium access,
       // in each language of the app, and its button shows the paywall over
-      // the onboarding. The close button and back close the paywall, and
-      // once the user bought a plan with the mocks of the provider of
-      // purchases, the step closes the paywall itself, since the router does
-      // not know its route; each time the onboarding goes on, and the page
-      // below it stays. Then a new onboarding screen leaves the step out.
-      // For it the matrix writes the onboarding screen of the app (see
-      // _paywallStepOf), and the texts of the step among those of the test
-      // of the paywall, whose helpers it uses and which runs in every app
-      // that this test runs in. The onboarding shows the step and goes on,
-      // and the router leaves the routes without a page over its pages as
-      // they are while the guard of premium access notifies, whichever
-      // modules provide the two roles, so this is a test of both roles too.
-      // It has no probe for the start check: nothing is bought on a device.
+      // the onboarding, as a page route with the name of the route of the
+      // paywall, under which the listeners of the screen hear of it. The
+      // close button and back close the paywall, and once the user bought a
+      // plan with the mocks of the provider of purchases, the step closes
+      // the paywall itself, since the router does not know its route; each
+      // time the onboarding goes on, and the page below it stays. Then a new
+      // onboarding screen leaves the step out. For it the matrix writes the
+      // onboarding screen of the app (see _paywallStepOf), and the texts of
+      // the step among those of the test of the paywall, whose helpers it
+      // uses and which runs in every app that this test runs in. The
+      // onboarding shows the step and goes on, and the router leaves the
+      // routes without a page over its pages as they are while the guard of
+      // premium access notifies, whichever modules provide the two roles, so
+      // this is a test of both roles too. It has no probe for the start
+      // check: nothing is bought on a device.
       MatrixAppTest(
         '$paywall/paywall_step',
         appliesTo: (app) =>
@@ -1244,18 +1248,21 @@ $list
 /// user chose none. A tap opens a sheet over the main navigation of the
 /// app, with an option for the languages of the device and one for each
 /// language of the app, by its name in that language, or its code, with
-/// the chosen one selected and checked. A tap on an option closes the
-/// sheet: the app and the texts of the setting are in the language of the
-/// option, which is saved under [LocalizationRole.localeKey], and the
-/// option of the device removes what was saved. On a small phone with a
-/// large text size, the choice is below the title of the setting, and the
-/// sheet scrolls; the texts of the setting and of its sheet stay in their
-/// rows, in full, and keep their words whole, in each language and with
-/// each choice. A second file of the test starts the app on a device
-/// that prefers the last language of the app: the app and the setting
-/// follow the device, the setting names a choice of that same language
-/// that code makes, the next start restores the language that was saved,
-/// and the sheet has no option but those of the app and of the device.
+/// the chosen one selected and checked. The semantics of the app mark the
+/// whole name of each language, in the sheet and in the row, with that
+/// language, and nothing marks the option of the device with a language
+/// other than that of the app. A tap on an option closes the sheet: the app
+/// and the texts of the setting are in the language of the option, which
+/// is saved under [LocalizationRole.localeKey], and the option of the
+/// device removes what was saved. On a small phone with a large text size,
+/// the choice is below the title of the setting, and the sheet scrolls; the
+/// texts of the setting and of its sheet stay in their rows, in full, and
+/// keep their words whole, in each language and with each choice. A second
+/// file of the test starts the app on a device that prefers the last
+/// language of the app: the app and the setting follow the device, the
+/// setting names a choice of that same language that code makes, the next
+/// start restores the language that was saved, and the sheet has no option
+/// but those of the app and of the device.
 ///
 /// The test knows only the two roles. The matrix writes the widget of the
 /// entry for it into [languageSettingFile], from the entries of the

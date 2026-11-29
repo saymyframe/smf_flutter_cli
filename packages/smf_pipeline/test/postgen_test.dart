@@ -370,6 +370,121 @@ void main() {
     ]);
   });
 
+  group('a pub get that fails since the app depends on its own name', () {
+    // What pub of Dart 3.12 writes to stderr for each, after "Resolving
+    // dependencies..." on stdout.
+    const outputs = {
+      'image': 'Because image depends on flutter_launcher_icons ^0.14.4 '
+          'which depends on image ^4.2.0, image ^4.2.0 is required.\n'
+          'So, because image is 1.0.0+1, version solving failed.\n'
+          'Failed to update packages.\n',
+      'clock': 'Note: clock is pinned to version 1.1.2 by flutter_test from '
+          'the flutter SDK.\n'
+          'See https://dart.dev/go/sdk-version-pinning for details.\n\n\n'
+          'Because clock depends on flutter_test from sdk which depends on '
+          'clock 1.1.2, clock 1.1.2 is required.\n'
+          'So, because clock is 1.0.0+1, version solving failed.\n'
+          'Failed to update packages.\n',
+      'boolean_selector': 'Note: test_api is pinned to version 0.7.11 by '
+          'flutter_test from the flutter SDK.\n'
+          'See https://dart.dev/go/sdk-version-pinning for details.\n\n\n'
+          'Because every version of flutter_test from sdk depends on test_api '
+          '0.7.11 which depends on boolean_selector ^2.1.0, every version of '
+          'flutter_test from sdk requires boolean_selector ^2.1.0.\n'
+          'So, because boolean_selector depends on flutter_test from sdk and '
+          'boolean_selector is 1.0.0+1, version solving failed.\n'
+          'Failed to update packages.\n',
+    };
+
+    /// Runs the steps of the app [app] in /tmp/[app], whose pub get fails
+    /// with [stderr], with [pubspec] or the pubspec of [app].
+    Future<void> runFor(String app, String stderr, {String? pubspec}) {
+      host.fileSystem.file('/tmp/$app/pubspec.yaml')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(pubspec ?? 'name: $app\npublish_to: none\n');
+      runner.onRun = (call) => SmfProcessResult(
+            exitCode: 1,
+            stdout: 'Resolving dependencies...\n',
+            stderr: stderr,
+          );
+      return runPostGen(
+        directory: '/tmp/$app',
+        environment: environment,
+        steps: const [],
+      );
+    }
+
+    test('stops with the usage error of the name', () async {
+      for (final (app, through) in [
+        ('image', 'flutter_launcher_icons'),
+        ('clock', 'flutter_test'),
+        ('boolean_selector', 'flutter_test'),
+      ]) {
+        await expectLater(
+          runFor(app, outputs[app]!),
+          throwsA(
+            isA<SmfUsageException>().having(
+              (e) => e.message,
+              'message',
+              '"$app" cannot name an app, because the app depends on the '
+                  'package $app through $through.',
+            ),
+          ),
+          reason: app,
+        );
+      }
+    });
+
+    test('names no dependency where pub does not', () async {
+      await expectLater(
+        runFor(
+            'image',
+            'So, because image is 1.0.0+1, version solving '
+                'failed.\n'),
+        throwsA(
+          isA<SmfUsageException>().having(
+            (e) => e.message,
+            'message',
+            '"image" cannot name an app, because the app depends on the '
+                'package image.',
+          ),
+        ),
+      );
+    });
+
+    test('but another failure of pub stays a failed generation', () async {
+      for (final (app, stderr) in [
+        // Another package of that name, for another app.
+        ('my_image', outputs['image']!),
+        (
+          'image',
+          "Because image depends on foo ^9.0.0 which doesn't match any "
+              'versions, version solving failed.\n',
+        ),
+      ]) {
+        await expectLater(
+          runFor(app, stderr),
+          throwsA(
+            isA<GenerationFailedException>().having(
+              (e) => e.message,
+              'message',
+              startsWith('flutter pub get failed: it exited with code 1:\n'),
+            ),
+          ),
+          reason: '$app: $stderr',
+        );
+      }
+      // A pubspec that pub could not read has no name to compare.
+      for (final pubspec in ['name: [image', 'publish_to: none\n']) {
+        await expectLater(
+          runFor('image', outputs['image']!, pubspec: pubspec),
+          throwsA(isA<GenerationFailedException>()),
+          reason: pubspec,
+        );
+      }
+    });
+  });
+
   test('keeps only the last lines of a long output', () async {
     runner.onRun = (call) => SmfProcessResult(
           exitCode: 1,

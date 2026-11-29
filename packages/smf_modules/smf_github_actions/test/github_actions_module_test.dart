@@ -28,6 +28,17 @@ List<AgentNote> _notesOf(ContractResult result) => [
         if (origin == const ModuleOrigin(GithubActionsModule.id)) note,
     ];
 
+/// The paragraph or the item of a list of [markdown] that tells what a new
+/// or renamed flavor changes.
+String _newFlavorPartOf(String markdown) {
+  final parts = [
+    for (final part in markdown.split(RegExp(r'\n\n|\n(?=- )')))
+      if (part.contains('new or renamed flavor')) part,
+  ];
+  expect(parts, hasLength(1), reason: 'What a new or renamed flavor changes');
+  return parts.single;
+}
+
 void main() {
   const module = GithubActionsModule();
 
@@ -184,6 +195,30 @@ void main() {
         section,
         contains(r'`MY_SERVICE_KEY: ${{ vars.MY_SERVICE_KEY }}`'),
       );
+    });
+  });
+
+  group('a new or renamed flavor', () {
+    test(
+        'tells in the README and in the note that a new or renamed flavor '
+        'goes into the options of the workflow', () async {
+      final result = await renderedApp(withoutEnv);
+      final on = parsedWorkflow(workflowTextOf(result))['on'] as YamlMap;
+      final dispatch = on['workflow_dispatch'] as YamlMap;
+      final input = (dispatch['inputs'] as YamlMap)['environment'] as YamlMap;
+
+      // The workflow lists the flavors, the default one first.
+      expect(
+        input['options'],
+        [for (final flavor in AppEntryRole.flavors) flavor.name],
+      );
+      expect(input['default'], AppEntryRole.defaultFlavor.name);
+      for (final text in [_readmeSectionOf(result), agentNote]) {
+        final part = _newFlavorPartOf(text);
+        expect(part, contains('`${GithubActionsModule.workflowFile}`'));
+        expect(part, contains('`options`'));
+        expect(part, contains('`default`'));
+      }
     });
   });
 

@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/purchases/app_purchases.dart';
+import '../../core/router/navigation.dart';
 import 'paywall_screen.dart';
 
 /// Whether the onboarding shows its step that offers premium access: while
@@ -16,7 +17,10 @@ bool paywallStepShows() => !appPurchases.hasPremium.value;
 ///
 /// While the onboarding is on, a guard of the routes may keep the router
 /// from showing the route of the paywall, so the paywall is a route of its
-/// own on the navigator at the root of the app, over the onboarding.
+/// own on the navigator at the root of the app, over the onboarding. It is
+/// a page route with the name of the route of the paywall, so that the
+/// listeners of the screen that the router calls, such as analytics, hear
+/// of the paywall under the same name over the onboarding as anywhere else.
 ///
 /// Elsewhere the paywall never closes itself after a purchase or a restore:
 /// it is a page of the router, which closes it once the guard of premium
@@ -33,6 +37,9 @@ Future<void> showPaywall(BuildContext context) async {
   final navigator = Navigator.of(context, rootNavigator: true);
   final route = MaterialPageRoute<void>(
     fullscreenDialog: true,
+    settings: RouteSettings(
+      name: context.nav.paywall.paywall().location.routeName,
+    ),
     builder: (context) => const PaywallScreen(),
   );
   void closeOnPremium() {

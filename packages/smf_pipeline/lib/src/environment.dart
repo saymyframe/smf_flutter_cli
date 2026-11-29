@@ -5,10 +5,11 @@ import 'package:smf_pipeline/src/host.dart';
 /// The Flutter SDK that the pipeline found before generation.
 final class FlutterSdk {
   /// Creates the SDK with the absolute paths of its executables and, if
-  /// known, its versions.
+  /// known, its root and its versions.
   const FlutterSdk({
     required this.flutter,
     required this.dart,
+    this.root,
     this.flutterVersion,
     this.dartVersion,
   });
@@ -18,6 +19,11 @@ final class FlutterSdk {
 
   /// The absolute path of the SDK's `dart`, or `dart.bat` on Windows.
   final String dart;
+
+  /// The absolute path of the root of the SDK, whose `packages` directory
+  /// has the packages of the SDK that an app depends on, such as
+  /// `flutter_test`, if known.
+  final String? root;
 
   /// The version of Flutter, such as `3.44.2`, if the SDK records it.
   final String? flutterVersion;

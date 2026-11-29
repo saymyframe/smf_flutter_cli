@@ -6,16 +6,22 @@ on:
   pull_request:
     types: [ opened, synchronize, reopened ]
   # Every job, on any branch, such as that of a pull request into a branch
-  # other than main that changes the jobs with Flutter.
+  # other than main that changes the jobs with Flutter, and that of a pull
+  # request whose base changed to main (retarget.yml).
   workflow_dispatch:
+    inputs:
+      pull_request:
+        description: The number of a pull request whose runs this run replaces in their concurrency group, which retarget.yml gives.
+        required: false
+        type: string
 
 # A new run cancels the run that is still in progress: of a pull request,
-# whose runs share a group by its number, and of a branch otherwise.
-# cancel.yml joins the group of a pull request when the pull request is
-# merged or closed, so that its run, whose checks nobody needs any more,
-# stops.
+# whose runs share a group by its number, also the run by hand that
+# retarget.yml starts for it, and of a branch otherwise. cancel.yml joins
+# the group of a pull request when the pull request is merged or closed, so
+# that its run, whose checks nobody needs any more, stops.
 concurrency:
-  group: build-${{ github.event.pull_request.number || github.ref }}
+  group: build-${{ github.event.pull_request.number || inputs.pull_request || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -238,8 +244,8 @@ jobs:
   # entries to the next one. It runs after the jobs with Flutter, also when
   # one of them failed, and its step only on main; in the other runs it
   # does nothing, so that CI, which needs it, does not find it skipped. The
-  # permission to delete caches is the only one it has, and no other job
-  # has it: the jobs that build the apps run the code of their
+  # permission to delete caches is the only one it has, and no other job of
+  # this workflow has it: the jobs that build the apps run the code of their
   # dependencies. A job of apps.yml could not ask for it either, since
   # every workflow that calls apps.yml would then have to grant it.
   # tools/build_workflow_test.dart runs its step with a stand-in for gh.

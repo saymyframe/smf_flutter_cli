@@ -1241,7 +1241,48 @@ void main() {
       expect(options.arguments, ['/apps', 'app']);
       expect(options.selection, EveryModuleCombinations.pairwise);
       expect(options.shard, isNull);
+      expect(options.dartFix, isFalse);
       expect(options.problem, isNull);
+    });
+
+    test(
+        'take --dart-fix of a run that checks apps, which generates them as '
+        'smf create makes an app by default, wherever it is among the options '
+        'before the directory', () {
+      for (final arguments in [
+        ['--dart-fix', '--every-module', '--app', 'every module (bloc)', '/a'],
+        ['--every-module', '--app', 'every module (bloc)', '--dart-fix', '/a'],
+        ['--every-module', '--shard', '1/2', '--dart-fix', '/a'],
+      ]) {
+        final options = MatrixToolOptions.parse(arguments);
+        expect(options.dartFix, isTrue, reason: '$arguments');
+        expect(
+          options.arguments,
+          ['--every-module', '/a'],
+          reason: '$arguments',
+        );
+        expect(options.problem, isNull, reason: '$arguments');
+      }
+      final matrix = MatrixToolOptions.parse(['--dart-fix', '/apps', 'an app']);
+      expect(matrix.dartFix, isTrue);
+      expect(matrix.arguments, ['/apps', 'an app']);
+
+      // After the directory and the name of --create, it is an option of smf
+      // create, which the tool gives it.
+      final create = MatrixToolOptions.parse([
+        '--create',
+        '--app',
+        'every module (bloc)',
+        '/apps',
+        'default_app',
+        '--dart-fix',
+      ]);
+      expect(create.dartFix, isFalse);
+      expect(
+        create.arguments,
+        ['--create', '/apps', 'default_app', '--dart-fix'],
+      );
+      expect(create.problem, isNull);
     });
 
     test(
@@ -1349,6 +1390,29 @@ void main() {
         (
           ['--create', '--shard', '1/2', '/apps', 'start_app'],
           contains('--shard'),
+        ),
+        (
+          ['--create', '--dart-fix', '/apps', 'start_app'],
+          contains('--dart-fix goes with a run'),
+        ),
+        (
+          [
+            '--add-app-tests',
+            '--dart-fix',
+            '--app',
+            'every module (bloc)',
+            '/apps/start_app',
+            'app_tests/start',
+          ],
+          contains('--dart-fix goes with a run'),
+        ),
+        (
+          ['--ci-commands', '--dart-fix', '--app', 'x', '/apps/app'],
+          contains('--dart-fix goes with a run'),
+        ),
+        (
+          ['--dart-fix', '--app-tests', '--json'],
+          contains('--dart-fix goes with a run'),
         ),
         (
           [

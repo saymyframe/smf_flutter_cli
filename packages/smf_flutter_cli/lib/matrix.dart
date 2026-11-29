@@ -123,7 +123,19 @@ final class MatrixApp {
   /// [directory], as CI does: without questions, external setup or the
   /// full `dart fix`, and failing instead of leaving out a module and on a
   /// warning about the app other than its [warnings].
-  List<String> createArguments(String appName, String directory) => [
+  ///
+  /// With [dartFix], they leave the full `dart fix` on, as `smf create`
+  /// runs it by default: the app is then what a user gets, which the `dart
+  /// fix` of a newer Flutter may change, as that of Flutter 3.50 moves an
+  /// app whose code does not ignore the deprecation of the Material library
+  /// to `package:material_ui`. Without it, CI checks the generated code as
+  /// it is.
+  List<String> createArguments(
+    String appName,
+    String directory, {
+    bool dartFix = false,
+  }) =>
+      [
         'create',
         appName,
         '-m',
@@ -136,7 +148,7 @@ final class MatrixApp {
         'replace',
         '--no-input',
         '--skip-external-setup',
-        '--no-dart-fix',
+        if (!dartFix) '--no-dart-fix',
         for (final code in warnings) '--allow-warning=$code',
         '--strict',
       ];
@@ -2764,6 +2776,10 @@ Future<int> runCiOf(
 /// code only. The build of the app does not run here, since a job of a shard
 /// has no cache of Gradle.
 ///
+/// With [MatrixSelection.dartFix], `smf create` generates each app with the
+/// full `dart fix`, as it makes an app by default, so the run checks what a
+/// user gets.
+///
 /// The apps stay in [directory], with the tests. [commands] run for each
 /// app, and their log gets what happens.
 Future<int> runMatrix(
@@ -2780,6 +2796,7 @@ Future<int> runMatrix(
     appTests: appTests.tests,
     env: env,
     ci: ci,
+    dartFix: selection.dartFix,
     // coverage:ignore-start
     // The defaults print to the terminal, create the apps with smf and
     // analyze them with Flutter, as the runs of the matrix in CI do; the
@@ -2922,7 +2939,7 @@ Future<int> createEveryModuleApps(
       app,
       packageName,
       directory.path,
-      options,
+      options: options,
     );
     problems.addAll(appProblems);
     if (generated != null) {
@@ -3156,21 +3173,26 @@ int _exitCode(List<String> problems, void Function(String line) say) {
 }
 
 /// Generates [app] as [name] in [directory] with [create], with the
-/// options of CI and then [options]. Returns the app and the problems
-/// found, or `null` and the problem when the app cannot be checked:
-/// `smf create` failed or left out a module. With `--explain` among the
-/// [options], `smf create` generates nothing, so a run that succeeds
-/// returns `null` and no problem.
+/// options of CI, with the full `dart fix` if [dartFix] (see
+/// [MatrixApp.createArguments]), and then [options]. Returns the app and
+/// the problems found, or `null` and the problem when the app cannot be
+/// checked: `smf create` failed or left out a module. With `--explain`
+/// among the [options], `smf create` generates nothing, so a run that
+/// succeeds returns `null` and no problem.
 Future<(GeneratedApp?, List<String>)> _generate(
   MatrixCreate create,
   MatrixApp app,
   String name,
-  String directory, [
+  String directory, {
   List<String> options = const [],
-]) async {
+  bool dartFix = false,
+}) async {
   GeneratedApp? created;
   final code = await create(
-    [...app.createArguments(name, directory), ...options],
+    [
+      ...app.createArguments(name, directory, dartFix: dartFix),
+      ...options,
+    ],
     (generated) => created = generated,
   );
   final generated = created;
@@ -3203,6 +3225,7 @@ final class _MatrixRun {
     required this.appTests,
     required this.env,
     required this.ci,
+    required this.dartFix,
     required this.say,
     required this.create,
     required this.analyze,
@@ -3214,6 +3237,7 @@ final class _MatrixRun {
   final List<MatrixAppTest> appTests;
   final MatrixEnv? env;
   final MatrixCi? ci;
+  final bool dartFix;
   final void Function(String line) say;
   final MatrixCreate create;
   final MatrixAnalyze analyze;
@@ -3230,6 +3254,7 @@ final class _MatrixRun {
       app,
       name,
       directory,
+      dartFix: dartFix,
     );
     if (generated == null) return problems;
     final (analyzed, output) = await analyze(generated.path);

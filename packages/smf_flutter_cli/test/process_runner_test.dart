@@ -385,6 +385,68 @@ void main() {
     expect(interruption.interrupted, isFalse);
   });
 
+  test(
+      'SIGTERM, which no terminal passes on, stops a command that owns the '
+      'terminal and cancels the run', () async {
+    final code = runner.runInteractive(
+      dart,
+      [scriptOf('sleeper.dart', _sleeper)],
+    );
+    await Future<void>.delayed(const Duration(seconds: 1));
+    signals.add(ProcessSignal.sigterm);
+
+    // Not after the minute of the command.
+    await expectLater(
+      code.timeout(const Duration(seconds: 20)),
+      throwsA(isA<SmfCancelledException>()),
+    );
+  });
+
+  test('SIGTERM while a command that owns the terminal starts stops it',
+      () async {
+    final code = runner.runInteractive(
+      dart,
+      [scriptOf('sleeper.dart', _sleeper)],
+    );
+    signals.add(ProcessSignal.sigterm);
+
+    await expectLater(
+      code.timeout(const Duration(seconds: 20)),
+      throwsA(isA<SmfCancelledException>()),
+    );
+  });
+
+  test(
+      'the Ctrl-C that quits at once stops the command that owns the '
+      'terminal', () async {
+    final exits = <int>[];
+    final stream = StreamController<ProcessSignal>();
+    late Interruption quitting;
+    // The listener runs in the zone that listens, which catches the exit.
+    runZonedGuarded(
+      () => quitting = Interruption(
+        signals: stream.stream,
+        exit: (code) => throw _Exit(code),
+      )..listen(),
+      (error, _) => exits.add((error as _Exit).code),
+    );
+    addTearDown(quitting.close);
+    final code = IoProcessRunner(quitting).runInteractive(
+      dart,
+      [scriptOf('sleeper.dart', _sleeper)],
+    );
+    await Future<void>.delayed(const Duration(seconds: 1));
+    for (var press = 0; press < Interruption.forwardedToQuit; press++) {
+      stream.add(ProcessSignal.sigint);
+    }
+
+    await expectLater(
+      code.timeout(const Duration(seconds: 20)),
+      throwsA(isA<SmfCancelledException>()),
+    );
+    expect(exits, [130]);
+  });
+
   group('on Windows', () {
     test('batch files are what cmd.exe runs', () {
       expect(isBatchFile(r'C:\flutter\bin\flutter.bat'), isTrue);
@@ -566,4 +628,11 @@ Future<bool> _gone(String pid) async {
     await Future<void>.delayed(const Duration(milliseconds: 100));
   }
   return false;
+}
+
+/// What the fake `exit` of a test threw.
+final class _Exit implements Exception {
+  const _Exit(this.code);
+
+  final int code;
 }

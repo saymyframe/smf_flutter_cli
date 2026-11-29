@@ -11,6 +11,7 @@ const String agentHeading = readmeHeading;
 /// and of the tests of the app.
 final String agentNote = '''
 - `${AppEntryRole.bootstrap.name}()` initializes Firebase with `firebaseOptionsOfFlavor` of `lib/firebase_options_of_flavor.dart`, by the flavor of the build. ${_optionFiles()} are placeholders until `$configureScriptPath` writes them, and a build of such a flavor stops at start-up with an `UnsupportedError`. Do not write them by hand.
+- A new or renamed flavor also goes into `_flavors` at the top of `$configureScriptPath`, with its ids and its Xcode build configurations, and into the `switch` of `lib/firebase_options_of_flavor.dart`, with the import of `lib/firebase_options_<flavor>.dart`, which only the script writes.
 - `$configureScriptPath` needs a Firebase account and a project: run it only when asked, with the command of the section $readmeHeading of `${AppEntryRole.readmeFile}`. Do not run `flutterfire configure`, which writes one configuration that every flavor then shares.
 - A test that runs `${AppEntryRole.main.name}()` or `${AppEntryRole.bootstrap.name}()` starts Firebase with the options of the flavor of the test, `${AppEntryRole.defaultFlavor.name}`, which needs a mock of its platform side. Prefer a test of a widget, which needs neither.
 ''';
