@@ -276,9 +276,10 @@ echo 'Built build/app/outputs/flutter-apk/app-debug.apk'
     });
 
     test('says nothing of a build without such a warning', () {
-      final result = run(['--debug'],
-          warnings: 'Note: some input files '
-              'use or override a deprecated API.\n');
+      final result = run(
+        ['--debug'],
+        warnings: 'Note: some input files use or override a deprecated API.\n',
+      );
 
       expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
       expect('${result.stdout}', isNot(contains('::')));

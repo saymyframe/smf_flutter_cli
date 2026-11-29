@@ -38,6 +38,18 @@
 // It also checks that the job of the checks gives its tests a pinned
 // actionlint, since the test that runs it over the workflow that SMF generates
 // skips without it, and a run with that test skipped looks like any other.
+//
+// And it checks that Build runs again when the base branch of a pull request
+// changes to main. Which jobs a run of Build runs, and what CI accepts,
+// depend on the base, and GitHub fires only the action edited of
+// pull_request then, as when it retargets a pull request to main once the
+// branch that it went into is merged and deleted. GitHub has no filter of
+// the trigger for the base, so a workflow that runs on edited runs on each
+// edit of a title or a description too, and a job that such an edit skips
+// must not have the name of a job of Build: its skipped check run would
+// take the place of the result of that job on the head commit, and a
+// ruleset takes a skipped check as passed. The test runs the steps of the
+// job that starts Build again with a stand-in of gh.
 import 'dart:convert';
 import 'dart:io';
 
@@ -147,19 +159,27 @@ bool _runsWhenClosed(YamlMap workflow) => switch (workflow['on']) {
 /// The concurrency group of [workflow] for the event [event] of the pull
 /// request 42, with the expressions of the contexts of GitHub that a group
 /// takes evaluated: `github.workflow`, the name of the workflow,
-/// `github.ref`, the ref of the merge of the pull request, and
-/// `github.event.pull_request.number`, the number of the pull request, or
-/// the first of several with a value, such as in `a || b`; `null` without a
-/// group.
-String? _groupOf(YamlMap workflow, String event) {
+/// `github.ref`, the ref of the merge of the pull request, or [ref] for
+/// another event, `github.event.pull_request.number`, the number of the
+/// pull request, and `inputs.<name>`, the value of the input of a run by
+/// hand in [inputs], or the first of several with a value, such as in
+/// `a || b`; `null` without a group.
+String? _groupOf(
+  YamlMap workflow,
+  String event, {
+  String ref = 'refs/pull/42/merge',
+  Map<String, String> inputs = const {},
+}) {
   final group = (workflow['concurrency'] as YamlMap?)?['group'];
   if (group is! String) return null;
   String valueOf(String name) => switch (name.trim()) {
         'github.workflow' => '${workflow['name']}',
-        'github.ref' => 'refs/pull/42/merge',
+        'github.ref' => event == 'pull_request' ? 'refs/pull/42/merge' : ref,
         'github.event.pull_request.number' =>
           event == 'pull_request' ? '42' : '',
         'github.event_name' => event,
+        final input when input.startsWith('inputs.') =>
+          inputs[input.substring('inputs.'.length)] ?? '',
         final other => throw ArgumentError('No value for $other.'),
       };
   return group.replaceAllMapped(
@@ -229,10 +249,37 @@ final _scan = RegExp(
 const _mainRef = 'refs/heads/main';
 
 /// A run of a workflow: the event that started it, the ref it runs on, for a
-/// pull request the branch that the pull request goes into, and whether it
-/// has the secrets of the repository, which GitHub gives no run of a pull
-/// request from a fork.
-typedef _Run = ({String event, String ref, String baseRef, bool secrets});
+/// pull request the branch that the pull request goes into, the action of
+/// the event, such as synchronize or edited, and whether the base of the
+/// pull request changed, which only edited tells, and whether it has the
+/// secrets of the repository, which GitHub gives no run of a pull request
+/// from a fork.
+typedef _Run = ({
+  String event,
+  String ref,
+  String baseRef,
+  String action,
+  bool baseChanged,
+  bool secrets,
+});
+
+/// The run of the event pull_request of the pull request 42 into [base] for
+/// [action], whose base changed when [baseChanged], from a branch of the
+/// repository, with its secrets, or from a fork, without them.
+_Run _pullRequestRun(
+  String base,
+  String action, {
+  bool baseChanged = false,
+  bool secrets = true,
+}) =>
+    (
+      event: 'pull_request',
+      ref: 'refs/pull/42/merge',
+      baseRef: base,
+      action: action,
+      baseChanged: baseChanged,
+      secrets: secrets,
+    );
 
 /// The runs of [workflow] that tell where SonarCloud stores a scan, and
 /// whether it can: for each event that starts it, a run on main and a run on
@@ -257,44 +304,46 @@ List<_Run> _runsOf(YamlMap workflow) {
         ('pull_request', _) => [
             for (final base in ['main', 'feature'])
               for (final secrets in [true, false])
-                (
-                  event: event,
-                  ref: 'refs/pull/42/merge',
-                  baseRef: base,
-                  secrets: secrets,
-                ),
+                _pullRequestRun(base, 'synchronize', secrets: secrets),
           ],
-        ('schedule', _) => [
-            (event: event, ref: _mainRef, baseRef: '', secrets: true),
-          ],
+        ('schedule', _) => [_otherRun(event, _mainRef)],
         ('push', {'branches': final YamlList listed})
             when !listed.any((branch) => '$branch'.contains('*')) =>
           [
-            for (final branch in listed)
-              (
-                event: event,
-                ref: 'refs/heads/$branch',
-                baseRef: '',
-                secrets: true,
-              ),
+            for (final branch in listed) _otherRun(event, 'refs/heads/$branch'),
           ],
-        _ => [
-            for (final ref in branches)
-              (event: event, ref: ref, baseRef: '', secrets: true),
-          ],
+        _ => [for (final ref in branches) _otherRun(event, ref)],
       },
   ];
 }
+
+/// The run of [event], other than pull_request, on [ref].
+_Run _otherRun(String event, String ref) => (
+      event: event,
+      ref: ref,
+      baseRef: '',
+      action: '',
+      baseChanged: false,
+      secrets: true,
+    );
+
+/// The value of `github.event.changes.base` of an edit that changed the
+/// base of a pull request; an object, which an expression takes as true.
+const _changedBase = {
+  'ref': {'from': 'feature'},
+};
 
 /// Whether [condition], the `if` of a job or of a step, with or without
 /// `${{ }}`, holds in [run]; a job or a step without one runs. It reads `!`,
 /// `==`, `!=`, `&&`, `||`, parentheses, strings, `true` and `false`, the
 /// functions of the status of the job, which take every step before to have
-/// succeeded, the contexts `github.event_name`, `github.ref` and
-/// `github.base_ref`, and in the condition of a step the variables of [env],
-/// the `env` of its workflow and of its job, by [_envValue]. Anything else
-/// throws, such as a secret, which GitHub keeps from a condition, so that
-/// the check fails on a condition that it cannot read rather than guess.
+/// succeeded, the contexts `github.event_name`, `github.ref`,
+/// `github.base_ref`, `github.event.action` and `github.event.changes.base`,
+/// an object only when the base changed, and in the condition of a step the
+/// variables of [env], the `env` of its workflow and of its job, by
+/// [_envValue]. Anything else throws, such as a secret, which GitHub keeps
+/// from a condition, so that the check fails on a condition that it cannot
+/// read rather than guess.
 bool _holds(Object? condition, _Run run, [Map<Object?, Object?>? env]) {
   if (condition == null || condition is bool) {
     return condition as bool? ?? true;
@@ -324,10 +373,14 @@ String _envValue(Object? value, _Run run) {
   return '${result ?? ''}';
 }
 
-/// Whether GitHub takes [value] for true: a boolean as it is, and a text
-/// that is not empty, 'false' too.
-bool _truthy(Object? value) =>
-    value is bool ? value : value is String && value.isNotEmpty;
+/// Whether GitHub takes [value] for true: a boolean as it is, a text that
+/// is not empty, 'false' too, and any other value but null, such as the
+/// object of `github.event.changes.base`.
+bool _truthy(Object? value) => switch (value) {
+      final bool value => value,
+      final String value => value.isNotEmpty,
+      _ => value != null,
+    };
 
 /// Whether GitHub takes [left] and [right] for equal: two texts without
 /// their case, and values of two types as numbers, so that the text 'true'
@@ -399,6 +452,8 @@ Object? _evaluate(
       'github.event_name' => run.event,
       'github.ref' => run.ref,
       'github.base_ref' => run.baseRef,
+      'github.event.action' => run.action,
+      'github.event.changes.base' => run.baseChanged ? _changedBase : null,
       _ when secrets && token.startsWith('secrets.') =>
         run.secrets ? 'a secret' : '',
       _
@@ -726,6 +781,456 @@ List<String> nativeCachesRunProblemsOf(String workflow) {
   }
   return problems;
 }
+
+/// The repository of the workflows, as `github.repository` names it.
+const _repository = 'saymyframe/smf_flutter_cli';
+
+/// The branch of the pull request 42 whose base changes in the runs of
+/// [runOnBaseChange].
+const _headRef = 'topic';
+
+/// The types of the event pull_request that [workflow] runs on, those that
+/// GitHub takes without `types` for one without them, or `null` when it
+/// does not run on pull_request.
+List<String>? _pullRequestTypesOf(YamlMap workflow) {
+  const defaults = ['opened', 'synchronize', 'reopened'];
+  return switch (workflow['on']) {
+    'pull_request' => defaults,
+    final YamlList events when events.contains('pull_request') => defaults,
+    final YamlMap events when events.containsKey('pull_request') => switch (
+          events['pull_request']) {
+        {'types': final YamlList types} => [for (final type in types) '$type'],
+        _ => defaults,
+      },
+    _ => null,
+  };
+}
+
+/// Whether [node], a part of a workflow, reads the base branch of a pull
+/// request: `github.base_ref`, `github.event.pull_request.base` or
+/// `GITHUB_BASE_REF`, in a condition, a value or a script.
+bool _readsBase(Object? node) => switch (node) {
+      final String text => text.contains('github.base_ref') ||
+          text.contains('github.event.pull_request.base') ||
+          text.contains('GITHUB_BASE_REF'),
+      final Map<Object?, Object?> map =>
+        map.entries.any((entry) => _readsBase(entry.value)),
+      final List<Object?> list => list.any(_readsBase),
+      _ => false,
+    };
+
+/// The jobs of [workflow].
+YamlMap _jobsIn(YamlMap workflow) => workflow['jobs'] as YamlMap? ?? YamlMap();
+
+/// The name of the check run of the job [id], [job]: its `name`, or its id.
+String _jobNameOf(Object? id, YamlMap job) => '${job['name'] ?? id}';
+
+/// Whether the job [id] of [jobs], the jobs of a workflow, runs in [run]:
+/// its condition holds and, unless the condition has `always()`,
+/// `cancelled()` or `failure()`, each job that it needs runs too, as GitHub
+/// skips a job whose needed job was skipped.
+bool _jobRuns(
+  YamlMap jobs,
+  Object? id,
+  _Run run, [
+  Set<Object?> seen = const {},
+]) {
+  final job = jobs[id] as YamlMap;
+  final condition = job['if'];
+  if (!_holds(condition, run)) return false;
+  if (RegExp(r'\b(always|cancelled|failure)\(\)')
+      .hasMatch('${condition ?? ''}')) {
+    return true;
+  }
+  final needs = switch (job['needs']) {
+    final String need => [need],
+    final YamlList needs => [...needs],
+    _ => const <Object?>[],
+  };
+  return needs.every(
+    (need) => !seen.contains(need) && _jobRuns(jobs, need, run, {...seen, id}),
+  );
+}
+
+/// The problems of the runs of the workflows in [workflows], the texts of
+/// the workflows of GitHub Actions by the names of their files, when the
+/// base branch of a pull request changes. The jobs of a workflow that reads
+/// the base, as Build does for the jobs with Flutter and for what CI
+/// accepts, depend on it, and GitHub fires only the action edited of
+/// pull_request when it changes, which an edit of a title or a description
+/// fires too:
+/// - such a workflow that runs on edited has a job that runs for another
+///   action of a pull request, but not for an edit of its title;
+/// - such a workflow that does not run on edited is not started again with
+///   gh workflow run by a job of a workflow that runs on edited when the
+///   base of a pull request of the repository changes to main, on the
+///   branch of the pull request and in the concurrency group of its runs,
+///   or such a job also starts it on an edit of a title, or for a pull
+///   request from a fork, or fails;
+/// - a job of a workflow that runs on edited, which an edit of a title
+///   skips, has the name of a job of another workflow that reads the base.
+/// The skipped check run of an edit would take the place of the result of
+/// a job of the same name on the head commit, and a ruleset takes a skipped
+/// check as passed.
+List<String> baseChangeProblemsOf(Map<String, String> workflows) {
+  final roots = {
+    for (final MapEntry(:key, :value) in workflows.entries)
+      key: loadYaml(value) as YamlMap,
+  };
+  final types = {
+    for (final MapEntry(:key, :value) in roots.entries)
+      if (_pullRequestTypesOf(value) case final types?) key: types,
+  };
+  final reading = [
+    for (final file in types.keys)
+      if (_readsBase(roots[file])) file,
+  ];
+  final editing = [
+    for (final MapEntry(key: file, value: types) in types.entries)
+      if (types.contains('edited')) file,
+  ];
+  final problems = <String>[];
+  for (final file in reading) {
+    final jobs = _jobsIn(roots[file]!);
+    if (!editing.contains(file)) {
+      problems.addAll(_restartProblemsOf(file, roots, editing));
+      continue;
+    }
+    for (final id in jobs.keys) {
+      for (final base in ['main', 'feature']) {
+        if (_jobRuns(jobs, id, _pullRequestRun(base, 'edited'))) continue;
+        final running = types[file]!.where(
+          (action) =>
+              action != 'edited' &&
+              _jobRuns(jobs, id, _pullRequestRun(base, action)),
+        );
+        if (running.isNotEmpty) {
+          problems.add(_skippedOnEdit(file, id, running.first, base));
+          break;
+        }
+      }
+    }
+  }
+  for (final file in editing) {
+    final jobs = _jobsIn(roots[file]!);
+    final names = {
+      for (final other in reading)
+        if (other != file)
+          for (final MapEntry(key: id, value: job)
+              in _jobsIn(roots[other]!).entries)
+            _jobNameOf(id, job as YamlMap): other,
+    };
+    for (final MapEntry(key: id, value: job) in jobs.entries) {
+      final name = _jobNameOf(id, job as YamlMap);
+      if (names[name] case final other?
+          when !['main', 'feature'].every(
+            (base) => _jobRuns(jobs, id, _pullRequestRun(base, 'edited')),
+          )) {
+        problems.add(_namedLike(file, id, name, other));
+      }
+    }
+  }
+  return problems;
+}
+
+/// The problems of the runs again of [file], a workflow of [roots] that
+/// reads the base of a pull request and does not run on edited, by the
+/// jobs of the workflows [editing], which run on edited (see
+/// [baseChangeProblemsOf]).
+List<String> _restartProblemsOf(
+  String file,
+  Map<String, YamlMap> roots,
+  List<String> editing,
+) {
+  final workflow = roots[file]!;
+  final problems = <String>[];
+  var started = false;
+  bool starts(List<String> call) => switch (_dispatchOf(call)) {
+        (workflow: final name?, ref: _, inputs: _) =>
+          name == file || name == '${workflow['name']}',
+        _ => false,
+      };
+  for (final other in editing) {
+    final jobs = _jobsIn(roots[other]!);
+    for (final MapEntry(key: id, value: job) in jobs.entries) {
+      final changed = _pullRequestRun('main', 'edited', baseChanged: true);
+      if (!_startsRuns(job as YamlMap) || !_jobRuns(jobs, id, changed)) {
+        continue;
+      }
+      final run = runOnBaseChange(job);
+      final calls = run.calls.where(starts).toList();
+      if (calls.isEmpty) continue;
+      started = true;
+      final where = '$other, job $id';
+      if (run.exitCode != 0) {
+        problems.add(_failsOnBaseChange(where, run.output));
+      }
+      if (_jobRuns(jobs, id, _pullRequestRun('main', 'edited'))) {
+        problems.add(_startsOnEveryEdit(where, file));
+      }
+      for (final call in calls) {
+        final (:ref, :inputs, workflow: _) = _dispatchOf(call)!;
+        problems.addAll([
+          if (ref != _headRef) _startsAnotherRef(where, file, ref),
+          ..._dispatchProblemsOf(where, file, workflow, inputs),
+        ]);
+      }
+      final fork = runOnBaseChange(job, headRepository: 'someone/smf');
+      if (fork.exitCode == 0 || fork.calls.any(starts)) {
+        problems.add(_startsForFork(where));
+      }
+    }
+  }
+  return [if (!started) _notRestarted(file), ...problems];
+}
+
+/// Whether a step of [job] starts a run of a workflow with gh workflow run.
+/// The check runs the steps of such a job only.
+bool _startsRuns(YamlMap job) => [
+      for (final step in job['steps'] as YamlList? ?? YamlList())
+        '${(step as YamlMap)['run'] ?? ''}',
+    ].any(RegExp(r'\bgh\s+workflow\s+run\b').hasMatch);
+
+/// The problems of a run by hand of [file], [workflow], with [inputs] that
+/// [where] starts: [file] does not run on workflow_dispatch, does not
+/// declare an input, or the run is not in the concurrency group of the runs
+/// of the pull request.
+List<String> _dispatchProblemsOf(
+  String where,
+  String file,
+  YamlMap workflow,
+  Map<String, String> inputs,
+) {
+  final on = workflow['on'];
+  if (on is! YamlMap || !on.containsKey('workflow_dispatch')) {
+    return [_notDispatchable(file)];
+  }
+  final declared = switch (on['workflow_dispatch']) {
+    {'inputs': final YamlMap inputs} => {...inputs.keys},
+    _ => const <Object?>{},
+  };
+  final group = _groupOf(
+    workflow,
+    'workflow_dispatch',
+    ref: 'refs/heads/$_headRef',
+    inputs: inputs,
+  );
+  final ofPullRequest = _groupOf(workflow, 'pull_request');
+  return [
+    for (final input in inputs.keys)
+      if (!declared.contains(input)) _undeclaredInput(where, file, input),
+    if (group != ofPullRequest) _otherGroup(where, file, group, ofPullRequest),
+  ];
+}
+
+/// The workflow, the ref and the inputs of a run by hand that [call], the
+/// arguments of a call of gh, starts with gh workflow run, or `null` for
+/// another call.
+({String? workflow, String? ref, Map<String, String> inputs})? _dispatchOf(
+  List<String> call,
+) {
+  if (call.length < 2 || call[0] != 'workflow' || call[1] != 'run') {
+    return null;
+  }
+  String? workflow;
+  String? ref;
+  final inputs = <String, String>{};
+  for (var at = 2; at < call.length; at++) {
+    String value() => ++at < call.length ? call[at] : '';
+    switch (call[at]) {
+      case '--ref' || '-r':
+        ref = value();
+      case '--repo' || '-R':
+        value();
+      case '--field' || '-F' || '--raw-field' || '-f':
+        final field = value();
+        final equals = field.indexOf('=');
+        if (equals > 0) {
+          inputs[field.substring(0, equals)] = field.substring(equals + 1);
+        }
+      case final option when option.startsWith('-'):
+        break;
+      case final argument:
+        workflow ??= argument;
+    }
+  }
+  return (workflow: workflow, ref: ref, inputs: inputs);
+}
+
+/// A stand-in of gh that notes each call in `$GH_LOG`, the arguments apart
+/// by tabs, and succeeds.
+const _ghThatNotes = r'''
+#!/usr/bin/env bash
+{ printf '%s\t' "$@"; printf '\n'; } >> "$GH_LOG"
+''';
+
+/// What the steps of [job] do when they run for an edit of the pull request
+/// 42 of [_repository], from its branch [_headRef] of [headRepository],
+/// that changes its base from feature to main, with a stand-in of gh that
+/// notes each call and succeeds: the exit code and the output of the last
+/// step that ran, and the arguments of each call of gh. The values of the
+/// environment take the contexts that such a job needs, and any other
+/// throws. The steps run with bash as GitHub runs them, until one fails;
+/// a step with `uses`, or whose condition does not hold, does not run.
+({int exitCode, String output, List<List<String>> calls}) runOnBaseChange(
+  YamlMap job, {
+  String headRepository = _repository,
+}) {
+  String valueOf(String expression) => switch (expression.trim()) {
+        'github.token' => 'token',
+        'github.repository' => _repository,
+        'github.event.pull_request.number' || 'github.event.number' => '42',
+        'github.event.pull_request.head.repo.full_name' => headRepository,
+        'github.head_ref' || 'github.event.pull_request.head.ref' => _headRef,
+        'github.base_ref' || 'github.event.pull_request.base.ref' => 'main',
+        final other => throw ArgumentError('The check cannot read $other.'),
+      };
+  Map<String, String> environmentOf(Object? env) => {
+        for (final MapEntry(:key, :value)
+            in (env as YamlMap? ?? YamlMap()).entries)
+          '$key': '$value'.replaceAllMapped(
+            RegExp(r'\$\{\{(.*?)\}\}'),
+            (match) => valueOf(match[1]!),
+          ),
+      };
+  final directory = Directory.systemTemp.createTempSync('base_change_');
+  try {
+    final gh = File('${directory.path}/bin/gh')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(_ghThatNotes);
+    Process.runSync('chmod', ['+x', gh.path]);
+    final log = File('${directory.path}/gh.log')..createSync();
+    final environment = {
+      'PATH': '${gh.parent.path}:${Platform.environment['PATH']}',
+      'GH_LOG': log.path,
+      'GITHUB_REPOSITORY': _repository,
+      'GITHUB_EVENT_NAME': 'pull_request',
+      'GITHUB_REF': 'refs/pull/42/merge',
+      'GITHUB_HEAD_REF': _headRef,
+      'GITHUB_BASE_REF': 'main',
+      ...environmentOf(job['env']),
+    };
+    var exitCode = 0;
+    var output = '';
+    final changed = _pullRequestRun('main', 'edited', baseChanged: true);
+    for (final step
+        in (job['steps'] as YamlList? ?? YamlList()).cast<YamlMap>()) {
+      if (step['run'] is! String || !_holds(step['if'], changed)) continue;
+      final result = Process.runSync(
+        'bash',
+        [
+          '--noprofile',
+          '--norc',
+          '-e',
+          '-o',
+          'pipefail',
+          '-c',
+          step['run'] as String,
+        ],
+        environment: {...environment, ...environmentOf(step['env'])},
+      );
+      exitCode = result.exitCode;
+      output = '${result.stdout}${result.stderr}';
+      if (exitCode != 0) break;
+    }
+    return (
+      exitCode: exitCode,
+      output: output,
+      calls: [
+        for (final line in log.readAsLinesSync())
+          line.split('\t')..removeLast(),
+      ],
+    );
+  } finally {
+    directory.deleteSync(recursive: true);
+  }
+}
+
+/// The problem that the job [job] of [file], a workflow that runs on edited
+/// and reads the base, runs for [action] of a pull request into [base] but
+/// not for an edit of its title.
+String _skippedOnEdit(String file, Object? job, String action, String base) =>
+    '$file, job $job runs for the action $action of a pull request into '
+    '$base, but an edit of the title or the description of the pull '
+    'request, which starts $file too, skips it: GitHub fires edited for '
+    'such an edit as for a change of the base, and has no filter for the '
+    'base. The skipped check run of the edit takes the place of the result '
+    'of the job on the head commit, and a ruleset takes a skipped check as '
+    'passed: leave edited out of $file, and start it from a workflow of its '
+    'own when the base changes.';
+
+/// The problem that no workflow starts [file] again when the base of a
+/// pull request changes to main.
+String _notRestarted(String file) =>
+    'No workflow starts $file again when the base of a pull request changes '
+    'to main. Its jobs depend on the base, as the jobs with Flutter of Build '
+    'run only for a pull request into main, and GitHub fires only edited '
+    'when the base changes, as when it retargets a pull request to main '
+    'once the branch that it went into is merged and deleted: the checks of '
+    'the run into the old base, which skipped those jobs, stay on the head '
+    'commit. Let a job of a workflow that runs on edited start it on the '
+    'branch of the pull request with gh workflow run, only when '
+    'github.event.changes.base.';
+
+/// The problem that [where] fails when the base of a pull request changes
+/// to main, with [output].
+String _failsOnBaseChange(String where, String output) =>
+    '$where fails when the base of a pull request of the repository changes '
+    'to main: $output';
+
+/// The problem that [where] starts [file] on an edit of a title too.
+String _startsOnEveryEdit(String where, String file) =>
+    '$where starts $file on each edit of the title or the description of a '
+    'pull request too: keep it to a change of the base, with '
+    'github.event.changes.base in its condition.';
+
+/// The problem that [where] starts [file] on [ref] rather than on the
+/// branch of the pull request.
+String _startsAnotherRef(String where, String file, String? ref) =>
+    '$where starts $file on ${ref ?? 'the default branch'} rather than on '
+    'the branch of the pull request, $_headRef: the checks of a pull request '
+    'are those of its head commit.';
+
+/// The problem that [file] does not run on workflow_dispatch.
+String _notDispatchable(String file) =>
+    '$file does not run on workflow_dispatch, so gh workflow run cannot '
+    'start it.';
+
+/// The problem that [where] gives [file] [input], which it does not declare.
+String _undeclaredInput(String where, String file, String input) =>
+    '$where gives $file the input $input, which its workflow_dispatch does '
+    'not declare, so GitHub refuses the run.';
+
+/// The problem that [where] starts [file] in [group] rather than in
+/// [ofPullRequest], the concurrency group of the runs of the pull request.
+String _otherGroup(
+  String where,
+  String file,
+  String? group,
+  String? ofPullRequest,
+) =>
+    '$where starts $file in the concurrency group $group rather than '
+    '$ofPullRequest, that of the runs of the pull request: the run into the '
+    'old base, if it is still in progress, goes on, and its CI could come '
+    'after that of the new run and take its place on the head commit; and a '
+    'push or the closing of the pull request does not cancel the new run.';
+
+/// The problem that [where] does not fail for a pull request from a fork.
+String _startsForFork(String where) =>
+    '$where does not fail for a pull request from a fork: the branch of a '
+    'fork is not one of the repository, and the token of its run cannot '
+    'start a workflow, so the checks of the run into the old base would '
+    'stay without a word. Fail there with what to do, such as to close and '
+    'reopen the pull request.';
+
+/// The problem that the job [job] of [file], which an edit of a title
+/// skips, has the name [name] of a job of [other].
+String _namedLike(String file, Object? job, String name, String other) =>
+    '$file, job $job has the name $name of a job of $other, and an edit of '
+    'the title or the description of a pull request, which starts $file, '
+    'skips it. Its skipped check run takes the place of the result of the '
+    'job of $other on the head commit, and a ruleset takes a skipped check '
+    'as passed: give it a name of its own.';
 
 void main() {
   test('finds the jobs that the job CI does not need', () {
@@ -1480,4 +1985,300 @@ ${condition == null ? '' : '        if: $condition\n'}        uses: SonarSource/
       testOn: '!windows',
     );
   });
+
+  group(
+    'the runs of Build again when the base of a pull request changes',
+    () {
+      /// A Build whose jobs with Flutter run only for a pull request into
+      /// main, as build.yml.
+      const build = r'''
+name: Build
+on:
+  pull_request:
+    types: [ opened, synchronize, reopened ]
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        required: false
+        type: string
+concurrency:
+  group: build-${{ github.event.pull_request.number || inputs.pull_request || github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    name: Checks
+  apps:
+    name: Apps
+    if: ${{ github.event_name != 'pull_request' || github.base_ref == 'main' }}
+  ci:
+    name: CI
+    needs: [checks, apps]
+    if: ${{ !cancelled() }}
+''';
+
+      /// A workflow that starts [build] on the branch of a pull request
+      /// whose base changed to main.
+      const retarget = r'''
+name: Retarget
+on:
+  pull_request:
+    types: [ edited ]
+jobs:
+  build:
+    name: Run Build for the new base
+    if: ${{ github.event.changes.base && github.base_ref == 'main' }}
+    permissions:
+      actions: write
+    steps:
+      - name: Start Build on the branch of the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ "$HEAD_REPOSITORY" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::Close and reopen the pull request."
+            exit 1
+          fi
+          gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_HEAD_REF" -f pull_request="$PULL_REQUEST"
+''';
+
+      /// A check of the title that runs on each edit, as pr-title.yml.
+      const title = r'''
+name: PR title
+on:
+  pull_request:
+    types: [ opened, edited, reopened, synchronize ]
+jobs:
+  title:
+    name: PR title
+    steps:
+      - run: echo "$TITLE"
+''';
+
+      /// [text] with [from] replaced by [to], which it must have.
+      String replaced(String text, String from, String to) {
+        expect(text, contains(from));
+        return text.replaceFirst(from, to);
+      }
+
+      const where = 'retarget.yml, job build';
+
+      test(
+          'passes when a workflow starts Build on the branch of a pull '
+          'request whose base changed to main, in the group of its runs', () {
+        expect(
+          baseChangeProblemsOf({
+            'build.yml': build,
+            'retarget.yml': retarget,
+            'pr-title.yml': title,
+          }),
+          isEmpty,
+        );
+        final run = runOnBaseChange(
+          ((loadYaml(retarget) as YamlMap)['jobs'] as YamlMap)['build']
+              as YamlMap,
+        );
+        expect(run.exitCode, 0, reason: run.output);
+        expect(run.calls, [
+          [
+            'workflow',
+            'run',
+            'build.yml',
+            '--repo',
+            _repository,
+            '--ref',
+            _headRef,
+            '-f',
+            'pull_request=42',
+          ],
+        ]);
+      });
+
+      test('finds that nothing starts Build again when the base changes', () {
+        expect(
+          baseChangeProblemsOf({'build.yml': build, 'pr-title.yml': title}),
+          [_notRestarted('build.yml')],
+        );
+        // A condition that the check cannot read, such as on another change
+        // than the base, fails it rather than let it guess.
+        expect(
+          () => baseChangeProblemsOf({
+            'build.yml': build,
+            'retarget.yml': replaced(
+              retarget,
+              'github.event.changes.base &&',
+              'github.event.changes.title &&',
+            ),
+          }),
+          throwsArgumentError,
+        );
+      });
+
+      test(
+          'finds a Build that runs on edited, whose jobs an edit of the title '
+          'skips', () {
+        const edit =
+            "(github.event.action != 'edited' || github.event.changes.base)";
+        final edited = replaced(
+          replaced(
+            replaced(
+              build,
+              '[ opened, synchronize, reopened ]',
+              '[ opened, synchronize, reopened, edited ]',
+            ),
+            r"if: ${{ github.event_name != 'pull_request' || "
+                "github.base_ref == 'main' }}",
+            "if: \${{ $edit && (github.event_name != 'pull_request' || "
+                "github.base_ref == 'main') }}",
+          ),
+          r'if: ${{ !cancelled() }}',
+          'if: \${{ !cancelled() && $edit }}',
+        ).replaceFirst(
+          '    name: Checks\n',
+          '    name: Checks\n    if: \${{ $edit }}\n',
+        );
+
+        expect(baseChangeProblemsOf({'build.yml': edited}), [
+          _skippedOnEdit('build.yml', 'checks', 'opened', 'main'),
+          _skippedOnEdit('build.yml', 'apps', 'opened', 'main'),
+          _skippedOnEdit('build.yml', 'ci', 'opened', 'main'),
+        ]);
+        // A job without a condition of its own, which a skipped job that it
+        // needs skips.
+        expect(
+          baseChangeProblemsOf({
+            'build.yml': edited.replaceFirst(
+              'if: \${{ !cancelled() && $edit }}',
+              r'if: ${{ success() }}',
+            ),
+          }),
+          contains(_skippedOnEdit('build.yml', 'ci', 'opened', 'main')),
+        );
+        // Every job on every edit, which costs runs but skips nothing.
+        expect(
+          baseChangeProblemsOf({
+            'build.yml': replaced(
+              build,
+              '[ opened, synchronize, reopened ]',
+              '[ opened, synchronize, reopened, edited ]',
+            ),
+          }),
+          isEmpty,
+        );
+      });
+
+      test(
+          'finds a job that starts Build on an edit of the title, on another '
+          'ref, outside the group of the pull request, or for a fork', () {
+        expect(
+          baseChangeProblemsOf({
+            'build.yml': build,
+            'retarget.yml': replaced(
+              retarget,
+              'github.event.changes.base && ',
+              '',
+            ),
+          }),
+          [_startsOnEveryEdit(where, 'build.yml')],
+        );
+        expect(
+          baseChangeProblemsOf({
+            'build.yml': build,
+            'retarget.yml': replaced(
+              retarget,
+              r'--ref "$GITHUB_HEAD_REF"',
+              r'--ref "$GITHUB_BASE_REF"',
+            ),
+          }),
+          [_startsAnotherRef(where, 'build.yml', 'main')],
+        );
+        expect(
+          baseChangeProblemsOf({
+            'build.yml': build,
+            'retarget.yml': replaced(
+              retarget,
+              r' -f pull_request="$PULL_REQUEST"',
+              '',
+            ),
+          }),
+          [
+            _otherGroup(
+              where,
+              'build.yml',
+              'build-refs/heads/topic',
+              'build-42',
+            ),
+          ],
+        );
+        expect(
+          baseChangeProblemsOf({
+            'build.yml': replaced(
+              build,
+              '    inputs:\n      pull_request:\n        required: false\n'
+                  '        type: string\n',
+              '',
+            ),
+            'retarget.yml': retarget,
+          }),
+          [_undeclaredInput(where, 'build.yml', 'pull_request')],
+        );
+        expect(
+          baseChangeProblemsOf({
+            'build.yml': replaced(
+              build,
+              '  workflow_dispatch:\n    inputs:\n      pull_request:\n'
+                  '        required: false\n        type: string\n',
+              '  push:\n',
+            ),
+            'retarget.yml': retarget,
+          }),
+          [_notDispatchable('build.yml')],
+        );
+        expect(
+          baseChangeProblemsOf({
+            'build.yml': build,
+            'retarget.yml': replaced(
+              retarget,
+              '            exit 1\n',
+              '',
+            ),
+          }),
+          [_startsForFork(where)],
+        );
+      });
+
+      test(
+          'finds a job that an edit of the title skips with the name of a job '
+          'of Build', () {
+        expect(
+          baseChangeProblemsOf({
+            'build.yml': build,
+            'retarget.yml': replaced(
+              retarget,
+              'name: Run Build for the new base',
+              'name: CI',
+            ),
+          }),
+          [_namedLike('retarget.yml', 'build', 'CI', 'build.yml')],
+        );
+      });
+
+      test(
+          'the workflows of the repository start Build again when the base of '
+          'a pull request changes to main', () {
+        final top = Process.runSync('git', ['rev-parse', '--show-toplevel']);
+        expect(top.exitCode, 0, reason: '${top.stderr}');
+        final root = '${top.stdout}'.trim();
+        final workflows = {
+          for (final entity in Directory('$root/.github/workflows').listSync())
+            if (entity is File && RegExp(r'\.ya?ml$').hasMatch(entity.path))
+              entity.uri.pathSegments.last: entity.readAsStringSync(),
+        };
+
+        expect(baseChangeProblemsOf(workflows), isEmpty);
+      });
+    },
+    testOn: '!windows',
+  );
 }

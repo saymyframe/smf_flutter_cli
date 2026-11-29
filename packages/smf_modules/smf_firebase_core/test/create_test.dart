@@ -9,6 +9,7 @@ import 'package:smf_pipeline/smf_pipeline.dart';
 import 'package:test/test.dart';
 
 import 'support/fake_machine.dart';
+import 'support/flutterfire.dart';
 
 const _dart = '/sdk/bin/dart';
 const _firebase = '/opt/npm/bin/firebase';
@@ -261,15 +262,20 @@ final class _Machine {
     return const SmfProcessResult(exitCode: 0);
   }
 
-  /// Runs `smf create my_app -m firebase_core` with [options].
-  Future<int> create([List<String> options = const []]) => runSmf(
+  /// Runs `smf create <name> -m firebase_core --org <org>` with [options].
+  Future<int> create([
+    List<String> options = const [],
+    String org = 'com.example',
+    String name = 'my_app',
+  ]) =>
+      runSmf(
         [
           'create',
-          'my_app',
+          name,
           '-m',
           'firebase_core',
           '--org',
-          'com.example',
+          org,
           ...options,
         ],
         modules: const [FlutterCoreModule(), FirebaseCoreModule()],
@@ -304,6 +310,9 @@ final class _Machine {
   /// The warnings that the run printed.
   List<String> get warnings => _reports('warn: ');
 
+  /// The errors that the run printed.
+  List<String> get errors => _reports('error: ');
+
   /// The end of what the run printed, from the line of the app, each
   /// message after its level.
   List<String> get end => fake.reports
@@ -320,6 +329,135 @@ final class _Machine {
 }
 
 void main() {
+  group('an org whose ids flutterfire refuses, such as my-company', () {
+    // Its Android application id has an underscore in its first part.
+    const refused = 'my_company.my_app.dev';
+
+    test(
+        'leaves out firebase_core before the machine is checked, so that no '
+        'app with Firebase that flutterfire cannot configure is generated',
+        () async {
+      // A user who would set up everything that the checks ask for.
+      final machine = _Machine(confirmations: [true, true, true, true]);
+
+      final code = await machine.create(const [], 'my-company');
+
+      expect(
+        code,
+        SmfExitCodes.success,
+        reason: machine.fake.reports.join('\n'),
+      );
+      expect(
+        machine.warnings,
+        contains(
+          allOf(
+            startsWith('Leaving out firebase_core: '),
+            contains(refused),
+            contains('another org'),
+          ),
+        ),
+      );
+      // Nothing of Firebase is checked, set up or run.
+      expect(machine.fake.questions, isEmpty);
+      expect(machine.checks, isEmpty);
+      expect(
+        machine.files
+            .file('/work/my_app/${FirebaseCoreModule.configureScript}')
+            .existsSync(),
+        isFalse,
+      );
+    });
+
+    test('stops a run with --strict before anything is checked or written',
+        () async {
+      // Without a terminal, which would offer to set up the machine.
+      final machine = _Machine(hasTerminal: false);
+
+      final code = await machine.create(const ['--strict'], 'my-company');
+
+      expect(code, SmfExitCodes.generationFailed);
+      expect(machine.errors, contains(contains(refused)));
+      expect(machine.checks, isEmpty);
+      expect(machine.files.directory('/work/my_app').existsSync(), isFalse);
+    });
+
+    test('stops --explain with --strict too', () async {
+      final machine = _Machine();
+
+      final code = await machine.create(
+        const ['--explain', '--strict'],
+        'my-company',
+      );
+
+      expect(code, SmfExitCodes.generationFailed);
+      expect(machine.errors, contains(contains(refused)));
+    });
+
+    test(
+        'leaves out firebase_core exactly when flutterfire would refuse the id '
+        'of a flavor, whatever the org and the name of the app', () async {
+      // Each has a part of a shape that a rule of flutterfire is about.
+      final apps = [
+        for (final org in [
+          'com.example',
+          'com.my-company',
+          'io.my_company',
+          'x1.y2',
+          'com.a--b',
+          'com.${'a' * 63}',
+          'my-company',
+          'my_company',
+          'My Company',
+          'com.acme-',
+          'com.acme_',
+          'com.acme ',
+          'com.${'a' * 64}',
+        ])
+          (org: org, name: 'my_app'),
+        // A part of the name of the app is a part of the ids too.
+        (org: 'com.example', name: 'a' * 63),
+        (org: 'com.example', name: 'a' * 64),
+      ];
+      final mismatches = <String>[];
+      for (final (:org, :name) in apps) {
+        final machine = _Machine();
+
+        final code = await machine.create(const ['--explain'], org, name);
+
+        expect(code, SmfExitCodes.success, reason: '$org, $name');
+        // The ids that smf create gives the app, as --explain prints them.
+        String idOf(String label) => machine.infos
+            .singleWhere((line) => line.startsWith('  $label: '))
+            .substring(label.length + 4);
+        final identity = AppIdentity(
+          platforms: const ['android', 'ios'],
+          androidApplicationId: idOf('Android application id'),
+          iosBundleId: idOf('iOS bundle id'),
+          androidNamespace: idOf('Android application id'),
+        );
+        final refusedByFlutterfire = AppEntryRole.flavors.any(
+          (flavor) =>
+              !FlutterfireIds.takesAndroidPackageName(
+                flavor.applicationIdIn(identity),
+              ) ||
+              !FlutterfireIds.takesIosBundleId(flavor.bundleIdIn(identity)),
+        );
+        final leftOut = machine.warnings.any(
+          (warning) => warning.startsWith('Leaving out firebase_core: '),
+        );
+        if (leftOut != refusedByFlutterfire) {
+          mismatches.add(
+            '$org, $name (${identity.androidApplicationId}, '
+            '${identity.iosBundleId}): flutterfire '
+            '${refusedByFlutterfire ? 'refuses' : 'takes'} it, and '
+            'firebase_core is ${leftOut ? '' : 'not '}left out',
+          );
+        }
+      }
+      expect(mismatches, isEmpty);
+    });
+  });
+
   test(
       'a user who declines to install the CLIs gets no installation, but '
       'instructions, and the app', () async {
