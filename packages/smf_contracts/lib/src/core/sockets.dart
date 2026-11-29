@@ -402,6 +402,12 @@ final class ValueSocket<V extends Object> extends SocketKind {
   /// the value stands for, such as a setting and a dependency of a build
   /// script that each fail the build without the other. Without a value,
   /// every place renders nothing.
+  ///
+  /// The tag of a place of a member of a [SocketFamily] is the key of the
+  /// member, an underscore and the place. So the places of such a family
+  /// have no name that ends with an underscore and the name of another, as
+  /// `test_library` and `library` do: the members `x` and `x_test` would
+  /// share the tag `<prefix>x_test_library` (see [SocketFamily.problems]).
   const ValueSocket.places({
     required this.policy,
     required Map<String, String Function(V value)> places,
@@ -826,16 +832,37 @@ final class SocketFamily<Key, K extends SocketKind> {
   /// `smf_router__screen_annotations__`.
   String get tagPrefix => 'smf_${ownerName}__${name}__';
 
-  /// Describes what is wrong with the name of this family, or with the
-  /// places of a [ValueSocket.places] that its members are, or returns an
-  /// empty list.
+  /// Describes what is wrong with the name of this family, with the places
+  /// of a [ValueSocket.places] that its members are, or with the ends of the
+  /// tags of its members, or returns an empty list.
+  ///
+  /// [memberOfTag] tells a member by what follows its key in a tag, such as
+  /// `_library` for the place `library`. When one such end ends with
+  /// another, as `_test_library` ends with `_library`, two members share a
+  /// tag: `<key>_test_library` is the place `test_library` of the member
+  /// `<key>` and the place `library` of the member `<key>_test`.
   List<String> problems() {
     final owner = 'socket family $ownerName.$name';
+    final ends = kind._tagSuffixes;
     return [
       if (!SmfNames.isSnakeCase(name))
         'The socket family name "$name" of $ownerName is not lower snake_case.',
       ...kind._problems(owner),
+      for (final long in ends)
+        for (final short in ends)
+          if (long != short && long.endsWith(short))
+            _sharedTag(owner, long, short),
     ];
+  }
+
+  /// Describes the members of this family, described by [owner], that
+  /// share a tag, since the tags of its members end with [long] and with
+  /// [short], which ends [long].
+  String _sharedTag(String owner, String long, String short) {
+    final words = long.substring(0, long.length - short.length);
+    return 'The $owner ends the tags of its members with $long and with '
+        '$short, so the members <key> and <key>$words would share the tag '
+        '$tagPrefix<key>$long.';
   }
 
   /// Returns the member of the family for [key].
@@ -862,11 +889,9 @@ final class SocketFamily<Key, K extends SocketKind> {
   /// any of the member's tags.
   SocketRef<K>? memberOfTag(String tag) {
     var base = tag;
-    // The longest suffix first, so that a place whose name ends like that
-    // of another is not cut short.
-    final suffixes = [...kind._tagSuffixes]
-      ..sort((a, b) => b.length.compareTo(a.length));
-    for (final suffix in suffixes) {
+    // In a family without problems, no end of a tag ends with another, so
+    // at most one of them ends [tag].
+    for (final suffix in kind._tagSuffixes) {
       if (suffix.isNotEmpty && base.endsWith(suffix)) {
         base = base.substring(0, base.length - suffix.length);
         break;
