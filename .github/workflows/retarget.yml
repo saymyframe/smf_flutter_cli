@@ -1,0 +1,53 @@
+name: Retarget
+on:
+  pull_request:
+    # GitHub fires edited when the title, the description or the base of a
+    # pull request changes, and has no filter of the trigger for the base:
+    # the job runs only when the base changed.
+    types: [ edited ]
+
+permissions: {}
+
+jobs:
+  # Which jobs Build runs, and what its job CI accepts, depend on the base:
+  # a run of a pull request into a branch other than main skips the jobs
+  # with Flutter. GitHub starts no run of Build when only the base changes,
+  # as when it retargets a pull request to main once the branch that it
+  # went into is merged and deleted, so the checks of the run into the old
+  # base would stay on the head commit. So this job starts Build on the
+  # branch of the pull request, which runs every job, as a run by hand
+  # does. Build itself does not run on edited: each edit of a title or a
+  # description would start a run, and its skipped jobs would put a skipped
+  # CI, which a ruleset takes as passed, over a failed one. The name of this
+  # job is none of those of the jobs of Build, for the same reason.
+  # tools/build_workflow_test.dart runs its step with a stand-in for gh.
+  build:
+    name: Run Build for the new base
+    if: ${{ github.event.changes.base && github.base_ref == 'main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    # To start the run, and nothing else: the job checks out nothing and
+    # uses no action.
+    permissions:
+      actions: write
+
+    steps:
+      - name: Start Build on the branch of the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          # That of a fork differs: its branch is not one of this
+          # repository, and the token of its run cannot start a workflow.
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ "$HEAD_REPOSITORY" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::The base of this pull request from a fork changed to $GITHUB_BASE_REF, and its checks are still those of its run into the old base, which skipped the jobs with Flutter. Close and reopen the pull request, which runs Build for the new base."
+            exit 1
+          fi
+          # With the number of the pull request, the run takes the place of
+          # the runs of the pull request in their concurrency group: it
+          # cancels the run into the old base that is still in progress,
+          # whose CI could otherwise come after its own, and a push or the
+          # closing of the pull request cancels it.
+          gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_HEAD_REF" -f pull_request="$PULL_REQUEST"
+          echo "Started Build on $GITHUB_HEAD_REF, since the base of the pull request changed to $GITHUB_BASE_REF."
