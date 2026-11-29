@@ -1,8 +1,8 @@
 import 'dart:io' as io;
 
-import 'package:file/local.dart';
 import 'package:smf_contracts/core.dart';
 import 'package:smf_flutter_cli/src/banner.dart' as banner;
+import 'package:smf_flutter_cli/src/io/file_system.dart';
 import 'package:smf_flutter_cli/src/io/greeting.dart';
 import 'package:smf_flutter_cli/src/io/interruption.dart';
 import 'package:smf_flutter_cli/src/io/logger.dart';
@@ -13,6 +13,9 @@ import 'package:smf_pipeline/smf_pipeline.dart';
 
 /// The machine `smf` runs on: its terminal, file system, environment
 /// variables and processes.
+///
+/// Its commands and the temporary directories of the run are the
+/// interruption's to stop and delete when the run quits at once.
 final class IoHost {
   /// Creates the machine of a run, which reports details if [verbose] and
   /// handles Ctrl-C with [interruption].
@@ -55,7 +58,7 @@ final class IoHost {
     ),
     processRunner: IoProcessRunner(_interruption),
     logger: logger,
-    fileSystem: const LocalFileSystem(),
+    fileSystem: IoFileSystem(_interruption),
     environmentVariables: io.Platform.environment,
     operatingSystem: operatingSystem,
     hasTerminal: hasTerminal,

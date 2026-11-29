@@ -191,7 +191,9 @@ abstract interface class SmfProcessRunner {
   /// cancelling the run.
   ///
   /// Throws an [SmfCancelledException] when the user interrupted the run
-  /// before the command starts.
+  /// before the command starts, or interrupts it while the command runs in
+  /// a way that does not go to the command, such as with `SIGTERM`; the
+  /// command is stopped then.
   Future<int> runInteractive(
     String executable,
     List<String> arguments, {

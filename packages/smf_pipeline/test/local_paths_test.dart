@@ -168,4 +168,44 @@ void main() {
     ]);
     expect(logger.warnings, isEmpty);
   });
+
+  test(
+      'replaces a directory with the app that it copied next to it, as '
+      'between file systems', () async {
+    final source = context.join(temporary, 'smf_create_1', 'my_app');
+    io.File(context.join(source, _notes))
+      ..createSync(recursive: true)
+      ..writeAsStringSync(_notesText);
+    final target = context.join(output, 'my_app');
+    io.File(context.join(target, 'старе é.txt')).createSync(recursive: true);
+    final targetWhileCopying = <bool>[];
+    final logger = FakeLogger();
+
+    await moveApp(
+      FaultyFileSystem(
+        const LocalFileSystem(),
+        noRename: {source}.contains,
+        beforeChange: (change) {
+          if (change.startsWith('copy ')) {
+            targetWhileCopying.add(io.Directory(target).existsSync());
+          }
+        },
+      ),
+      source: source,
+      target: TargetDecision(path: target, replaceExisting: true),
+      logger: logger,
+    );
+
+    expect(targetWhileCopying, [true]);
+    expect(
+      io.File(context.join(target, _notes)).readAsBytesSync(),
+      utf8.encode(_notesText),
+    );
+    expect(io.File(context.join(target, 'старе é.txt')).existsSync(), isFalse);
+    expect(io.Directory(source).existsSync(), isFalse);
+    expect(io.Directory(output).listSync().map((entity) => entity.path), [
+      target,
+    ]);
+    expect(logger.warnings, isEmpty);
+  });
 }

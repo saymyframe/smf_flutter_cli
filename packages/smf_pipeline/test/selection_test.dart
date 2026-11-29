@@ -305,6 +305,175 @@ void main() {
     });
   });
 
+  group('a directory of the app that the file system refuses', () {
+    // The move of stage 10 makes a directory in the parent of the app, after
+    // the directories that are missing down to it, so the nearest directory
+    // that exists at or above that parent has to take a new one; and stage 1
+    // has to read what is at the place of the app. Either stops the run at
+    // stage 1 as a usage error that names the place, before any question,
+    // in --explain too.
+    bool under(String root, String path) =>
+        path == root || path.startsWith('$root/');
+
+    final cases = <String, (FaultyFileSystem Function(FakeHost), String)>{
+      'a read-only parent': (
+        (host) {
+          host.fileSystem.directory('/work/out').createSync();
+          return FaultyFileSystem(
+            host.fileSystem,
+            readOnly: (path) => under('/work/out', path),
+          );
+        },
+        'Cannot create the app at /work/out/app, because /work/out cannot be '
+            'written: Read-only file system.',
+      ),
+      'a missing parent below a read-only directory': (
+        (host) => FaultyFileSystem(
+              host.fileSystem,
+              readOnly: (path) => under('/work', path),
+            ),
+        'Cannot create the app at /work/out/app, because /work cannot be '
+            'written: Read-only file system.',
+      ),
+      'an empty directory in a read-only parent': (
+        (host) {
+          host.fileSystem.directory('/work/out/app').createSync(
+                recursive: true,
+              );
+          return FaultyFileSystem(
+            host.fileSystem,
+            readOnly: (path) => under('/work/out', path),
+          );
+        },
+        'Cannot create the app at /work/out/app, because /work/out cannot be '
+            'written: Read-only file system.',
+      ),
+      'a directory with files in a read-only parent': (
+        (host) {
+          host.fileSystem
+              .file('/work/out/app/lib/main.dart')
+              .createSync(recursive: true);
+          return FaultyFileSystem(
+            host.fileSystem,
+            readOnly: (path) => under('/work/out', path),
+          );
+        },
+        'Cannot create the app at /work/out/app, because /work/out cannot be '
+            'written: Read-only file system.',
+      ),
+      'a directory that cannot be read': (
+        (host) {
+          host.fileSystem
+              .file('/work/out/app/lib/main.dart')
+              .createSync(recursive: true);
+          return FaultyFileSystem(
+            host.fileSystem,
+            unreadable: {'/work/out/app'}.contains,
+          );
+        },
+        'Cannot create the app at /work/out/app, because SMF cannot read it: '
+            'Permission denied.',
+      ),
+      'a parent that cannot be read': (
+        (host) {
+          host.fileSystem.directory('/work/out').createSync();
+          return FaultyFileSystem(
+            host.fileSystem,
+            unreadable: {'/work/out'}.contains,
+          );
+        },
+        'Cannot create the app at /work/out/app, because SMF cannot read it: '
+            'Permission denied.',
+      ),
+    };
+
+    for (final MapEntry(key: name, value: (fault, message)) in cases.entries) {
+      test('stops at $name, whatever would be decided about the directory',
+          () async {
+        for (final (onConflict, explain, interactive) in [
+          (OnConflict.prompt, false, false),
+          (OnConflict.prompt, false, true),
+          (OnConflict.replace, false, false),
+          (OnConflict.copy, false, false),
+          (OnConflict.prompt, true, false),
+        ]) {
+          // A question would fail: the prompter has no answer.
+          final host = FakeHost(terminal: interactive);
+          host.hostFileSystem = fault(host);
+
+          await expectLater(
+            select(
+              CreateRequest(
+                appName: 'app',
+                org: 'com.example',
+                outputDirectory: 'out',
+                onConflict: onConflict,
+                explain: explain,
+                modules: const [],
+              ),
+              registry,
+              host.environment(interactive: interactive),
+            ),
+            throwsA(
+              isA<SmfUsageException>().having(
+                (e) => e.message,
+                'message',
+                message,
+              ),
+            ),
+            reason: '$onConflict, explain: $explain, interactive: '
+                '$interactive',
+          );
+          expect(host.prompter.asked, isEmpty);
+        }
+      });
+    }
+
+    test('leaves nothing of the check in the directory', () async {
+      final host = FakeHost();
+      host.fileSystem.directory('/work/out').createSync();
+
+      await select(
+        const CreateRequest(
+          appName: 'app',
+          outputDirectory: 'out',
+          modules: [],
+        ),
+        registry,
+        host.environment(),
+      );
+
+      expect(host.fileSystem.directory('/work/out').listSync(), isEmpty);
+    });
+
+    test('a check that cannot be cleaned up only warns', () async {
+      final host = FakeHost();
+      host.fileSystem.directory('/work/out').createSync();
+      host.hostFileSystem = FaultyFileSystem(
+        host.fileSystem,
+        noDelete: (path) => path.startsWith('/work/out/.smf-probe-'),
+      );
+
+      final selection = await select(
+        const CreateRequest(
+          appName: 'app',
+          outputDirectory: 'out',
+          modules: [],
+        ),
+        registry,
+        host.environment(),
+      );
+
+      expect(selection.target.path, '/work/out/app');
+      final [probe] = host.fileSystem.directory('/work/out').listSync();
+      expect(
+        host.logger.warnings.single,
+        'SMF could not delete ${probe.path}, which it made to see that '
+        '/work/out can be written: Permission denied.',
+      );
+    });
+  });
+
   group('in a terminal', () {
     Future<(Selection, FakeHost)> run(List<Object?> answers) async {
       final host = FakeHost(answers: answers, terminal: true);

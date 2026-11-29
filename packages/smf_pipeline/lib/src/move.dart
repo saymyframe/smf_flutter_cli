@@ -26,19 +26,23 @@ const flutterToolFiles = [
 ///
 /// The files of [flutterToolFiles] stay behind, since they hold the
 /// temporary path; `flutter pub get` writes them again in the app's
-/// place. An existing directory that [target] replaces is set aside first
-/// and deleted only once the app is in its place; if the move fails, it is
-/// put back. A directory that appeared at the target meanwhile is never
-/// replaced unless stage 1 decided to replace it.
+/// place.
 ///
-/// The move renames the directory. When the temporary directory is on
-/// another file system, it copies the app next to the target and renames
-/// the copy into place, so the target never holds half an app.
+/// The app first goes next to [target], under a name that nothing has: a
+/// rename moves it there, or, when the temporary directory is on another
+/// file system, a copy. Only then does the move make way at [target]: it
+/// deletes an empty directory there, or sets aside a directory that the
+/// app replaces, and renames the app into its place. So [target] never
+/// holds half an app, and the directory that the app replaces is missing
+/// only while that one rename runs. The directory set aside is deleted
+/// once the app is in its place; if the move fails, it is put back. A
+/// directory that appeared at the target meanwhile is never replaced
+/// unless stage 1 decided to replace it.
 ///
 /// Throws a [GenerationFailedException] if the app cannot be moved; the app
-/// is then still in [source], and the error says so. What only takes space
-/// once the app is in place, such as the replaced directory that cannot be
-/// deleted, is a warning of [logger].
+/// is then still in [source], or where the error says. What only takes
+/// space once the app is in place, such as the replaced directory that
+/// cannot be deleted, is a warning of [logger].
 Future<void> moveApp(
   FileSystem fileSystem, {
   required String source,
@@ -46,10 +50,9 @@ Future<void> moveApp(
   required SmfLogger logger,
 }) async {
   final destination = fileSystem.directory(target.path);
-  Directory? setAside;
   try {
     await _deleteToolFiles(fileSystem, source);
-    setAside = await _clearTarget(fileSystem, target, source);
+    await destination.parent.create(recursive: true);
   } on FileSystemException catch (error) {
     throw GenerationFailedException(
       'The app could not be moved to ${target.path}, so it stays in $source: '
@@ -57,36 +60,41 @@ Future<void> moveApp(
     );
   }
 
+  final staged = await _stage(
+    fileSystem.directory(source),
+    destination,
+    logger,
+  );
+  Directory? setAside;
   try {
-    await _move(fileSystem.directory(source), destination, logger);
+    setAside = await _clearTarget(fileSystem, target);
+    await staged.app.rename(target.path);
   } on Object catch (error) {
-    final aside = setAside;
-    if (aside != null) {
-      try {
-        await aside.rename(target.path);
-      } on FileSystemException {
-        throw GenerationFailedException(
-          'The app could not be moved to ${target.path}, so it stays in '
-          '$source: $error\nThe directory it was to replace is at '
-          '${aside.path}.',
-        );
-      }
-    }
-    throw GenerationFailedException(
-      'The app could not be moved to ${target.path}, so it stays in $source: '
-      '$error',
+    throw await _takeBack(
+      error,
+      staged,
+      setAside,
+      source: source,
+      target: target,
+      logger: logger,
     );
   }
 
+  if (staged.copied) {
+    await _deleteOrWarn(
+      fileSystem.directory(source),
+      logger,
+      (error) => 'The app is in ${target.path}, but its temporary copy could '
+          'not be deleted from $source: $error',
+    );
+  }
   if (setAside case final aside?) {
-    try {
-      await aside.delete(recursive: true);
-    } on FileSystemException catch (error) {
-      logger.warn(
-        'The app replaced ${target.path}, but the old files could not be '
-        'deleted from ${aside.path}: $error',
-      );
-    }
+    await _deleteOrWarn(
+      aside,
+      logger,
+      (error) => 'The app replaced ${target.path}, but the old files could '
+          'not be deleted from ${aside.path}: $error',
+    );
   }
 }
 
@@ -123,19 +131,16 @@ Future<void> _deleteToolFiles(FileSystem fileSystem, String source) async {
   }
 }
 
-/// Makes way at [target] for the app in [source]: creates the parent of the
-/// target, deletes an empty directory there, and sets aside a directory
-/// that the app replaces, which it returns.
+/// Makes way at [target] for the app: deletes an empty directory there,
+/// and sets aside a directory that the app replaces, which it returns.
 ///
-/// Throws a [GenerationFailedException] if the target is a file, or a
-/// directory that is not empty and that the app does not replace.
+/// Throws a [_TargetTaken] if the target is a file, or a directory that is
+/// not empty and that the app does not replace.
 Future<Directory?> _clearTarget(
   FileSystem fileSystem,
   TargetDecision target,
-  String source,
 ) async {
   final destination = fileSystem.directory(target.path);
-  await destination.parent.create(recursive: true);
   final type = fileSystem.typeSync(target.path);
   if (type == FileSystemEntityType.directory) {
     if (destination.listSync().isEmpty) {
@@ -145,17 +150,21 @@ Future<Directory?> _clearTarget(
       await destination.rename(aside);
       return fileSystem.directory(aside);
     } else {
-      throw GenerationFailedException(
-        '${target.path} appeared while the app was being generated, so the '
-        'app stays in $source.',
-      );
+      throw const _TargetTaken('appeared while the app was being generated');
     }
   } else if (type != FileSystemEntityType.notFound) {
-    throw GenerationFailedException(
-      '${target.path} is a file, so the app stays in $source.',
-    );
+    throw const _TargetTaken('is a file');
   }
   return null;
+}
+
+/// What [_clearTarget] throws when the target holds what the app may not
+/// replace.
+final class _TargetTaken implements Exception {
+  const _TargetTaken(this.what);
+
+  /// What is at the target, said after its path.
+  final String what;
 }
 
 /// A path next to [directory] that nothing has, marked with [purpose].
@@ -171,45 +180,119 @@ Future<String> _freeSibling(Directory directory, String purpose) async {
   }
 }
 
-/// Moves [source] to [destination], which does not exist: renames it, or,
-/// if a rename cannot move it, as between file systems, copies it next to
-/// [destination] and renames the copy.
+/// The app next to its place, and whether it is a copy of the app in its
+/// temporary directory.
+typedef _Staged = ({Directory app, bool copied});
+
+/// Moves the app in [source] next to [destination], under a name that
+/// nothing has: renames it, or, if a rename cannot move it, as between file
+/// systems, copies it there.
 ///
-/// Once the app is in place, a [source] that cannot be deleted is a warning
-/// of [logger].
-Future<void> _move(
+/// Throws a [GenerationFailedException] if neither works; [source] then
+/// still has the app, and a partial copy that cannot be deleted is a
+/// warning of [logger].
+Future<_Staged> _stage(
   Directory source,
   Directory destination,
   SmfLogger logger,
 ) async {
-  try {
-    await source.rename(destination.path);
-    return;
-  } on FileSystemException {
-    // Renaming does not cross file systems; copy instead.
-  }
-  final copy = destination.fileSystem.directory(
+  final app = destination.fileSystem.directory(
     await _freeSibling(destination, 'new'),
   );
   try {
-    await _copy(source, copy);
-    await copy.rename(destination.path);
-  } on Object {
-    try {
-      if (copy.existsSync()) await copy.delete(recursive: true);
-    } on FileSystemException catch (error) {
-      logger.warn('The partial copy at ${copy.path} could not be deleted: '
-          '$error');
-    }
-    rethrow;
+    await source.rename(app.path);
+    return (app: app, copied: false);
+  } on FileSystemException {
+    // Renaming does not cross file systems; copy instead.
   }
   try {
-    await source.delete(recursive: true);
-  } on FileSystemException catch (error) {
-    logger.warn(
-      'The app is in ${destination.path}, but its temporary copy could not '
-      'be deleted from ${source.path}: $error',
+    await _copy(source, app);
+  } on Object catch (error) {
+    await _deleteCopy(app, logger);
+    throw GenerationFailedException(
+      'The app could not be moved to ${destination.path}, so it stays in '
+      '${source.path}: $error',
     );
+  }
+  return (app: app, copied: true);
+}
+
+/// Puts things back after [error] stopped the move of the app in [staged]
+/// into [target]: the directory that the move set aside, [setAside], and
+/// the app. Returns the error that says why and where both are.
+Future<GenerationFailedException> _takeBack(
+  Object error,
+  _Staged staged,
+  Directory? setAside, {
+  required String source,
+  required TargetDecision target,
+  required SmfLogger logger,
+}) async {
+  String? stillAside;
+  if (setAside != null) {
+    try {
+      await setAside.rename(target.path);
+    } on FileSystemException {
+      stillAside = setAside.path;
+    }
+  }
+  final appIn = await _unstage(staged, source, logger);
+  final why = error is _TargetTaken
+      ? '${target.path} ${error.what}, so the app stays in $appIn.'
+      : 'The app could not be moved to ${target.path}, so it stays in '
+          '$appIn: $error';
+  return GenerationFailedException(
+    stillAside == null
+        ? why
+        : '$why\nThe directory it was to replace is at $stillAside.',
+  );
+}
+
+/// Takes back the app that [_stage] put next to its place, and returns
+/// where the app is then: a copy is deleted, since [source] still has the
+/// app, and an app that a rename moved goes back to [source], or stays
+/// where it is if it cannot.
+Future<String> _unstage(
+  _Staged staged,
+  String source,
+  SmfLogger logger,
+) async {
+  if (staged.copied) {
+    await _deleteCopy(staged.app, logger);
+    return source;
+  }
+  try {
+    await staged.app.rename(source);
+    return source;
+  } on FileSystemException {
+    return staged.app.path;
+  }
+}
+
+/// Deletes [copy], a copy of the app next to its place, if there is one,
+/// or warns that it cannot.
+Future<void> _deleteCopy(Directory copy, SmfLogger logger) async {
+  if (copy.existsSync()) {
+    await _deleteOrWarn(
+      copy,
+      logger,
+      (error) => 'The copy of the app at ${copy.path} could not be deleted: '
+          '$error',
+    );
+  }
+}
+
+/// Deletes [directory], or warns with the [warning] of the error if it
+/// cannot, since the app is safe either way.
+Future<void> _deleteOrWarn(
+  Directory directory,
+  SmfLogger logger,
+  String Function(FileSystemException error) warning,
+) async {
+  try {
+    await directory.delete(recursive: true);
+  } on FileSystemException catch (error) {
+    logger.warn(warning(error));
   }
 }
 
