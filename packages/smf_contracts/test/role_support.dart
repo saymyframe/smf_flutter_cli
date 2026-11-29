@@ -233,7 +233,8 @@ AgentNote agentNoteOf(Role role, {Set<Role> when = const {}}) => role.template!
 /// Fails unless [note] gives each of the [names] inside a span of inline
 /// code, and the file that the name is listed under, a Dart file of [files]
 /// by its path, declares it: a name as it is at the top level of the file,
-/// and `Type.member` as a member of that class, mixin, enum or extension.
+/// `Type.member` as a member of that class, mixin, enum or extension, and
+/// `function.parameter` or `Type.member.parameter` as a named parameter.
 ///
 /// These are the names of the code of an app that a note for coding agents
 /// relies on. The note gives a member by its own name, as it is or as a
@@ -291,8 +292,9 @@ bool declaresSealedClass(String code, String name) => parseString(content: code)
     );
 
 /// What the Dart [code] declares: the names of its top-level declarations,
-/// and the members of its classes, mixins, enums and extensions as
-/// `Type.member`, the values of an enum among them.
+/// the members of its classes, mixins, enums and extensions as
+/// `Type.member`, the values of an enum among them, and the named parameters
+/// of its functions and methods after their name, as `Type.member.parameter`.
 Set<String> declarationsOf(String code) {
   final declarations = _Declarations();
   parseString(content: code).unit.accept(declarations);
@@ -340,13 +342,24 @@ final class _Declarations extends RecursiveAstVisitor<void> {
   void visitEnumConstantDeclaration(EnumConstantDeclaration node) =>
       _add(node.name.lexeme);
 
+  /// Adds [name], and each named parameter of [parameters] after it.
+  void _addWithParameters(String name, FormalParameterList? parameters) {
+    _add(name);
+    for (final parameter in parameters?.parameters ?? <FormalParameter>[]) {
+      if (parameter.isNamed) _add('$name.${parameter.name!.lexeme}');
+    }
+  }
+
   // The bodies of functions and methods declare nothing of the file.
   @override
-  void visitFunctionDeclaration(FunctionDeclaration node) =>
-      _add(node.name.lexeme);
+  void visitFunctionDeclaration(FunctionDeclaration node) => _addWithParameters(
+        node.name.lexeme,
+        node.functionExpression.parameters,
+      );
 
   @override
-  void visitMethodDeclaration(MethodDeclaration node) => _add(node.name.lexeme);
+  void visitMethodDeclaration(MethodDeclaration node) =>
+      _addWithParameters(node.name.lexeme, node.parameters);
 
   @override
   void visitVariableDeclaration(VariableDeclaration node) =>

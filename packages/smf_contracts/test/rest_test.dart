@@ -39,6 +39,46 @@ Future<RenderedTemplate> _rendered({bool auth = false}) => renderTemplate(
       present: {envRole, if (auth) authRole},
     );
 
+/// The files of the role and of the session in an app with sign-in, in the
+/// mode `required`, whose names the notes and the README of the role give.
+Future<Map<String, String>> _filesWithSession() async {
+  final rest = await _rendered(auth: true);
+  final session = await renderTemplate(
+    authRole,
+    data: [
+      dataOf(
+        authRole,
+        const AuthImplementation(
+          type: TypeRef('FakeAuth', import: _fakeAuthFile),
+          create: FactoryRef('createFakeAuth', import: _fakeAuthFile),
+        ),
+        module: 'fake_auth',
+      ),
+    ],
+    choice: AuthMode.required,
+  );
+  return {...rest.files, ...session.files};
+}
+
+/// The names of the code that a text of the role for an app with sign-in
+/// gives a test that starts no session, so that its requests wait for none:
+/// the tokens of the test, or none, or a start of the session with a service
+/// of the test.
+const Map<String, List<String>> _testTokenNames = {
+  RestRole.clientFile: [
+    'RestTokens',
+    'AppRestClient.use.tokens',
+    'AppRestClient.use.noTokens',
+    'AppRestClient.use',
+  ],
+  AuthRole.sessionFile: [
+    'appSession',
+    'AppSessionController.start',
+    'AppSessionController.anonymousWait',
+  ],
+  AuthRole.serviceFile: ['AuthService'],
+};
+
 /// A provider of REST for the test app, which keeps to the contract of
 /// `RestTransport` and answers what a test puts into `FakeRest.answers`: a
 /// reply, or what the exchange does instead. Without an answer, it answers
@@ -3152,24 +3192,7 @@ void main() {
   group('the notes of the REST role for coding agents', () {
     late Map<String, String> files;
 
-    setUpAll(() async {
-      final rest = await _rendered(auth: true);
-      final session = await renderTemplate(
-        authRole,
-        data: [
-          dataOf(
-            authRole,
-            const AuthImplementation(
-              type: TypeRef('FakeAuth', import: _fakeAuthFile),
-              create: FactoryRef('createFakeAuth', import: _fakeAuthFile),
-            ),
-            module: 'fake_auth',
-          ),
-        ],
-        choice: AuthMode.required,
-      );
-      files = {...rest.files, ...session.files};
-    });
+    setUpAll(() async => files = await _filesWithSession());
 
     test('name what the files of the role declare', () {
       expectNamesOfCode(
@@ -3211,6 +3234,16 @@ void main() {
           ],
           RestRole.clientFile: ['RestFailureReason.unauthorized'],
         },
+        files: files,
+      );
+    });
+
+    test(
+        'tell a test that starts no session how its requests wait for none, '
+        'in an app with sign-in', () {
+      expectNamesOfCode(
+        agentNoteOf(restRole, when: {authRole}),
+        _testTokenNames,
         files: files,
       );
     });
@@ -3264,6 +3297,17 @@ void main() {
       // The same text around it, with one empty line between the paragraphs.
       expect(without, isNot(contains('\n\n\n')));
       expect(withAuth, isNot(contains('\n\n\n')));
+    });
+
+    test(
+        'tells a test that starts no session how its requests wait for none, '
+        'in an app with sign-in alone', () async {
+      expectNamesOfCodeIn(
+        await sectionWith(auth: true),
+        _testTokenNames,
+        files: await _filesWithSession(),
+      );
+      expect(await sectionWith(auth: false), isNot(contains('RestTokens')));
     });
 
     test('gives only names that the files of the role declare', () async {

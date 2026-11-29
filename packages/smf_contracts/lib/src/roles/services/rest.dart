@@ -265,17 +265,20 @@ List<SmfIssue> _checkRestUse(StructuralRuleInput<RoleImplementation> input) => [
     ];
 
 /// What the role adds to its note in an app with sign-in: where the token goes,
-/// what a 401 does, and what a request at start-up meets.
+/// what a 401 does, what a request at start-up meets, and how a test that
+/// starts no session keeps its requests from waiting for one.
 const String _restTokenNote = '''
 - `appRest` adds the token of `appSession` to each request to the origin of `REST_BASE_URL`, through `${RestRole.sessionTokensFile}`, and to nothing else. A header `authorization` that a call gives stays in its place.
 - On a 401 it gets a new token once and repeats once, for any method. Then it fails with `unauthorized`, which signs nobody out: decide in the app what that means.
 - A request made while the app starts, before `initAuth()` is over, waits for the start at most `anonymousWait`, and goes without a token if there is still no session. So make a request that needs the user after `bootstrap()`.
+- So does each request of a test that does not run `bootstrap()`, since nothing starts the session there. Inside `testWidgets` the request waits in fake time, and the test fails with a pending timer unless it pumps past the wait. Such a test gives the client tokens of its own with `appRest.use(tokens: …)` and a `RestTokens` of the test, or none with `appRest.use(noTokens: true)`, or it starts the session with `appSession.start()` and an `AuthService` of the test.
 ''';
 
 /// The section of the role in the README of an app: how a request is made, the
 /// address, the failures, what repeats, the timeout, the token in an app with
-/// [auth], the body as a type and the tests. It holds with every provider and
-/// names none.
+/// [auth], the body as a type and the tests, which in an app with [auth] give
+/// the client tokens of their own or start the session. It holds with every
+/// provider and names none.
 String _restReadme({required bool auth}) => '''
 `appRest` in `${RestRole.clientFile}` makes the requests of the app:
 
@@ -301,7 +304,10 @@ In this app, each request to the origin of `${RestRole.baseAddressKey.name}` car
 `response.decoded(Note.fromJson)` turns the JSON of the body into your type, and a body that it does not take fails with `invalidResponse`. A list of JSON is a `List<dynamic>`, so a function of a list takes that and casts its items inside, as above. For generated models, run `flutter pub add json_annotation dev:json_serializable dev:build_runner` and pass the `fromJson` of the model.
 
 In a test, `RestTestServer` of `${RestRole.testServerFile}` is a local server, and `appRest.use(transport: …)` scripts the answers. `flutter test` otherwise answers 400 to every request, and inside `testWidgets` a real request runs in `tester.runAsync`. A request that is still running when a `testWidgets` body ends fails the test with a pending timer. `${RestRole.clientTestFile}` shows the first.
-''';
+${auth ? '''
+
+Before the session has started, a request to the origin of `${RestRole.baseAddressKey.name}` waits up to `anonymousWait`, 3 seconds, for the token of `appSession`. A test that does not run `bootstrap()` never starts the session. So it gives the client tokens of its own with `appRest.use(tokens: …)` and a `RestTokens` of the test, or none with `appRest.use(noTokens: true)`, or it starts the session with `appSession.start()` and an `AuthService` of the test. Otherwise each request waits: inside `testWidgets` the test fails with a pending timer unless it pumps past the wait, and a `test()` with many requests runs out of time.
+''' : ''}''';
 
 /// The template of the [RestRole]: the files of the role, the implementation
 /// of the provider, the key of the address, the permission of the Android app,
