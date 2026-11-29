@@ -8,6 +8,7 @@ import 'package:mason/mason.dart' show MasonBundle, MasonBundledFile;
 import 'package:smf_bloc/smf_bloc.dart';
 import 'package:smf_contracts/smf_contracts.dart';
 import 'package:smf_flutter_cli/matrix.dart';
+import 'package:smf_flutter_cli/matrix_env.dart';
 import 'package:smf_flutter_cli/smf_flutter_cli.dart';
 import 'package:smf_flutter_core/smf_flutter_core.dart';
 import 'package:smf_home_flutter/smf_home_flutter.dart';
@@ -346,9 +347,10 @@ void main() {
       'the matrix of the CLI has the app of flutter_core with and without the '
       'router and the localization, which gets the preferences and is the '
       'app of the localization alone, the app of the router with the '
-      'layout, one for each state manager, the apps of home, of settings '
-      'and of the layout with the localization, which get the router and '
-      'the preferences, the apps of home and of settings without it, the '
+      'layout, with the localization, which gets the preferences, and '
+      'without it, one for each state manager, the apps of home and of '
+      'settings with the localization, which get the router and the '
+      'preferences, the apps of home and of settings without it, the '
       'apps of the theme with the settings screen and the localization and '
       'without each, which all get the preferences, the app of the DI '
       'container, the apps of the events and of the preferences with the '
@@ -424,8 +426,13 @@ void main() {
         'shared_preferences)',
       ),
       'flutter_core (flutter_core)',
+      // The router with the layout and the localization, which its role
+      // uses, and with the layout alone.
+      equals(
+        'go_router with layout, localization (go_router, bottom_tabs, '
+        'gen_l10n, flutter_core, shared_preferences)',
+      ),
       'go_router with layout (go_router, bottom_tabs, flutter_core)',
-      localized('bottom_tabs'),
       localized('home'),
       'home (home, flutter_core, go_router)',
       localized('settings'),
@@ -1833,6 +1840,7 @@ Type type() => Types;
       List<LeftOut> leftOut = const [],
       List<SkippedStep> skippedSteps = const [],
       int analyzeCode = 0,
+      String? analyzeOutput,
       List<MatrixAppTest> appTests = const [],
       Set<Role> testedRoles = const {},
       int testCode = 0,
@@ -1867,7 +1875,8 @@ Type type() => Types;
               }
               return createCode;
             },
-            analyze: (directory) async => (analyzeCode, 'Analyzed $directory'),
+            analyze: (directory) async =>
+                (analyzeCode, analyzeOutput ?? 'Analyzed $directory'),
             test: (generated, app, tests, {env}) async {
               tested.add(
                 '${generated.name} (${app.name}): '
@@ -1907,6 +1916,37 @@ Type type() => Types;
 
       expect(await run(analyzeCode: 3), 1);
       expect(log.last, contains('flutter analyze exited with 3.'));
+    });
+
+    test(
+        'passes an app whose analysis has only the infos of Flutter 3.50 '
+        'that its material library is deprecated', () async {
+      const deprecated = "   info • 'package:flutter/material.dart' is "
+          "deprecated and shouldn't be used. Use "
+          'package:material_ui/material_ui.dart instead • lib/app.dart:6:1 • '
+          'deprecated_member_use';
+
+      expect(
+        await run(
+          analyzeCode: 1,
+          analyzeOutput: '$deprecated\n\n1 issue found.',
+        ),
+        0,
+      );
+      expect(
+        log,
+        contains(contains('The analyzer found only 1 info of Flutter 3.50')),
+      );
+      expect(
+        await run(
+          analyzeCode: 1,
+          analyzeOutput: '$deprecated\n'
+              '   info • Unused import • lib/app.dart:1:8 • unused_import\n'
+              '\n2 issues found.',
+        ),
+        1,
+      );
+      expect(log.last, contains('flutter analyze exited with 1.'));
     });
 
     test('fails when a step failed, not when CI leaves it for later', () async {
@@ -2616,6 +2656,17 @@ Type type() => Types;
       created = [];
     });
 
+    /// The values of the apps, whose tool arguments are [toolArguments].
+    MatrixEnv envWith(List<String> Function(MatrixApp app) toolArguments) =>
+        MatrixEnv(
+          file: '.env',
+          toolArguments: toolArguments,
+          keys: (_) => const {},
+        );
+
+    /// Creates the apps, with the values of [env], none by default, in
+    /// [fileSystem], a new one by default, with a create that generates
+    /// each app there as an empty directory.
     Future<int> create({
       List<SmfModule> modules = smfModules,
       String name = 'start_app',
@@ -2625,31 +2676,180 @@ Type type() => Types;
       bool generates = true,
       List<LeftOut> leftOut = const [],
       List<SkippedStep> skippedSteps = const [],
-    }) =>
-        createEveryModuleApps(
-          modules,
-          directory: '/apps',
-          name: name,
-          options: options,
-          apps: EveryModuleApps(withoutExternalSteps: withoutExternalSteps),
-          commands: MatrixCommands(
-            log: log.add,
-            create: (arguments, onCreated) async {
-              created.add(arguments);
-              if (generates) {
-                onCreated(
-                  GeneratedApp(
-                    name: arguments[1],
-                    path: '/apps/${arguments[1]}',
-                    leftOut: leftOut,
-                    skippedSteps: skippedSteps,
-                  ),
-                );
-              }
-              return code;
+      MatrixEnv? env,
+      MemoryFileSystem? fileSystem,
+    }) {
+      final apps = fileSystem ?? MemoryFileSystem();
+      return createEveryModuleApps(
+        modules,
+        directory: apps.directory('/apps'),
+        name: name,
+        options: options,
+        apps: EveryModuleApps(withoutExternalSteps: withoutExternalSteps),
+        env: env ?? envWith((_) => const []),
+        commands: MatrixCommands(
+          log: log.add,
+          create: (arguments, onCreated) async {
+            created.add(arguments);
+            if (generates) {
+              apps
+                  .directory('/apps/${arguments[1]}')
+                  .createSync(recursive: true);
+              onCreated(
+                GeneratedApp(
+                  name: arguments[1],
+                  path: '/apps/${arguments[1]}',
+                  leftOut: leftOut,
+                  skippedSteps: skippedSteps,
+                ),
+              );
+            }
+            return code;
+          },
+        ),
+      );
+    }
+
+    /// The paths of the files and the directories right in /apps of
+    /// [fileSystem], each with the text of a file.
+    Map<String, String?> appsIn(MemoryFileSystem fileSystem) => {
+          for (final entity in fileSystem.directory('/apps').listSync())
+            entity.path: switch (entity) {
+              final File file => file.readAsStringSync(),
+              _ => null,
             },
+        };
+
+    test(
+        'writes next to each app, outside it, the arguments of the flutter '
+        'tool that build the app with its values, one on each line, and an '
+        'empty file for an app that needs none', () async {
+      final fileSystem = MemoryFileSystem();
+      fileSystem.file('/apps/start_app_riverpod.tool_arguments')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('--of-an-earlier-run\n');
+
+      expect(
+        await create(
+          env: envWith(
+            (app) => app.modules.contains(RiverpodModule.id)
+                ? const ['--dart-define-from-file=.env', 'two words']
+                : const [],
           ),
+          fileSystem: fileSystem,
+        ),
+        0,
+      );
+
+      expect(appsIn(fileSystem), {
+        '/apps/start_app': null,
+        '/apps/start_app$toolArgumentsExtension': '',
+        '/apps/start_app_riverpod': null,
+        '/apps/start_app_riverpod$toolArgumentsExtension':
+            '--dart-define-from-file=.env\ntwo words\n',
+      });
+      expect(fileSystem.directory('/apps/start_app').listSync(), isEmpty);
+      expect(log, isNot(contains('Problems:')));
+    });
+
+    test(
+        'the tool of the matrix gives each app with every module of the CLI '
+        'the arguments of the provider of its values', () async {
+      final fileSystem = MemoryFileSystem();
+
+      expect(await create(env: matrixEnv, fileSystem: fileSystem), 0);
+
+      final files = appsIn(fileSystem);
+      expect(
+        files.keys,
+        unorderedEquals([
+          '/apps/start_app',
+          '/apps/start_app.tool_arguments',
+          '/apps/start_app_riverpod',
+          '/apps/start_app_riverpod.tool_arguments',
+        ]),
+      );
+      // Every app with every module has keys of the env role, so a release
+      // build of it needs the arguments of its provider.
+      for (final arguments in [
+        files['/apps/start_app.tool_arguments'],
+        files['/apps/start_app_riverpod.tool_arguments'],
+      ]) {
+        expect(arguments, matches(RegExp(r'^(\S[^\n]*\n)+$')));
+      }
+    });
+
+    /// A file system with a file of the tool arguments of an earlier run
+    /// next to each app.
+    MemoryFileSystem withEarlierFiles() {
+      final fileSystem = MemoryFileSystem();
+      for (final app in ['start_app', 'start_app_riverpod']) {
+        fileSystem.file('/apps/$app$toolArgumentsExtension')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('--of-an-earlier-run\n');
+      }
+      return fileSystem;
+    }
+
+    test(
+        'deletes the file of the tool arguments of an earlier run, and writes '
+        'none for an argument that the file cannot hold or an app that is not '
+        'generated; with --explain the files stay', () async {
+      for (final argument in ['', 'two\nlines', 'a\rb']) {
+        final fileSystem = withEarlierFiles();
+        expect(
+          await create(
+            env: envWith((_) => ['--first', argument]),
+            fileSystem: fileSystem,
+          ),
+          1,
+          reason: argument,
         );
+        expect(
+          log.sublist(log.lastIndexOf('Problems:') + 1),
+          [
+            for (final app in ['start_app', 'start_app_riverpod'])
+              allOf(
+                startsWith('$app (every module ('),
+                endsWith(
+                  'a tool argument of the app is empty or has a line break, '
+                  'which /apps/$app.tool_arguments cannot hold.',
+                ),
+              ),
+          ],
+          reason: argument,
+        );
+        expect(
+          appsIn(fileSystem),
+          {'/apps/start_app': null, '/apps/start_app_riverpod': null},
+        );
+      }
+
+      final notGenerated = withEarlierFiles();
+      expect(
+        await create(
+          code: 1,
+          generates: false,
+          env: envWith((_) => const ['--a']),
+          fileSystem: notGenerated,
+        ),
+        1,
+      );
+      expect(appsIn(notGenerated), isEmpty);
+
+      final explained = withEarlierFiles();
+      final earlier = appsIn(explained);
+      expect(
+        await create(
+          options: const ['--explain'],
+          generates: false,
+          env: envWith((_) => const ['--a']),
+          fileSystem: explained,
+        ),
+        0,
+      );
+      expect(appsIn(explained), earlier);
+    });
 
     test(
         'generates each app with every module under a name of its own, '
@@ -2824,6 +3024,63 @@ Type type() => Types;
       matrixCommand(['pub', 'add', 'dev:x'], r'C:\застосунки\app_1'),
       ['flutter', 'pub', 'add', 'dev:x'],
     );
+  });
+
+  group('analyzeApp', () {
+    const deprecated = "   info • 'package:flutter/material.dart' is "
+        "deprecated and shouldn't be used. Use "
+        'package:material_ui/material_ui.dart instead • lib/app.dart:6:1 • '
+        'deprecated_member_use';
+
+    /// Analyzes an app whose analysis exits with [code] and prints
+    /// [printed], and returns the exit code, the commands that it ran and
+    /// what it said.
+    Future<(int, List<String>, List<String>)> analyze(
+      int code,
+      String printed,
+    ) async {
+      final commands = <String>[];
+      final said = <String>[];
+      final analyzed = await analyzeApp(
+        '/tmp/SMF apps/app_1',
+        flutter: (arguments, directory) async {
+          commands.add('${arguments.join(' ')} in $directory');
+          return (code, printed);
+        },
+        say: said.add,
+      );
+      return (analyzed, commands, said);
+    }
+
+    test('analyzes the app as the matrix does, and says what it found',
+        () async {
+      final (code, commands, said) = await analyze(0, 'No issues found!\n');
+
+      expect(code, 0);
+      expect(commands, ['analyze in /tmp/SMF apps/app_1']);
+      expect(said, ['No issues found!']);
+    });
+
+    test(
+        'lets pass the infos of Flutter 3.50 that its material library is '
+        'deprecated, as the matrix does', () async {
+      final (code, _, said) = await analyze(1, '$deprecated\n\n1 issue found.');
+
+      expect(code, 0);
+      expect(said.single, startsWith(deprecated.trim()));
+      expect(said.single, contains('The analyzer found only 1 info of'));
+    });
+
+    test('fails with the exit code of an analysis with any other issue',
+        () async {
+      const unused = '   info • Unused import • lib/app.dart:1:8 • '
+          'unused_import';
+      final (code, _, said) =
+          await analyze(1, '$deprecated\n$unused\n\n2 issues found.');
+
+      expect(code, 1);
+      expect(said.single, endsWith('2 issues found.'));
+    });
   });
 
   test('the tests of an app go into it with their placeholders filled', () {
@@ -3741,6 +3998,35 @@ const List<(String, Future<List<String>> Function(Future<void> Function()))>
         fileSystem.file('/apps/app_1/test/core_test.dart').readAsStringSync(),
         '// my_app\n',
       );
+    });
+
+    test(
+        'goes on after an analysis with only the infos of Flutter 3.50 that '
+        'its material library is deprecated', () async {
+      final tests = [MatrixAppTest('/tests/core', appliesTo: (app) => true)];
+
+      final (code, output) = await runAppTests(
+        generated,
+        app,
+        tests,
+        fileSystem: fileSystem,
+        flutter: (arguments, directory) async {
+          commands.add(arguments.join(' '));
+          return arguments.join(' ') == 'analyze'
+              ? (
+                  1,
+                  "   info • 'package:flutter/material.dart' is deprecated "
+                      "and shouldn't be used. Use "
+                      'package:material_ui/material_ui.dart instead • '
+                      'test/core_test.dart:1:1 • deprecated_member_use\n'
+                      '\n1 issue found.\n',
+                )
+              : (0, '');
+        },
+      );
+
+      expect(code, 0, reason: output);
+      expect(commands, ['analyze', 'test']);
     });
 
     test('stops at the first command that fails, and names it', () async {

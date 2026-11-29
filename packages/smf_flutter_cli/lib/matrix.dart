@@ -22,6 +22,7 @@ import 'package:smf_flutter_cli/src/ci_commands.dart';
 import 'package:smf_flutter_cli/src/cli.dart';
 import 'package:smf_flutter_cli/src/expected_failures.dart';
 import 'package:smf_flutter_cli/src/matrix_plan.dart';
+import 'package:smf_flutter_cli/src/tolerated_analysis.dart';
 import 'package:smf_pipeline/smf_pipeline.dart';
 import 'package:smf_pipeline/testing.dart';
 
@@ -29,6 +30,7 @@ export 'src/ci_commands.dart';
 export 'src/expected_failures.dart';
 export 'src/flutter_versions.dart';
 export 'src/matrix_plan.dart';
+export 'src/tolerated_analysis.dart';
 
 /// An app of the matrix: the modules to ask for, which name every module of
 /// the app so that no question is left, and the options of its roles.
@@ -1640,7 +1642,7 @@ String _matrixFileOf(
 /// has a line break, which their [file] cannot hold.
 void _checkBuildArguments(String file, List<String> buildArguments) {
   for (final argument in buildArguments) {
-    if (argument.isEmpty || argument.contains(RegExp('[\n\r]'))) {
+    if (_notALine(argument)) {
       throw MatrixAppTestException(
         'A build argument of the app is empty or has a line break, which '
         '$file cannot hold.',
@@ -2190,7 +2192,10 @@ Future<(int, String)> _addAndRun(
     output.writeln(values.summary);
   }
   for (final arguments in commands) {
-    final (code, text) = await flutter(arguments, generated.path);
+    final ran = await flutter(arguments, generated.path);
+    final (code, text) = arguments.length == 1 && arguments.single == 'analyze'
+        ? toleratingAnalysis(ran)
+        : ran;
     output.write(text);
     if (code != 0) {
       output.write('\nflutter ${arguments.join(' ')} exited with $code.');
@@ -2778,15 +2783,40 @@ Future<int> runMatrix(
   return _exitCode(problems, run.say);
 }
 
-/// Generates in [directory] the apps with every module of [modules] with
-/// [roleOptions], for CI to build them for Android and iOS and to start
-/// them on devices: each as the [MatrixApp.packageName] of [name], such as
-/// `start_app` and `start_app_riverpod`, with the options of CI and then
-/// [options], such as `--org com.example`. It analyzes and tests none of
-/// them, which [runMatrix] does.
+/// What the name of the file that [createEveryModuleApps] writes next to an
+/// app ends with, after the name of the directory of the app, such as
+/// `start_app.tool_arguments` next to `start_app`: the arguments of the
+/// `flutter` tool that build, run or test the app with its values (see
+/// [MatrixEnv.toolArguments]), one on each line, and none for an app that
+/// needs none.
+///
+/// The file is outside the app, so the app stays as `smf create` generated
+/// it. `.github/scripts/each_app.sh` gives a command of CI the arguments of
+/// each app with `--tool-arguments`, so a step that builds the app as a
+/// release, which needs them, names neither the arguments nor the role that
+/// gives them.
+const toolArgumentsExtension = '.tool_arguments';
+
+/// Generates in [directory] the apps with every module of [modules], for
+/// CI to build them for Android and iOS and to start them on devices: each
+/// as the [MatrixApp.packageName] of [name], such as `start_app` and
+/// `start_app_riverpod`, with the options of CI and then [options], such as
+/// `--org com.example`. It analyzes and tests none of them, which
+/// [runMatrix] does.
+///
+/// Next to each app that it generated, outside the app, it writes the
+/// arguments of the `flutter` tool that build the app with its values,
+/// which [env] gives, one on each line, in a file whose name is that of the
+/// app and [toolArgumentsExtension], such as `start_app.tool_arguments`.
+/// The file of an app that needs none is empty, so a step of CI never
+/// guesses whether an app has them. It first deletes such a file of an
+/// earlier run, so an app that is not generated, or one with an argument
+/// that is empty or has a line break, which the file cannot hold and which
+/// is a problem, has none.
 ///
 /// With `--explain` among the [options], `smf create` only prints for each
-/// app what it would generate and whether the machine is ready.
+/// app what it would generate and whether the machine is ready, and the
+/// files stay as they are.
 ///
 /// The apps are those of [apps], each app with every module by default,
 /// such as a pairwise covering of them, one by the name that the plan of CI
@@ -2798,13 +2828,14 @@ Future<int> runMatrix(
 /// otherwise, and 64, without generating an app, when [name] starts with
 /// `-`, which `smf create` would take for an option. The log of [commands]
 /// gets what happens, and their create generates each app; they analyze
-/// and test nothing here.
+/// and test nothing here. The files go into the file system of
+/// [directory].
 Future<int> createEveryModuleApps(
   List<SmfModule> modules, {
-  required String directory,
+  required Directory directory,
   required String name,
+  required MatrixEnv env,
   List<String> options = const [],
-  Map<String, String?> roleOptions = const {},
   EveryModuleApps apps = const EveryModuleApps(),
   MatrixCommands commands = const MatrixCommands(),
 }) async {
@@ -2824,7 +2855,7 @@ Future<int> createEveryModuleApps(
   }
   final (apps: every, :failed) = await everyModuleAppsOf(
     modules,
-    roleOptions: roleOptions,
+    roleOptions: apps.roleOptions,
     withoutExternalSteps: apps.withoutExternalSteps,
   );
   final selected = apps.selection.select(every, modules);
@@ -2833,20 +2864,43 @@ Future<int> createEveryModuleApps(
       '${result.contractCase}: ${result.errors.join('; ')}',
     ...apps.selection.problemsOf(selected),
   ];
+  final fileSystem = directory.fileSystem;
+  final context = fileSystem.path;
   for (final app in selected) {
     final packageName = app.packageName(name);
     say('\n=== $packageName: $app');
-    final (_, appProblems) = await _generate(
+    final file = fileSystem.file(
+      '${context.normalize(context.join(directory.path, packageName))}'
+      '$toolArgumentsExtension',
+    );
+    if (!options.contains('--explain') && file.existsSync()) file.deleteSync();
+    final (generated, appProblems) = await _generate(
       generate,
       app,
       packageName,
-      directory,
+      directory.path,
       options,
     );
     problems.addAll(appProblems);
+    if (generated != null) {
+      final toolArguments = env.toolArguments(app);
+      if (toolArguments.any(_notALine)) {
+        problems.add(
+          '$packageName ($app): a tool argument of the app is empty or has a '
+          'line break, which ${file.path} cannot hold.',
+        );
+      } else {
+        file.writeAsStringSync(_linesOf(toolArguments));
+      }
+    }
   }
   return _exitCode(problems, say);
 }
+
+/// Whether [argument] cannot be a line of a file of arguments: it is empty
+/// or has a line break.
+bool _notALine(String argument) =>
+    argument.isEmpty || argument.contains(RegExp('[\n\r]'));
 
 /// An app whose tests must fail, and how: of the apps with every module of
 /// the registry [modules], one for each combination of the providers of the
@@ -3135,7 +3189,8 @@ final class _MatrixRun {
       directory,
     );
     if (generated == null) return problems;
-    final (analyzed, output) = await analyze(generated.path);
+    final (analyzed, output) =
+        toleratingAnalysis(await analyze(generated.path));
     say(output.trim());
     if (analyzed != 0) {
       return problems
@@ -3180,6 +3235,23 @@ List<String> matrixCommand(List<String> arguments, String directory) =>
             directory.runes.any((rune) => rune > 0x7F)
         ? const ['dart', 'analyze', '--fatal-infos']
         : ['flutter', ...arguments];
+
+/// Analyzes the app in [directory] as the matrix analyzes its apps: with
+/// [flutter], `flutter analyze` or the command of [matrixCommand] in its
+/// place, letting pass what [toleratingAnalysis] lets pass. Gives the output
+/// to [say] and returns the exit code. `tool/analyze_app.dart` runs it for
+/// the steps of CI that analyze an app outside a run of the matrix, such as
+/// an app of the CLI from pub.dev.
+Future<int> analyzeApp(
+  String directory, {
+  MatrixFlutter flutter = _flutter,
+  void Function(String line) say = _print,
+}) async {
+  final (code, output) =
+      toleratingAnalysis(await flutter(const ['analyze'], directory));
+  say(output.trim());
+  return code;
+}
 
 // Tests have no Flutter SDK, and they give their own log.
 // coverage:ignore-start
