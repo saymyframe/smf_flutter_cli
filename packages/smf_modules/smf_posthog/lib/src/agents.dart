@@ -17,8 +17,10 @@ With `posthog_flutter`:
 ''';
 
 /// The note of the module in an app with a router, after [agentNote]: the
-/// function of its file that records the screens, and why the app has no
-/// observer of PostHog.
+/// function of its file that records the screens, why the app has no
+/// observer of PostHog, and the name that a screen which code pushes itself
+/// needs to be recorded.
 const String screensAgentNote = '''
 - Screens need no code: the router calls `logPostHogScreen()` with each screen that the user sees, and it records the screen under the name of its route. Add no `PosthogObserver` with its defaults, which would record each screen a second time.
+- A screen that code pushes itself with `Navigator.of(context, rootNavigator: true)` is recorded under the name of its route too, so pass that route `RouteSettings(name: 'my_feature.offer')` as its settings. A dialog, a sheet and a route without a name are not recorded.
 ''';

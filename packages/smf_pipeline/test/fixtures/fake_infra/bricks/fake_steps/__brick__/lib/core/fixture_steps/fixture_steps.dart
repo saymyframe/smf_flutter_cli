@@ -33,9 +33,9 @@ Route<void>? fixtureAskRoute;
 /// that screen is closed, and then waits for [fixtureAskHold].
 ///
 /// It shows the screen as a step shows a screen of its own over the
-/// onboarding: with a route without a page on the navigator at the root of
-/// the app, which it finds from [context], the context of the onboarding
-/// screen.
+/// onboarding: with a page route with a name and without a page on the
+/// navigator at the root of the app, which it finds from [context], the
+/// context of the onboarding screen.
 Future<void> askFixture(BuildContext context) async {
   fixtureStepCalls.add('ask');
   if (fixtureAskFails) {
@@ -43,6 +43,7 @@ Future<void> askFixture(BuildContext context) async {
   }
   final route = fixtureAskRoute = MaterialPageRoute<void>(
     fullscreenDialog: true,
+    settings: const RouteSettings(name: 'fake_steps.ask'),
     builder: (context) => const FixtureAskScreen(),
   );
   try {

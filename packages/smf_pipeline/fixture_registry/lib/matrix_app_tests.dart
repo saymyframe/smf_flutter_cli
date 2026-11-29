@@ -55,6 +55,9 @@ Future<MatrixAppTests> fixtureAppTests() async {
       // configuration of the router, which it creates once, whichever
       // module provides the router: the tests start the app with main()
       // and navigate through the navigation facade of the router role.
+      // The listeners hear of a page route with a name that code shows on
+      // the root navigator past the router too, under its name, and of no
+      // dialog and no route without a name over it.
       // And the screen of the role for a location that the router cannot
       // show, which the router shows as the page of that error screen, in
       // the language of the app, whose button shows the screen that the
