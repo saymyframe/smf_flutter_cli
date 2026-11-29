@@ -1004,6 +1004,26 @@ void main() {
     });
   });
 
+  test('a directory of the app that cannot be read is a usage error', () async {
+    host.fileSystem.file('/work/locked/my_app/a').createSync(recursive: true);
+    host.hostFileSystem = FaultyFileSystem(
+      host.fileSystem,
+      unreadable: {'/work/locked/my_app'}.contains,
+    );
+
+    expect(
+      await smf(['create', 'my_app', '-o', '/work/locked', '--no-input']),
+      SmfExitCodes.usage,
+    );
+    expect(
+      host.logger.errors.single,
+      'Cannot create the app at /work/locked/my_app, because SMF cannot read '
+      'it: Permission denied.',
+    );
+    expect(runner.calls, isEmpty);
+    expect(created, isEmpty);
+  });
+
   test('an unexpected error exits with 70', () async {
     host = FakeHost(processRunner: runner, terminal: true);
 

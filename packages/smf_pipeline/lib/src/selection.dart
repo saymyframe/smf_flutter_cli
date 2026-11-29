@@ -59,7 +59,9 @@ final class Selection {
 /// what is missing if the run is interactive.
 ///
 /// The conflict with an existing directory is decided here, before any
-/// external action.
+/// external action, and so is whether the file system lets the app go to
+/// its directory: a place that cannot be read or written is a usage error
+/// that names it, also in `--explain`.
 Future<Selection> select(
   CreateRequest request,
   ModuleRegistry registry,
@@ -205,9 +207,19 @@ Future<TargetDecision> _decideTarget(
   );
   await _checkNoFileAt(path, environment);
   final directory = fileSystem.directory(path);
-  if (!directory.existsSync() || directory.listSync().isEmpty) {
-    return TargetDecision(path: path);
+  final bool empty;
+  final Directory existing;
+  try {
+    empty = !directory.existsSync() || directory.listSync().isEmpty;
+    existing = _nearestExisting(directory.parent);
+  } on FileSystemException catch (error) {
+    throw SmfUsageException(
+      'Cannot create the app at $path, because SMF cannot read it: '
+      '${_reasonOf(error)}.',
+    );
   }
+  await _checkWritable(path, existing, environment.logger);
+  if (empty) return TargetDecision(path: path);
   if (request.explain) return TargetDecision(path: path, conflict: true);
 
   var decision = request.onConflict;
@@ -274,6 +286,51 @@ Future<void> _checkNoFileAt(
     }
   }
 }
+
+/// [directory], or the nearest directory above it that exists.
+Directory _nearestExisting(Directory directory) {
+  var existing = directory;
+  while (!existing.existsSync() && existing.parent.path != existing.path) {
+    existing = existing.parent;
+  }
+  return existing;
+}
+
+/// Throws an [SmfUsageException] if the app cannot be moved to [path] once
+/// it has been generated.
+///
+/// The move of stage 10 makes the directory of the app in its parent, after
+/// the directories that are missing down to it, so [existing], the nearest
+/// directory that exists at or above that parent, has to take a new one. A
+/// directory that this makes there, and deletes at once, tells. It is the
+/// one write of stage 1, also in `--explain`, and it leaves nothing.
+Future<void> _checkWritable(
+  String path,
+  Directory existing,
+  SmfLogger logger,
+) async {
+  final Directory probe;
+  try {
+    probe = await existing.createTemp('.smf-probe-');
+  } on FileSystemException catch (error) {
+    throw SmfUsageException(
+      'Cannot create the app at $path, because ${existing.path} cannot be '
+      'written: ${_reasonOf(error)}.',
+    );
+  }
+  try {
+    await probe.delete();
+  } on FileSystemException catch (error) {
+    logger.warn(
+      'SMF could not delete ${probe.path}, which it made to see that '
+      '${existing.path} can be written: ${_reasonOf(error)}.',
+    );
+  }
+}
+
+/// Why the file system refused, as the system tells it.
+String _reasonOf(FileSystemException error) =>
+    error.osError?.message ?? error.message;
 
 /// The first of `<path> copy`, `<path> copy 2` and so on that is free.
 String _copyPath(String path, FileSystem fileSystem) {
