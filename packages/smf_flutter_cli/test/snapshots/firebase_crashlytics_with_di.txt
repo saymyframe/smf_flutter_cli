@@ -55,6 +55,7 @@ The app is plain Flutter code that nothing regenerates. Change it by hand, unles
 
 - `main()` in `lib/main.dart` initializes the binding, awaits `bootstrap()` and calls `runApp()`, in this order. When `bootstrap()` throws, `main()` calls `showFailedStart()` of `lib/core/app/failed_start.dart` and returns: the app shows `FailedStartApp`, with the error in a debug build, and the error reaches `FlutterError.onError`. Keep the `try` around `await bootstrap()` in `main()`. Start-up code goes into `bootstrap()`. Do not catch an error there just to let the app start: fix what the error names, such as a step of the setup that has not run.
 - `bootstrap()` in `lib/bootstrap.dart` runs before the first frame, in four phases: what must come before anything else, then the platform services, then the services of the app, then what needs them. Put a new statement into its phase, and import neither `package:flutter/material.dart` nor `package:flutter/cupertino.dart` there.
+- The root of the app is a `MaterialApp` of Flutter's own Material library, `package:flutter/material.dart`, and the screens are written for it. Flutter 3.50 deprecates that library, `package:flutter/cupertino.dart` and their localizations, `GlobalMaterialLocalizations` and `GlobalCupertinoLocalizations`, for `package:material_ui` and `package:cupertino_ui`, while the app also allows older Flutter. So each import of the two libraries, and each name of the two localizations, has `// ignore: deprecated_member_use` on the line above it: `flutter analyze` finds no issue on any Flutter that the app allows, and `dart fix` leaves the code as it is. Do the same in new code. Move no file to `package:material_ui` or `package:cupertino_ui`, also not through `dart fix`: their widgets find neither the theme nor the localizations of this root.
 - Put code that features share into `lib/core/<concern>/`, one directory for each concern. Put a feature, with its screens and their state, into `lib/features/<feature>/`.
 - The root of the app asks the system for the icons of the status bar that suit the theme, around every screen, with `StatusBarIcons` of `lib/core/app/status_bar_icons.dart`: dark icons on a light theme, light ones on a dark theme. A screen without an app bar needs no `AnnotatedRegion` for them. Add one only to a screen whose top has another brightness than the theme, such as a picture behind the status bar.
 - The app has the flavors `dev`, `staging` and `prod`. A `flutter` command without `--flavor` builds `dev`, in release mode too, so a build for a store takes `--flavor prod`. Code reads the flavor from `appFlavor` of `package:flutter/services.dart`. The app has one entry: add no `main_<flavor>.dart`.
@@ -76,17 +77,6 @@ Format only `lib/` and `test/`: `dart format .` also formats what Flutter writes
 - The entitlements of the iOS app, such as Push Notifications or Sign in with Apple, are in `ios/Runner/Runner.entitlements`. Every build configuration of the Runner target signs with this file, even while it is empty. The Signing & Capabilities tab of Xcode edits the same file.
 - Each flavor is in `productFlavors` of `android/app/build.gradle.kts`, and on iOS in `ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme` and in the build configurations `Debug-<flavor>`, `Profile-<flavor>` and `Release-<flavor>` of `ios/Runner.xcodeproj/project.pbxproj`. Change both places together. A new setting of the Runner target goes into each of its twelve build configurations.
 
-## Crash reporting
-
-- `installCrashReporting()` of `lib/core/crash_reporting/crash_reporter.dart`, which `bootstrap()` calls, reports the errors of the main isolate that nothing handles, through `FlutterError.onError` and `PlatformDispatcher.instance.onError`. Set these two nowhere else.
-- Report an error that the code catches with `recordError()` of `CrashReporter`. `createCrashReporter()` returns the one reporter of the app, which reports to every provider and never fails. Call it where the state of a screen is created, or, with a DI container in the app, take the reporter from the container instead.
-- A new provider implements `CrashReporter`. The function that creates it gets an entry in `_crashReporters` in that file, `?_createAlone('<name>', <function>)`, or, if it starts asynchronously, one in `initCrashReporting()`, which the file has once a provider needs it.
-
-With `firebase_crashlytics`:
-
-- Report through `CrashReporter`, not through `FirebaseCrashlytics.instance`.
-- `tool/configure_firebase.dart` keeps the build phase for Crashlytics working for `flutter build ipa` on macOS. After `flutterfire configure` by hand, `flutter build ipa` needs `tool/firebase_configured/fix_crashlytics_phase.dart`.
-
 ## Dependency injection
 
 - A service is a type, usually an interface, and a top-level function that creates it from the services it takes as parameters. `registerDependencies()` in `lib/core/di/dependencies.dart` registers every service, and `bootstrap()` awaits it: a new service gets its line there.
@@ -98,6 +88,17 @@ With `get_it`:
 - `registerDependencies()` registers the services in `getIt`, a local name for `GetIt.instance`, with `registerLazySingleton`, `registerSingleton` or `registerFactory`. The function that creates a service gets each service it takes as `getIt<Type>()`, and one that disposes of it goes into `dispose:`.
 - A singleton created asynchronously takes `registerSingletonAsync`, and one that waits for such a service `registerSingletonWithDependencies`. `await getIt.allReady()` then ends the function.
 - No other file in `lib/` imports `get_it`. A test may import it to register its fakes in `GetIt.instance`.
+
+## Crash reporting
+
+- `installCrashReporting()` of `lib/core/crash_reporting/crash_reporter.dart`, which `bootstrap()` calls, reports the errors of the main isolate that nothing handles, through `FlutterError.onError` and `PlatformDispatcher.instance.onError`. Set these two nowhere else.
+- Report an error that the code catches with `recordError()` of `CrashReporter`. `createCrashReporter()` returns the one reporter of the app, which reports to every provider and never fails. Call it where the state of a screen is created, or, with a DI container in the app, take the reporter from the container instead.
+- A new provider implements `CrashReporter`. The function that creates it gets an entry in `_crashReporters` in that file, `?_createAlone('<name>', <function>)`, or, if it starts asynchronously, one in `initCrashReporting()`, which the file has once a provider needs it.
+
+With `firebase_crashlytics`:
+
+- Report through `CrashReporter`, not through `FirebaseCrashlytics.instance`.
+- `tool/configure_firebase.dart` keeps the build phase for Crashlytics working for `flutter build ipa` on macOS. After `flutterfire configure` by hand, `flutter build ipa` needs `tool/firebase_configured/fix_crashlytics_phase.dart`.
 
 ## Firebase
 
@@ -318,8 +319,8 @@ pluginManagement {
 
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
-    id("com.android.application") version "9.1.1" apply false
-    id("org.jetbrains.kotlin.android") version "2.3.20" apply false
+    id("com.android.application") version "9.3.1" apply false
+    id("org.jetbrains.kotlin.android") version "2.4.20" apply false
 }
 
 include(":app")
@@ -432,6 +433,7 @@ import UIKit
 </dict>
 </plist>
 === lib/app.dart (flutter_core) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:my_app/core/app/status_bar_icons.dart';
 
@@ -465,6 +467,7 @@ Future<void> bootstrap() async {
 }
 === lib/core/app/failed_start.dart (role:app_entry) ===
 import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'status_bar_icons.dart';
@@ -582,6 +585,7 @@ class _FailedStartScreen extends StatelessWidget {
   }
 }
 === lib/core/app/fallback_start_screen.dart (flutter_core) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -827,6 +831,7 @@ class FallbackStartView extends StatelessWidget {
   }
 }
 === lib/core/app/status_bar_icons.dart (role:app_entry) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -1370,6 +1375,7 @@ flutter:
   default-flavor: "dev"
   uses-material-design: true
 === test/core/app/fallback_start_screen_test.dart (flutter_core) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1470,6 +1476,7 @@ void main() {
   });
 }
 === test/core/app/status_bar_icons_test.dart (role:app_entry) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

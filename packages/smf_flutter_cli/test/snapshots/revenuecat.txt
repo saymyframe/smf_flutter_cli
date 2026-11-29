@@ -155,6 +155,7 @@ The app is plain Flutter code that nothing regenerates. Change it by hand, unles
 
 - `main()` in `lib/main.dart` initializes the binding, awaits `bootstrap()` and calls `runApp()`, in this order. When `bootstrap()` throws, `main()` calls `showFailedStart()` of `lib/core/app/failed_start.dart` and returns: the app shows `FailedStartApp`, with the error in a debug build, and the error reaches `FlutterError.onError`. Keep the `try` around `await bootstrap()` in `main()`. Start-up code goes into `bootstrap()`. Do not catch an error there just to let the app start: fix what the error names, such as a step of the setup that has not run.
 - `bootstrap()` in `lib/bootstrap.dart` runs before the first frame, in four phases: what must come before anything else, then the platform services, then the services of the app, then what needs them. Put a new statement into its phase, and import neither `package:flutter/material.dart` nor `package:flutter/cupertino.dart` there.
+- The root of the app is a `MaterialApp` of Flutter's own Material library, `package:flutter/material.dart`, and the screens are written for it. Flutter 3.50 deprecates that library, `package:flutter/cupertino.dart` and their localizations, `GlobalMaterialLocalizations` and `GlobalCupertinoLocalizations`, for `package:material_ui` and `package:cupertino_ui`, while the app also allows older Flutter. So each import of the two libraries, and each name of the two localizations, has `// ignore: deprecated_member_use` on the line above it: `flutter analyze` finds no issue on any Flutter that the app allows, and `dart fix` leaves the code as it is. Do the same in new code. Move no file to `package:material_ui` or `package:cupertino_ui`, also not through `dart fix`: their widgets find neither the theme nor the localizations of this root.
 - Put code that features share into `lib/core/<concern>/`, one directory for each concern. Put a feature, with its screens and their state, into `lib/features/<feature>/`.
 - The root of the app asks the system for the icons of the status bar that suit the theme, around every screen, with `StatusBarIcons` of `lib/core/app/status_bar_icons.dart`: dark icons on a light theme, light ones on a dark theme. A screen without an app bar needs no `AnnotatedRegion` for them. Add one only to a screen whose top has another brightness than the theme, such as a picture behind the status bar.
 - The app has the flavors `dev`, `staging` and `prod`. A `flutter` command without `--flavor` builds `dev`, in release mode too, so a build for a store takes `--flavor prod`. Code reads the flavor from `appFlavor` of `package:flutter/services.dart`. The app has one entry: add no `main_<flavor>.dart`.
@@ -178,24 +179,6 @@ Format only `lib/` and `test/`: `dart format .` also formats what Flutter writes
 - The entitlements of the iOS app, such as Push Notifications or Sign in with Apple, are in `ios/Runner/Runner.entitlements`. Every build configuration of the Runner target signs with this file, even while it is empty. The Signing & Capabilities tab of Xcode edits the same file.
 - Each flavor is in `productFlavors` of `android/app/build.gradle.kts`, and on iOS in `ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme` and in the build configurations `Debug-<flavor>`, `Profile-<flavor>` and `Release-<flavor>` of `ios/Runner.xcodeproj/project.pbxproj`. Change both places together. A new setting of the Runner target goes into each of its twelve build configurations.
 
-## Purchases
-
-- `appPurchases` in `lib/core/purchases/app_purchases.dart` tells whether the user has premium access, and knows it before the first frame. Its `value` is `NoAccess` or `PremiumAccess`, and `appPurchases.hasPremium` is the `ValueListenable<bool>` that widgets and guards of the routes read. Every plan gives the same premium access. The app has one controller, so create no other `AppPurchasesController`.
-- `appPurchases.plans()` gives the plans to sell, each a `Plan` with its `price`, its `period` (`null` for a plan paid once) and its `introOffer`. `appPurchases.purchase(plan)` returns `false` when the user cancels, which is no failure, and `appPurchases.restore()` gives the user what the store account bought. A call fails only with a `PurchasesFailure`: show a text of the app for its `reason`, and its `developerHint` in debug mode only. After `pending`, the access arrives later without another call.
-- A screen that sells shows the full price of each period most clearly, the length of a free trial and the price after it, that the plan renews until the user cancels, a way to restore purchases, links to the terms of use and the privacy policy, and a visible way to close it, as the App Store and Google Play ask.
-- `PremiumAccess.manageUrl` is the page of the store where the user manages or cancels the plan. A screen only for users with premium access stands behind a guard of the routes that reads `appPurchases.hasPremium`. A screen does not redirect itself.
-- While the provider lacks what it needs, such as a key, `value` stays `NoAccess` and every call fails with the reason `notConfigured`, whose `developerHint` names what is missing.
-- A new provider implements `PurchasesService` of `lib/core/purchases/purchases_service.dart`, and only the files of that implementation import it. The code of the app imports `lib/core/purchases/app_purchases.dart`, which exports the types of the answers, and calls neither `initPurchases()` nor `createPurchasesService()` nor `appPurchases.start()`.
-
-With `purchases_flutter`:
-
-- `RevenueCatPurchasesService` in `lib/core/purchases/revenuecat_purchases_service.dart` implements `PurchasesService` on `Purchases`. In `lib/`, only that file imports the package: other code buys and restores through `appPurchases`.
-- The premium access is the entitlement `premium` in RevenueCat, which every package of the current offering unlocks. The id of a `Plan` is the identifier of its package.
-- `revenueCatKey()` chooses the key from `.env`: `REVENUECAT_TEST_KEY` only when `kDebugMode` is true and it is filled in, and otherwise `REVENUECAT_APPLE_KEY` on iOS and `REVENUECAT_GOOGLE_KEY` on Android. Keep that rule: RevenueCat stops a profile or release build that is configured with a key of the Test Store. A secret key (`sk_`) never goes into the app.
-- Never call `Purchases` before `Purchases.configure()` has completed, or without a key: iOS stops the app. Every call of the service waits for its configuration, and without a key it fails with `notConfigured` and calls nothing.
-- RevenueCat answers from a cache of the customer info. A grant made on the dashboard or with the API of RevenueCat shows after `Purchases.invalidateCustomerInfoCache()` and the next read of the customer info.
-- The package has no platform side for tests. A test that runs `bootstrap()` answers the method channel `purchases_flutter` itself, with `setMockMethodCallHandler` of `TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger`. The listeners and the last customer info of `Purchases` are static, so they last for a whole test file.
-
 ## Values in .env
 
 - Read a value of `.env` only through a static getter of `AppEnv` in `lib/core/env/app_env.dart`. The getter is the key in lowerCamelCase: `AppEnv.myServiceKey` for the key `MY_SERVICE_KEY`. It returns a `String?` that is `null` while the value is empty or missing, so handle `null`. Never read `.env` or `.env.example` from code.
@@ -210,6 +193,24 @@ With `--dart-define-from-file`:
 - A command reads `.env` only when it starts. After a change of `.env`, stop `flutter run` and start it again: hot reload and hot restart keep the values that the app was built with.
 - The getter of a new key in `lib/core/env/app_env.dart` reads `const String.fromEnvironment('MY_SERVICE_KEY')`, with the key in place of `MY_SERVICE_KEY`, and returns `null` for an empty value, as the other getters do.
 - `AppEnv.supplied` is `true` once `--dart-define-from-file=.env` declared one of the keys that it names, so a new key needs no change there. An app without keys has `true` there: with its first key, make it `bool.hasEnvironment('MY_SERVICE_KEY')` with that key.
+
+## Purchases
+
+- `appPurchases` in `lib/core/purchases/app_purchases.dart` tells whether the user has premium access, and knows it before the first frame. Its `value` is `NoAccess` or `PremiumAccess`, and `appPurchases.hasPremium` is the `ValueListenable<bool>` that widgets and guards of the routes read. Every plan gives the same premium access. The app has one controller, so create no other `AppPurchasesController`.
+- `appPurchases.plans()` gives the plans to sell, each a `Plan` with its `price`, its `period` (`null` for a plan paid once) and its `introOffer`. `appPurchases.purchase(plan)` returns `false` when the user cancels, which is no failure, and `appPurchases.restore()` gives the user what the store account bought. A call fails only with a `PurchasesFailure`: show a text of the app for its `reason`, and its `developerHint` in debug mode only. After `pending`, the access arrives later without another call.
+- A screen that sells shows the full price of each period most clearly, the length of a free trial and the price after it, that the plan renews until the user cancels, a way to restore purchases, links to the terms of use and the privacy policy, and a visible way to close it, as the App Store and Google Play ask.
+- `PremiumAccess.manageUrl` is the page of the store where the user manages or cancels the plan. A screen only for users with premium access stands behind a guard of the routes that reads `appPurchases.hasPremium`. A screen does not redirect itself.
+- While the provider lacks what it needs, such as a key, `value` stays `NoAccess` and every call fails with the reason `notConfigured`, whose `developerHint` names what is missing.
+- A new provider implements `PurchasesService` of `lib/core/purchases/purchases_service.dart`, and only the files of that implementation import it. The code of the app imports `lib/core/purchases/app_purchases.dart`, which exports the types of the answers, and calls neither `initPurchases()` nor `createPurchasesService()` nor `appPurchases.start()`.
+
+With `purchases_flutter`:
+
+- `RevenueCatPurchasesService` in `lib/core/purchases/revenuecat_purchases_service.dart` implements `PurchasesService` on `Purchases`. In `lib/`, only that file imports the package: other code buys and restores through `appPurchases`.
+- The premium access is the entitlement `premium` in RevenueCat, which every package of the current offering unlocks. The id of a `Plan` is the identifier of its package.
+- `revenueCatKey()` chooses the key from `.env`: `REVENUECAT_TEST_KEY` only when `kDebugMode` is true and it is filled in, and otherwise `REVENUECAT_APPLE_KEY` on iOS and `REVENUECAT_GOOGLE_KEY` on Android. Keep that rule: RevenueCat stops a profile or release build that is configured with a key of the Test Store. Also keep `kDebugMode` around the read of `REVENUECAT_TEST_KEY` in `createRevenueCatPurchasesService()`: without it, a profile or release build carries the key of the Test Store, with which anyone can grant the entitlements of the project. A secret key (`sk_`) never goes into the app.
+- Never call `Purchases` before `Purchases.configure()` has completed, or without a key: iOS stops the app. Every call of the service waits for its configuration, and without a key it fails with `notConfigured` and calls nothing.
+- RevenueCat answers from a cache of the customer info. A grant made on the dashboard or with the API of RevenueCat shows after `Purchases.invalidateCustomerInfoCache()` and the next read of the customer info.
+- The package has no platform side for tests. A test that runs `bootstrap()` answers the method channel `purchases_flutter` itself, with `setMockMethodCallHandler` of `TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger`. The listeners and the last customer info of `Purchases` are static, so they last for a whole test file.
 === CLAUDE.md (role:app_entry) ===
 @AGENTS.md
 === README.md (flutter_core) ===
@@ -339,9 +340,9 @@ To buy a plan right after generating the app, with no account in a store:
 
 For a release, add the App Store app and the Play Store app to the project in RevenueCat. Give RevenueCat the In-App Purchase key of App Store Connect and a service account of Google Play, so that it checks the purchases in the stores. Create the products in the stores, attach them to `premium` and add their packages to the offering. On Google Play a lifetime plan is a one-time product: give it the type Non-consumable in RevenueCat, or RevenueCat consumes the purchase and the user can buy the plan again. Then copy the public API keys of the two apps into `REVENUECAT_APPLE_KEY` (`appl_`) and `REVENUECAT_GOOGLE_KEY` (`goog_`). The section Finish the setup lists these steps.
 
-A debug build takes `REVENUECAT_TEST_KEY` when it is filled in, and the key of the store of the platform otherwise. A profile or release build never takes it: RevenueCat stops such a build that is configured with a key of the Test Store, on purpose. So to try the sandbox of a store in a debug build, leave `REVENUECAT_TEST_KEY` empty.
+A debug build takes `REVENUECAT_TEST_KEY` when it is filled in, and the key of the store of the platform otherwise. A profile or release build never takes it: RevenueCat stops such a build that is configured with a key of the Test Store, on purpose. So to try the sandbox of a store in a debug build, leave `REVENUECAT_TEST_KEY` empty. A profile or release build does not even carry `REVENUECAT_TEST_KEY`, since only a debug build reads it.
 
-These keys are the public API keys of RevenueCat, which go into the app, where anyone can read them. A secret API key of RevenueCat, which starts with `sk_`, never goes into `.env`, and the app refuses one. While the key that a build takes has no value, the app runs without purchases: it never calls RevenueCat, every call of `appPurchases` fails with the reason `notConfigured`, and a debug build prints which key to fill in.
+These keys are the public API keys of RevenueCat. A build carries each key that it reads, and anyone can find the key in it. Whoever has the key of the Test Store can grant the entitlements of the project from a debug build of their own, as long as the project lets test purchases grant them. RevenueCat calls that setting Sandbox Testing Access, and by default it allows anybody, so share the key of the Test Store only with the people who build the app. A secret API key of RevenueCat, which starts with `sk_`, never goes into `.env`: the app refuses one, but a build would still carry it. While the key that a build takes has no value, the app runs without purchases: it never calls RevenueCat, every call of `appPurchases` fails with the reason `notConfigured`, and a debug build prints which key to fill in.
 
 ## Purchases
 
@@ -498,8 +499,8 @@ pluginManagement {
 
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
-    id("com.android.application") version "9.1.1" apply false
-    id("org.jetbrains.kotlin.android") version "2.3.20" apply false
+    id("com.android.application") version "9.3.1" apply false
+    id("org.jetbrains.kotlin.android") version "2.4.20" apply false
 }
 
 include(":app")
@@ -612,6 +613,7 @@ import UIKit
 </dict>
 </plist>
 === lib/app.dart (flutter_core) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:my_app/core/app/status_bar_icons.dart';
 
@@ -643,6 +645,7 @@ Future<void> bootstrap() async {
 }
 === lib/core/app/failed_start.dart (role:app_entry) ===
 import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'status_bar_icons.dart';
@@ -760,6 +763,7 @@ class _FailedStartScreen extends StatelessWidget {
   }
 }
 === lib/core/app/fallback_start_screen.dart (flutter_core) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -1005,6 +1009,7 @@ class FallbackStartView extends StatelessWidget {
   }
 }
 === lib/core/app/status_bar_icons.dart (role:app_entry) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -1132,6 +1137,11 @@ export 'purchases_service.dart' hide PurchasesService;
 /// Its `value` is the [AppAccess] of the user, and it tells its listeners
 /// when that changes. A widget follows it with a `ValueListenableBuilder`.
 final appPurchases = AppPurchasesController();
+
+/// The premium access of the user, as a [ValueListenable] for the state
+/// manager of the app: [appPurchases], which changes it only through its
+/// calls.
+ValueListenable<AppAccess> purchasesAccessListenable() => appPurchases;
 
 /// Keeps the access of the user up to date with the service of the provider
 /// of purchases, and buys and restores through that service. The app has
@@ -1927,6 +1937,10 @@ const _testKey = 'REVENUECAT_TEST_KEY';
 /// that [revenueCatKey] chooses for this platform and build. It asks the
 /// user nothing and never throws: without a key, every call fails with
 /// [PurchasesFailureReason.notConfigured].
+///
+/// Only a debug build reads the key of the Test Store, so the compiler
+/// leaves it out of a profile or release build, where anyone could read it
+/// and grant the entitlements of the project with it.
 PurchasesService createRevenueCatPurchasesService() =>
     RevenueCatPurchasesService(
       revenueCatKey(
@@ -1934,7 +1948,7 @@ PurchasesService createRevenueCatPurchasesService() =>
         debug: kDebugMode,
         apple: AppEnv.revenuecatAppleKey,
         google: AppEnv.revenuecatGoogleKey,
-        test: AppEnv.revenuecatTestKey,
+        test: kDebugMode ? AppEnv.revenuecatTestKey : null,
       ),
     );
 
@@ -2515,6 +2529,7 @@ flutter:
   default-flavor: "dev"
   uses-material-design: true
 === test/core/app/fallback_start_screen_test.dart (flutter_core) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -2615,6 +2630,7 @@ void main() {
   });
 }
 === test/core/app/status_bar_icons_test.dart (role:app_entry) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

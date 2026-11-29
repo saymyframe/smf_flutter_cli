@@ -55,6 +55,7 @@ The app is plain Flutter code that nothing regenerates. Change it by hand, unles
 
 - `main()` in `lib/main.dart` initializes the binding, awaits `bootstrap()` and calls `runApp()`, in this order. When `bootstrap()` throws, `main()` calls `showFailedStart()` of `lib/core/app/failed_start.dart` and returns: the app shows `FailedStartApp`, with the error in a debug build, and the error reaches `FlutterError.onError`. Keep the `try` around `await bootstrap()` in `main()`. Start-up code goes into `bootstrap()`. Do not catch an error there just to let the app start: fix what the error names, such as a step of the setup that has not run.
 - `bootstrap()` in `lib/bootstrap.dart` runs before the first frame, in four phases: what must come before anything else, then the platform services, then the services of the app, then what needs them. Put a new statement into its phase, and import neither `package:flutter/material.dart` nor `package:flutter/cupertino.dart` there.
+- The root of the app is a `MaterialApp` of Flutter's own Material library, `package:flutter/material.dart`, and the screens are written for it. Flutter 3.50 deprecates that library, `package:flutter/cupertino.dart` and their localizations, `GlobalMaterialLocalizations` and `GlobalCupertinoLocalizations`, for `package:material_ui` and `package:cupertino_ui`, while the app also allows older Flutter. So each import of the two libraries, and each name of the two localizations, has `// ignore: deprecated_member_use` on the line above it: `flutter analyze` finds no issue on any Flutter that the app allows, and `dart fix` leaves the code as it is. Do the same in new code. Move no file to `package:material_ui` or `package:cupertino_ui`, also not through `dart fix`: their widgets find neither the theme nor the localizations of this root.
 - Put code that features share into `lib/core/<concern>/`, one directory for each concern. Put a feature, with its screens and their state, into `lib/features/<feature>/`.
 - The root of the app asks the system for the icons of the status bar that suit the theme, around every screen, with `StatusBarIcons` of `lib/core/app/status_bar_icons.dart`: dark icons on a light theme, light ones on a dark theme. A screen without an app bar needs no `AnnotatedRegion` for them. Add one only to a screen whose top has another brightness than the theme, such as a picture behind the status bar.
 - The app has the flavors `dev`, `staging` and `prod`. A `flutter` command without `--flavor` builds `dev`, in release mode too, so a build for a store takes `--flavor prod`. Code reads the flavor from `appFlavor` of `package:flutter/services.dart`. The app has one entry: add no `main_<flavor>.dart`.
@@ -76,6 +77,23 @@ Format only `lib/` and `test/`: `dart format .` also formats what Flutter writes
 - The entitlements of the iOS app, such as Push Notifications or Sign in with Apple, are in `ios/Runner/Runner.entitlements`. Every build configuration of the Runner target signs with this file, even while it is empty. The Signing & Capabilities tab of Xcode edits the same file.
 - Each flavor is in `productFlavors` of `android/app/build.gradle.kts`, and on iOS in `ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme` and in the build configurations `Debug-<flavor>`, `Profile-<flavor>` and `Release-<flavor>` of `ios/Runner.xcodeproj/project.pbxproj`. Change both places together. A new setting of the Runner target goes into each of its twelve build configurations.
 
+## Router
+
+- Navigate with `context.nav.<feature>.<route>(...)`, never with the package of the router. It returns a `NavLink`, whose `go()`, `push<T>()` and `replace()` show the location. In `context.nav` both names are in lowerCamelCase; elsewhere `<feature>` is the id of the feature.
+- A route is in three places, which agree on its name, `<feature>.<route>`, and on its path, which starts with `/<feature>`:
+  1. its screen, a widget in `lib/features/<feature>/` whose `const` constructor takes each value of the route as a named parameter;
+  2. `lib/core/router/navigation.dart`: its location class, which extends the sealed `AppLocation` with its `routeName`, its `path` and, below another route, its `parent`, and a method that returns its `NavLink` in the class of the routes of its feature. `AppNav` returns that class from a getter with the name of the feature, and both classes pass on the `BuildContext` that `NavLink` takes;
+  3. the route itself, where the provider of the router declares its routes.
+- A value of a route is a `String`, an `int`, a `double` or a `bool`, from a `:<name>` segment of its path or from the query.
+- `appRouter` of `lib/core/router/app_router.dart` is the one router of the app: create no other.
+- `NotFoundScreen` in `lib/core/router/not_found_screen.dart` is the page that the router shows for a location that it cannot show, such as a link to a page that the app does not have. Change its look there, and keep its `const` constructor without arguments. `appRouter.navigatorOf(context).goToStart()` shows the screen that the app starts on, as `go()` shows a location.
+
+With `go_router`:
+
+- `lib/core/router/app_router_factory.dart` has the one `GoRouter` of the app. A route is a `GoRoute` in its `routes`, or in the `routes` of its parent: `path` is the full path of a top-level route and the path from its parent otherwise, and `name` is `<feature>.<route>`. Its `pageBuilder` shows the screen on the `MaterialPage` of `_page`, as in `_page(state, const MyScreen())`. Never give a route a `builder`, for which go_router picks the page by the class of the root of the app and may give one with no transition. The values of a route come from `state.pathParameters` and `state.uri.queryParameters`. Parse one that is not a `String` with `tryParse`, and throw a `GoException` in the `redirect` of the route when a required value is missing or does not parse, so that the router shows its error screen.
+- The app opens at `initialLocation`, and the route `/` leads to the same screen: change both together.
+- To follow the screen that the user sees, add a function to `_screenListeners`.
+
 ## Localization
 
 - Show the user no text but the name of the app from a string literal. Read each text as `context.l10n.<name>`, with `lib/core/l10n/l10n.dart` imported, where `context` is a `BuildContext` below the root of the app. Such an expression is no constant, so the widget around it cannot be `const`.
@@ -91,6 +109,18 @@ With `gen-l10n` of Flutter:
 - After every change of the ARB files, a new file included, run `flutter gen-l10n`, which generates `context.l10n.<name>`. Do not edit `lib/l10n/app_localizations*.dart`: `gen-l10n` writes those files from the ARB files, as `l10n.yaml` says.
 - Write an apostrophe in a text once: `l10n.yaml` turns the escapes of `gen-l10n` off (`use-escaping: false`).
 
+## Theme
+
+- `createLightTheme(context)` and `createDarkTheme(context)` in `lib/core/theme/app_theme.dart` return the light and the dark theme of the app. Change the look there. Keep both functions and their `BuildContext` parameter, because the root of the app calls them each time it builds, for the `theme` and the `darkTheme` of the root `MaterialApp`. Leave those two arguments and its `themeMode` as they are.
+- The theme mode is in `lib/core/theme/theme_mode.dart`. Change it only with `appThemeMode.choose(mode)`, which also saves it in the preferences, and write nothing under the key `theme.mode` yourself. A widget reads the mode with `AppThemeModeScope.of(context)` and rebuilds when it changes.
+- Take the colours and the text styles of a screen from `Theme.of(context)`, not from constants, so that the screen follows the mode.
+
+- `_themeOf` in `lib/core/theme/app_theme.dart` creates both themes: a Material 3 `ThemeData` with the colours of `_schemeOf`, the text styles of `_textThemeOf` and the themes of the components, such as `cardTheme` and `inputDecorationTheme`. Give that `ThemeData` what both themes share. For what differs between the two, use the `brightness` that `_themeOf` gets.
+- A text field takes its border, its fill and its padding from `inputDecorationTheme`, in both themes. Give a field of a screen a decoration only for what that field alone has, such as its hint or an icon.
+- `_schemeOf` has the colours of each theme. It sets most of them itself, and `ColorScheme.fromSeed` derives the others from `seedColor`. For another look, change the colours there. Keep the colour of what stands on a colour readable on it, such as `onPrimary` on `primary`.
+- The font of the themes is the family `_fontFamily`, which `pubspec.yaml` declares with the files in `assets/fonts/geist/`, in the weights 400, 500 and 600. For another font, add its files, declare its family in `pubspec.yaml` and name it in `_fontFamily`. `assets/fonts/geist/OFL.txt` is the licence of the font, which the app bundles as an asset: keep it while the app has the font.
+- Keep `brightness: brightness` in the colour scheme: `createLightTheme(context)` must return a light theme and `createDarkTheme(context)` a dark one.
+
 ## Preferences
 
 - `AppPreferences` in `lib/core/preferences/app_preferences.dart` remembers the settings of the app between its launches, such as the theme mode. It is not encrypted: never save a token, a password, an API key or an encryption key in it.
@@ -105,44 +135,15 @@ With `shared_preferences`:
 - In a test that runs `bootstrap()`, first set `SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty()`. Without it, opening the preferences throws. Both names are from the package `shared_preferences_platform_interface`: add it as a dev dependency.
 - `pubspec.yaml` keeps `shared_preferences_android` at 2.5.2 or later. With 2.5.0 and 2.5.1, a release build fails to open the preferences on Android, because R8 renames Kotlin classes that the package looks up by name. Before you change the constraint, check that a release build of the app starts on Android.
 
-## Router
-
-- Navigate with `context.nav.<feature>.<route>(...)`, never with the package of the router. It returns a `NavLink`, whose `go()`, `push<T>()` and `replace()` show the location. In `context.nav` both names are in lowerCamelCase; elsewhere `<feature>` is the id of the feature.
-- A route is in three places, which agree on its name, `<feature>.<route>`, and on its path, which starts with `/<feature>`:
-  1. its screen, a widget in `lib/features/<feature>/` whose `const` constructor takes each value of the route as a named parameter;
-  2. `lib/core/router/navigation.dart`: its location class, which extends the sealed `AppLocation` with its `routeName`, its `path` and, below another route, its `parent`, and a method that returns its `NavLink` in the class of the routes of its feature. `AppNav` returns that class from a getter with the name of the feature, and both classes pass on the `BuildContext` that `NavLink` takes;
-  3. the route itself, where the provider of the router declares its routes.
-- A value of a route is a `String`, an `int`, a `double` or a `bool`, from a `:<name>` segment of its path or from the query.
-- `appRouter` of `lib/core/router/app_router.dart` is the one router of the app: create no other.
-- `NotFoundScreen` in `lib/core/router/not_found_screen.dart` is the page that the router shows for a location that it cannot show, such as a link to a page that the app does not have. Change its look there, and keep its `const` constructor without arguments. `appRouter.navigatorOf(context).goToStart()` shows the screen that the app starts on, as `go()` shows a location.
-
-With `go_router`:
-
-- `lib/core/router/app_router_factory.dart` has the one `GoRouter` of the app. A route is a `GoRoute` in its `routes`, or in the `routes` of its parent: `path` is the full path of a top-level route and the path from its parent otherwise, and `name` is `<feature>.<route>`. The values of a route come from `state.pathParameters` and `state.uri.queryParameters`. Parse one that is not a `String` with `tryParse`, and throw a `GoException` in the `redirect` of the route when a required value is missing or does not parse, so that the router shows its error screen.
-- The app opens at `initialLocation`, and the route `/` leads to the same screen: change both together.
-- To follow the screen that the user sees, add a function to `_screenListeners`.
-
 ## Settings screen
 
 - The settings screen is a list with an entry for each setting of the app. An entry is a widget in a file of the code that owns the setting, such as one in `lib/core/<concern>/` or `lib/features/<feature>/`, and not in the file of the screen. It reads and changes its setting itself.
 - To add a setting, write such a widget with a `const` constructor that requires no arguments. Create it in the list of the screen, and import its file there with a prefix that no other import there has, because two entries may have the same class name.
 - The screen puts each entry on a `Material`, sets its width and puts no limit on its height, so an entry can be a `ListTile` or a `Column` of them. Pass an entry no arguments: it gets its state from its owner.
 
-- `SettingsScreen` in `lib/features/settings/settings_screen.dart`, the route `settings.settings` at `/settings`, is the settings screen. Below its title it shows the entries in one group, and the file imports the files of the entries as `entry0`, `entry1` and so on. While no module of the app has a setting, it shows a note for the developer of the app in place of the group: the first entry replaces that note.
+- `SettingsScreen` in `lib/features/settings/settings_screen.dart`, the route `settings.settings` at `/settings`, is the settings screen. Below its title it shows the entries in one group, and the file imports the files of the entries as `entry0`, `entry1` and so on. An entry may show only at times, such as one that hides on a platform: the screen asks it each time it builds. While no module of the app has a setting, or while none of its entries shows, the screen shows a note for the developer of the app in place of the group: the first entry that shows replaces that note.
 - With a main navigation in the app, the screen is one of its destinations.
 - Without a main navigation, no screen leads to the settings screen: open it with `context.nav.settings.settings().push<void>()`, which shows it on top of the current screen, so that its back button leads back. `go()` would replace the stack with the screen alone, and nothing would lead back.
-
-## Theme
-
-- `createLightTheme(context)` and `createDarkTheme(context)` in `lib/core/theme/app_theme.dart` return the light and the dark theme of the app. Change the look there. Keep both functions and their `BuildContext` parameter, because the root of the app calls them each time it builds, for the `theme` and the `darkTheme` of the root `MaterialApp`. Leave those two arguments and its `themeMode` as they are.
-- The theme mode is in `lib/core/theme/theme_mode.dart`. Change it only with `appThemeMode.choose(mode)`, which also saves it in the preferences, and write nothing under the key `theme.mode` yourself. A widget reads the mode with `AppThemeModeScope.of(context)` and rebuilds when it changes.
-- Take the colours and the text styles of a screen from `Theme.of(context)`, not from constants, so that the screen follows the mode.
-
-- `_themeOf` in `lib/core/theme/app_theme.dart` creates both themes: a Material 3 `ThemeData` with the colours of `_schemeOf`, the text styles of `_textThemeOf` and the themes of the components, such as `cardTheme` and `inputDecorationTheme`. Give that `ThemeData` what both themes share. For what differs between the two, use the `brightness` that `_themeOf` gets.
-- A text field takes its border, its fill and its padding from `inputDecorationTheme`, in both themes. Give a field of a screen a decoration only for what that field alone has, such as its hint or an icon.
-- `_schemeOf` has the colours of each theme. It sets most of them itself, and `ColorScheme.fromSeed` derives the others from `seedColor`. For another look, change the colours there. Keep the colour of what stands on a colour readable on it, such as `onPrimary` on `primary`.
-- The font of the themes is the family `_fontFamily`, which `pubspec.yaml` declares with the files in `assets/fonts/geist/`, in the weights 400, 500 and 600. For another font, add its files, declare its family in `pubspec.yaml` and name it in `_fontFamily`. `assets/fonts/geist/OFL.txt` is the licence of the font, which the app bundles as an asset: keep it while the app has the font.
-- Keep `brightness: brightness` in the colour scheme: `createLightTheme(context)` must return a light theme and `createDarkTheme(context)` a dark one.
 === CLAUDE.md (role:app_entry) ===
 @AGENTS.md
 === README.md (flutter_core) ===
@@ -348,8 +349,8 @@ pluginManagement {
 
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
-    id("com.android.application") version "9.1.1" apply false
-    id("org.jetbrains.kotlin.android") version "2.3.20" apply false
+    id("com.android.application") version "9.3.1" apply false
+    id("org.jetbrains.kotlin.android") version "2.4.20" apply false
 }
 
 include(":app")
@@ -578,6 +579,7 @@ use-escaping: false
 # flutter analyze from reporting them in the files that gen-l10n writes.
 header: '// ignore_for_file: deprecated_member_use'
 === lib/app.dart (flutter_core) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     as flutter_localizations;
@@ -603,8 +605,10 @@ class App extends StatelessWidget {
     locale: AppLocaleScope.of(context),
     localizationsDelegates: [
       AppLocalizations.delegate,
+      // ignore: deprecated_member_use
       flutter_localizations.GlobalMaterialLocalizations.delegate,
       flutter_localizations.GlobalWidgetsLocalizations.delegate,
+      // ignore: deprecated_member_use
       flutter_localizations.GlobalCupertinoLocalizations.delegate,
     ],
     supportedLocales: [...appLocales],
@@ -623,6 +627,7 @@ Future<void> bootstrap() async {
 }
 === lib/core/app/failed_start.dart (role:app_entry) ===
 import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'status_bar_icons.dart';
@@ -740,6 +745,7 @@ class _FailedStartScreen extends StatelessWidget {
   }
 }
 === lib/core/app/fallback_start_screen.dart (flutter_core) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:my_app/core/l10n/l10n.dart';
@@ -985,6 +991,7 @@ class FallbackStartView extends StatelessWidget {
   }
 }
 === lib/core/app/status_bar_icons.dart (role:app_entry) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -1019,6 +1026,7 @@ class StatusBarIcons extends StatelessWidget {
   }
 }
 === lib/core/l10n/app_locale.dart (role:localization) ===
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../preferences/app_preferences.dart';
@@ -1048,7 +1056,8 @@ final appLocale = AppLocaleController._();
 
 /// Keeps the language that the user chose for the app, and saves each
 /// choice in the preferences of the app.
-final class AppLocaleController extends ChangeNotifier {
+final class AppLocaleController extends ChangeNotifier
+    implements ValueListenable<Locale?> {
   AppLocaleController._();
 
   Locale? _locale;
@@ -1058,6 +1067,7 @@ final class AppLocaleController extends ChangeNotifier {
 
   /// The language that the user chose, one of [appLocales], or `null` while
   /// the app follows the languages of the device.
+  @override
   Locale? get value => _locale;
 
   /// Chooses the language of [locale] as the language of the app, or with
@@ -1108,6 +1118,11 @@ Locale? _ofApp(String? code) {
   return null;
 }
 
+/// The language that the user chose, as a [ValueListenable] for the state
+/// manager of the app: [appLocale], which changes it only through
+/// [AppLocaleController.choose].
+ValueListenable<Locale?> localizationLocaleListenable() => appLocale;
+
 /// Restores the language that the user chose from [preferences], which the
 /// app opened, and keeps them for the choices to come: a restorer of the
 /// preferences, which the app calls before its first frame.
@@ -1152,6 +1167,7 @@ extension AppTexts on BuildContext {
   AppLocalizations get l10n => AppLocalizations.of(this);
 }
 === lib/core/l10n/language_setting.dart (role:localization) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:my_app/core/l10n/l10n.dart';
 
@@ -1181,23 +1197,29 @@ class LanguageSetting extends StatelessWidget {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     final chosen = AppLocaleScope.of(context);
-    final choice = Text(
-      chosen == null ? context.l10n.localizationSystem : _nameOf(chosen),
-      style: theme.textTheme.bodyMedium?.copyWith(color: muted),
-    );
+    final choice = chosen == null
+        ? context.l10n.localizationSystem
+        : _nameOf(chosen);
+    final style = theme.textTheme.bodyMedium?.copyWith(color: muted);
     final arrow = Icon(Icons.chevron_right, color: muted);
     // At a large text size, the choice goes below the title, where it has
-    // the width of the row.
+    // the width of the row, and the two wrap between their words.
     final below = MediaQuery.textScalerOf(context).scale(10) > 13;
     return ListTile(
       leading: const Icon(Icons.language),
-      title: Text(context.l10n.localizationLanguage),
-      subtitle: below ? choice : null,
+      title: _WholeWords(context.l10n.localizationLanguage),
+      subtitle: below
+          ? DefaultTextStyle.merge(style: style, child: _WholeWords(choice))
+          : null,
       trailing: below
           ? arrow
           : Row(
               mainAxisSize: MainAxisSize.min,
-              children: [choice, const SizedBox(width: 4), arrow],
+              children: [
+                Text(choice, style: style),
+                const SizedBox(width: 4),
+                arrow,
+              ],
             ),
       onTap: () => showModalBottomSheet<void>(
         context: context,
@@ -1234,9 +1256,9 @@ class _LanguageSheet extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
             child: Semantics(
               header: true,
-              child: Text(
-                context.l10n.localizationLanguage,
+              child: DefaultTextStyle.merge(
                 style: theme.textTheme.headlineSmall,
+                child: _WholeWords(context.l10n.localizationLanguage),
               ),
             ),
           ),
@@ -1246,12 +1268,15 @@ class _LanguageSheet extends StatelessWidget {
                 horizontal: 24,
                 vertical: 4,
               ),
-              title: Text(
-                locale == null
-                    ? context.l10n.localizationSystem
-                    : _nameOf(locale),
-                // Larger than the text of a row of the screen.
+              // Larger than the text of a row of the screen, and so the
+              // name of a language wraps between its words too.
+              title: DefaultTextStyle.merge(
                 style: theme.textTheme.bodyLarge?.copyWith(fontSize: 19),
+                child: _WholeWords(
+                  locale == null
+                      ? context.l10n.localizationSystem
+                      : _nameOf(locale),
+                ),
               ),
               selected: locale == chosen,
               trailing: locale == chosen
@@ -1268,6 +1293,77 @@ class _LanguageSheet extends StatelessWidget {
           const SizedBox(height: 8),
         ],
       ),
+    );
+  }
+}
+
+/// A text that keeps its words whole: it breaks between its words and never
+/// inside one. A space, a tab or a line break parts two words, and a
+/// no-break space keeps the two words around it together as one.
+///
+/// It grows with the text size of the device. Where its longest word would
+/// still not fit the width that the text has, as on a narrow phone with a
+/// large text size, the text is as large as that word allows.
+class _WholeWords extends StatelessWidget {
+  const _WholeWords(this.text);
+
+  /// The text.
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    // The style in which a Text paints: that of the text around it, and
+    // bold for a user who asks for bold text.
+    var style = DefaultTextStyle.of(context).style;
+    if (MediaQuery.boldTextOf(context)) {
+      style = style.merge(const TextStyle(fontWeight: FontWeight.bold));
+    }
+    final scaler = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final room = constraints.maxWidth;
+        final painter = TextPainter(
+          textDirection: Directionality.of(context),
+          textScaler: scaler,
+          maxLines: 1,
+        );
+        // The words of the text, between its white spaces, where a line may
+        // break: every one but a no-break space, which keeps the words
+        // around it together.
+        final words = text.split(RegExp(r'[^\S\u00A0\u2007\u202F]+'));
+        // How wide the longest word is in a font of [size].
+        double widestAt(double size) {
+          var widest = 0.0;
+          for (final word in words) {
+            painter
+              ..text = TextSpan(
+                text: word,
+                style: style.copyWith(fontSize: size),
+              )
+              ..layout();
+            if (painter.width > widest) widest = painter.width;
+          }
+          return widest;
+        }
+
+        // The size of a text of Flutter whose style gives none.
+        var size = style.fontSize ?? 14;
+        var widest = widestAt(size);
+        // In a few steps: the text size of a device may grow a small font
+        // by more than a large one.
+        for (var step = 0; step < 4 && widest > room && room > 0; step++) {
+          // A little smaller than the width allows, so that the rounding of
+          // the layout breaks no word.
+          size *= room / widest * 0.98;
+          widest = widestAt(size);
+        }
+        painter.dispose();
+        return Text(
+          text,
+          style: style.copyWith(fontSize: size),
+          textScaler: scaler,
+        );
+      },
     );
   }
 }
@@ -1545,6 +1641,8 @@ abstract interface class AppNavigator {
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' show MaterialPage;
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:my_app/core/app/fallback_start_screen.dart';
@@ -1569,16 +1667,18 @@ final class _GoAppRouter implements AppRouter, AppNavigator {
   late final GoRouter config = _GoRouter(
     initialLocation: '/',
     observers: _observers(),
-    errorBuilder: _notFound,
+    errorPageBuilder: _notFound,
     routes: [
       GoRoute(
         path: '/',
-        builder: (context, state) => const FallbackStartScreen(),
+        pageBuilder: (context, state) =>
+            _page(state, const FallbackStartScreen()),
       ),
       GoRoute(
         path: '/settings',
         name: 'settings.settings',
-        builder: (context, state) => const screen0.SettingsScreen(),
+        pageBuilder: (context, state) =>
+            _page(state, const screen0.SettingsScreen()),
       ),
     ],
   )..routerDelegate.addListener(_pagesChanged);
@@ -1756,11 +1856,36 @@ void _callAlone(
 
 /// The page of go_router for a location that it cannot show, one that no
 /// route matches or that the redirect of a route refuses: the screen of the
-/// router role for such a location. go_router builds the page around it, so
-/// the page keeps the key, the name and the empty route match of the error
-/// screen of go_router.
-Widget _notFound(BuildContext context, GoRouterState state) =>
-    const NotFoundScreen();
+/// router role for such a location, on a page of [_page] with the key and
+/// the name of the error screen of go_router, which keeps its empty route
+/// match.
+Page<void> _notFound(BuildContext context, GoRouterState state) =>
+    _page(state, const NotFoundScreen());
+
+/// The page of each route of the app, [screen] on a [MaterialPage] with the
+/// key, the name, the arguments and the restoration id that go_router gives
+/// a page of its own.
+///
+/// go_router picks the page of a route that has only a builder by the class
+/// of the root of the app: a [MaterialPage] under the `MaterialApp` of the
+/// material library that go_router imports, and a page with no transition
+/// under any other root, such as the `MaterialApp` of `package:material_ui`,
+/// for which Flutter 3.50 deprecates the material library of Flutter. So
+/// every route builds its page here. The page comes from the material
+/// library of the root of the app, so an app that moves to another library
+/// moves this import together with its root, and the page takes the page
+/// transitions of the theme of the app, the back swipe of iOS included.
+MaterialPage<void> _page(GoRouterState state, Widget screen) =>
+    MaterialPage<void>(
+      key: state.pageKey,
+      name: state.name ?? state.path,
+      arguments: <String, String>{
+        ...state.pathParameters,
+        ...state.uri.queryParameters,
+      },
+      restorationId: state.pageKey.value,
+      child: screen,
+    );
 
 /// The [GoRouter] of the app, which hears of the back button of the system
 /// through [_BackButton]: go_router takes no dispatcher of the button, so
@@ -1771,7 +1896,7 @@ final class _GoRouter extends GoRouter {
     required List<RouteBase> routes,
     super.initialLocation,
     super.observers,
-    super.errorBuilder,
+    super.errorPageBuilder,
   }) : super.routingConfig(
          routingConfig: ValueNotifier(RoutingConfig(routes: routes)),
        );
@@ -1915,6 +2040,7 @@ final class SettingsRoutes {
 === lib/core/router/not_found_screen.dart (role:router) ===
 import 'dart:math' as math;
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:my_app/core/l10n/l10n.dart';
 
@@ -2172,7 +2298,9 @@ class _DashedEdge extends CustomPainter {
   bool shouldRepaint(_DashedEdge oldDelegate) => oldDelegate.color != color;
 }
 === lib/core/theme/app_theme.dart (material_theme) ===
+// ignore: deprecated_member_use
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 /// The accent of the app, and the colour that `ColorScheme.fromSeed` derives
@@ -2482,6 +2610,8 @@ ThemeData _themeOf(Brightness brightness) {
   );
 }
 === lib/core/theme/theme_mode.dart (role:theme) ===
+import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../preferences/app_preferences.dart';
@@ -2497,7 +2627,8 @@ final appThemeMode = AppThemeModeController._();
 /// Keeps the theme mode that the user selected for the app, tells its
 /// listeners when the mode changes, and saves each choice in the
 /// preferences of the app. The app has one, [appThemeMode].
-final class AppThemeModeController extends ChangeNotifier {
+final class AppThemeModeController extends ChangeNotifier
+    implements ValueListenable<ThemeMode> {
   AppThemeModeController._();
 
   /// The key of the mode in the preferences, which keep it by its name.
@@ -2510,6 +2641,7 @@ final class AppThemeModeController extends ChangeNotifier {
 
   /// The mode of the app: [ThemeMode.system], which follows the device,
   /// unless the user selected another.
+  @override
   ThemeMode get value => _mode;
 
   /// Chooses [mode] as the mode of the app, at once, and saves the choice:
@@ -2541,6 +2673,11 @@ final class AppThemeModeController extends ChangeNotifier {
   }
 }
 
+/// The theme mode that the user selected, as a [ValueListenable] for the
+/// state manager of the app: [appThemeMode], which changes it only through
+/// [AppThemeModeController.choose].
+ValueListenable<ThemeMode> themeModeListenable() => appThemeMode;
+
 /// Restores the theme mode that the user selected from [preferences], which
 /// the app opened, and keeps them for the choices to come: a restorer of
 /// the preferences, which the app calls before its first frame.
@@ -2566,6 +2703,7 @@ class AppThemeModeScope extends InheritedNotifier<AppThemeModeController> {
       .value;
 }
 === lib/core/theme/theme_mode_setting.dart (role:theme) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:my_app/core/l10n/l10n.dart';
 
@@ -2601,9 +2739,11 @@ class ThemeModeSetting extends StatelessWidget {
               ),
               const SizedBox(width: 16),
               Expanded(
-                child: Text(
-                  context.l10n.themeTitle,
+                // At a large text size the title wraps in the entry between
+                // its words.
+                child: DefaultTextStyle.merge(
                   style: theme.textTheme.bodyLarge,
+                  child: _WholeWords(context.l10n.themeTitle),
                 ),
               ),
             ],
@@ -2666,7 +2806,79 @@ class ThemeModeSetting extends StatelessWidget {
     );
   }
 }
+
+/// A text that keeps its words whole: it breaks between its words and never
+/// inside one. A space, a tab or a line break parts two words, and a
+/// no-break space keeps the two words around it together as one.
+///
+/// It grows with the text size of the device. Where its longest word would
+/// still not fit the width that the text has, as on a narrow phone with a
+/// large text size, the text is as large as that word allows.
+class _WholeWords extends StatelessWidget {
+  const _WholeWords(this.text);
+
+  /// The text.
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    // The style in which a Text paints: that of the text around it, and
+    // bold for a user who asks for bold text.
+    var style = DefaultTextStyle.of(context).style;
+    if (MediaQuery.boldTextOf(context)) {
+      style = style.merge(const TextStyle(fontWeight: FontWeight.bold));
+    }
+    final scaler = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final room = constraints.maxWidth;
+        final painter = TextPainter(
+          textDirection: Directionality.of(context),
+          textScaler: scaler,
+          maxLines: 1,
+        );
+        // The words of the text, between its white spaces, where a line may
+        // break: every one but a no-break space, which keeps the words
+        // around it together.
+        final words = text.split(RegExp(r'[^\S\u00A0\u2007\u202F]+'));
+        // How wide the longest word is in a font of [size].
+        double widestAt(double size) {
+          var widest = 0.0;
+          for (final word in words) {
+            painter
+              ..text = TextSpan(
+                text: word,
+                style: style.copyWith(fontSize: size),
+              )
+              ..layout();
+            if (painter.width > widest) widest = painter.width;
+          }
+          return widest;
+        }
+
+        // The size of a text of Flutter whose style gives none.
+        var size = style.fontSize ?? 14;
+        var widest = widestAt(size);
+        // In a few steps: the text size of a device may grow a small font
+        // by more than a large one.
+        for (var step = 0; step < 4 && widest > room && room > 0; step++) {
+          // A little smaller than the width allows, so that the rounding of
+          // the layout breaks no word.
+          size *= room / widest * 0.98;
+          widest = widestAt(size);
+        }
+        painter.dispose();
+        return Text(
+          text,
+          style: style.copyWith(fontSize: size),
+          textScaler: scaler,
+        );
+      },
+    );
+  }
+}
 === lib/features/settings/settings_screen.dart (settings) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:my_app/core/l10n/l10n.dart';
 import 'package:my_app/core/l10n/language_setting.dart' as entry1;
@@ -2839,6 +3051,7 @@ flutter:
         - asset: "assets/fonts/geist/Geist-SemiBold.ttf"
           weight: 600
 === test/core/app/fallback_start_screen_test.dart (flutter_core) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -2939,6 +3152,7 @@ void main() {
   });
 }
 === test/core/app/status_bar_icons_test.dart (role:app_entry) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

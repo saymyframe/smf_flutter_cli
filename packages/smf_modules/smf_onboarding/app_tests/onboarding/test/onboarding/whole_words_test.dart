@@ -8,6 +8,7 @@
 // word or at a no-break space. The test shows the page alone, in the theme
 // of Flutter, without starting the app, and each expectation gives its
 // reason.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/features/onboarding/onboarding_pages.dart';

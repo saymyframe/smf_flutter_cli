@@ -11,6 +11,7 @@
 // lib/main.dart, which the app entry role puts into every app, so it
 // applies to a new provider of the router role as it is.
 import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/core/app/fallback_start_screen.dart';

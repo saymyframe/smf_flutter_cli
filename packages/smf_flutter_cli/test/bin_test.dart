@@ -89,6 +89,10 @@ String _fakeSdk(Directory directory) {
   return bin;
 }
 
+/// The command with which the checks of the machine of flutter_core read
+/// the version of Flutter, as the SDK of [_fakeSdk] logs it.
+const _askVersion = 'flutter --version --machine';
+
 /// The executable [name] of the Flutter SDK of [_fakeSdk] in its [bin].
 String _sdkExecutable(String bin, String name) =>
     p.join(bin, Platform.isWindows ? '$name.bat' : name);
@@ -253,15 +257,18 @@ void main() {
             File(p.join(app, 'pubspec.yaml')).readAsStringSync(),
             startsWith('name: my_app\n'),
           );
+          // The checks of the machine read the version of Flutter first.
+          final [check, ...run] = calls();
+          expect(check, startsWith('$_askVersion in '));
           // The first flutter pub get runs in the temporary directory of the
           // app, and the last in its place.
           const pubGet = 'flutter pub get in ';
           final resolved = _resolved(app);
-          expect(calls().first, startsWith(pubGet));
-          expect(calls().first, isNot(contains(p.dirname(resolved))));
-          expect(calls().first, isNot(contains(p.dirname(app))));
-          expect(calls().last, startsWith(pubGet));
-          expect(_resolved(calls().last.substring(pubGet.length)), resolved);
+          expect(run.first, startsWith(pubGet));
+          expect(run.first, isNot(contains(p.dirname(resolved))));
+          expect(run.first, isNot(contains(p.dirname(app))));
+          expect(run.last, startsWith(pubGet));
+          expect(_resolved(run.last.substring(pubGet.length)), resolved);
         },
         timeout: timeout,
       );
@@ -280,7 +287,8 @@ void main() {
             Directory(p.join(temporary.path, 'my_app')).existsSync(),
             isFalse,
           );
-          expect(File(p.join(sdk, 'calls.log')).existsSync(), isFalse);
+          // Only the read-only command of the checks of the machine ran.
+          expect(calls(), [startsWith('$_askVersion in ')]);
         },
         timeout: timeout,
       );
@@ -666,7 +674,12 @@ void main() {
           // Only the read-only commands of the checks ran.
           expect(
             File(p.join(sdk, 'calls.log')).readAsLinesSync(),
-            everyElement(startsWith('dart pub global list in ')),
+            everyElement(
+              anyOf(
+                startsWith('$_askVersion in '),
+                startsWith('dart pub global list in '),
+              ),
+            ),
           );
           expect(
             Directory(p.join(temporary.path, 'my_app')).existsSync(),

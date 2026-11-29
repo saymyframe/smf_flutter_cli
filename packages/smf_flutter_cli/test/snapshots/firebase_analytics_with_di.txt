@@ -55,6 +55,7 @@ The app is plain Flutter code that nothing regenerates. Change it by hand, unles
 
 - `main()` in `lib/main.dart` initializes the binding, awaits `bootstrap()` and calls `runApp()`, in this order. When `bootstrap()` throws, `main()` calls `showFailedStart()` of `lib/core/app/failed_start.dart` and returns: the app shows `FailedStartApp`, with the error in a debug build, and the error reaches `FlutterError.onError`. Keep the `try` around `await bootstrap()` in `main()`. Start-up code goes into `bootstrap()`. Do not catch an error there just to let the app start: fix what the error names, such as a step of the setup that has not run.
 - `bootstrap()` in `lib/bootstrap.dart` runs before the first frame, in four phases: what must come before anything else, then the platform services, then the services of the app, then what needs them. Put a new statement into its phase, and import neither `package:flutter/material.dart` nor `package:flutter/cupertino.dart` there.
+- The root of the app is a `MaterialApp` of Flutter's own Material library, `package:flutter/material.dart`, and the screens are written for it. Flutter 3.50 deprecates that library, `package:flutter/cupertino.dart` and their localizations, `GlobalMaterialLocalizations` and `GlobalCupertinoLocalizations`, for `package:material_ui` and `package:cupertino_ui`, while the app also allows older Flutter. So each import of the two libraries, and each name of the two localizations, has `// ignore: deprecated_member_use` on the line above it: `flutter analyze` finds no issue on any Flutter that the app allows, and `dart fix` leaves the code as it is. Do the same in new code. Move no file to `package:material_ui` or `package:cupertino_ui`, also not through `dart fix`: their widgets find neither the theme nor the localizations of this root.
 - Put code that features share into `lib/core/<concern>/`, one directory for each concern. Put a feature, with its screens and their state, into `lib/features/<feature>/`.
 - The root of the app asks the system for the icons of the status bar that suit the theme, around every screen, with `StatusBarIcons` of `lib/core/app/status_bar_icons.dart`: dark icons on a light theme, light ones on a dark theme. A screen without an app bar needs no `AnnotatedRegion` for them. Add one only to a screen whose top has another brightness than the theme, such as a picture behind the status bar.
 - The app has the flavors `dev`, `staging` and `prod`. A `flutter` command without `--flavor` builds `dev`, in release mode too, so a build for a store takes `--flavor prod`. Code reads the flavor from `appFlavor` of `package:flutter/services.dart`. The app has one entry: add no `main_<flavor>.dart`.
@@ -78,12 +79,6 @@ Format only `lib/` and `test/`: `dart format .` also formats what Flutter writes
 - The entitlements of the iOS app, such as Push Notifications or Sign in with Apple, are in `ios/Runner/Runner.entitlements`. Every build configuration of the Runner target signs with this file, even while it is empty. The Signing & Capabilities tab of Xcode edits the same file.
 - Each flavor is in `productFlavors` of `android/app/build.gradle.kts`, and on iOS in `ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme` and in the build configurations `Debug-<flavor>`, `Profile-<flavor>` and `Release-<flavor>` of `ios/Runner.xcodeproj/project.pbxproj`. Change both places together. A new setting of the Runner target goes into each of its twelve build configurations.
 
-## Analytics
-
-- Record what users do through `AnalyticsService` of `lib/core/analytics/analytics_service.dart`, never through the SDK of a provider. `createAnalyticsService()` returns the one service of the app. Call it where the state of a screen is created, or, with a DI container in the app, take the service from the container instead.
-- The service never fails, and you need not await a call: in debug mode it prints the failure of a provider.
-- A new provider implements `AnalyticsService`. The function that creates it gets an entry in `_analyticsServices` in that file, `?_createAlone('<name>', <function>)`, or, if it starts asynchronously, one in `initAnalytics()`, which the file has once a provider needs it.
-
 ## Dependency injection
 
 - A service is a type, usually an interface, and a top-level function that creates it from the services it takes as parameters. `registerDependencies()` in `lib/core/di/dependencies.dart` registers every service, and `bootstrap()` awaits it: a new service gets its line there.
@@ -95,6 +90,13 @@ With `get_it`:
 - `registerDependencies()` registers the services in `getIt`, a local name for `GetIt.instance`, with `registerLazySingleton`, `registerSingleton` or `registerFactory`. The function that creates a service gets each service it takes as `getIt<Type>()`, and one that disposes of it goes into `dispose:`.
 - A singleton created asynchronously takes `registerSingletonAsync`, and one that waits for such a service `registerSingletonWithDependencies`. `await getIt.allReady()` then ends the function.
 - No other file in `lib/` imports `get_it`. A test may import it to register its fakes in `GetIt.instance`.
+
+## Analytics
+
+- Record what users do through `AnalyticsService` of `lib/core/analytics/analytics_service.dart`, never through the SDK of a provider. `createAnalyticsService()` returns the one service of the app. Call it where the state of a screen is created, or, with a DI container in the app, take the service from the container instead.
+- The service never fails, and you need not await a call: in debug mode it prints the failure of a provider.
+- `setAnalyticsCollectionEnabled()` is the one switch of collection, and every provider keeps it on the device across starts. Until the code first chose, the app collects as `analyticsCollectedFromFirstStart` in that file says, and a provider whose SDK starts before Dart has native lines for it, which its section of `README.md` names. Change them together.
+- A new provider implements `AnalyticsService`. The function that creates it gets an entry in `_analyticsServices` in that file, `?_createAlone('<name>', <function>)`, or, if it starts asynchronously, one in `initAnalytics()`, which the file has once a provider needs it.
 
 ## Firebase
 
@@ -184,6 +186,30 @@ The app records its events with [firebase_analytics](https://pub.dev/packages/fi
 The events of the app reach Google Analytics only once the Firebase project is linked to it, which a project that `flutterfire configure` creates is not. Until then, the app logs its events, but they show up nowhere. Turn it on under Project settings > Integrations in the Firebase console. The section Finish the setup lists this among the steps that you do by hand.
 
 The link belongs to the project, and every app of the project sends its events there. So repeat this in each Firebase project of your flavors. Flavors that share a project need it once, and their events go to one property.
+
+Firebase Analytics keeps what `setAnalyticsCollectionEnabled()` chose on the device, across starts. It starts before any Dart code runs, and records the first open of the app and the start of a session there. So in an app generated with `--analytics-collection=off`, its collection is off by default in the native projects too: `firebase_analytics_collection_enabled` is `false` in `android/app/src/main/AndroidManifest.xml`, and `FIREBASE_ANALYTICS_COLLECTION_ENABLED` is `false` in `ios/Runner/Info.plist`. An app generated with `--analytics-collection=on`, or without the option, has neither line. To change what the app does before its code chose, change those lines together with `analyticsCollectedFromFirstStart`, as the section Analytics tells. An install whose user turns collection on later records its `first_open` event then, with the parameter `deferred_analytics_collection`.
+
+Firebase Analytics adds the permission `com.google.android.gms.permission.AD_ID` to the Android app, so the declaration of the advertising ID in Play Console applies to the app: declare that it uses the advertising ID, for analytics.
+
+## Analytics
+
+This app was generated with `--analytics-collection=on`: it collects analytics from its first start, until its code turns collection off. `analyticsCollectedFromFirstStart` in `lib/core/analytics/analytics_service.dart` is `true`.
+
+`setAnalyticsCollectionEnabled()` of the analytics service is the one switch, for every provider of the app. Once a call with `false` completes, nothing that the app logs from then on, and nothing that an SDK records itself from then on, such as a screen or a session, reaches the backend of a provider, until a call with `true` completes. What the app logged before the call may still leave with a batch that a provider had queued. Every provider keeps the setting on the device, so what the code chose holds from the first moment of every later start. `analyticsCollectedFromFirstStart` applies only on a device where the code never chose.
+
+Off means that nothing recorded while collection is off is sent. It does not mean that no SDK writes to the device: an SDK keeps at least the setting there.
+
+To change what the app does before its code chose, change `analyticsCollectedFromFirstStart`, and the native lines of each provider whose SDK starts before Dart, which its section of this README names. Or generate the app again with the other value of `--analytics-collection`.
+
+In the European Economic Area, the ePrivacy rules generally need the consent of the user before an app stores or reads analytics data on the device. In the UK, the Privacy and Electronic Communications Regulations, as the Data (Use and Access) Act 2025 amended them, let some analytics run without consent: storage whose only purpose is statistics on how the app is used, to improve it, as long as the user gets clear information about it and a simple and free way to object. The guidance of the ICO tells what qualifies. Where consent is needed, generate the app with `--analytics-collection=off`, ask the user in a screen of your own, such as a page of the onboarding, and call `setAnalyticsCollectionEnabled(true)` once the user agreed. SMF shows no consent dialog.
+
+Apple's App Review Guideline 5.1.1(ii) asks for an easily accessible and understandable way to withdraw consent: give the settings screen a switch that calls `setAnalyticsCollectionEnabled()`.
+
+The App Store and Google Play ask for a link to a privacy policy in the listing of the app and inside the app. Say there what the analytics of the app collect.
+
+Crash reports are another role, which this setting does not stop.
+
+This is not legal advice.
 === android/app/build.gradle.kts (flutter_core) ===
 plugins {
     id("com.android.application")
@@ -319,8 +345,8 @@ pluginManagement {
 
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
-    id("com.android.application") version "9.1.1" apply false
-    id("org.jetbrains.kotlin.android") version "2.3.20" apply false
+    id("com.android.application") version "9.3.1" apply false
+    id("org.jetbrains.kotlin.android") version "2.4.20" apply false
 }
 
 include(":app")
@@ -433,6 +459,7 @@ import UIKit
 </dict>
 </plist>
 === lib/app.dart (flutter_core) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:my_app/core/app/status_bar_icons.dart';
 
@@ -480,7 +507,18 @@ abstract interface class AnalyticsService {
     Map<String, Object>? parameters,
   });
 
-  /// Turns the collection of analytics data on or off.
+  /// Turns the collection of analytics data on or off, for every provider of
+  /// the app: the one switch of collection.
+  ///
+  /// Once a call with false completes, nothing that the app logs from then
+  /// on, and nothing that an SDK records itself from then on, such as a
+  /// screen, a session or an install, reaches the backend of a provider,
+  /// until a call with true completes. What the app logged before the call
+  /// may still leave with a batch that a provider had queued.
+  ///
+  /// Every provider keeps the setting on the device, so it holds from the
+  /// first moment of every later start. Until the code first calls it, the
+  /// app collects as [analyticsCollectedFromFirstStart] says.
   Future<void> setAnalyticsCollectionEnabled(bool enabled);
 
   /// Sets the id of the signed-in user, or clears it with `null`.
@@ -489,6 +527,16 @@ abstract interface class AnalyticsService {
   /// Sets the user property [name] to [value], or clears it with `null`.
   Future<void> setUserProperty({required String name, required String? value});
 }
+
+/// Whether the app collects analytics from its first start, before its code
+/// chose with [AnalyticsService.setAnalyticsCollectionEnabled]:
+/// `--analytics-collection` of `smf create`. With false, no provider sends
+/// anything until the code turns collection on, as once the user agreed.
+/// Every provider keeps what the code chose across starts, so this applies
+/// only on a device where the code never chose. A provider whose SDK starts
+/// before Dart follows this value in the native projects too, which its
+/// section of the README names: change both, or generate the app again.
+const bool analyticsCollectedFromFirstStart = true;
 
 /// Returns the analytics service of the app, which forwards every call to
 /// the analytics services of all modules.
@@ -660,6 +708,7 @@ final class FirebaseAnalyticsService implements AnalyticsService {
 }
 === lib/core/app/failed_start.dart (role:app_entry) ===
 import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'status_bar_icons.dart';
@@ -777,6 +826,7 @@ class _FailedStartScreen extends StatelessWidget {
   }
 }
 === lib/core/app/fallback_start_screen.dart (flutter_core) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -1022,6 +1072,7 @@ class FallbackStartView extends StatelessWidget {
   }
 }
 === lib/core/app/status_bar_icons.dart (role:app_entry) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -1340,6 +1391,7 @@ flutter:
   default-flavor: "dev"
   uses-material-design: true
 === test/core/app/fallback_start_screen_test.dart (flutter_core) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1440,6 +1492,7 @@ void main() {
   });
 }
 === test/core/app/status_bar_icons_test.dart (role:app_entry) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

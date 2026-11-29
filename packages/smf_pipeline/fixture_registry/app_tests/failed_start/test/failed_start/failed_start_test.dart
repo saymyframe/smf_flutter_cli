@@ -16,6 +16,7 @@
 // app entry with a known bug fails the test with (brokenProviders of the
 // fixture registry).
 import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/core/app/failed_start.dart';

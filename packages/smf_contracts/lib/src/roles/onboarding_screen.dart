@@ -49,9 +49,12 @@ const onboardingScreenRole = OnboardingScreenRole._();
 ///   the functions of the labels in the `build` of the widget that shows
 ///   them, so that they follow the language of the app;
 /// - calls [OnboardingStep.run] once when the user taps the button of the
-///   action, with the `BuildContext` of the screen, and takes no tap on the
-///   buttons of the step until the future completes. Then it goes on to the
-///   next page, also when the future fails, and leaves the error uncaught
+///   action, with the `BuildContext` of the screen, also for two taps
+///   before the next frame, and takes no tap on the buttons of the step
+///   until the future completes. It takes such a tap only once its pages
+///   rest on the page of the step: a tap while they turn to it calls
+///   nothing, since the user has not read the page yet. Then it goes on to
+///   the next page, also when the future fails, and leaves the error uncaught
 ///   or reports it with `FlutterError.reportError`, so that it reaches the
 ///   handlers of the errors of the app. The button of `later` goes on
 ///   without calling the function;
@@ -281,7 +284,12 @@ enum OnboardingStage {
 ///     stage: OnboardingStage.permission,
 ///     icon: Fragment(
 ///       'Icons.notifications_active_outlined',
-///       imports: [ImportRef('package:flutter/material.dart')],
+///       imports: [
+///         ImportRef(
+///           'package:flutter/material.dart',
+///           ignore: ['deprecated_member_use'],
+///         ),
+///       ],
 ///     ),
 ///     title: LocalizedText('permissionTitle', en: 'Allow notifications'),
 ///     text: LocalizedText('permissionText', en: 'Hear of what is new.'),

@@ -155,6 +155,7 @@ The app is plain Flutter code that nothing regenerates. Change it by hand, unles
 
 - `main()` in `lib/main.dart` initializes the binding, awaits `bootstrap()` and calls `runApp()`, in this order. When `bootstrap()` throws, `main()` calls `showFailedStart()` of `lib/core/app/failed_start.dart` and returns: the app shows `FailedStartApp`, with the error in a debug build, and the error reaches `FlutterError.onError`. Keep the `try` around `await bootstrap()` in `main()`. Start-up code goes into `bootstrap()`. Do not catch an error there just to let the app start: fix what the error names, such as a step of the setup that has not run.
 - `bootstrap()` in `lib/bootstrap.dart` runs before the first frame, in four phases: what must come before anything else, then the platform services, then the services of the app, then what needs them. Put a new statement into its phase, and import neither `package:flutter/material.dart` nor `package:flutter/cupertino.dart` there.
+- The root of the app is a `MaterialApp` of Flutter's own Material library, `package:flutter/material.dart`, and the screens are written for it. Flutter 3.50 deprecates that library, `package:flutter/cupertino.dart` and their localizations, `GlobalMaterialLocalizations` and `GlobalCupertinoLocalizations`, for `package:material_ui` and `package:cupertino_ui`, while the app also allows older Flutter. So each import of the two libraries, and each name of the two localizations, has `// ignore: deprecated_member_use` on the line above it: `flutter analyze` finds no issue on any Flutter that the app allows, and `dart fix` leaves the code as it is. Do the same in new code. Move no file to `package:material_ui` or `package:cupertino_ui`, also not through `dart fix`: their widgets find neither the theme nor the localizations of this root.
 - Put code that features share into `lib/core/<concern>/`, one directory for each concern. Put a feature, with its screens and their state, into `lib/features/<feature>/`.
 - The root of the app asks the system for the icons of the status bar that suit the theme, around every screen, with `StatusBarIcons` of `lib/core/app/status_bar_icons.dart`: dark icons on a light theme, light ones on a dark theme. A screen without an app bar needs no `AnnotatedRegion` for them. Add one only to a screen whose top has another brightness than the theme, such as a picture behind the status bar.
 - The app has the flavors `dev`, `staging` and `prod`. A `flutter` command without `--flavor` builds `dev`, in release mode too, so a build for a store takes `--flavor prod`. Code reads the flavor from `appFlavor` of `package:flutter/services.dart`. The app has one entry: add no `main_<flavor>.dart`.
@@ -178,26 +179,6 @@ Format only `lib/` and `test/`: `dart format .` also formats what Flutter writes
 - The entitlements of the iOS app, such as Push Notifications or Sign in with Apple, are in `ios/Runner/Runner.entitlements`. Every build configuration of the Runner target signs with this file, even while it is empty. The Signing & Capabilities tab of Xcode edits the same file.
 - Each flavor is in `productFlavors` of `android/app/build.gradle.kts`, and on iOS in `ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme` and in the build configurations `Debug-<flavor>`, `Profile-<flavor>` and `Release-<flavor>` of `ios/Runner.xcodeproj/project.pbxproj`. Change both places together. A new setting of the Runner target goes into each of its twelve build configurations.
 
-## Purchases
-
-- `appPurchases` in `lib/core/purchases/app_purchases.dart` tells whether the user has premium access, and knows it before the first frame. Its `value` is `NoAccess` or `PremiumAccess`, and `appPurchases.hasPremium` is the `ValueListenable<bool>` that widgets and guards of the routes read. Every plan gives the same premium access. The app has one controller, so create no other `AppPurchasesController`.
-- `appPurchases.plans()` gives the plans to sell, each a `Plan` with its `price`, its `period` (`null` for a plan paid once) and its `introOffer`. `appPurchases.purchase(plan)` returns `false` when the user cancels, which is no failure, and `appPurchases.restore()` gives the user what the store account bought. A call fails only with a `PurchasesFailure`: show a text of the app for its `reason`, and its `developerHint` in debug mode only. After `pending`, the access arrives later without another call.
-- A screen that sells shows the full price of each period most clearly, the length of a free trial and the price after it, that the plan renews until the user cancels, a way to restore purchases, links to the terms of use and the privacy policy, and a visible way to close it, as the App Store and Google Play ask.
-- `PremiumAccess.manageUrl` is the page of the store where the user manages or cancels the plan. A screen only for users with premium access stands behind a guard of the routes that reads `appPurchases.hasPremium`. A screen does not redirect itself.
-- While the provider lacks what it needs, such as a key, `value` stays `NoAccess` and every call fails with the reason `notConfigured`, whose `developerHint` names what is missing.
-- A new provider implements `PurchasesService` of `lib/core/purchases/purchases_service.dart`, and only the files of that implementation import it. The code of the app imports `lib/core/purchases/app_purchases.dart`, which exports the types of the answers, and calls neither `initPurchases()` nor `createPurchasesService()` nor `appPurchases.start()`.
-
-- `RestorePurchasesSetting` in `lib/core/purchases/restore_purchases_setting.dart`, an entry of the settings screen, restores purchases on a tap and shows what it found.
-
-With `purchases_flutter`:
-
-- `RevenueCatPurchasesService` in `lib/core/purchases/revenuecat_purchases_service.dart` implements `PurchasesService` on `Purchases`. In `lib/`, only that file imports the package: other code buys and restores through `appPurchases`.
-- The premium access is the entitlement `premium` in RevenueCat, which every package of the current offering unlocks. The id of a `Plan` is the identifier of its package.
-- `revenueCatKey()` chooses the key from `.env`: `REVENUECAT_TEST_KEY` only when `kDebugMode` is true and it is filled in, and otherwise `REVENUECAT_APPLE_KEY` on iOS and `REVENUECAT_GOOGLE_KEY` on Android. Keep that rule: RevenueCat stops a profile or release build that is configured with a key of the Test Store. A secret key (`sk_`) never goes into the app.
-- Never call `Purchases` before `Purchases.configure()` has completed, or without a key: iOS stops the app. Every call of the service waits for its configuration, and without a key it fails with `notConfigured` and calls nothing.
-- RevenueCat answers from a cache of the customer info. A grant made on the dashboard or with the API of RevenueCat shows after `Purchases.invalidateCustomerInfoCache()` and the next read of the customer info.
-- The package has no platform side for tests. A test that runs `bootstrap()` answers the method channel `purchases_flutter` itself, with `setMockMethodCallHandler` of `TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger`. The listeners and the last customer info of `Purchases` are static, so they last for a whole test file.
-
 ## Router
 
 - Navigate with `context.nav.<feature>.<route>(...)`, never with the package of the router. It returns a `NavLink`, whose `go()`, `push<T>()` and `replace()` show the location. In `context.nav` both names are in lowerCamelCase; elsewhere `<feature>` is the id of the feature.
@@ -211,19 +192,9 @@ With `purchases_flutter`:
 
 With `go_router`:
 
-- `lib/core/router/app_router_factory.dart` has the one `GoRouter` of the app. A route is a `GoRoute` in its `routes`, or in the `routes` of its parent: `path` is the full path of a top-level route and the path from its parent otherwise, and `name` is `<feature>.<route>`. The values of a route come from `state.pathParameters` and `state.uri.queryParameters`. Parse one that is not a `String` with `tryParse`, and throw a `GoException` in the `redirect` of the route when a required value is missing or does not parse, so that the router shows its error screen.
+- `lib/core/router/app_router_factory.dart` has the one `GoRouter` of the app. A route is a `GoRoute` in its `routes`, or in the `routes` of its parent: `path` is the full path of a top-level route and the path from its parent otherwise, and `name` is `<feature>.<route>`. Its `pageBuilder` shows the screen on the `MaterialPage` of `_page`, as in `_page(state, const MyScreen())`. Never give a route a `builder`, for which go_router picks the page by the class of the root of the app and may give one with no transition. The values of a route come from `state.pathParameters` and `state.uri.queryParameters`. Parse one that is not a `String` with `tryParse`, and throw a `GoException` in the `redirect` of the route when a required value is missing or does not parse, so that the router shows its error screen.
 - The app opens at `initialLocation`, and the route `/` leads to the same screen: change both together.
 - To follow the screen that the user sees, add a function to `_screenListeners`.
-
-## Settings screen
-
-- The settings screen is a list with an entry for each setting of the app. An entry is a widget in a file of the code that owns the setting, such as one in `lib/core/<concern>/` or `lib/features/<feature>/`, and not in the file of the screen. It reads and changes its setting itself.
-- To add a setting, write such a widget with a `const` constructor that requires no arguments. Create it in the list of the screen, and import its file there with a prefix that no other import there has, because two entries may have the same class name.
-- The screen puts each entry on a `Material`, sets its width and puts no limit on its height, so an entry can be a `ListTile` or a `Column` of them. Pass an entry no arguments: it gets its state from its owner.
-
-- `SettingsScreen` in `lib/features/settings/settings_screen.dart`, the route `settings.settings` at `/settings`, is the settings screen. Below its title it shows the entries in one group, and the file imports the files of the entries as `entry0`, `entry1` and so on. While no module of the app has a setting, it shows a note for the developer of the app in place of the group: the first entry replaces that note.
-- With a main navigation in the app, the screen is one of its destinations.
-- Without a main navigation, no screen leads to the settings screen: open it with `context.nav.settings.settings().push<void>()`, which shows it on top of the current screen, so that its back button leads back. `go()` would replace the stack with the screen alone, and nothing would lead back.
 
 ## Values in .env
 
@@ -239,6 +210,36 @@ With `--dart-define-from-file`:
 - A command reads `.env` only when it starts. After a change of `.env`, stop `flutter run` and start it again: hot reload and hot restart keep the values that the app was built with.
 - The getter of a new key in `lib/core/env/app_env.dart` reads `const String.fromEnvironment('MY_SERVICE_KEY')`, with the key in place of `MY_SERVICE_KEY`, and returns `null` for an empty value, as the other getters do.
 - `AppEnv.supplied` is `true` once `--dart-define-from-file=.env` declared one of the keys that it names, so a new key needs no change there. An app without keys has `true` there: with its first key, make it `bool.hasEnvironment('MY_SERVICE_KEY')` with that key.
+
+## Purchases
+
+- `appPurchases` in `lib/core/purchases/app_purchases.dart` tells whether the user has premium access, and knows it before the first frame. Its `value` is `NoAccess` or `PremiumAccess`, and `appPurchases.hasPremium` is the `ValueListenable<bool>` that widgets and guards of the routes read. Every plan gives the same premium access. The app has one controller, so create no other `AppPurchasesController`.
+- `appPurchases.plans()` gives the plans to sell, each a `Plan` with its `price`, its `period` (`null` for a plan paid once) and its `introOffer`. `appPurchases.purchase(plan)` returns `false` when the user cancels, which is no failure, and `appPurchases.restore()` gives the user what the store account bought. A call fails only with a `PurchasesFailure`: show a text of the app for its `reason`, and its `developerHint` in debug mode only. After `pending`, the access arrives later without another call.
+- A screen that sells shows the full price of each period most clearly, the length of a free trial and the price after it, that the plan renews until the user cancels, a way to restore purchases, links to the terms of use and the privacy policy, and a visible way to close it, as the App Store and Google Play ask.
+- `PremiumAccess.manageUrl` is the page of the store where the user manages or cancels the plan. A screen only for users with premium access stands behind a guard of the routes that reads `appPurchases.hasPremium`. A screen does not redirect itself.
+- While the provider lacks what it needs, such as a key, `value` stays `NoAccess` and every call fails with the reason `notConfigured`, whose `developerHint` names what is missing.
+- A new provider implements `PurchasesService` of `lib/core/purchases/purchases_service.dart`, and only the files of that implementation import it. The code of the app imports `lib/core/purchases/app_purchases.dart`, which exports the types of the answers, and calls neither `initPurchases()` nor `createPurchasesService()` nor `appPurchases.start()`.
+
+- `RestorePurchasesSetting` in `lib/core/purchases/restore_purchases_setting.dart`, an entry of the settings screen, restores purchases on a tap and shows what it found.
+
+With `purchases_flutter`:
+
+- `RevenueCatPurchasesService` in `lib/core/purchases/revenuecat_purchases_service.dart` implements `PurchasesService` on `Purchases`. In `lib/`, only that file imports the package: other code buys and restores through `appPurchases`.
+- The premium access is the entitlement `premium` in RevenueCat, which every package of the current offering unlocks. The id of a `Plan` is the identifier of its package.
+- `revenueCatKey()` chooses the key from `.env`: `REVENUECAT_TEST_KEY` only when `kDebugMode` is true and it is filled in, and otherwise `REVENUECAT_APPLE_KEY` on iOS and `REVENUECAT_GOOGLE_KEY` on Android. Keep that rule: RevenueCat stops a profile or release build that is configured with a key of the Test Store. Also keep `kDebugMode` around the read of `REVENUECAT_TEST_KEY` in `createRevenueCatPurchasesService()`: without it, a profile or release build carries the key of the Test Store, with which anyone can grant the entitlements of the project. A secret key (`sk_`) never goes into the app.
+- Never call `Purchases` before `Purchases.configure()` has completed, or without a key: iOS stops the app. Every call of the service waits for its configuration, and without a key it fails with `notConfigured` and calls nothing.
+- RevenueCat answers from a cache of the customer info. A grant made on the dashboard or with the API of RevenueCat shows after `Purchases.invalidateCustomerInfoCache()` and the next read of the customer info.
+- The package has no platform side for tests. A test that runs `bootstrap()` answers the method channel `purchases_flutter` itself, with `setMockMethodCallHandler` of `TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger`. The listeners and the last customer info of `Purchases` are static, so they last for a whole test file.
+
+## Settings screen
+
+- The settings screen is a list with an entry for each setting of the app. An entry is a widget in a file of the code that owns the setting, such as one in `lib/core/<concern>/` or `lib/features/<feature>/`, and not in the file of the screen. It reads and changes its setting itself.
+- To add a setting, write such a widget with a `const` constructor that requires no arguments. Create it in the list of the screen, and import its file there with a prefix that no other import there has, because two entries may have the same class name.
+- The screen puts each entry on a `Material`, sets its width and puts no limit on its height, so an entry can be a `ListTile` or a `Column` of them. Pass an entry no arguments: it gets its state from its owner.
+
+- `SettingsScreen` in `lib/features/settings/settings_screen.dart`, the route `settings.settings` at `/settings`, is the settings screen. Below its title it shows the entries in one group, and the file imports the files of the entries as `entry0`, `entry1` and so on. An entry may show only at times, such as one that hides on a platform: the screen asks it each time it builds. While no module of the app has a setting, or while none of its entries shows, the screen shows a note for the developer of the app in place of the group: the first entry that shows replaces that note.
+- With a main navigation in the app, the screen is one of its destinations.
+- Without a main navigation, no screen leads to the settings screen: open it with `context.nav.settings.settings().push<void>()`, which shows it on top of the current screen, so that its back button leads back. `go()` would replace the stack with the screen alone, and nothing would lead back.
 === CLAUDE.md (role:app_entry) ===
 @AGENTS.md
 === README.md (flutter_core) ===
@@ -368,9 +369,9 @@ To buy a plan right after generating the app, with no account in a store:
 
 For a release, add the App Store app and the Play Store app to the project in RevenueCat. Give RevenueCat the In-App Purchase key of App Store Connect and a service account of Google Play, so that it checks the purchases in the stores. Create the products in the stores, attach them to `premium` and add their packages to the offering. On Google Play a lifetime plan is a one-time product: give it the type Non-consumable in RevenueCat, or RevenueCat consumes the purchase and the user can buy the plan again. Then copy the public API keys of the two apps into `REVENUECAT_APPLE_KEY` (`appl_`) and `REVENUECAT_GOOGLE_KEY` (`goog_`). The section Finish the setup lists these steps.
 
-A debug build takes `REVENUECAT_TEST_KEY` when it is filled in, and the key of the store of the platform otherwise. A profile or release build never takes it: RevenueCat stops such a build that is configured with a key of the Test Store, on purpose. So to try the sandbox of a store in a debug build, leave `REVENUECAT_TEST_KEY` empty.
+A debug build takes `REVENUECAT_TEST_KEY` when it is filled in, and the key of the store of the platform otherwise. A profile or release build never takes it: RevenueCat stops such a build that is configured with a key of the Test Store, on purpose. So to try the sandbox of a store in a debug build, leave `REVENUECAT_TEST_KEY` empty. A profile or release build does not even carry `REVENUECAT_TEST_KEY`, since only a debug build reads it.
 
-These keys are the public API keys of RevenueCat, which go into the app, where anyone can read them. A secret API key of RevenueCat, which starts with `sk_`, never goes into `.env`, and the app refuses one. While the key that a build takes has no value, the app runs without purchases: it never calls RevenueCat, every call of `appPurchases` fails with the reason `notConfigured`, and a debug build prints which key to fill in.
+These keys are the public API keys of RevenueCat. A build carries each key that it reads, and anyone can find the key in it. Whoever has the key of the Test Store can grant the entitlements of the project from a debug build of their own, as long as the project lets test purchases grant them. RevenueCat calls that setting Sandbox Testing Access, and by default it allows anybody, so share the key of the Test Store only with the people who build the app. A secret API key of RevenueCat, which starts with `sk_`, never goes into `.env`: the app refuses one, but a build would still carry it. While the key that a build takes has no value, the app runs without purchases: it never calls RevenueCat, every call of `appPurchases` fails with the reason `notConfigured`, and a debug build prints which key to fill in.
 
 ## Purchases
 
@@ -527,8 +528,8 @@ pluginManagement {
 
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
-    id("com.android.application") version "9.1.1" apply false
-    id("org.jetbrains.kotlin.android") version "2.3.20" apply false
+    id("com.android.application") version "9.3.1" apply false
+    id("org.jetbrains.kotlin.android") version "2.4.20" apply false
 }
 
 include(":app")
@@ -641,6 +642,7 @@ import UIKit
 </dict>
 </plist>
 === lib/app.dart (flutter_core) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:my_app/core/app/status_bar_icons.dart';
 
@@ -672,6 +674,7 @@ Future<void> bootstrap() async {
 }
 === lib/core/app/failed_start.dart (role:app_entry) ===
 import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'status_bar_icons.dart';
@@ -789,6 +792,7 @@ class _FailedStartScreen extends StatelessWidget {
   }
 }
 === lib/core/app/fallback_start_screen.dart (flutter_core) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -1034,6 +1038,7 @@ class FallbackStartView extends StatelessWidget {
   }
 }
 === lib/core/app/status_bar_icons.dart (role:app_entry) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -1161,6 +1166,11 @@ export 'purchases_service.dart' hide PurchasesService;
 /// Its `value` is the [AppAccess] of the user, and it tells its listeners
 /// when that changes. A widget follows it with a `ValueListenableBuilder`.
 final appPurchases = AppPurchasesController();
+
+/// The premium access of the user, as a [ValueListenable] for the state
+/// manager of the app: [appPurchases], which changes it only through its
+/// calls.
+ValueListenable<AppAccess> purchasesAccessListenable() => appPurchases;
 
 /// Keeps the access of the user up to date with the service of the provider
 /// of purchases, and buys and restores through that service. The app has
@@ -1935,6 +1945,7 @@ abstract interface class PurchasesService {
 }
 === lib/core/purchases/restore_purchases_setting.dart (role:purchases) ===
 import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'app_purchases.dart';
@@ -1989,23 +2000,33 @@ class _RestorePurchasesSettingState extends State<RestorePurchasesSetting> {
 
   @override
   Widget build(BuildContext context) {
-    final message = switch (_outcome) {
+    final found = switch (_outcome) {
       null => null,
       _Outcome.premium => 'Your premium access is back.',
       _Outcome.nothing => 'No purchases to restore.',
-      _Outcome.failed => [
-        'Couldn\'t restore purchases. Try again.',
-        // The words of the provider are for the developer of the app.
-        if (_hint case final hint? when kDebugMode) hint,
-      ].join('\n'),
+      _Outcome.failed => 'Couldn\'t restore purchases. Try again.',
     };
     return ListTile(
       leading: const Icon(Icons.restore),
-      title: Text('Restore purchases'),
+      // At a large text size the title and what the restore found wrap
+      // between their words.
+      title: _WholeWords('Restore purchases'),
       // A screen reader reads what the restore found once it comes.
-      subtitle: message == null
+      subtitle: found == null
           ? null
-          : Semantics(liveRegion: true, child: Text(message)),
+          : Semantics(
+              liveRegion: true,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _WholeWords(found),
+                  // The words of the provider are for the developer of the
+                  // app, and break where they need to, as in an address.
+                  if (_hint case final hint? when kDebugMode) Text(hint),
+                ],
+              ),
+            ),
       trailing: _restoring
           ? const SizedBox.square(
               dimension: 20,
@@ -2013,6 +2034,77 @@ class _RestorePurchasesSettingState extends State<RestorePurchasesSetting> {
             )
           : null,
       onTap: _restore,
+    );
+  }
+}
+
+/// A text that keeps its words whole: it breaks between its words and never
+/// inside one. A space, a tab or a line break parts two words, and a
+/// no-break space keeps the two words around it together as one.
+///
+/// It grows with the text size of the device. Where its longest word would
+/// still not fit the width that the text has, as on a narrow phone with a
+/// large text size, the text is as large as that word allows.
+class _WholeWords extends StatelessWidget {
+  const _WholeWords(this.text);
+
+  /// The text.
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    // The style in which a Text paints: that of the text around it, and
+    // bold for a user who asks for bold text.
+    var style = DefaultTextStyle.of(context).style;
+    if (MediaQuery.boldTextOf(context)) {
+      style = style.merge(const TextStyle(fontWeight: FontWeight.bold));
+    }
+    final scaler = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final room = constraints.maxWidth;
+        final painter = TextPainter(
+          textDirection: Directionality.of(context),
+          textScaler: scaler,
+          maxLines: 1,
+        );
+        // The words of the text, between its white spaces, where a line may
+        // break: every one but a no-break space, which keeps the words
+        // around it together.
+        final words = text.split(RegExp(r'[^\S\u00A0\u2007\u202F]+'));
+        // How wide the longest word is in a font of [size].
+        double widestAt(double size) {
+          var widest = 0.0;
+          for (final word in words) {
+            painter
+              ..text = TextSpan(
+                text: word,
+                style: style.copyWith(fontSize: size),
+              )
+              ..layout();
+            if (painter.width > widest) widest = painter.width;
+          }
+          return widest;
+        }
+
+        // The size of a text of Flutter whose style gives none.
+        var size = style.fontSize ?? 14;
+        var widest = widestAt(size);
+        // In a few steps: the text size of a device may grow a small font
+        // by more than a large one.
+        for (var step = 0; step < 4 && widest > room && room > 0; step++) {
+          // A little smaller than the width allows, so that the rounding of
+          // the layout breaks no word.
+          size *= room / widest * 0.98;
+          widest = widestAt(size);
+        }
+        painter.dispose();
+        return Text(
+          text,
+          style: style.copyWith(fontSize: size),
+          textScaler: scaler,
+        );
+      },
     );
   }
 }
@@ -2039,6 +2131,10 @@ const _testKey = 'REVENUECAT_TEST_KEY';
 /// that [revenueCatKey] chooses for this platform and build. It asks the
 /// user nothing and never throws: without a key, every call fails with
 /// [PurchasesFailureReason.notConfigured].
+///
+/// Only a debug build reads the key of the Test Store, so the compiler
+/// leaves it out of a profile or release build, where anyone could read it
+/// and grant the entitlements of the project with it.
 PurchasesService createRevenueCatPurchasesService() =>
     RevenueCatPurchasesService(
       revenueCatKey(
@@ -2046,7 +2142,7 @@ PurchasesService createRevenueCatPurchasesService() =>
         debug: kDebugMode,
         apple: AppEnv.revenuecatAppleKey,
         google: AppEnv.revenuecatGoogleKey,
-        test: AppEnv.revenuecatTestKey,
+        test: kDebugMode ? AppEnv.revenuecatTestKey : null,
       ),
     );
 
@@ -2644,6 +2740,8 @@ abstract interface class AppNavigator {
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' show MaterialPage;
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:my_app/core/app/fallback_start_screen.dart';
@@ -2668,16 +2766,18 @@ final class _GoAppRouter implements AppRouter, AppNavigator {
   late final GoRouter config = _GoRouter(
     initialLocation: '/',
     observers: _observers(),
-    errorBuilder: _notFound,
+    errorPageBuilder: _notFound,
     routes: [
       GoRoute(
         path: '/',
-        builder: (context, state) => const FallbackStartScreen(),
+        pageBuilder: (context, state) =>
+            _page(state, const FallbackStartScreen()),
       ),
       GoRoute(
         path: '/settings',
         name: 'settings.settings',
-        builder: (context, state) => const screen0.SettingsScreen(),
+        pageBuilder: (context, state) =>
+            _page(state, const screen0.SettingsScreen()),
       ),
     ],
   )..routerDelegate.addListener(_pagesChanged);
@@ -2855,11 +2955,36 @@ void _callAlone(
 
 /// The page of go_router for a location that it cannot show, one that no
 /// route matches or that the redirect of a route refuses: the screen of the
-/// router role for such a location. go_router builds the page around it, so
-/// the page keeps the key, the name and the empty route match of the error
-/// screen of go_router.
-Widget _notFound(BuildContext context, GoRouterState state) =>
-    const NotFoundScreen();
+/// router role for such a location, on a page of [_page] with the key and
+/// the name of the error screen of go_router, which keeps its empty route
+/// match.
+Page<void> _notFound(BuildContext context, GoRouterState state) =>
+    _page(state, const NotFoundScreen());
+
+/// The page of each route of the app, [screen] on a [MaterialPage] with the
+/// key, the name, the arguments and the restoration id that go_router gives
+/// a page of its own.
+///
+/// go_router picks the page of a route that has only a builder by the class
+/// of the root of the app: a [MaterialPage] under the `MaterialApp` of the
+/// material library that go_router imports, and a page with no transition
+/// under any other root, such as the `MaterialApp` of `package:material_ui`,
+/// for which Flutter 3.50 deprecates the material library of Flutter. So
+/// every route builds its page here. The page comes from the material
+/// library of the root of the app, so an app that moves to another library
+/// moves this import together with its root, and the page takes the page
+/// transitions of the theme of the app, the back swipe of iOS included.
+MaterialPage<void> _page(GoRouterState state, Widget screen) =>
+    MaterialPage<void>(
+      key: state.pageKey,
+      name: state.name ?? state.path,
+      arguments: <String, String>{
+        ...state.pathParameters,
+        ...state.uri.queryParameters,
+      },
+      restorationId: state.pageKey.value,
+      child: screen,
+    );
 
 /// The [GoRouter] of the app, which hears of the back button of the system
 /// through [_BackButton]: go_router takes no dispatcher of the button, so
@@ -2870,7 +2995,7 @@ final class _GoRouter extends GoRouter {
     required List<RouteBase> routes,
     super.initialLocation,
     super.observers,
-    super.errorBuilder,
+    super.errorPageBuilder,
   }) : super.routingConfig(
          routingConfig: ValueNotifier(RoutingConfig(routes: routes)),
        );
@@ -3014,6 +3139,7 @@ final class SettingsRoutes {
 === lib/core/router/not_found_screen.dart (role:router) ===
 import 'dart:math' as math;
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'app_router.dart';
@@ -3270,6 +3396,7 @@ class _DashedEdge extends CustomPainter {
   bool shouldRepaint(_DashedEdge oldDelegate) => oldDelegate.color != color;
 }
 === lib/features/settings/settings_screen.dart (settings) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:my_app/core/purchases/restore_purchases_setting.dart' as entry0;
 
@@ -3382,6 +3509,7 @@ flutter:
   default-flavor: "dev"
   uses-material-design: true
 === test/core/app/fallback_start_screen_test.dart (flutter_core) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -3482,6 +3610,7 @@ void main() {
   });
 }
 === test/core/app/status_bar_icons_test.dart (role:app_entry) ===
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

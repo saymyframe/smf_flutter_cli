@@ -11,13 +11,17 @@ import 'package:smf_pipeline/testing.dart';
 import 'package:yaml/yaml.dart';
 
 /// A stand-in for the part of Flutter's foundation library that the file of
-/// the module uses, with the signatures of Flutter 3.44, and the constant of
-/// a release build too. The app runs in debug mode, and a test sets the
-/// platform that the app runs on, which Flutter has as a getter.
+/// the module uses, with the signatures of Flutter 3.44, and the constants
+/// of the mode of a build as Flutter declares them: a script that a test
+/// runs is in debug mode, and one that [DartApp.compileAot] compiles is in
+/// the mode that it asks for. A test sets the platform that the app runs
+/// on, which Flutter has as a getter.
 const _foundation = '''
-const bool kDebugMode = true;
+const bool kReleaseMode = bool.fromEnvironment('dart.vm.product');
 
-const bool kReleaseMode = false;
+const bool kProfileMode = bool.fromEnvironment('dart.vm.profile');
+
+const bool kDebugMode = !kReleaseMode && !kProfileMode;
 
 enum TargetPlatform { android, fuchsia, iOS, linux, macOS, windows }
 
@@ -466,9 +470,50 @@ final class DartApp {
     }
   }
 
+  /// Compiles [script], a Dart program that imports the app by its package,
+  /// `contract_app`, to an AOT snapshot in [mode], as the compiler of a
+  /// profile or release build of Flutter does: with `dart.vm.profile` or
+  /// `dart.vm.product` declared, and each of [defines] declared as
+  /// `-D<key>=<value>`, as `--dart-define-from-file` of the `flutter` tool
+  /// declares each line of `.env`. The snapshot keeps only the code and the
+  /// constants that the program reaches. Returns it as Latin-1 text, in
+  /// which a test looks for a value.
+  ///
+  /// Throws a [StateError] with what the compiler printed if it fails.
+  Future<String> compileAot(
+    String script, {
+    required AotMode mode,
+    Map<String, String> defines = const {},
+  }) async {
+    final file = File('${_root.path}/${mode.name}.dart')
+      ..writeAsStringSync(script);
+    final snapshot = File('${_root.path}/${mode.name}.aot');
+    final result = await Process.run(Platform.resolvedExecutable, [
+      'compile',
+      'aot-snapshot',
+      '--packages=$_appPath/.dart_tool/package_config.json',
+      '--define=dart.vm.product=${mode == AotMode.release}',
+      '--define=dart.vm.profile=${mode == AotMode.profile}',
+      for (final MapEntry(:key, :value) in defines.entries)
+        '--define=$key=$value',
+      '--output=${snapshot.path}',
+      file.path,
+    ]);
+    if (result.exitCode != 0) {
+      throw StateError(
+        'The compiler failed with ${result.exitCode}: ${result.stdout}'
+        '${result.stderr}',
+      );
+    }
+    return latin1.decode(snapshot.readAsBytesSync());
+  }
+
   /// Deletes the directory of the app.
   void delete() => _root.deleteSync(recursive: true);
 }
+
+/// The modes of a build of Flutter that compile the app ahead of time.
+enum AotMode { profile, release }
 
 /// The language version of [app]: that of the lower bound of the SDK
 /// constraint of its pubspec, such as 3.12 for `^3.12.0`.

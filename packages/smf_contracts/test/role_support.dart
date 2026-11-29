@@ -4,6 +4,12 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:mason/mason.dart';
+import 'package:smf_contracts/bundles/feedback_role_setting_bundle.dart';
+import 'package:smf_contracts/bundles/localization_role_settings_bundle.dart';
+import 'package:smf_contracts/bundles/notifications_role_setting_bundle.dart';
+import 'package:smf_contracts/bundles/purchases_role_setting_bundle.dart';
+import 'package:smf_contracts/bundles/review_role_setting_bundle.dart';
+import 'package:smf_contracts/bundles/theme_role_setting_bundle.dart';
 import 'package:smf_contracts/smf_contracts.dart';
 import 'package:test/test.dart';
 
@@ -227,7 +233,8 @@ AgentNote agentNoteOf(Role role, {Set<Role> when = const {}}) => role.template!
 /// Fails unless [note] gives each of the [names] inside a span of inline
 /// code, and the file that the name is listed under, a Dart file of [files]
 /// by its path, declares it: a name as it is at the top level of the file,
-/// and `Type.member` as a member of that class, mixin, enum or extension.
+/// `Type.member` as a member of that class, mixin, enum or extension, and
+/// `function.parameter` or `Type.member.parameter` as a named parameter.
 ///
 /// These are the names of the code of an app that a note for coding agents
 /// relies on. The note gives a member by its own name, as it is or as a
@@ -285,8 +292,9 @@ bool declaresSealedClass(String code, String name) => parseString(content: code)
     );
 
 /// What the Dart [code] declares: the names of its top-level declarations,
-/// and the members of its classes, mixins, enums and extensions as
-/// `Type.member`, the values of an enum among them.
+/// the members of its classes, mixins, enums and extensions as
+/// `Type.member`, the values of an enum among them, and the named parameters
+/// of its functions and methods after their name, as `Type.member.parameter`.
 Set<String> declarationsOf(String code) {
   final declarations = _Declarations();
   parseString(content: code).unit.accept(declarations);
@@ -334,13 +342,24 @@ final class _Declarations extends RecursiveAstVisitor<void> {
   void visitEnumConstantDeclaration(EnumConstantDeclaration node) =>
       _add(node.name.lexeme);
 
+  /// Adds [name], and each named parameter of [parameters] after it.
+  void _addWithParameters(String name, FormalParameterList? parameters) {
+    _add(name);
+    for (final parameter in parameters?.parameters ?? <FormalParameter>[]) {
+      if (parameter.isNamed) _add('$name.${parameter.name!.lexeme}');
+    }
+  }
+
   // The bodies of functions and methods declare nothing of the file.
   @override
-  void visitFunctionDeclaration(FunctionDeclaration node) =>
-      _add(node.name.lexeme);
+  void visitFunctionDeclaration(FunctionDeclaration node) => _addWithParameters(
+        node.name.lexeme,
+        node.functionExpression.parameters,
+      );
 
   @override
-  void visitMethodDeclaration(MethodDeclaration node) => _add(node.name.lexeme);
+  void visitMethodDeclaration(MethodDeclaration node) =>
+      _addWithParameters(node.name.lexeme, node.parameters);
 
   @override
   void visitVariableDeclaration(VariableDeclaration node) =>
@@ -368,6 +387,64 @@ void expectParses(String code, {String? reason}) {
     isEmpty,
     reason: reason ?? code,
   );
+}
+
+/// The files of the entries of the settings screen that the templates of
+/// roles give it with a copy of `WholeWords` of their own, as their bricks
+/// have them, by the name of the brick.
+final Map<String, String> _entriesWithWholeWords = {
+  for (final bundle in [
+    reviewRoleSettingBundle,
+    feedbackRoleSettingBundle,
+    themeRoleSettingBundle,
+    localizationRoleSettingsBundle,
+    notificationsRoleSettingBundle,
+    purchasesRoleSettingBundle,
+  ])
+    bundle.name: templatesOf(bundle).values.single,
+};
+
+/// The declaration of the class `_WholeWords` in [code], with its doc
+/// comment, as [code] writes it. A brick has tags of mustache elsewhere in
+/// its file, so the file need not parse without errors.
+String _wholeWordsIn(String code) {
+  final type = parseString(content: code, throwIfDiagnostics: false)
+      .unit
+      .declarations
+      .whereType<ClassDeclaration>()
+      .singleWhere((type) => type.namePart.typeName.lexeme == '_WholeWords');
+  return code.substring(type.offset, type.end);
+}
+
+/// Fails unless [code], the file of an entry of the settings screen, has a
+/// copy of its own of `WholeWords`, `_WholeWords`: a widget that breaks a
+/// line only at a white space but a no-break space, measures each word in
+/// the style in which a `Text` paints, bold for a user who asks for bold
+/// text, and where the longest word does not fit the width that the text
+/// has, makes the text as large as that word allows.
+///
+/// The copy must be the same, with its comments, as that of each brick of
+/// such an entry, the entries of the review, feedback, theme, localization,
+/// notifications and purchases roles, whose tests all call this: so a
+/// change of one copy goes into all of them, and they do not drift apart.
+void expectWholeWordsCopy(String code) {
+  final copy = _wholeWordsIn(code);
+  expect(copy, startsWith('/// A text that keeps its words whole'));
+  expect(copy, contains('class _WholeWords extends StatelessWidget {'));
+  expect(copy, contains(r"text.split(RegExp(r'[^\S\u00A0\u2007\u202F]+'))"));
+  expect(copy, contains('size *= room / widest * 0.98;'));
+  expect(copy, contains('MediaQuery.boldTextOf(context)'));
+  expect(copy, contains('DefaultTextStyle.of(context).style'));
+  for (final MapEntry(key: brick, value: file)
+      in _entriesWithWholeWords.entries) {
+    expect(
+      copy,
+      _wholeWordsIn(file),
+      reason: 'The copy of WholeWords of an entry of the settings screen is '
+          'the same as that of the brick $brick: a change goes into every '
+          'copy.',
+    );
+  }
 }
 
 /// An interactive environment whose user picks the choice at [pick] of every

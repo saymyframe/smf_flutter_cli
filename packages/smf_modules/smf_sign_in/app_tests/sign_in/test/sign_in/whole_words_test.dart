@@ -10,6 +10,7 @@
 // button that submits and an action that leads to the other screen, in the
 // theme of Flutter, without starting the app, and each expectation gives its
 // reason.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/features/sign_in/sign_in_page.dart';

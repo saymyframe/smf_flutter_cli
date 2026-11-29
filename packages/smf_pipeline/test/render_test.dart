@@ -909,17 +909,17 @@ flutter:
       app.files[AppEntryRole.agentsFile]!.text,
       endsWith(
         '\n'
-        '## Nav\n'
-        '\n'
-        'Navigate with the router.\n'
-        '\n'
-        'A route takes its colors from the theme.\n'
-        '\n'
         '## Theme\n'
         '\n'
         'Change the colors in the theme.\n'
         '\n'
-        'The settings screen has an entry for the theme.\n',
+        'The settings screen has an entry for the theme.\n'
+        '\n'
+        '## Nav\n'
+        '\n'
+        'Navigate with the router.\n'
+        '\n'
+        'A route takes its colors from the theme.\n',
       ),
     );
     // What each contributor gave the socket, by the ids of the contributors.

@@ -30,12 +30,18 @@ jobs:
     name: Format, analyze, test
     runs-on: ubuntu-latest
     # The tests of the packages run three at a time, and those of tools/ after
-    # them, in about 25 minutes on a hosted runner, and the job takes about 30
-    # with the analysis, the banlist, coverage and the scan of SonarCloud. 60
-    # leaves room for the tests that the next modules add.
-    timeout-minutes: 60
+    # them. The longest are those of smf_flutter_cli and fixture_registry, about
+    # 25 minutes each on a hosted runner, and the job takes about 50 with the
+    # analysis, the banlist, coverage and the scan of SonarCloud. 90 leaves
+    # room for the tests that the next modules add.
+    timeout-minutes: 90
     env:
       PUB_ENVIRONMENT: ci
+      # Whether the run has the token of SonarCloud, for the condition of
+      # the scan below, which cannot read a secret. A pull request from a
+      # fork gets no secrets. The token itself goes only into the scan, and
+      # not into the tests, which run the code of the pull request.
+      HAS_SONAR_TOKEN: ${{ secrets.SONAR_TOKEN != '' }}
 
     steps:
       - uses: actions/checkout@v7
@@ -114,17 +120,24 @@ jobs:
       # SonarCloud stores the scan of a run by hand on another branch as the
       # analysis of main, whose issues would then be those of that branch
       # until the next push to main. The run of the pull request of such a
-      # branch scans it.
+      # branch scans it. And only with the token: SonarCloud refuses a scan
+      # without one, so the checks of a pull request from a fork pass
+      # without the scan, and the next step says so. SonarCloud scans the
+      # change once it is on main. tools/build_workflow_test.dart checks
+      # both.
       - name: SonarQube Scan
-        if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
+        if: ${{ env.HAS_SONAR_TOKEN == 'true' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main') }}
         uses: SonarSource/sonarqube-scan-action@v8
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
+      - name: Tell that SonarCloud scans no run without its token
+        if: ${{ env.HAS_SONAR_TOKEN != 'true' }}
+        run: echo "::notice::The secret SONAR_TOKEN is not there, as in a pull request from a fork, so SonarCloud does not scan this run. It scans the change once it is on main."
+
       # Every line and branch of lib/ must be covered. After the scan, so
       # that SonarCloud gets the coverage when this check fails, and whether
-      # the scan passes or not: a pull request from a fork has no token for
-      # SonarCloud.
+      # the scan passed, failed or was skipped.
       - name: Coverage
         if: ${{ !cancelled() && steps.test.outcome == 'success' }}
         run: melos run coverage:check
@@ -140,15 +153,15 @@ jobs:
     if: &every_job ${{ github.event_name != 'pull_request' || github.base_ref == 'main' }}
     uses: ./.github/workflows/apps.yml
     with:
-      flutter_version: "3.44.2"
+      flutter_version: "3.44.9"
       dart_version: *dart_sdk
       # The SHA-256 of the release archive of the pinned Flutter for Linux,
       # for macOS on Apple silicon and for Windows, from releases_linux.json,
       # releases_macos.json and releases_windows.json in
       # https://storage.googleapis.com/flutter_infra_release/releases/
-      linux_sha256: "b0de1d19754688ec6769c9a067db3b0594479d3d767f971bfecfc132904c8d5e"
-      macos_sha256: "57fbfdc7032678ab30ad577872bbfc4114a25d3cba94fbfa14a050ec61381a23"
-      windows_sha256: "d79ae99807ba744b843e54f048308c629061456fdc7b0753251fb96eb5346a0e"
+      linux_sha256: "a9120fa4a01048bdef438ddc3a2d4b7389662ea98a95db86eeaf10382bc4efcb"
+      macos_sha256: "9b5849dec51d5f6f9ee55f5e8fb67d07236369e2f5ab4c834a9a81d96f826dc0"
+      windows_sha256: "8ef1107d226654736755bc51b969d6bd46787ff0241650f942e774fb0ca7d0ac"
       compare_brick: true
       # Only these runs let flutterfire register the apps of CI in the
       # Firebase project, such as those of a new provider in the run of its
@@ -169,6 +182,10 @@ jobs:
       # change that makes a test of a role pass whatever the provider does
       # fails here.
       broken_providers: true
+      # The job Android with Firebase publishes a value in the template of
+      # Remote Config of the Firebase project of CI and checks that it
+      # reaches the app, which every run of a pull request into main checks.
+      shared_project_answers: true
     secrets: inherit
 
   # The PowerShell script that installs the Firebase CLI, run for real: it

@@ -24,23 +24,29 @@ final class GoRoutes {
   /// of the screen, and navigator observers as the name of its page, with
   /// its children below it; a top-level route has its full path, a child
   /// its path relative to its parent. The screens are imported with
-  /// prefixes of their own: `screen0`, `screen1`, and so on.
+  /// prefixes of their own: `screen0`, `screen1`, and so on. Each route that
+  /// shows a screen, the fallback screen at `/` and the main navigation
+  /// included, builds its page with `pageBuilder` and `_page()` of the
+  /// brick, a `MaterialPage`: with a `builder`, go_router picks the page by
+  /// the class of the root of the app, and gives a page with no transition
+  /// under a `MaterialApp` that is not that of the material library that it
+  /// imports.
   ///
   /// With a main navigation and destinations, the destinations go into a
   /// `StatefulShellRoute.indexedStack`, a branch for each, in their order,
-  /// with the routes below them: its builder shows the `AppShell` of the
-  /// layout with the list of the destinations that the layout role
-  /// generates in the same order, each with its label and its icon, the
-  /// index of the selected branch, and `goBranch` to select another. The
-  /// function `_mainNavigation()` of [mainNavigation] creates that route,
-  /// so that the router can create it anew, and the list of routes has
-  /// `_mainNavigationRoute`, the field in which the router keeps the route
-  /// that it created last, right after `/`: the router matches the
-  /// destinations first, and the other top-level routes follow, outside the
-  /// main navigation. Each branch starts on its destination and creates
-  /// observers of its own, and so does the root navigator; the branches do
-  /// not notify the observers of the root navigator, which would see their
-  /// pages twice otherwise.
+  /// with the routes below them: its page builder shows, on a page of
+  /// `_page()`, the `AppShell` of the layout with the list of the
+  /// destinations that the layout role generates in the same order, each
+  /// with its label and its icon, the index of the selected branch, and
+  /// `goBranch` to select another. The function `_mainNavigation()` of
+  /// [mainNavigation] creates that route, so that the router can create it
+  /// anew, and the list of routes has `_mainNavigationRoute`, the field in
+  /// which the router keeps the route that it created last, right after
+  /// `/`: the router matches the destinations first, and the other
+  /// top-level routes follow, outside the main navigation. Each branch
+  /// starts on its destination and creates observers of its own, and so
+  /// does the root navigator; the branches do not notify the observers of
+  /// the root navigator, which would see their pages twice otherwise.
   ///
   /// A screen gets the values of its parameters from the location, parsed
   /// with `tryParse`: a path parameter from the path, including one of a
@@ -58,7 +64,8 @@ final class GoRoutes {
     final code = _RouteCode();
     const fallback = AppEntryRole.fallbackStartScreen;
     final root = start == null
-        ? '  builder: (context, state) => const ${fallback.name}(),'
+        ? '  pageBuilder: (context, state) =>\n'
+            '      _page(state, const ${fallback.name}()),'
         : '  redirect: (context, state) => '
             '${SmfNames.dartString(start.fullPath)},';
     final destinations =
@@ -192,6 +199,9 @@ String? _checkValues(Map<String, Object?> values) {
 /// the imports of the screens, each with a prefix of its own, and whether a
 /// route checks the values of its location.
 final class _RouteCode {
+  /// The line that closes a call four spaces in, before the next item.
+  static const _closeAtFour = '    ),';
+
   /// The imports of the screens by URI, with their prefixes.
   final Map<String, ImportRef> screens = {};
 
@@ -231,11 +241,14 @@ final class _RouteCode {
       '  name: ${SmfNames.dartString(route.fullName)},',
       if (checked.isNotEmpty) ..._redirectOf(checked),
       if (params.isEmpty)
-        '  builder: (context, state) => const $widget(),'
+        '  pageBuilder: (context, state) => _page(state, const $widget()),'
       else ...[
-        '  builder: (context, state) => $widget(',
+        '  pageBuilder: (context, state) => _page(',
+        '    state,',
+        '    $widget(',
         for (final param in params)
-          '    ${param.name}: ${GoRoutes._argumentOf(param)},',
+          '      ${param.name}: ${GoRoutes._argumentOf(param)},',
+        _closeAtFour,
         '  ),',
       ],
       if (route.children.isNotEmpty) ...[
@@ -265,11 +278,14 @@ final class _RouteCode {
         '  // The navigator of each branch has observers of its own, so the',
         '  // observers of the root navigator are not told about its pages.',
         '  notifyRootObserver: false,',
-        '  builder: (context, state, shell) => ${LayoutRole.appShell.name}(',
-        '    destinations: ${LayoutRole.appDestinations},',
-        '    currentIndex: shell.currentIndex,',
-        '    onSelect: shell.goBranch,',
-        '    body: shell,',
+        '  pageBuilder: (context, state, shell) => _page(',
+        '    state,',
+        '    ${LayoutRole.appShell.name}(',
+        '      destinations: ${LayoutRole.appDestinations},',
+        '      currentIndex: shell.currentIndex,',
+        '      onSelect: shell.goBranch,',
+        '      body: shell,',
+        _closeAtFour,
         '  ),',
         '  branches: [',
         for (final route in destinations) ...[
@@ -279,7 +295,7 @@ final class _RouteCode {
           '      routes: [',
           '${GoRoutes._indented(of(route), '        ')},',
           '      ],',
-          '    ),',
+          _closeAtFour,
         ],
         '  ],',
         ')',

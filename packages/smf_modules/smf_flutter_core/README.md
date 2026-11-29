@@ -13,7 +13,7 @@ The fallback start screen is for the developer of the app, who sees it until the
 
 The hint and the word that the screen says after a copy are in English and in Ukrainian. With a module for the languages of the app, such as `gen_l10n`, the screen reads them from the texts of the app. Without one they are in English.
 
-The app runs on iOS 15 or newer. For iOS builds with Xcode 27, use Flutter 3.47 or newer; see [troubleshooting](https://doc.saymyframe.com/guides/troubleshooting#ios-builds-with-xcode-27).
+The app runs on iOS 15 or newer. For iOS builds with Xcode 27, use Flutter 3.47 or newer: Flutter 3.44 builds for the simulator only from 3.44.8 on, and keeps a plugin that installs with CocoaPods at the iOS version that the plugin asks for, which Xcode 27 refuses below 15. See [troubleshooting](https://doc.saymyframe.com/guides/troubleshooting#ios-builds-with-xcode-27).
 
 ## Use with the SMF CLI
 
@@ -23,9 +23,18 @@ You don't add this package to an app yourself: `smf create` of the [SMF CLI](htt
 
 SMF generates apps for Flutter 3.44 or newer and Dart 3.12 or newer. It is tested on macOS, Linux and Windows.
 
+## Known bugs of Flutter 3.44
+
+Two bugs of early patch releases of Flutter 3.44 break the builds of the app. Before it generates the app, `smf create` reads the version of its `flutter`, and on a Mac with an affected Flutter the version of Xcode (`xcodebuild -version`). It warns of each bug that the machine has and goes on, also with `--strict`. `--explain` lists the two checks under `Machine`.
+
+- **Flutter 3.44.0 to 3.44.4.** A second release build for Android, such as `flutter build apk --release`, of an app with flavors, which every SMF app is, ships the `libapp.so` of the first build: its Dart code and its values of `.env`. Update Flutter to 3.44.5 or later, or run `flutter clean` before each release build. Flutter fixed it in [flutter/flutter#188119](https://github.com/flutter/flutter/pull/188119), and 3.44.5 has the fix ([flutter/flutter#188516](https://github.com/flutter/flutter/pull/188516)).
+- **Flutter 3.44.0 to 3.44.7 with Xcode 27 or later.** `flutter build ios --simulator`, and every debug build for the simulator, stop at `lipo -verify_arch arm64 x86_64` with "requires exactly one input file". Update Flutter to 3.44.8 or later. Flutter fixed it in [flutter/flutter#188625](https://github.com/flutter/flutter/pull/188625), and 3.44.8 has the fix ([flutter/flutter#189792](https://github.com/flutter/flutter/pull/189792)).
+
+A pre-release counts by its three numbers: `3.44.3-0.0.pre-12`, a commit of the stable branch after 3.44.2, counts as 3.44.3.
+
 ## Updating the Flutter template
 
-The files in `bricks/flutter_core/__brick__` are those that `flutter create --platforms=android,ios --org com.example --no-pub my_app` writes with Flutter 3.44.2, with these changes:
+The files in `bricks/flutter_core/__brick__` are those that `flutter create --platforms=android,ios --org com.example --no-pub my_app` writes with Flutter 3.44.9, with these changes:
 
 - The names and ids come from the app. `CFBundleName` is its name in Pascal case. The Android namespace, application id and Kotlin package path, and the iOS bundle id are variables of the brick.
 - `android:label` is the placeholder `${appName}` and `CFBundleDisplayName` is `$(APP_DISPLAY_NAME)`, so each flavor has a name of its own on the device, the name of the app in title case with `Dev` or `Staging` after it, and without either for `prod`.
@@ -37,7 +46,7 @@ The files in `bricks/flutter_core/__brick__` are those that `flutter create --pl
 - The `.gitignore` at the root of the app ends with the tag of the patterns that the modules keep out of git, on a line of its own. A tag that gets nothing leaves no line, so an app without such a pattern has the `.gitignore` of `flutter create`.
 - `ios/Runner/AppDelegate.swift` holds two tags. The tag of the code that runs before the launch of the app finishes is in `application(_:didFinishLaunchingWithOptions:)`, before `return super.application(...)`. The tag of the code that needs the engine of the app, such as a method channel, is in `didInitializeImplicitFlutterEngine(_:)`, after `GeneratedPluginRegistrant.register(with:)`. Without such code the file is the one of `flutter create`.
 - `ios/Runner/Runner.entitlements` belongs to the brick. It holds the tag of the entitlements of the app and is empty when no module adds any. Every build configuration of the Runner target signs with it (`CODE_SIGN_ENTITLEMENTS`), and the Runner group of `project.pbxproj` refers to it, the way Xcode does when it adds a capability.
-- The Gradle wrapper takes Gradle 9.3.1 and `settings.gradle.kts` the Android Gradle plugin 9.1.1, later than those of Flutter 3.44.2. Flutter 3.50 fails the build of a project with older ones, and Flutter 3.44 builds with these too.
+- The Gradle wrapper takes Gradle 9.5.0, and `settings.gradle.kts` the Android Gradle plugin 9.3.1 and the Kotlin Gradle plugin 2.4.20: those of the template of Flutter 3.50, later than those of Flutter 3.44.9. Flutter 3.50 warns on every build of a project with older ones that their support will soon be dropped, and Flutter 3.44 builds with these too.
 - `lib/`, `test/`, `pubspec.yaml`, `README.md` and `analysis_options.yaml` are SMF's own.
 
 `gradlew`, `gradle-wrapper.jar`, `local.properties`, `.idea/` and the `.iml` files are left out: Flutter writes the Gradle wrapper when it builds the app, and the rest belongs to one machine.
@@ -51,12 +60,14 @@ To move to a newer Flutter:
 5. Update the minimum Flutter and iOS versions of `FlutterCoreModule`, and the Flutter of the CI workflow with the SHA-256 of its archive.
 6. Bundle the bricks with `melos bootstrap`.
 
-`test/flutter_create_test.dart` takes the flavors out of the brick and compares the rest with the app of `flutter create`, allowing only the changes above, and fails when Flutter asks for a later iOS, Gradle or Android Gradle plugin than the brick. `test/native_projects_test.dart` holds the brick to the Gradle and the Android Gradle plugin that the newest Flutter of the apps builds with. It runs when `SMF_FLUTTER_CREATE_APP` names that app, as the CI job `Generated apps (real)` does with the Flutter it pins:
+`test/flutter_create_test.dart` takes the flavors out of the brick and compares the rest with the app of `flutter create`, allowing only the changes above, and fails when Flutter asks for a later iOS, Gradle, Android Gradle plugin or Kotlin Gradle plugin than the brick. It runs when `SMF_FLUTTER_CREATE_APP` names that app, as the CI job `Brick of flutter_core` does with the Flutter it pins:
 
 ```bash
 flutter create --platforms=android,ios --org com.example --no-pub my_app
 SMF_FLUTTER_CREATE_APP=$PWD/my_app dart test test/flutter_create_test.dart
 ```
+
+`test/native_projects_test.dart` holds the brick to the Gradle, the Android Gradle plugin and the Kotlin Gradle plugin that the newest Flutter of the apps builds with without a warning. When a new Flutter warns about one of them, take the versions of its template, once an app with every module builds with them on the oldest Flutter of the apps too, and update the versions of that test.
 
 ## Documentation
 

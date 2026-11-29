@@ -28,12 +28,14 @@ workspace:
   - packages/smf_modules/smf_contribution_engine
   - packages/smf_modules/smf_dart_define
   - packages/smf_modules/smf_dio
+  - packages/smf_modules/smf_email_feedback
   - packages/smf_modules/smf_event_bus
   - packages/smf_modules/smf_firebase_analytics
   - packages/smf_modules/smf_firebase_auth
   - packages/smf_modules/smf_firebase_core
   - packages/smf_modules/smf_firebase_crashlytics
   - packages/smf_modules/smf_firebase_messaging
+  - packages/smf_modules/smf_firebase_remote_config
   - packages/smf_modules/smf_flutter_core
   - packages/smf_modules/smf_gen_l10n
   - packages/smf_modules/smf_get_it
@@ -41,29 +43,36 @@ workspace:
   - packages/smf_modules/smf_go_router
   - packages/smf_modules/smf_google_sign_in
   - packages/smf_modules/smf_home_flutter
+  - packages/smf_modules/smf_in_app_review
   - packages/smf_modules/smf_launcher_icons
   - packages/smf_modules/smf_local_notifications
   - packages/smf_modules/smf_material_theme
   - packages/smf_modules/smf_native_splash
   - packages/smf_modules/smf_onboarding
   - packages/smf_modules/smf_paywall
+  - packages/smf_modules/smf_posthog
   - packages/smf_modules/smf_revenuecat
   - packages/smf_modules/smf_riverpod
+  - packages/smf_modules/smf_sentry
   - packages/smf_modules/smf_settings
   - packages/smf_modules/smf_shared_preferences
   - packages/smf_modules/smf_sign_in
+  - packages/smf_modules/smf_update_required
 
 executables:
   smfflutter: smfflutter_dev
 
 dev_dependencies:
   # The tests of the repository in tools/ read the directives of Dart files
-  # with the analyzer, and the files that the roles guarantee from
-  # smf_contracts, the package of the workspace whatever its version.
+  # with the analyzer, the files that the roles guarantee from
+  # smf_contracts, and the ignores of the deprecations of Flutter in the app
+  # tests with smf_pipeline, the packages of the workspace whatever their
+  # versions.
   analyzer: ^14.4.0
   lints: ^6.0.0
   melos: ^8.9.0
   smf_contracts: any
+  smf_pipeline: any
   test: ^1.32.0
   yaml: ^3.1.2
 

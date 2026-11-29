@@ -73,6 +73,14 @@ const _catchAll = IndexedCatch(
   end: 35,
 );
 
+/// The hint of a clause of `main()` that keeps the app on the splash
+/// screen after an error of `bootstrap()`.
+const _clauseHint = 'Call showFailedStart() there too and return, or leave '
+    'the error to the clause that catches every error. An error that a '
+    'clause throws skips the clauses after it, and goes to the try '
+    'statement around its own, whose clause that catches every error then '
+    'has to show the screen.';
+
 /// A call of `showFailedStart()` in `main()` at [offset]: by default in
 /// [_catchAll].
 IndexedInvocation _showFailedStart({int offset = 30}) => IndexedInvocation(
@@ -599,13 +607,12 @@ void main() {
           isEmpty,
         );
         // Before the catch-all clause, a clause that shows the screen of a
-        // failed start too, or that throws.
+        // failed start too.
         expect(
           messagesOf([
             ..._mainCalls(
               clauses: const [
                 IndexedCatch(type: 'TimeoutException', offset: 21, end: 24),
-                IndexedCatch(type: 'StateError', throws: true, offset: 24),
                 _catchAll,
               ],
             ),
@@ -613,15 +620,22 @@ void main() {
           ]),
           isEmpty,
         );
-        // A catch-all clause of an inner statement that throws, around
-        // which a catch-all clause shows the screen.
+        // Clauses of an inner statement that throw, the catch-all one too,
+        // around which a catch-all clause shows the screen: what a clause
+        // throws goes to the statement around its own.
         expect(
           messagesOf(
             _mainCalls(
               tries: const [
                 IndexedTry(
                   clauses: [
-                    IndexedCatch(throws: true, offset: 21, end: 24),
+                    IndexedCatch(
+                      type: 'StateError',
+                      throws: true,
+                      offset: 21,
+                      end: 22,
+                    ),
+                    IndexedCatch(throws: true, offset: 22, end: 24),
                   ],
                 ),
                 IndexedTry(clauses: [_catchAll]),
@@ -629,6 +643,122 @@ void main() {
             ),
           ),
           isEmpty,
+        );
+        // A statement around the one whose catch-all clause shows the
+        // screen gets no error of bootstrap(), so its clauses do not count.
+        expect(
+          messagesOf(
+            _mainCalls(
+              tries: const [
+                IndexedTry(clauses: [_catchAll]),
+                IndexedTry(
+                  clauses: [
+                    IndexedCatch(type: 'Exception', offset: 36, end: 38),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          isEmpty,
+        );
+      });
+
+      test(
+          'report a clause whose throw no clause that catches every error '
+          'gets, which keeps the app on the splash screen: what a clause '
+          'throws skips the clauses after it in its own statement', () {
+        String throwsPast(String type) =>
+            'main() throws in a clause that catches the errors of bootstrap() '
+            'of the type $type, and no clause that catches every error gets '
+            'what it throws, so after such an error the app stays on the '
+            'splash screen of the system.';
+
+        // `on StateError { rethrow; }` next to the clause of a provider: a
+        // StateError of a plugin leaves main(), and the app stays on the
+        // splash screen.
+        final issues = _check(
+          _app(
+            mainCalls: _mainCalls(
+              clauses: const [
+                IndexedCatch(
+                  type: 'StateError',
+                  throws: true,
+                  offset: 21,
+                  end: 24,
+                ),
+                _catchAll,
+              ],
+            ),
+          ),
+        );
+        expect(issues.map((issue) => issue.message), [
+          throwsPast('StateError'),
+        ]);
+        expect(issues.single.hint, _clauseHint);
+        // In an inner statement, around which no statement catches every
+        // error, though a clause of that one shows the screen.
+        expect(
+          messagesOf([
+            ..._mainCalls(
+              tries: const [
+                IndexedTry(
+                  clauses: [
+                    IndexedCatch(
+                      type: 'StateError',
+                      throws: true,
+                      offset: 21,
+                      end: 22,
+                    ),
+                    IndexedCatch(type: 'Object', offset: 22, end: 24),
+                  ],
+                ),
+                IndexedTry(
+                  clauses: [
+                    IndexedCatch(type: 'Exception', offset: 25, end: 35),
+                  ],
+                ),
+              ],
+            ),
+            _showFailedStart(offset: 23),
+          ]),
+          [throwsPast('StateError')],
+        );
+        // A catch-all clause around it gets what it throws, and that clause
+        // is the one that keeps the app on the splash screen.
+        expect(
+          messagesOf(
+            _mainCalls(
+              tries: const [
+                IndexedTry(
+                  clauses: [
+                    IndexedCatch(
+                      type: 'StateError',
+                      throws: true,
+                      offset: 21,
+                      end: 22,
+                    ),
+                    _catchAll,
+                  ],
+                ),
+                IndexedTry(
+                  clauses: [IndexedCatch(offset: 36, end: 38)],
+                ),
+              ],
+            ),
+          ),
+          [notShown],
+        );
+        // A catch-all clause that throws, with no statement around it.
+        expect(
+          messagesOf(
+            _mainCalls(
+              clauses: const [
+                IndexedCatch(throws: true, offset: 25, end: 35),
+              ],
+              show: null,
+            ),
+          ),
+          [notShown],
         );
       });
 
@@ -656,7 +786,9 @@ void main() {
         expect(issues.map((issue) => issue.message), [
           keepsOnSplash('Exception'),
         ]);
-        expect(issues.single.hint, contains('rethrow the error'));
+        // The hint does not offer a rethrow, which would skip the clause
+        // that shows the screen.
+        expect(issues.single.hint, _clauseHint);
         // Each such clause, of an inner statement first.
         expect(
           messagesOf(
@@ -1141,8 +1273,8 @@ void main() {
               'darkTheme: ThemeData.dark(),\n'
               'themeMode: AppThemeMode.of(context),\n'
               'locale: AppLanguage.of(context),\n'
-              'localizationsDelegates: [AppLocalizations.delegate],\n'
-              "supportedLocales: [Locale('en')],",
+              'localizationsDelegates: [\nAppLocalizations.delegate,\n],\n'
+              "supportedLocales: [\nLocale('en'),\n],",
         },
       );
     });
@@ -1223,18 +1355,18 @@ void main() {
             // An item that it gives twice is in the list once.
             locales("Locale('en')", ofVariant),
           ]),
-          {socket.tag: "supportedLocales: [Locale('en'), Locale('uk')],"},
+          {socket.tag: "supportedLocales: [\nLocale('en'),\nLocale('uk'),\n],"},
         );
         // Contributions without an origin, as a test of a socket makes
         // them, are of one contributor.
         expect(
           socket.render([locales("Locale('en')"), locales("Locale('uk')")]),
-          {socket.tag: "supportedLocales: [Locale('en'), Locale('uk')],"},
+          {socket.tag: "supportedLocales: [\nLocale('en'),\nLocale('uk'),\n],"},
         );
         // The list of the template of a role, alone.
         expect(
           socket.render([locales('...appLocales', template)]),
-          {socket.tag: 'supportedLocales: [...appLocales],'},
+          {socket.tag: 'supportedLocales: [\n...appLocales,\n],'},
         );
       });
 
@@ -1291,7 +1423,7 @@ void main() {
           ]),
           {
             socket.tag: 'localizationsDelegates: '
-                '[A.delegate, B.delegate, C.delegate],',
+                '[\nA.delegate,\nB.delegate,\nC.delegate,\n],',
           },
         );
       });
@@ -2005,6 +2137,46 @@ void main() {
     });
 
     test(
+        'tells that the app keeps the material library of Flutter and '
+        'ignores its deprecation, as the files of the template do', () {
+      const ignore = '// ignore: deprecated_member_use';
+      expect(
+        codeSpansOf(agentNoteOf(appEntryRole).text),
+        containsAll([
+          'MaterialApp',
+          'package:flutter/material.dart',
+          'package:flutter/cupertino.dart',
+          'GlobalMaterialLocalizations',
+          'GlobalCupertinoLocalizations',
+          ignore,
+          'package:material_ui',
+          'package:cupertino_ui',
+        ]),
+      );
+      final brick = appEntryRole.template
+          .contribute(testContext)
+          .whereType<BrickContribution>()
+          .single;
+      final ignored = <String>[];
+      for (final MapEntry(key: path, value: text)
+          in templatesOf(brick.bundle).entries) {
+        final lines = text.split('\n');
+        for (final (index, line) in lines.indexed) {
+          if (!line.startsWith("import 'package:flutter/material.dart'")) {
+            continue;
+          }
+          expect(lines[index - 1], ignore, reason: path);
+          ignored.add(path);
+        }
+      }
+      expect(ignored, [
+        AppEntryRole.failedStartFile,
+        AppEntryRole.statusBarIconsFile,
+        AppEntryRole.statusBarIconsTestFile,
+      ]);
+    });
+
+    test(
         'a note of a role comes from the template of a role, not from a '
         'module', () {
       SocketContribution from(ContributionOrigin origin, AgentNote note) =>
@@ -2076,19 +2248,66 @@ void main() {
     });
 
     test(
-        'has the section of the app entry first, then the others in the '
-        'order of their headings', () {
+        'opens with the sections of the app entry, the router, the layout, '
+        'the state management, the dependency injection, the localization, '
+        'the theme and the values in .env', () {
+      expect(AppEntryRole.agentSectionsFirst, [
+        appEntryRole,
+        routerRole,
+        layoutRole,
+        stateManagementRole,
+        diRole,
+        localizationRole,
+        themeRole,
+        envRole,
+      ]);
+      // Each heading once, so that the order is one.
       expect(
-        _render(socket, [
-          ('Router', AgentNote('Routes.')),
-          ('App entry', AgentNote('Start-up.')),
-          ('Analytics', AgentNote('\nEvents.\n')),
-        ]),
+        {for (final role in AppEntryRole.agentSectionsFirst) role.description},
+        hasLength(AppEntryRole.agentSectionsFirst.length),
+      );
+    });
+
+    test(
+        'has the sections of the app entry and of the roles that most '
+        'changes touch first, in their order, then the others in the order '
+        'of their headings', () {
+      // The headings in the order of their contributions, which is not
+      // the order of the guide.
+      final notes = [
+        ('Analytics', AgentNote('\nEvents.\n')),
+        (envRole.description, AgentNote('Values.')),
+        (routerRole.description, AgentNote('Routes.')),
+        (themeRole.description, AgentNote('Look.')),
+        ('Home', AgentNote('Welcome.')),
+        (appEntryRole.description, AgentNote('Start-up.')),
+        (localizationRole.description, AgentNote('Texts.')),
+        (stateManagementRole.description, AgentNote('State.')),
+        (diRole.description, AgentNote('Services.')),
+        (layoutRole.description, AgentNote('Destinations.')),
+        ('Authentication', AgentNote('Session.')),
+      ];
+
+      expect(
+        _render(socket, notes),
         {
           socket.tag: '\n## App entry\n\nStart-up.\n'
+              '\n## Router\n\nRoutes.\n'
+              '\n## Layout\n\nDestinations.\n'
+              '\n## State management\n\nState.\n'
+              '\n## Dependency injection\n\nServices.\n'
+              '\n## Localization\n\nTexts.\n'
+              '\n## Theme\n\nLook.\n'
+              '\n## Values in .env\n\nValues.\n'
               '\n## Analytics\n\nEvents.\n'
-              '\n## Router\n\nRoutes.',
+              '\n## Authentication\n\nSession.\n'
+              '\n## Home\n\nWelcome.',
         },
+      );
+      // In any order of the contributions.
+      expect(
+        _render(socket, notes.reversed.toList()),
+        _render(socket, notes),
       );
     });
 
