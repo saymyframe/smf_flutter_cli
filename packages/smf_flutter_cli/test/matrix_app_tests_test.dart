@@ -5914,8 +5914,10 @@ void main() {
             app.name,
       ],
     );
-    expect(apps.where(registered.appliesTo).every(named('push_role').appliesTo),
-        isTrue);
+    expect(
+      apps.where(registered.appliesTo).every(named('push_role').appliesTo),
+      isTrue,
+    );
     // It comes right after the test of the push role among the tests of
     // the CLI.
     final names = [
