@@ -741,6 +741,26 @@ void main() {
       });
 
       test(
+          'tells that on Android the real-time updates may stop until a '
+          'later start once the app was in the background, and that the app '
+          'does not fetch more often for it', () {
+        expect(
+          readmeSection,
+          allOf(
+            contains('On Android, they may stop until a later start of the '
+                'app once it was in the background'),
+            contains('Firebase then waits a minute or more before it '
+                'connects again'),
+            contains('Firebase for Android does not connect again while the '
+                'app runs'),
+            contains('reaches a release build at a later start and a debug '
+                'build the next time you come back to it'),
+            contains('the app does not fetch more often than its interval'),
+          ),
+        );
+      });
+
+      test(
           'tells that each fetch sends the installation ID, and that the '
           'stores ask for a privacy policy that names Firebase Remote Config',
           () {
