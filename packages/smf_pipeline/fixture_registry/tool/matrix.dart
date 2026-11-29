@@ -27,9 +27,13 @@ import 'package:smf_flutter_cli/matrix_env.dart';
 /// `--combinations all`, or only one, by the name of its case, with `--app`
 /// after `--every-module`; and with `--shard <index>/<count>`, only its
 /// share of the apps that it checks. These options come before the
-/// directory; see `MatrixToolOptions`. With `--plan [--every-combination]`
-/// alone, it prints the plan of the jobs of CI that check the matrix, one
-/// shard for each job; see `matrixPlanOf`.
+/// directory; see `MatrixToolOptions`. With `--dart-fix` among them,
+/// `smf create` generates each app with the full `dart fix`, as it makes an
+/// app by default, rather than without it, so that the run checks what a
+/// user gets; the nightly run of CI does so for the apps with every module
+/// with its latest Flutter. With `--plan [--every-combination]` alone, it
+/// prints the plan of the jobs of CI that check the matrix, one shard for
+/// each job; see `matrixPlanOf`.
 ///
 /// Roles of the fixtures have mode options, such as `--clock-hours` of the
 /// clock role, so the matrix has its apps with every module once more for
@@ -92,6 +96,7 @@ Future<void> main(List<String> given) async {
     appTests: await fixtureAppTests(),
     env: matrixEnv,
     ci: matrixCi,
+    dartFix: choice.dartFix,
   );
   await Future.wait<void>([stdout.flush(), stderr.flush()]);
   exit(code);
@@ -102,11 +107,11 @@ Never _usage([String? problem]) {
   if (problem != null) stderr.writeln(problem);
   stderr
     ..writeln(
-      'Usage: dart run tool/matrix.dart [--combinations <c>] '
+      'Usage: dart run tool/matrix.dart [--dart-fix] [--combinations <c>] '
       '[--shard <i>/<n>] <directory> [<app>...]',
     )
     ..writeln(
-      '       dart run tool/matrix.dart --every-module '
+      '       dart run tool/matrix.dart --every-module [--dart-fix] '
       '[--combinations <c> | --app <name>] [--shard <i>/<n>] <directory>',
     )
     ..writeln('       dart run tool/matrix.dart --plan [--every-combination]')

@@ -77,6 +77,10 @@ on:
         description: Whether the jobs that start an app give start_app.sh the answers that write into what every run of CI shares, such as the value that the job Android with Firebase publishes in the template of Remote Config of the Firebase project of CI, of which the project has one, and removes again. build.yml sets it, and the nightly run only for its latest Flutter, so that its runs of each version do not publish into the template at once; tools/workflow_apps_test.dart checks this.
         type: boolean
         default: false
+      default_output:
+        description: Whether the jobs of the matrices, and those that start the apps with every module on devices, also check those apps as smf create makes them by default, with the full dart fix, which the matrix tools leave out so that they check the generated code as it is. The dart fix of a newer Flutter may change what an app does, as that of Flutter 3.50 moves an app whose code does not ignore the deprecation of the Material library to package:material_ui. The nightly run sets it for its latest Flutter; tools/workflow_apps_test.dart checks this.
+        type: boolean
+        default: false
     secrets:
       FIREBASE_SERVICE_ACCOUNT:
         description: The JSON key of a service account of the Firebase project of CI, with which the jobs configure an app with Firebase to start it. Without it, as in a pull request from a fork, they start only the apps without Firebase.
@@ -194,7 +198,9 @@ jobs:
   # module. Each job checks its shard of the apps in a directory
   # with a space in its name, and then its shard of the apps with every
   # module of the matrix in a directory whose name has letters beyond ASCII
-  # too.
+  # too. In the nightly run with its latest Flutter, it checks its shard of
+  # the apps with every module once more as smf create makes them by
+  # default, with the full dart fix (the input default_output).
   matrix:
     name: Generated apps (${{ matrix.registry }}, ${{ matrix.shard }})
     needs: plan
@@ -279,6 +285,31 @@ jobs:
           fi
           dart run "$tool" --every-module --combinations "$COMBINATIONS" --shard "$SHARD" \
             "$RUNNER_TEMP/SMF apps застосунки é"
+
+      # Only with the input default_output, in the nightly run with its latest
+      # Flutter: the apps with every module of the shard once more, of a
+      # pairwise covering of them, as smf create makes them by default, with
+      # the full dart fix, and the tests that the packages keep for them. The
+      # matrix generates its apps without it, so that it checks the generated
+      # code as it is, and those apps stand for the apps that users generated
+      # with an older Flutter. The dart fix of a newer Flutter may change what
+      # an app does: that of Flutter 3.50 moved the apps to
+      # package:material_ui before their code ignored that deprecation of the
+      # Material library, so that their app tests did not compile and
+      # go_router built every page without a transition. The covering is
+      # pairwise rather than that of the job, so that a shard checks at most
+      # one app more.
+      - name: Generate, analyze and test the apps with every module of the shard as smf create makes them by default
+        if: ${{ !cancelled() && inputs.default_output }}
+        env: *shard_env
+        run: |
+          if [ "$REGISTRY" = real ]; then
+            tool=packages/smf_flutter_cli/tool/matrix.dart
+          else
+            tool=packages/smf_pipeline/fixture_registry/tool/matrix.dart
+          fi
+          dart run "$tool" --every-module --combinations pairwise --shard "$SHARD" --dart-fix \
+            "$RUNNER_TEMP/SMF apps by default"
 
   # The tests that the modules of the CLI keep for the apps they are in, in
   # one app with every module of the registry of several providers, the
@@ -555,11 +586,14 @@ jobs:
     # the app is built and starts, which start_app.sh gives 240 s once the
     # emulator has the app, and gets premium access in RevenueCat, which
     # takes about a minute. The first app of the plan then starts once more
-    # as a release app, which takes a few minutes more. The timeout covers
-    # the timeouts of its steps, 15 minutes for the emulator, 16 for the
-    # start and 15 for the release start, and the steps before them, so
-    # that a step that runs out of time fails with its own message.
-    timeout-minutes: 50
+    # as a release app, which takes a few minutes more, and in the nightly
+    # run with its latest Flutter the app starts once more as smf create
+    # makes it by default, about 6 minutes. The timeout covers the timeouts
+    # of its steps, 15 minutes for the emulator, 16 for the start, 15 for
+    # the release start and 16 for the start of the app by default, and the
+    # steps before them, so that a step that runs out of time fails with its
+    # own message.
+    timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
@@ -754,6 +788,33 @@ jobs:
         run: |
           .github/scripts/each_app.sh "$RUNNER_TEMP/SMF apps/start" \
             "$GITHUB_WORKSPACE/.github/scripts/start_app.sh" android emulator-5554 240 release
+
+      # Only with the input default_output, in the nightly run with its latest
+      # Flutter: the app once more as smf create makes it by default, with
+      # the full dart fix, as a user who generates it with that Flutter starts
+      # it; the app above stands for the apps that users generated with an
+      # older one. It gets the start check and the probes of its tests, but
+      # neither the values of CI for .env nor an answer: the probes hold
+      # without them, as in a pull request from a fork.
+      - name: Generate the app without external services as smf create makes it by default
+        id: default_app
+        if: ${{ !cancelled() && inputs.default_output }}
+        env: *app_env
+        run: |
+          apps="$RUNNER_TEMP/SMF apps/by default"
+          dart run packages/smf_flutter_cli/tool/matrix.dart --create --without-external-steps --app "$APP" \
+            "$apps" default_app --dart-fix
+          for app in "$apps"/*/; do
+            dart run packages/smf_flutter_cli/tool/matrix.dart --add-app-tests \
+              --without-external-steps --app "$APP" "${app%/}" packages/smf_flutter_cli/app_tests/start
+          done
+
+      - name: Start the app without external services as smf create makes it by default on the Android emulator
+        if: ${{ !cancelled() && steps.default_app.outcome == 'success' }}
+        timeout-minutes: 16
+        run: |
+          .github/scripts/each_app.sh "$RUNNER_TEMP/SMF apps/by default" \
+            "$GITHUB_WORKSPACE/.github/scripts/start_app.sh" android emulator-5554 240
 
       - *annotate
 
@@ -1267,11 +1328,13 @@ jobs:
     # takes up to 10 minutes on a busy runner, its install, which
     # start_app.sh gives the simulator up to 8 minutes for, its start, which
     # the script gives 240 s once the simulator has the app, and premium
-    # access in RevenueCat, about a minute. The timeout covers the timeouts
-    # of its steps, 10 minutes for the simulator and 28 for the start, and
-    # the steps before them, so that a step that runs out of time fails with
-    # its own message.
-    timeout-minutes: 45
+    # access in RevenueCat, about a minute, and in the nightly run with its
+    # latest Flutter the build and the start of the app as smf create makes
+    # it by default, about 12 minutes more. The timeout covers the timeouts
+    # of its steps, 10 minutes for the simulator, 28 for the start and 28
+    # for the start of the app by default, and the steps before them, so
+    # that a step that runs out of time fails with its own message.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -1387,6 +1450,27 @@ jobs:
             "$GITHUB_WORKSPACE/.github/scripts/start_app.sh" ios "$SIMULATOR" 240 "${answers[@]}"
 
       - *delete_revenuecat_key
+
+      # Only with the input default_output, as in the job Android start.
+      - name: Generate the app without external services as smf create makes it by default
+        id: default_app
+        if: ${{ !cancelled() && inputs.default_output }}
+        env: *app_env
+        run: |
+          apps="$RUNNER_TEMP/SMF apps застосунки é/by default"
+          dart run packages/smf_flutter_cli/tool/matrix.dart --create --without-external-steps --app "$APP" \
+            "$apps" default_app --dart-fix
+          for app in "$apps"/*/; do
+            dart run packages/smf_flutter_cli/tool/matrix.dart --add-app-tests \
+              --without-external-steps --app "$APP" "${app%/}" packages/smf_flutter_cli/app_tests/start
+          done
+
+      - name: Start the app without external services as smf create makes it by default on the iOS simulator
+        if: ${{ !cancelled() && steps.default_app.outcome == 'success' }}
+        timeout-minutes: 28
+        run: |
+          .github/scripts/each_app.sh "$RUNNER_TEMP/SMF apps застосунки é/by default" \
+            "$GITHUB_WORKSPACE/.github/scripts/start_app.sh" ios "$SIMULATOR" 240
 
       - *annotate
 
