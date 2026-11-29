@@ -2248,19 +2248,66 @@ void main() {
     });
 
     test(
-        'has the section of the app entry first, then the others in the '
-        'order of their headings', () {
+        'opens with the sections of the app entry, the router, the layout, '
+        'the state management, the dependency injection, the localization, '
+        'the theme and the values in .env', () {
+      expect(AppEntryRole.agentSectionsFirst, [
+        appEntryRole,
+        routerRole,
+        layoutRole,
+        stateManagementRole,
+        diRole,
+        localizationRole,
+        themeRole,
+        envRole,
+      ]);
+      // Each heading once, so that the order is one.
       expect(
-        _render(socket, [
-          ('Router', AgentNote('Routes.')),
-          ('App entry', AgentNote('Start-up.')),
-          ('Analytics', AgentNote('\nEvents.\n')),
-        ]),
+        {for (final role in AppEntryRole.agentSectionsFirst) role.description},
+        hasLength(AppEntryRole.agentSectionsFirst.length),
+      );
+    });
+
+    test(
+        'has the sections of the app entry and of the roles that most '
+        'changes touch first, in their order, then the others in the order '
+        'of their headings', () {
+      // The headings in the order of their contributions, which is not
+      // the order of the guide.
+      final notes = [
+        ('Analytics', AgentNote('\nEvents.\n')),
+        (envRole.description, AgentNote('Values.')),
+        (routerRole.description, AgentNote('Routes.')),
+        (themeRole.description, AgentNote('Look.')),
+        ('Home', AgentNote('Welcome.')),
+        (appEntryRole.description, AgentNote('Start-up.')),
+        (localizationRole.description, AgentNote('Texts.')),
+        (stateManagementRole.description, AgentNote('State.')),
+        (diRole.description, AgentNote('Services.')),
+        (layoutRole.description, AgentNote('Destinations.')),
+        ('Authentication', AgentNote('Session.')),
+      ];
+
+      expect(
+        _render(socket, notes),
         {
           socket.tag: '\n## App entry\n\nStart-up.\n'
+              '\n## Router\n\nRoutes.\n'
+              '\n## Layout\n\nDestinations.\n'
+              '\n## State management\n\nState.\n'
+              '\n## Dependency injection\n\nServices.\n'
+              '\n## Localization\n\nTexts.\n'
+              '\n## Theme\n\nLook.\n'
+              '\n## Values in .env\n\nValues.\n'
               '\n## Analytics\n\nEvents.\n'
-              '\n## Router\n\nRoutes.',
+              '\n## Authentication\n\nSession.\n'
+              '\n## Home\n\nWelcome.',
         },
+      );
+      // In any order of the contributions.
+      expect(
+        _render(socket, notes.reversed.toList()),
+        _render(socket, notes),
       );
     });
 

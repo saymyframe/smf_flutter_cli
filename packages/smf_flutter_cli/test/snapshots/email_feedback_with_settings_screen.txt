@@ -167,22 +167,6 @@ Format only `lib/` and `test/`: `dart format .` also formats what Flutter writes
 - The entitlements of the iOS app, such as Push Notifications or Sign in with Apple, are in `ios/Runner/Runner.entitlements`. Every build configuration of the Runner target signs with this file, even while it is empty. The Signing & Capabilities tab of Xcode edits the same file.
 - Each flavor is in `productFlavors` of `android/app/build.gradle.kts`, and on iOS in `ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme` and in the build configurations `Debug-<flavor>`, `Profile-<flavor>` and `Release-<flavor>` of `ios/Runner.xcodeproj/project.pbxproj`. Change both places together. A new setting of the Runner target goes into each of its twelve build configurations.
 
-## Feedback
-
-- `appFeedback` in `lib/core/feedback/app_feedback.dart` lets a user write to the developer: call `appFeedback.open(context)` from a button, with a `BuildContext` below the root of the app. It opens what the provider offers, such as a new mail in the mail app, a form or a survey. It completes with `true` once that has opened, without waiting for the user, and with `false` otherwise. It never throws, and a call while another is on its way does nothing.
-- `appFeedback.available` tells whether the provider has what it needs, and does not change while the app runs: hide your own button while it is `false`.
-- Never ask anything before or around the review dialog of a store, and never make a way to write depend on whether the user rated the app.
-- A new provider implements `FeedbackService` of `lib/core/feedback/feedback_service.dart`, and only the files of its implementation import it. The code of the app calls neither `createFeedbackService()` nor `appFeedback.use()`, which is for tests.
-
-- `FeedbackSetting` in `lib/core/feedback/feedback_setting.dart` is the row "Write to us" of the settings screen. It shows only while `appFeedback.available` holds, through `feedbackSettingShows()`, and reads nothing else.
-
-With `url_launcher`:
-
-- `EmailFeedbackService` in `lib/core/feedback/email_feedback_service.dart` implements `FeedbackService` of `lib/core/feedback/feedback_service.dart`: it opens a new mail to `EMAIL_FEEDBACK_ADDRESS` of `.env` with `launchUrl` and a `mailto:` link from `emailFeedbackLink()` of `lib/core/feedback/email_feedback_mail.dart`, with the version of the app from `PackageInfo.fromPlatform()` and the device from `DeviceInfoPlugin()`.
-- Build such a link with `Uri.encodeComponent`, never with `Uri(queryParameters: ...)`, which writes a space as `+`.
-- Never call `canLaunchUrl` first: Android 11 and later answer false without `<queries>` in the manifest, which the app does not have.
-- Where no mail app opens the mail, `showEmailFeedbackSheet()` of `lib/core/feedback/email_feedback_sheet.dart` shows the address to copy.
-
 ## Router
 
 - Navigate with `context.nav.<feature>.<route>(...)`, never with the package of the router. It returns a `NavLink`, whose `go()`, `push<T>()` and `replace()` show the location. In `context.nav` both names are in lowerCamelCase; elsewhere `<feature>` is the id of the feature.
@@ -200,16 +184,6 @@ With `go_router`:
 - The app opens at `initialLocation`, and the route `/` leads to the same screen: change both together.
 - To follow the screen that the user sees, add a function to `_screenListeners`.
 
-## Settings screen
-
-- The settings screen is a list with an entry for each setting of the app. An entry is a widget in a file of the code that owns the setting, such as one in `lib/core/<concern>/` or `lib/features/<feature>/`, and not in the file of the screen. It reads and changes its setting itself.
-- To add a setting, write such a widget with a `const` constructor that requires no arguments. Create it in the list of the screen, and import its file there with a prefix that no other import there has, because two entries may have the same class name.
-- The screen puts each entry on a `Material`, sets its width and puts no limit on its height, so an entry can be a `ListTile` or a `Column` of them. Pass an entry no arguments: it gets its state from its owner.
-
-- `SettingsScreen` in `lib/features/settings/settings_screen.dart`, the route `settings.settings` at `/settings`, is the settings screen. Below its title it shows the entries in one group, and the file imports the files of the entries as `entry0`, `entry1` and so on. An entry may show only at times, such as one that hides on a platform: the screen asks it each time it builds. While no module of the app has a setting, or while none of its entries shows, the screen shows a note for the developer of the app in place of the group: the first entry that shows replaces that note.
-- With a main navigation in the app, the screen is one of its destinations.
-- Without a main navigation, no screen leads to the settings screen: open it with `context.nav.settings.settings().push<void>()`, which shows it on top of the current screen, so that its back button leads back. `go()` would replace the stack with the screen alone, and nothing would lead back.
-
 ## Values in .env
 
 - Read a value of `.env` only through a static getter of `AppEnv` in `lib/core/env/app_env.dart`. The getter is the key in lowerCamelCase: `AppEnv.myServiceKey` for the key `MY_SERVICE_KEY`. It returns a `String?` that is `null` while the value is empty or missing, so handle `null`. Never read `.env` or `.env.example` from code.
@@ -224,6 +198,32 @@ With `--dart-define-from-file`:
 - A command reads `.env` only when it starts. After a change of `.env`, stop `flutter run` and start it again: hot reload and hot restart keep the values that the app was built with.
 - The getter of a new key in `lib/core/env/app_env.dart` reads `const String.fromEnvironment('MY_SERVICE_KEY')`, with the key in place of `MY_SERVICE_KEY`, and returns `null` for an empty value, as the other getters do.
 - `AppEnv.supplied` is `true` once `--dart-define-from-file=.env` declared one of the keys that it names, so a new key needs no change there. An app without keys has `true` there: with its first key, make it `bool.hasEnvironment('MY_SERVICE_KEY')` with that key.
+
+## Feedback
+
+- `appFeedback` in `lib/core/feedback/app_feedback.dart` lets a user write to the developer: call `appFeedback.open(context)` from a button, with a `BuildContext` below the root of the app. It opens what the provider offers, such as a new mail in the mail app, a form or a survey. It completes with `true` once that has opened, without waiting for the user, and with `false` otherwise. It never throws, and a call while another is on its way does nothing.
+- `appFeedback.available` tells whether the provider has what it needs, and does not change while the app runs: hide your own button while it is `false`.
+- Never ask anything before or around the review dialog of a store, and never make a way to write depend on whether the user rated the app.
+- A new provider implements `FeedbackService` of `lib/core/feedback/feedback_service.dart`, and only the files of its implementation import it. The code of the app calls neither `createFeedbackService()` nor `appFeedback.use()`, which is for tests.
+
+- `FeedbackSetting` in `lib/core/feedback/feedback_setting.dart` is the row "Write to us" of the settings screen. It shows only while `appFeedback.available` holds, through `feedbackSettingShows()`, and reads nothing else.
+
+With `url_launcher`:
+
+- `EmailFeedbackService` in `lib/core/feedback/email_feedback_service.dart` implements `FeedbackService` of `lib/core/feedback/feedback_service.dart`: it opens a new mail to `EMAIL_FEEDBACK_ADDRESS` of `.env` with `launchUrl` and a `mailto:` link from `emailFeedbackLink()` of `lib/core/feedback/email_feedback_mail.dart`, with the version of the app from `PackageInfo.fromPlatform()` and the device from `DeviceInfoPlugin()`.
+- Build such a link with `Uri.encodeComponent`, never with `Uri(queryParameters: ...)`, which writes a space as `+`.
+- Never call `canLaunchUrl` first: Android 11 and later answer false without `<queries>` in the manifest, which the app does not have.
+- Where no mail app opens the mail, `showEmailFeedbackSheet()` of `lib/core/feedback/email_feedback_sheet.dart` shows the address to copy.
+
+## Settings screen
+
+- The settings screen is a list with an entry for each setting of the app. An entry is a widget in a file of the code that owns the setting, such as one in `lib/core/<concern>/` or `lib/features/<feature>/`, and not in the file of the screen. It reads and changes its setting itself.
+- To add a setting, write such a widget with a `const` constructor that requires no arguments. Create it in the list of the screen, and import its file there with a prefix that no other import there has, because two entries may have the same class name.
+- The screen puts each entry on a `Material`, sets its width and puts no limit on its height, so an entry can be a `ListTile` or a `Column` of them. Pass an entry no arguments: it gets its state from its owner.
+
+- `SettingsScreen` in `lib/features/settings/settings_screen.dart`, the route `settings.settings` at `/settings`, is the settings screen. Below its title it shows the entries in one group, and the file imports the files of the entries as `entry0`, `entry1` and so on. An entry may show only at times, such as one that hides on a platform: the screen asks it each time it builds. While no module of the app has a setting, or while none of its entries shows, the screen shows a note for the developer of the app in place of the group: the first entry that shows replaces that note.
+- With a main navigation in the app, the screen is one of its destinations.
+- Without a main navigation, no screen leads to the settings screen: open it with `context.nav.settings.settings().push<void>()`, which shows it on top of the current screen, so that its back button leads back. `go()` would replace the stack with the screen alone, and nothing would lead back.
 === CLAUDE.md (role:app_entry) ===
 @AGENTS.md
 === README.md (flutter_core) ===
