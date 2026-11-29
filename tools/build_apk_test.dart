@@ -70,7 +70,10 @@ void main() {
     String output = _brokenDownload,
     int code = 1,
     bool leavesNdk = false,
+    String warnings = '',
+    Map<String, String> environment = const {},
   }) {
+    File('${temp.path}/warnings').writeAsStringSync(warnings);
     File('${temp.path}/output').writeAsStringSync('$output\n');
     final ndk = '${temp.path}/sdk/ndk/28.2.13676358';
     final flutter = File('${temp.path}/bin/flutter')
@@ -93,6 +96,7 @@ if [ "\$calls" -le $failures ]; then
   echo 'BUILD FAILED in 1m 31s'
   exit $code
 fi
+cat '${temp.path}/warnings'
 echo 'Built build/app/outputs/flutter-apk/app-debug.apk'
 ''');
     Process.runSync('chmod', ['+x', flutter.path]);
@@ -106,6 +110,7 @@ echo 'Built build/app/outputs/flutter-apk/app-debug.apk'
       environment: {
         'PATH': '${temp.path}/bin:${Platform.environment['PATH']}',
         'BASH_ENV': '${temp.path}/clock.sh',
+        ...environment,
       },
     );
   }
@@ -213,6 +218,71 @@ echo 'Built build/app/outputs/flutter-apk/app-debug.apk'
         'left without the package ndk;28.2.13676358.\n',
       ),
     );
+  });
+
+  group(
+      'a build that passes while Flutter warns that a version of the '
+      'Android toolchain will soon be dropped', () {
+    const warnings =
+        "Warning: Flutter support for your project's Gradle version (9.3.1) "
+        'will soon be dropped. Please upgrade your Gradle version to a '
+        'version of at least 9.5.0 soon.\n'
+        "Warning: Flutter support for your project's Android Gradle Plugin "
+        'version (9.1.1) will soon be dropped. Please upgrade your Android '
+        'Gradle Plugin version to a version of at least 9.3.1 soon.\n';
+
+    test(
+        'fails, with an error for each warning, since the brick must move '
+        'before a stable of Flutter refuses the version', () {
+      final result = run(['--debug'], warnings: warnings);
+
+      expect(
+        result.exitCode,
+        1,
+        reason: 'A warning that nobody reads in the log becomes the failure '
+            'of every build on the next stable of Flutter.',
+      );
+      expect(
+        [
+          for (final line in '${result.stdout}'.split('\n'))
+            if (line.startsWith('::')) line,
+        ],
+        [
+          for (final line in warnings.trim().split('\n')) '::error::$line',
+        ],
+      );
+      expect(calls(), ['build apk --debug']);
+    });
+
+    test(
+        'only warns with SMF_SOON_DROPPED_AS_WARNING, for apps that only a '
+        'release of SMF moves', () {
+      final result = run(
+        ['--debug'],
+        warnings: warnings,
+        environment: {'SMF_SOON_DROPPED_AS_WARNING': '1'},
+      );
+
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(
+        [
+          for (final line in '${result.stdout}'.split('\n'))
+            if (line.startsWith('::')) line,
+        ],
+        [
+          for (final line in warnings.trim().split('\n')) '::warning::$line',
+        ],
+      );
+    });
+
+    test('says nothing of a build without such a warning', () {
+      final result = run(['--debug'],
+          warnings: 'Note: some input files '
+              'use or override a deprecated API.\n');
+
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect('${result.stdout}', isNot(contains('::')));
+    });
   });
 
   test('fails at once on any other failure of the build', () {
