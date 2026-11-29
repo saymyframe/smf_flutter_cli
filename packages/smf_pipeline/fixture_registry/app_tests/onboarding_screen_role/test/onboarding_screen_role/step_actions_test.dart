@@ -1,9 +1,11 @@
 // A test that continuous integration runs in the apps of the fixture
 // modules whose modules give the onboarding screen role steps, whichever
 // module provides the role: the button of the action of a step calls the
-// action once, with the context of the onboarding screen, takes no tap on
-// the buttons of the step until the future of the action completes, and
-// then shows the next page, also when the action fails. The error of such
+// action once, with the context of the onboarding screen, also for two
+// taps before the next frame, takes no tap on the buttons of the step
+// until the future of the action completes, and then shows the next page,
+// also when the action fails. A tap on it while the pages still turn to
+// the page of the step calls nothing. The error of such
 // an action reaches the handlers of the errors of the app: the provider
 // leaves it uncaught or reports it with FlutterError.reportError. The
 // button of later shows the next page without the action. A screen that the
@@ -16,7 +18,8 @@
 // It uses the step `ask` of the fixture steps, whose action notes each call
 // in fixtureStepCalls, fails when fixtureAskFails, and otherwise shows
 // FixtureAskScreen over the app until the screen is closed and then waits
-// for fixtureAskHold, and the step `confirm`, which comes after it. The
+// for fixtureAskHold, and the step `confirm`, which comes after it, whose
+// action notes its call and waits for fixtureConfirmHold. The
 // matrix writes guards_of_app.dart next to this file: in an app with the
 // fixture gates, keepOnGate() keeps the user on the target of a gate, as an
 // onboarding keeps a new user on it, and notifyGuards() has the guards
@@ -52,6 +55,7 @@ void main() {
       final texts = textsOf(ask, language);
       addTearDown(() {
         fixtureAskHold = null;
+        fixtureConfirmHold = null;
         fixtureAskFails = false;
         fixtureStepCalls.clear();
         keepOnGate(keep: false);
@@ -177,6 +181,70 @@ void main() {
         isEmpty,
         reason: 'The button of later shows the next page without calling '
             'the action of the step.',
+      );
+      await closeScreen(tester);
+
+      // Two taps on the button of the action of confirm before the next
+      // frame, as a double tap may come on a busy device, or with two
+      // fingers. Its action shows no screen of its own, which would take
+      // the second tap away from the onboarding: first it waits for what
+      // the test holds it back with, and then it completes at once, so the
+      // second tap comes while it runs, and once the onboarding goes on.
+      for (final held in [true, false]) {
+        await showNewScreen(tester);
+        await swipeToStep(tester, confirm, language);
+        final confirmHold =
+            fixtureConfirmHold = held ? Completer<void>() : null;
+        fixtureStepCalls.clear();
+        final at = tester.getCenter(
+          shown(find.text(textsOf(confirm, language).action)),
+        );
+        await tester.tapAt(at);
+        await tester.tapAt(at);
+        confirmHold?.complete();
+        await pumpFor(tester, const Duration(seconds: 2));
+        expect(
+          fixtureStepCalls,
+          ['confirm'],
+          reason: 'Two taps on the button of the action of a step before the '
+              'next frame call the action once, '
+              '${held ? 'while it runs' : 'also when it completes at once'}.',
+        );
+        await closeScreen(tester);
+      }
+      fixtureConfirmHold = null;
+
+      // A tap on the button of the action while the pages still turn to the
+      // page of its step, as the second tap of a double tap on a button that
+      // turns them comes: the user has not read the page yet. The swipe goes
+      // to the page of the step from the page before it, and the tap comes
+      // a frame after the finger left, wherever the screen shows the button
+      // of the action then.
+      await showNewScreen(tester);
+      await swipeToStep(tester, ask, language);
+      final width = tester.getSize(onboarding).width;
+      await tester.drag(onboarding, Offset(width * 0.7, 0));
+      await tester.pumpAndSettle();
+      fixtureStepCalls.clear();
+      await tester.drag(onboarding, Offset(-width * 0.7, 0));
+      await tester.pump();
+      final turning = shown(find.text(texts.action));
+      if (turning.evaluate().isNotEmpty) {
+        await tester.tapAt(tester.getCenter(turning.first));
+      }
+      await pumpFor(tester, const Duration(seconds: 2));
+      expect(
+        fixtureStepCalls,
+        isEmpty,
+        reason: 'A tap on the button of the action of a step while the pages '
+            'still turn to the page of the step calls no action.',
+      );
+      expect(
+        stepShown(tester, language),
+        ask,
+        reason: 'After a tap on the button of the action of a step while the '
+            'pages turn to its page, the onboarding shows the page of the '
+            'step.',
       );
       await closeScreen(tester);
 

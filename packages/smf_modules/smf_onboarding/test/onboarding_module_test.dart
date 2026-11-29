@@ -1485,11 +1485,13 @@ void main() {
           .single;
       expect(choice.expression.toSource(), 'step == null');
       expect(_assignmentsOf(choice.thenStatement), {
-        'onPressed': 'isLast ? onboardingStatus.complete : _next',
+        'onPressed':
+            '_onPage(_page, isLast ? onboardingStatus.complete : _next)',
         'label': "isLast ? 'Get started' : 'Next'",
       });
       expect(_assignmentsOf(choice.elseStatement!), {
-        'onPressed': '_running ? (spins ? () {} : null) : () => _run(step)',
+        'onPressed': '_running ? (spins ? () {} : null) : '
+            '_onPage(_page, () => _run(step))',
         'label': 'step.action(context)',
       });
       final switcher = _argument(button, 'child') as MethodInvocation;
@@ -1517,9 +1519,12 @@ void main() {
         'completes, also when it fails, leaving the error to the handlers '
         'of the errors of the app', () {
       final run = _methodOf(unit, '_OnboardingScreenState', '_run');
-      final [start, attempt as TryStatement] =
+      final [guard, start, attempt as TryStatement] =
           (run.body as BlockFunctionBody).block.statements;
 
+      // A second tap before the button changes calls the action no second
+      // time.
+      expect(guard.toSource(), 'if (_running) return;');
       expect(start.toSource(), 'setState(() => _running = true);');
       expect(attempt.body.toSource(), '{await step.run(context);}');
       // Nothing catches the error.
@@ -1531,6 +1536,26 @@ void main() {
       final ignoring =
           _enclosing(_calls(unit, 'PageView').single, 'IgnorePointer');
       expect(_argument(ignoring, 'ignoring').toSource(), '_running');
+    });
+
+    test(
+        'lets a button below the pages act only on the page that it was '
+        'built for, once the pages rest there, and not while they turn', () {
+      expect(
+        _methodOf(unit, '_OnboardingScreenState', '_restsOn').body.toSource(),
+        '=> _page == page && '
+        '!_controller.position.isScrollingNotifier.value && '
+        '((_controller.page ?? -1) - page).abs() < 0.01;',
+      );
+      expect(
+        _methodOf(unit, '_OnboardingScreenState', '_onPage').body.toSource(),
+        '=> () {if (_restsOn(page)) action();};',
+      );
+      // Each button below the pages but Skip, which does the same on every
+      // page, goes through it.
+      expect(_calls(unit, '_onPage'), hasLength(3));
+      final [skip, ...] = _buttonCalls(unit);
+      expect(_calls(skip, '_onPage'), isEmpty);
     });
 
     test(
@@ -1565,7 +1590,7 @@ void main() {
       expect(later.methodName.name, 'TextButton');
       expect(
         _argument(later, 'onPressed').toSource(),
-        '_running ? null : _next',
+        '_running ? null : _onPage(_page, _next)',
       );
       expect(_wordsOf(_argument(later, 'child')), ['other.later!(context)']);
       expect(

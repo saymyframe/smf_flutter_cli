@@ -20,6 +20,10 @@ Completer<void>? fixtureAskHold;
 /// test sets it.
 bool fixtureAskFails = false;
 
+/// What the action of the step `confirm` waits for once it noted its call,
+/// as a test sets it to hold the action back, or `null` for nothing.
+Completer<void>? fixtureConfirmHold;
+
 /// The route of the screen that the action of the step `ask` shows while
 /// the screen is open, or `null` while it shows none.
 Route<void>? fixtureAskRoute;
@@ -52,10 +56,12 @@ Future<void> askFixture(BuildContext context) async {
 /// Whether the onboarding shows the step `ask`: [fixtureAskShows].
 bool showsFixtureAsk() => fixtureAskShows;
 
-/// The action of the step `confirm`: notes its call in [fixtureStepCalls].
-/// It needs nothing of the context of the onboarding screen.
+/// The action of the step `confirm`: notes its call in [fixtureStepCalls]
+/// and waits for [fixtureConfirmHold], without a screen of its own. It
+/// needs nothing of the context of the onboarding screen.
 Future<void> confirmFixture(BuildContext _) async {
   fixtureStepCalls.add('confirm');
+  await fixtureConfirmHold?.future;
 }
 
 /// The screen that the action of the step `ask` shows over the app, with a
