@@ -224,7 +224,9 @@ typedef PostGenRun = ({bool interactive, bool skipExternalSetup});
 ///   reserved and that mason renders as they are, and those among them
 ///   that depend on a role ([RoleVar]), which name a role of their
 ///   contributor and hold code;
-/// - the rules of each module's kind;
+/// - the problems that each module finds in the app of [context] (see
+///   [SmfModule.validate]), each an error of the module, and the rules of
+///   each module's kind;
 /// - that a module contributes the package of a provider of a role only in
 ///   its variant for the provider or when it depends on the provider;
 /// - that the conditions of the data of the roles on what other roles chose
@@ -270,7 +272,9 @@ ValidationResult validate({
     ..._stepIdIssues(collection, resolution),
   ];
   for (final module in resolution.modules) {
-    issues.addAll(_kindIssues(module, collection));
+    issues
+      ..addAll(_moduleIssues(module, context))
+      ..addAll(_kindIssues(module, collection));
   }
   issues
     ..addAll(_packageIssues(resolution, collection))
@@ -368,6 +372,37 @@ ValidationResult validate({
     // Once, so that every hook and line of the run has the same link.
     setupLink: setupLinkOf(manual.steps, setupLink),
   );
+}
+
+/// The problems that [module] finds in the app of [context] (see
+/// [SmfModule.validate]), each an error of the module, whatever it says of
+/// itself: a warning needs the code of a role, and a module has none. A
+/// module whose hook throws gets an error too.
+///
+/// The module keeps its contributions in this pass, so a module that builds
+/// on them gets no problem of its own: lenient mode leaves it out in the next
+/// pass, because it depends on a module that was left out.
+List<SmfIssue> _moduleIssues(ResolvedModule module, ModuleContext context) {
+  final List<SmfIssue> found;
+  try {
+    found = module.module.validate(context);
+  } on Object catch (error) {
+    return [
+      SmfIssue(
+        '${module.origin} failed to validate the app: $error',
+        origin: module.origin,
+      ),
+    ];
+  }
+  return [
+    for (final issue in found)
+      SmfIssue(
+        issue.message,
+        hint: issue.hint,
+        path: issue.path,
+        origin: module.origin,
+      ),
+  ];
 }
 
 /// The problems of the pubspec of the app, [merged]: it needs a Dart SDK

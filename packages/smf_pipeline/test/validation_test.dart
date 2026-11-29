@@ -31,6 +31,37 @@ final class _ThrowingProvider extends RoleProvider<String> {
 
 String _asIs(String value) => value;
 
+/// A module that finds [problems] in every app, or throws [thrown], with
+/// [contributions], such as the module `core` of the steps below.
+final class _Validating extends SmfModule {
+  _Validating(
+    String id, {
+    this.problems = const [],
+    this.thrown,
+    this.contributions = const [],
+  }) : descriptor = ModuleDescriptor(
+          id: ModuleId(id),
+          description: 'The module $id',
+          kind: plainKind,
+        );
+
+  @override
+  final ModuleDescriptor descriptor;
+
+  final List<SmfIssue> problems;
+  final Error? thrown;
+  final List<Contribution> contributions;
+
+  @override
+  List<Contribution> contribute(ModuleContext context) => contributions;
+
+  @override
+  List<SmfIssue> validate(ModuleContext context) {
+    if (thrown case final thrown?) throw thrown;
+    return problems;
+  }
+}
+
 /// The tag of the minimum iOS version.
 const _ios = '{{{smf_app_entry__ios_deployment_target}}}';
 
@@ -1223,6 +1254,67 @@ void main() {
       equals('other: The step x of other needs the preflight check "tool", '
           'which other does not have.'),
     ]);
+  });
+
+  group('the problems that a module finds in the app', () {
+    test('are errors of the module, whatever they say of themselves', () {
+      final result = _validate([
+        entry,
+        _Validating(
+          'core',
+          problems: const [
+            SmfIssue('The org is refused.', hint: 'Use another.'),
+            SmfIssue.warning(
+              'The name is long.',
+              code: 'other.long',
+              origin: ModuleOrigin(ModuleId('other')),
+              path: 'README.md',
+            ),
+          ],
+        ),
+      ]);
+
+      expect(result.issues.map((issue) => '$issue'), [
+        'error [core]: The org is refused. (Use another.)',
+        'error [core] README.md: The name is long.',
+      ]);
+    });
+
+    test('are an error of the module when its hook throws', () {
+      final result = _validate([
+        entry,
+        _Validating('core', thrown: StateError('boom')),
+      ]);
+
+      expect(_messages(result), [
+        'core: core failed to validate the app: Bad state: boom',
+      ]);
+    });
+
+    test(
+        'leave its contributions to the app, so that a module that builds on '
+        'them has no problem of its own', () {
+      const configure = PostGenStepId(ModuleId('core'), 'configure');
+      final result = _validate([
+        entry,
+        _Validating(
+          'core',
+          problems: const [SmfIssue('The org is refused.')],
+          contributions: const [
+            PostGenStep(ToolRef('configure'), [], id: configure),
+          ],
+        ),
+        TestModule(
+          'crash',
+          dependsOn: {'core'},
+          contributions: const [
+            PostGenStep(ToolRef('fix'), [], followUpOf: configure),
+          ],
+        ),
+      ]);
+
+      expect(_messages(result), ['core: The org is refused.']);
+    });
   });
 
   group('steps that continue other steps', () {

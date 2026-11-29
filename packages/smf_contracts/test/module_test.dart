@@ -24,6 +24,18 @@ final class _FlagRule extends KindRule {
   Role get role => const MinimalRole();
 }
 
+/// A module that adds nothing and keeps the defaults.
+final class _Plain extends SmfModule {
+  const _Plain();
+
+  @override
+  ModuleDescriptor get descriptor => const ModuleDescriptor(
+        id: ModuleId('plain'),
+        description: 'Plain',
+        kind: plainKind,
+      );
+}
+
 void main() {
   final router = TestRole<String>('router');
   final layout = TestRole<NoDsl>('layout', requires: {router});
@@ -31,6 +43,12 @@ void main() {
   final di = TestRole<String>('di');
   final stateManagement = TestRole<NoDsl>('state_management');
   final analytics = TestRole<String>('analytics', uses: {di});
+
+  group('SmfModule', () {
+    test('finds no problem in an app unless it says so', () {
+      expect(const _Plain().validate(testContext), isEmpty);
+    });
+  });
 
   group('ModuleDescriptor', () {
     test('defaults to no relations', () {
