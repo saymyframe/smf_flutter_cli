@@ -72,16 +72,8 @@ abstract final class DartFileIndexer {
 /// directive otherwise, so a check of what a file imports sees each of them.
 List<IndexedImport> _imports(NamespaceDirective directive) {
   final prefix = directive is ImportDirective ? directive.prefix?.name : null;
-  final show = [
-    for (final combinator in directive.combinators)
-      if (combinator is ShowCombinator)
-        for (final name in combinator.shownNames) name.name,
-  ];
-  final hide = [
-    for (final combinator in directive.combinators)
-      if (combinator is HideCombinator)
-        for (final name in combinator.hiddenNames) name.name,
-  ];
+  final show = _shownBy(directive.combinators);
+  final hide = _hiddenBy(directive.combinators);
   return [
     for (final uri in [
       directive.uri,
@@ -95,6 +87,20 @@ List<IndexedImport> _imports(NamespaceDirective directive) {
       ),
   ];
 }
+
+/// The names that the `show` combinators of [combinators] show.
+List<String> _shownBy(NodeList<Combinator> combinators) => [
+      for (final combinator in combinators)
+        if (combinator is ShowCombinator)
+          for (final name in combinator.shownNames) name.name,
+    ];
+
+/// The names that the `hide` combinators of [combinators] hide.
+List<String> _hiddenBy(NodeList<Combinator> combinators) => [
+      for (final combinator in combinators)
+        if (combinator is HideCombinator)
+          for (final name in combinator.hiddenNames) name.name,
+    ];
 
 List<String> _annotations(NodeList<Annotation> metadata) =>
     [for (final annotation in metadata) annotation.toSource()];

@@ -1028,26 +1028,36 @@ const Set<String> _pageRoutes = {
 /// provider of the role are its own.
 List<SmfIssue> _checkPageRouteNames(StructuralRuleInput<RoutesData> input) => [
       for (final MapEntry(key: path, value: file) in input.files.entries)
-        if (path.startsWith('lib/'))
-          if (switch (input.owners[path]) {
-            ModuleOrigin(:final module) =>
-              !(input.module(module)?.provides.contains(routerRole) ?? false),
-            RoleTemplateOrigin() => true,
-            _ => false,
-          })
-            for (final invocation in file.invocations)
-              if (_pageRoutes.contains(invocation.name) &&
-                  invocation.target == null &&
-                  !invocation.namedArguments.contains('settings'))
-                SmfIssue(
-                  '$path creates a ${invocation.name} without settings, so '
-                  'the listeners of the screen of the router, such as '
-                  'analytics, never hear of the screen that it shows.',
-                  hint: 'Give it settings with a name, such as '
-                      "RouteSettings(name: '<module>.<screen>'), or the full "
-                      'name of the route of the module that shows the same '
-                      'screen.',
-                  origin: input.owners[path],
-                  path: path,
-                ),
+        if (_namesItsPageRoutes(input, path))
+          for (final invocation in file.invocations)
+            if (_isUnnamedPageRoute(invocation))
+              SmfIssue(
+                '$path creates a ${invocation.name} without settings, so '
+                'the listeners of the screen of the router, such as '
+                'analytics, never hear of the screen that it shows.',
+                hint: 'Give it settings with a name, such as '
+                    "RouteSettings(name: '<module>.<screen>'), or the full "
+                    'name of the route of the module that shows the same '
+                    'screen.',
+                origin: input.owners[path],
+                path: path,
+              ),
     ];
+
+/// Whether the file at [path] of [input] has to name the page routes that
+/// it creates: a file in `lib/` of a module that does not provide the role,
+/// or of the template of a role.
+bool _namesItsPageRoutes(StructuralRuleInput<RoutesData> input, String path) =>
+    path.startsWith('lib/') &&
+    switch (input.owners[path]) {
+      ModuleOrigin(:final module) =>
+        !(input.module(module)?.provides.contains(routerRole) ?? false),
+      RoleTemplateOrigin() => true,
+      _ => false,
+    };
+
+/// Whether [invocation] creates a page route of Flutter without settings.
+bool _isUnnamedPageRoute(IndexedInvocation invocation) =>
+    _pageRoutes.contains(invocation.name) &&
+    invocation.target == null &&
+    !invocation.namedArguments.contains('settings');

@@ -92,11 +92,11 @@ Future<void> main(List<String> given) async {
       everyModule: everyModule,
       everyModuleApps: choice.selection,
       shard: choice.shard,
+      dartFix: choice.dartFix,
     ),
     appTests: await fixtureAppTests(),
     env: matrixEnv,
     ci: matrixCi,
-    dartFix: choice.dartFix,
   );
   await Future.wait<void>([stdout.flush(), stderr.flush()]);
   exit(code);

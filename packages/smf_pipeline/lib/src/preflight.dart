@@ -242,31 +242,12 @@ Future<Map<String, String>> sdkPackagesOf(
   String root,
   MergedPubspec pubspec,
 ) async {
-  final context = fileSystem.path;
   final through = <String, String>{};
   final read = <String>{};
 
   Future<void> add(String package, String dependency) async {
     if (!read.add(package)) return;
-    final directory =
-        await fileSystem.isDirectory(context.join(root, 'packages', package))
-            ? context.join(root, 'packages', package)
-            : context.join(root, 'bin', 'cache', 'pkg', package);
-    final Object? yaml;
-    try {
-      yaml = loadYaml(
-        await fileSystem
-            .file(context.join(directory, 'pubspec.yaml'))
-            .readAsString(),
-      );
-    } on FileSystemException {
-      return;
-    } on YamlException {
-      return;
-    }
-    if (yaml is! YamlMap) return;
-    final dependencies = yaml['dependencies'];
-    if (dependencies is! YamlMap) return;
+    final dependencies = await _sdkDependenciesOf(fileSystem, root, package);
     for (final MapEntry(:key, :value) in dependencies.entries) {
       final name = '$key';
       through.putIfAbsent(name, () => dependency);
@@ -285,6 +266,37 @@ Future<Map<String, String>> sdkPackagesOf(
     }
   }
   return through;
+}
+
+/// The dependencies of [package] of the Flutter SDK at [root], from its
+/// `packages` directory or else from `bin/cache/pkg`, or none when its
+/// pubspec cannot be read.
+Future<YamlMap> _sdkDependenciesOf(
+  FileSystem fileSystem,
+  String root,
+  String package,
+) async {
+  final context = fileSystem.path;
+  final directory =
+      await fileSystem.isDirectory(context.join(root, 'packages', package))
+          ? context.join(root, 'packages', package)
+          : context.join(root, 'bin', 'cache', 'pkg', package);
+  final Object? yaml;
+  try {
+    yaml = loadYaml(
+      await fileSystem
+          .file(context.join(directory, 'pubspec.yaml'))
+          .readAsString(),
+    );
+  } on FileSystemException {
+    return YamlMap();
+  } on YamlException {
+    return YamlMap();
+  }
+  return switch (yaml) {
+    {'dependencies': final YamlMap dependencies} => dependencies,
+    _ => YamlMap(),
+  };
 }
 
 /// A preflight check with who needs it.
@@ -411,13 +423,13 @@ List<PlannedCheck> plannedChecks(
 /// missing gets instructions: an error for a [PreflightCheck.required]
 /// check, a warning otherwise.
 ///
-/// The versions of the SDK are compared with the SDK constraints of
-/// [pubspec] right after the checks, before anything is installed; see
+/// The versions of the SDK are compared with the SDK constraints of the
+/// pubspec of [app] right after the checks, before anything is installed; see
 /// [sdkVersionIssues].
 ///
 /// Before that, once the checks found the SDK, it throws the
-/// [SmfUsageException] of [AppNames.dependedOn] when the app, whose package
-/// name is [appName], gets a package of that name from the SDK (see
+/// [SmfUsageException] of [AppNames.dependedOn] when [app], whose package
+/// name is its `name`, gets a package of that name from the SDK (see
 /// [sdkPackagesOf]): pub could not get the packages of such an app, so no
 /// installation is offered for it, and [explain] stops on it too.
 ///
@@ -431,8 +443,7 @@ Future<PreflightReport> runPreflight(
   bool explain = false,
   bool strict = false,
   bool Function(Set<ModuleId> modules) canDoWithout = _anyModules,
-  MergedPubspec? pubspec,
-  String? appName,
+  ({MergedPubspec pubspec, String name})? app,
   Map<String, CheckResult>? known,
 }) async {
   final canInstall =
@@ -448,13 +459,14 @@ Future<PreflightReport> runPreflight(
         );
 
   // Before anything is installed, since the app cannot have the name.
-  if ((environment.sdk?.root, pubspec, appName)
-      case (final root?, final pubspec?, final appName?)) {
-    final packages = await sdkPackagesOf(environment.fileSystem, root, pubspec);
-    if (packages[appName] case final dependency?) {
-      throw AppNames.dependedOn(appName, through: dependency);
+  if ((environment.sdk?.root, app) case (final root?, final app?)) {
+    final packages =
+        await sdkPackagesOf(environment.fileSystem, root, app.pubspec);
+    if (packages[app.name] case final dependency?) {
+      throw AppNames.dependedOn(app.name, through: dependency);
     }
   }
+  final pubspec = app?.pubspec;
 
   final doomed = _doomedBy(first);
   final versionIssues = pubspec == null

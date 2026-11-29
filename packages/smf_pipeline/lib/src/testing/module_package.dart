@@ -363,31 +363,49 @@ List<String> modulePackageDependencyProblems(
   }
   final problems = <String>[];
   for (final package in ModulePackage._sorted(modulesOf.keys.toSet())) {
-    final needed = {
+    final needed = _neededBy(modulesOf[package]!, registry, packageOf);
+    for (final dependency in _dependenciesOf(package, packages)) {
+      if (!needed.contains(dependency) && packages.isModule(dependency)) {
+        problems.add(_unneeded(package, dependency, modulesOf[dependency]));
+      }
+    }
+  }
+  return [...packages.problems, ...problems];
+}
+
+/// The packages that the package of [modules] may depend on among the
+/// packages with modules: `smf_contracts`, the package of each module in a
+/// `dependsOn` of [modules], and the package of each role that they declare
+/// or feed.
+Set<String> _neededBy(
+  List<SmfModule> modules,
+  ModuleRegistry registry,
+  String Function(Object moduleOrRole) packageOf,
+) =>
+    {
       'smf_contracts',
       for (final ModuleDescriptor(:dependsOn, :roles, :feeds)
-          in modulesOf[package]!.map((module) => module.descriptor)) ...[
+          in modules.map((module) => module.descriptor)) ...[
         for (final id in dependsOn) packageOf(registry[id]!),
         for (final role in {...roles, ...feeds}) packageOf(role),
       ],
     };
-    for (final dependency in _dependenciesOf(package, packages)) {
-      if (needed.contains(dependency) || !packages.isModule(dependency)) {
-        continue;
-      }
-      final others = {
-        for (final module in modulesOf[dependency] ?? const <SmfModule>[])
-          '${module.descriptor.id}',
-      };
-      final of = others.isEmpty ? '' : ' (${ModulePackage._list(others)})';
-      problems.add(
-        '$package depends on $dependency, but none of its modules depends on '
-        'a module of $dependency$of or declares or feeds a role of it: a '
-        'module knows only the modules of its dependsOn.',
-      );
-    }
-  }
-  return [...packages.problems, ...problems];
+
+/// The problem of [package], which depends on [dependency], whose modules
+/// are [modules], though it may not.
+String _unneeded(
+  String package,
+  String dependency,
+  List<SmfModule>? modules,
+) {
+  final others = {
+    for (final module in modules ?? const <SmfModule>[])
+      '${module.descriptor.id}',
+  };
+  final of = others.isEmpty ? '' : ' (${ModulePackage._list(others)})';
+  return '$package depends on $dependency, but none of its modules depends '
+      'on a module of $dependency$of or declares or feeds a role of it: a '
+      'module knows only the modules of its dependsOn.';
 }
 
 /// The dependencies of [package] by its pubspec, in the order of their

@@ -537,6 +537,7 @@ final class MatrixSelection {
     this.everyModule = false,
     this.everyModuleApps = EveryModuleCombinations.all,
     this.shard,
+    this.dartFix = false,
   });
 
   /// The names of the apps of the matrix that the run checks, such as
@@ -564,6 +565,13 @@ final class MatrixSelection {
   /// The share of the apps that the run would check otherwise, so that jobs
   /// of CI check the matrix side by side, or `null` for all of them.
   final MatrixShard? shard;
+
+  /// Whether the run checks the apps as `smf create` makes them by default,
+  /// with the full `dart fix` (see [MatrixApp.createArguments]), rather than
+  /// the generated code as it is: the nightly run of CI checks so the apps
+  /// with every module with its latest Flutter, whose `dart fix` may change
+  /// what an app does.
+  final bool dartFix;
 
   /// The apps of [apps], the apps of the matrix, that the run checks, each
   /// with its position in the matrix, from 0, which it keeps when only some
@@ -670,7 +678,7 @@ final class MatrixToolOptions {
     }
     problems.addAll(_misusesOf(flags, values));
     if (dartFix &&
-        const {'--create', '--add-app-tests', '--ci-commands', '--app-tests'}
+        const {_createFlag, '--add-app-tests', '--ci-commands', '--app-tests'}
             .any(flags.contains)) {
       problems.add(
         '--dart-fix goes with a run that checks apps; --create gives smf '
@@ -693,6 +701,7 @@ final class MatrixToolOptions {
   static const _appOption = '--app';
   static const _shardOption = '--shard';
   static const _dartFixOption = '--dart-fix';
+  static const _createFlag = '--create';
 
   /// The options at the start of [arguments], before the directory of the
   /// tool: the `values` of those that take one, by their names, with a
@@ -751,7 +760,7 @@ final class MatrixToolOptions {
     final problems = <String>[];
     if (values.containsKey(_appOption)) {
       if (!flags.contains('--every-module') &&
-          !flags.contains('--create') &&
+          !flags.contains(_createFlag) &&
           !flags.contains('--add-app-tests') &&
           !flags.contains('--ci-commands')) {
         problems.add(
@@ -763,7 +772,7 @@ final class MatrixToolOptions {
         problems.add('--app takes one app, so it goes without --combinations.');
       }
     }
-    if (flags.contains('--create') && values.containsKey(_shardOption)) {
+    if (flags.contains(_createFlag) && values.containsKey(_shardOption)) {
       problems.add(
         '--shard takes a share of the apps that a run checks, not of those '
         'that --create generates.',

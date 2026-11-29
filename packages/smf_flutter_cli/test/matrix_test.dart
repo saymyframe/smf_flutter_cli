@@ -2050,9 +2050,9 @@ Type type() => Types;
             only: only,
             everyModule: everyModule,
             everyModuleApps: everyModuleApps,
+            dartFix: dartFix,
           ),
           env: env,
-          dartFix: dartFix,
           commands: MatrixCommands(
             log: log.add,
             create: (arguments, onCreated) async {

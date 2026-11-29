@@ -2776,11 +2776,9 @@ Future<int> runCiOf(
 /// code only. The build of the app does not run here, since a job of a shard
 /// has no cache of Gradle.
 ///
-/// With [dartFix], `smf create` generates each app with the full `dart fix`
-/// (see [MatrixApp.createArguments]), as it makes an app by default, so the
-/// run checks what a user gets: the nightly run of CI checks so the apps
-/// with every module with its latest Flutter, whose `dart fix` may change
-/// what an app does.
+/// With [MatrixSelection.dartFix], `smf create` generates each app with the
+/// full `dart fix`, as it makes an app by default, so the run checks what a
+/// user gets.
 ///
 /// The apps stay in [directory], with the tests. [commands] run for each
 /// app, and their log gets what happens.
@@ -2791,7 +2789,6 @@ Future<int> runMatrix(
   MatrixSelection selection = const MatrixSelection(),
   MatrixEnv? env,
   MatrixCi? ci,
-  bool dartFix = false,
   MatrixCommands commands = const MatrixCommands(),
 }) async {
   final run = _MatrixRun(
@@ -2799,7 +2796,7 @@ Future<int> runMatrix(
     appTests: appTests.tests,
     env: env,
     ci: ci,
-    dartFix: dartFix,
+    dartFix: selection.dartFix,
     // coverage:ignore-start
     // The defaults print to the terminal, create the apps with smf and
     // analyze them with Flutter, as the runs of the matrix in CI do; the

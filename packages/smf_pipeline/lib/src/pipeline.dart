@@ -423,8 +423,7 @@ extension CreatePlanning on CreatePipeline {
         explain: request.explain,
         strict: request.strict,
         canDoWithout: lenience.canDoWithout,
-        pubspec: validation.pubspec,
-        appName: context.appName,
+        app: (pubspec: validation.pubspec, name: context.appName),
         known: checked,
       );
       if (!request.explain && lenience.leaveOut(preflight.issues)) {

@@ -651,7 +651,10 @@ void main() {
           PlannedCheck(cli, _module),
         ],
         host.environment(),
-        pubspec: MergedPubspec(sdk: VersionConstraint.parse('^3.8.0')),
+        app: (
+          pubspec: MergedPubspec(sdk: VersionConstraint.parse('^3.8.0')),
+          name: 'my_app',
+        ),
       );
 
       expect(cli.installs, 0);

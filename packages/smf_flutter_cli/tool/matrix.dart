@@ -249,12 +249,12 @@ Future<void> main(List<String> given) async {
     appTests: await smfAppTests(),
     env: matrixEnv,
     ci: matrixCi,
-    dartFix: choice.dartFix,
     selection: MatrixSelection(
       only: rest.length > 1 ? rest.skip(1).toSet() : null,
       everyModule: everyModule,
       everyModuleApps: choice.selection,
       shard: choice.shard,
+      dartFix: choice.dartFix,
     ),
   );
   await Future.wait<void>([stdout.flush(), stderr.flush()]);
