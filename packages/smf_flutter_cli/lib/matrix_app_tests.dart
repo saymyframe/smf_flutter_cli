@@ -727,6 +727,10 @@ Future<MatrixAppTests> smfAppTests() async {
       // message in the foreground where the platform does not, gives each
       // tap once, and the next start has the same address.
       await pushRoleAppTest(),
+      // The address of the device that follows the session, in the apps
+      // with the push role and the auth role, whichever modules provide
+      // them, in each mode of the auth role.
+      await pushSessionAppTest(),
       // The purchases of the apps with the purchases role, whichever module
       // provides it: appPurchases over a scripted service and over the
       // service of the provider, the purchases of each user apart, and the
@@ -1813,6 +1817,32 @@ Future<MatrixAppTest> pushRoleAppTest({
         'integration_test/push_role/probe.dart',
         'probePush',
       ),
+    );
+
+/// The test of the address of the device with sign-in that the CLI keeps in
+/// its `app_tests/push_session`, for the apps with the push role and the
+/// auth role, whichever modules provide them, that [among] accepts, or all
+/// of them, in each mode of the auth role: a sign-out gives the device a new
+/// address, which a user who signs up after nobody keeps, a sign-in of
+/// another account over the one signed in gives it a new one again, with no
+/// address until it comes, and the next start keeps the address of the user
+/// of the device.
+///
+/// It is a test of the push role, whose template makes `appPush` follow the
+/// session of the app, and whose contract says what a reset of the address
+/// does. It uses the helpers of the test of the push role
+/// ([pushRoleAppTest]), which every such app among those that [among]
+/// accepts has, and so the values of that test. It has no probe for the
+/// start check: nobody can sign in on a device.
+Future<MatrixAppTest> pushSessionAppTest({
+  bool Function(MatrixApp app)? among,
+}) async =>
+    MatrixAppTest(
+      '${await appTestsDirectoryOf('smf_flutter_cli')}/push_session',
+      appliesTo: (app) =>
+          app.hook!.presentRoles.containsAll(const [pushRole, authRole]) &&
+          (among?.call(app) ?? true),
+      roles: {pushRole},
     );
 
 /// The values that the test of the revenuecat module gives the keys of the

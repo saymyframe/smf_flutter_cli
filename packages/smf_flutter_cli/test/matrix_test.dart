@@ -392,9 +392,10 @@ void main() {
       'with the DI container and without, which gets Firebase, the apps of '
       'Firebase Analytics with and without the DI container and the router, '
       'which get Firebase, the apps of PostHog with and without the DI '
-      'container and the router, which get the values of .env, the app of '
-      'Firebase Cloud Messaging, which gets '
-      'Firebase and the notifications with their preferences, the apps of '
+      'container and the router, which get the values of .env, the apps of '
+      'Firebase Cloud Messaging with Firebase Authentication and without it, '
+      'which get Firebase and the notifications with their preferences, the '
+      'apps of '
       'Firebase Authentication with and '
       'without the localization and the router, which get Firebase, the '
       'apps of Google sign-in and of Sign in with Apple with the '
@@ -548,6 +549,11 @@ void main() {
       'shared_preferences with di (shared_preferences, get_it, flutter_core)',
       'shared_preferences (shared_preferences, flutter_core)',
       'firebase_core (firebase_core, flutter_core)',
+      equals(
+        'firebase_messaging with auth (firebase_messaging, firebase_auth, '
+        'firebase_core, flutter_core, local_notifications, '
+        'shared_preferences)',
+      ),
       equals(
         'firebase_messaging (firebase_messaging, firebase_core, flutter_core, '
         'local_notifications, shared_preferences)',
