@@ -171,7 +171,7 @@ final class IoProcessRunner implements SmfProcessRunner {
   }) async {
     _interruption.throwIfInterrupted();
     _checkCommandLine(executable, arguments, runInShell: runInShell);
-    return _interruption.whileForwarding(() async {
+    final code = await _interruption.whileForwarding(() async {
       final process = await io.Process.start(
         executable,
         arguments,
@@ -180,8 +180,14 @@ final class IoProcessRunner implements SmfProcessRunner {
         runInShell: runInShell,
         mode: io.ProcessStartMode.inheritStdio,
       );
+      // Ctrl-C reaches the command through the terminal; SIGTERM, which no
+      // terminal passes on, and quitting at once reach it through this.
+      _interruption.track(process);
       return process.exitCode;
     });
+    // The interruption stopped the command, so the run stops too.
+    _interruption.throwIfInterrupted();
+    return code;
   }
 
   /// Throws a [io.ProcessException] if `cmd.exe` would read the command
