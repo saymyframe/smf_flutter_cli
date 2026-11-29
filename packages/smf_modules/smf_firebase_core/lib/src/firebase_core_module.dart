@@ -107,6 +107,7 @@ final class FirebaseCoreModule extends SmfModule {
           'flavor_ids': flavorIdsCode(identity),
           'platforms': identity.platforms.join(','),
           'hooks_directory': configuredHooksDirectory,
+          'minimum_xcodeproj': minimumXcodeprojVersion,
         },
       ),
       const PubspecContribution.hosted('firebase_core', '^4.15.0'),

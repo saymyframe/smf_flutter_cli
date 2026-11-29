@@ -79,7 +79,9 @@ flutter build appbundle --flavor ${release.name}
 flutter build ipa --flavor ${release.name}
 ```
 
-Code reads the flavor from `appFlavor` of `package:flutter/services.dart`. A service that knows your app by its id, such as a store or a push provider, knows each flavor as an app of its own, so you repeat a step of its setup for each flavor that needs it.''';
+Code reads the flavor from `appFlavor` of `package:flutter/services.dart`. A service that knows your app by its id, such as a store or a push provider, knows each flavor as an app of its own, so you repeat a step of its setup for each flavor that needs it.
+
+A new, renamed or removed flavor changes the native projects, and `default-flavor` names a flavor that stays. The section of a module that keeps something for each flavor, such as its options or a list of the flavors, tells what a new or renamed flavor changes there.''';
 }
 
 /// What a problem of the rule of the flavors says of the flavors of the role.

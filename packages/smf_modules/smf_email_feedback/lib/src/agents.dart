@@ -13,4 +13,5 @@ With `url_launcher`:
 - Build such a link with `Uri.encodeComponent`, never with `Uri(queryParameters: ...)`, which writes a space as `+`.
 - Never call `canLaunchUrl` first: Android 11 and later answer false without `<queries>` in the manifest, which the app does not have.
 - Where no mail app opens the mail, `showEmailFeedbackSheet()` of `$sheetFile` shows the address to copy.
+- The mail names the flavor of the build unless it is the one that `_releaseFlavor` of `$mailFile` names: a renamed flavor for a release goes there too.
 ''';

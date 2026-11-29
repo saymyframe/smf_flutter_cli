@@ -9,6 +9,7 @@ const agentNote = '''
 With `GitHub Actions`:
 
 - `${GithubActionsModule.workflowFile}` has the two jobs: `checks`, on each push, and `build`, which a developer starts for an environment.
+- The input `environment` of `workflow_dispatch` in `${GithubActionsModule.workflowFile}` lists the flavors of the app under `options`, with the default flavor as its `default`: a new or renamed flavor goes there too.
 - Never put `\${{ … }}` in a `run:` line, which would make a value a part of the script. Pass the value through `env:` of the step, and read it as a variable of the shell.
 - Each `uses:` line is pinned to a full commit, with its tag in a comment after it. To update an action, change the two together.
 ''';

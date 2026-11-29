@@ -58,7 +58,7 @@ The app is plain Flutter code that nothing regenerates. Change it by hand, unles
 - The root of the app is a `MaterialApp` of Flutter's own Material library, `package:flutter/material.dart`, and the screens are written for it. Flutter 3.50 deprecates that library, `package:flutter/cupertino.dart` and their localizations, `GlobalMaterialLocalizations` and `GlobalCupertinoLocalizations`, for `package:material_ui` and `package:cupertino_ui`, while the app also allows older Flutter. So each import of the two libraries, and each name of the two localizations, has `// ignore: deprecated_member_use` on the line above it: `flutter analyze` finds no issue on any Flutter that the app allows, and `dart fix` leaves the code as it is. Do the same in new code. Move no file to `package:material_ui` or `package:cupertino_ui`, also not through `dart fix`: their widgets find neither the theme nor the localizations of this root.
 - Put code that features share into `lib/core/<concern>/`, one directory for each concern. Put a feature, with its screens and their state, into `lib/features/<feature>/`.
 - The root of the app asks the system for the icons of the status bar that suit the theme, around every screen, with `StatusBarIcons` of `lib/core/app/status_bar_icons.dart`: dark icons on a light theme, light ones on a dark theme. A screen without an app bar needs no `AnnotatedRegion` for them. Add one only to a screen whose top has another brightness than the theme, such as a picture behind the status bar.
-- The app has the flavors `dev`, `staging` and `prod`. A `flutter` command without `--flavor` builds `dev`, in release mode too, so a build for a store takes `--flavor prod`. Code reads the flavor from `appFlavor` of `package:flutter/services.dart`. The app has one entry: add no `main_<flavor>.dart`.
+- The app has the flavors `dev`, `staging` and `prod`. A `flutter` command without `--flavor` builds `dev`, in release mode too, so a build for a store takes `--flavor prod`. Code reads the flavor from `appFlavor` of `package:flutter/services.dart`. The app has one entry: add no `main_<flavor>.dart`. A new, renamed or removed flavor changes the native projects and each file that a section of this guide names for a new or renamed flavor, and `default-flavor` in `pubspec.yaml` names a flavor that stays.
 
 After a change, run:
 
@@ -75,7 +75,7 @@ Format only `lib/` and `test/`: `dart format .` also formats what Flutter writes
 - Tests mirror `lib/`: the test of `lib/<path>.dart` is `test/<path>_test.dart`.
 - The app has only an Android and an iOS project, in `android/` and `ios/`.
 - The entitlements of the iOS app, such as Push Notifications or Sign in with Apple, are in `ios/Runner/Runner.entitlements`. Every build configuration of the Runner target signs with this file, even while it is empty. The Signing & Capabilities tab of Xcode edits the same file.
-- Each flavor is in `productFlavors` of `android/app/build.gradle.kts`, and on iOS in `ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme` and in the build configurations `Debug-<flavor>`, `Profile-<flavor>` and `Release-<flavor>` of `ios/Runner.xcodeproj/project.pbxproj`. Change both places together. A new setting of the Runner target goes into each of its twelve build configurations.
+- In the native projects, each flavor is in `productFlavors` of `android/app/build.gradle.kts`, and on iOS in `ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme` and in the build configurations `Debug-<flavor>`, `Profile-<flavor>` and `Release-<flavor>` of `ios/Runner.xcodeproj/project.pbxproj`. Change both places together. A new setting of the Runner target goes into each of its twelve build configurations.
 
 ## Router
 
@@ -140,6 +140,7 @@ With `firebase_auth`:
 ## Firebase
 
 - `bootstrap()` initializes Firebase with `firebaseOptionsOfFlavor` of `lib/firebase_options_of_flavor.dart`, by the flavor of the build. `lib/firebase_options_dev.dart`, `lib/firebase_options_staging.dart` and `lib/firebase_options_prod.dart` are placeholders until `tool/configure_firebase.dart` writes them, and a build of such a flavor stops at start-up with an `UnsupportedError`. Do not write them by hand.
+- A new or renamed flavor also goes into `_flavors` at the top of `tool/configure_firebase.dart`, with its ids and its Xcode build configurations, and into the `switch` of `lib/firebase_options_of_flavor.dart`, with the import of `lib/firebase_options_<flavor>.dart`, which only the script writes.
 - `tool/configure_firebase.dart` needs a Firebase account and a project: run it only when asked, with the command of the section Firebase of `README.md`. Do not run `flutterfire configure`, which writes one configuration that every flavor then shares.
 - A test that runs `main()` or `bootstrap()` starts Firebase with the options of the flavor of the test, `dev`, which needs a mock of its platform side. Prefer a test of a widget, which needs neither.
 
@@ -198,9 +199,11 @@ flutter build ipa --flavor prod
 
 Code reads the flavor from `appFlavor` of `package:flutter/services.dart`. A service that knows your app by its id, such as a store or a push provider, knows each flavor as an app of its own, so you repeat a step of its setup for each flavor that needs it.
 
+A new, renamed or removed flavor changes the native projects, and `default-flavor` names a flavor that stays. The section of a module that keeps something for each flavor, such as its options or a list of the flavors, tells what a new or renamed flavor changes there.
+
 ## Flavors in the native projects
 
-Each flavor is in two places, so change both when you rename, add or remove one:
+In the native projects, each flavor is in two places, so change both when you rename, add or remove one:
 
 - Android: `productFlavors` in `android/app/build.gradle.kts`, with its id suffix and its name on the device.
 - iOS: `ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme`, and the build configurations `Debug-<flavor>`, `Profile-<flavor>` and `Release-<flavor>` in each configuration list of `ios/Runner.xcodeproj/project.pbxproj`. The name of a flavor has no hyphen, since Flutter splits the name of a configuration on it.
@@ -231,11 +234,13 @@ dart tool/configure_firebase.dart staging --project=<id>
 
 Use this script rather than `flutterfire configure`, which writes one configuration that every flavor then shares: `ios/Runner/GoogleService-Info.plist` goes into the resources of every flavor, and `android/app/google-services.json` is what the Google services plugin takes for any variant without a file of its own. It registers the Android and iOS apps of the flavor in the project and writes its options, `android/app/src/<flavor>/google-services.json`, `firebase.json` and, on macOS, `ios/flavors/<flavor>/GoogleService-Info.plist`. Commit them. Elsewhere the script leaves the Xcode project and that file as they were, so run it again on a Mac for iOS. In a terminal you may leave `--project` out, and flutterfire then asks. Other arguments, such as `--account=<email>`, go to flutterfire. The ids of each flavor are at the top of the script: if you change them in the projects, change them there too.
 
+A new or renamed flavor also goes into `_flavors` at the top of `tool/configure_firebase.dart`, with its ids and its Xcode build configurations, and into the `switch` of `lib/firebase_options_of_flavor.dart`, with the import of its options, `lib/firebase_options_<flavor>.dart`, which the script writes when you configure the flavor.
+
 Once one flavor is configured, a build of a flavor that is not fails on Android, with `File google-services.json is missing`. On iOS it builds and stops at start-up, unless a build phase that flutterfire adds for a Firebase package fails the build there first.
 
 In Xcode, select the scheme of a flavor. It builds that flavor, whatever `ios/Flutter/Generated.xcconfig` says. The scheme `Runner` takes the flavor from that file, which has none after a fresh `flutter pub get`, so `appFlavor` is `null` there and `firebaseOptionsOfFlavor` throws an `UnsupportedError`. `flutter build ios --config-only --flavor <flavor>` gives the file a flavor.
 
-The script changes the Xcode project only on macOS, and adds a build phase that runs `flutterfire` from `~/.pub-cache/bin`. So every Mac that builds the app for iOS needs the FlutterFire CLI activated, flutterfire_cli 1.4.1 or a later 1.x; if `dart pub global list` shows one already, skip its activation above. flutterfire needs the [Firebase CLI](https://firebase.google.com/docs/cli).
+The script changes the Xcode project only on macOS, and adds a build phase that runs `flutterfire` from `~/.pub-cache/bin`. So every Mac that builds the app for iOS needs the FlutterFire CLI activated, flutterfire_cli 1.4.1 or a later 1.x; if `dart pub global list` shows one already, skip its activation above. flutterfire needs the [Firebase CLI](https://firebase.google.com/docs/cli). On macOS it also needs Ruby and its gem xcodeproj 1.23.0 or newer, with which it changes the Xcode project, and the script checks them before it runs flutterfire: install the gem with `gem install xcodeproj`, with a Ruby version manager or, for the Ruby of macOS, with sudo.
 
 ## Firebase Authentication
 
@@ -7463,6 +7468,8 @@ void main() {
 // each needs its entry in firebase.json, so on macOS this script runs it once
 // for each. Run it again at any time: it changes nothing but the ids of the
 // build phases that flutterfire added, or moves the flavor to another project.
+// flutterfire changes the Xcode project with Ruby and its gem xcodeproj, so
+// on macOS the script checks them first.
 //
 // Then it formats the options that flutterfire wrote, and runs each Dart file
 // of tool/firebase_configured by the order of their names, for what has to
@@ -7501,6 +7508,10 @@ const _platforms = 'android,ios';
 
 /// The directory of what has to follow every run of flutterfire.
 const _hooks = 'tool/firebase_configured';
+
+/// The lowest version of the Ruby gem xcodeproj that opens the Xcode project
+/// of the app, which has a Swift package.
+const _minimumXcodeproj = '1.23.0';
 
 /// What flutterfire_cli 1.4.1 takes with `--android-package-name`, as
 /// `validateAndroidPackageName` of its `lib/src/common/utils.dart` checks it.
@@ -7562,7 +7573,9 @@ Future<int> _configure(Directory app, List<String> arguments) async {
 
   // flutterfire changes the Xcode project only on macOS, so the runs differ
   // only there.
-  final configurations = Platform.isMacOS && ios != null
+  final xcode = Platform.isMacOS && ios != null;
+  if (xcode) await _checkXcodeproj(app);
+  final configurations = xcode
       ? ofFlavor.configurations
       : ofFlavor.configurations.take(1);
   for (final configuration in configurations) {
@@ -7710,6 +7723,62 @@ void _checkIds(String? android, String? ios) {
       'end of a part, and at most 63 characters in one): use another org.',
     );
   }
+}
+
+/// Stops when the Ruby that flutterfire runs, that of the PATH in [app], does
+/// not load the gem xcodeproj [_minimumXcodeproj] or newer. flutterfire opens
+/// the Xcode project with it for --ios-build-config, and fails with an error
+/// of Ruby without it.
+Future<void> _checkXcodeproj(Directory app) async {
+  const install =
+      'install it with "gem install xcodeproj", with a Ruby '
+      'version manager or, for the Ruby of macOS, with sudo';
+  final ProcessResult result;
+  try {
+    result = await Process.run('ruby', const [
+      '-e',
+      "require 'xcodeproj'; print Xcodeproj::VERSION",
+    ], workingDirectory: app.path);
+  } on ProcessException {
+    throw const _Stop(
+      'flutterfire configure changes the Xcode project with Ruby and its gem '
+      'xcodeproj $_minimumXcodeproj or newer: install Ruby, then the gem with '
+      '"gem install xcodeproj".',
+    );
+  }
+  if (result.exitCode != 0) {
+    throw const _Stop(
+      'flutterfire configure changes the Xcode project with the Ruby gem '
+      'xcodeproj $_minimumXcodeproj or newer: $install.',
+    );
+  }
+  final version = '${result.stdout}'.trim();
+  if (_isOlder(version, _minimumXcodeproj)) {
+    throw _Stop(
+      'The Ruby gem xcodeproj is $version. flutterfire configure needs '
+      '$_minimumXcodeproj or newer to open the Xcode project of the app, which '
+      'has a Swift package: $install.',
+    );
+  }
+}
+
+/// Whether [version] comes before [minimum] by its numbers. One that does not
+/// start with a number is left for flutterfire to judge.
+bool _isOlder(String version, String minimum) {
+  List<int> numbers(String text) => [
+    for (final part
+        in RegExp(r'^\d+(\.\d+)*').stringMatch(text)?.split('.') ??
+            const <String>[])
+      int.parse(part),
+  ];
+  final found = numbers(version);
+  final needed = numbers(minimum);
+  if (found.isEmpty) return false;
+  for (var index = 0; index < needed.length; index++) {
+    final part = index < found.length ? found[index] : 0;
+    if (part != needed[index]) return part < needed[index];
+  }
+  return false;
 }
 
 /// The project of the options of [flavor], which flutterfire wrote into
