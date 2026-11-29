@@ -1248,18 +1248,21 @@ $list
 /// user chose none. A tap opens a sheet over the main navigation of the
 /// app, with an option for the languages of the device and one for each
 /// language of the app, by its name in that language, or its code, with
-/// the chosen one selected and checked. A tap on an option closes the
-/// sheet: the app and the texts of the setting are in the language of the
-/// option, which is saved under [LocalizationRole.localeKey], and the
-/// option of the device removes what was saved. On a small phone with a
-/// large text size, the choice is below the title of the setting, and the
-/// sheet scrolls; the texts of the setting and of its sheet stay in their
-/// rows, in full, and keep their words whole, in each language and with
-/// each choice. A second file of the test starts the app on a device
-/// that prefers the last language of the app: the app and the setting
-/// follow the device, the setting names a choice of that same language
-/// that code makes, the next start restores the language that was saved,
-/// and the sheet has no option but those of the app and of the device.
+/// the chosen one selected and checked. The semantics of the app mark the
+/// whole name of each language, in the sheet and in the row, with that
+/// language, and nothing marks the option of the device with a language
+/// other than that of the app. A tap on an option closes the sheet: the app
+/// and the texts of the setting are in the language of the option, which
+/// is saved under [LocalizationRole.localeKey], and the option of the
+/// device removes what was saved. On a small phone with a large text size,
+/// the choice is below the title of the setting, and the sheet scrolls; the
+/// texts of the setting and of its sheet stay in their rows, in full, and
+/// keep their words whole, in each language and with each choice. A second
+/// file of the test starts the app on a device that prefers the last
+/// language of the app: the app and the setting follow the device, the
+/// setting names a choice of that same language that code makes, the next
+/// start restores the language that was saved, and the sheet has no option
+/// but those of the app and of the device.
 ///
 /// The test knows only the two roles. The matrix writes the widget of the
 /// entry for it into [languageSettingFile], from the entries of the

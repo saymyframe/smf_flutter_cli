@@ -6,11 +6,15 @@
 // while the user chose none. A tap opens a sheet over the main navigation
 // of the app, with an option for the languages of the device and one for
 // each language of the app, by its name in that language, or its code, with
-// the chosen one selected and checked. A tap on an option closes the sheet:
-// the app and the texts of the setting are in the language of the option,
-// which is saved under the key of the role, and the option of the device
-// removes what was saved. On a small phone with a large text size, the
-// choice is below the title of the setting, and the sheet scrolls. There
+// the chosen one selected and checked. The semantics of the app mark each
+// such name, in the sheet and in the row, with its language, so that a
+// screen reader reads it in that language whatever language the app is in,
+// and nothing marks the option of the device with a language other than
+// that of the app. A tap on an option closes the sheet: the app and the
+// texts of the setting are in the language of the option, which is saved
+// under the key of the role, and the option of the device removes what was
+// saved. On a small phone with a large text size, the choice is below the
+// title of the setting, and the sheet scrolls. There
 // the texts of the setting keep their words whole and stay in its row, in
 // full, in each language of the app and with each choice, and so do the
 // title and the options of the sheet: each is as large as the text size
@@ -79,6 +83,22 @@ void main() {
         final row = tester.getRect(option(label));
         final center = tester.getCenter(check).dy;
         return row.top <= center && center <= row.bottom;
+      }
+
+      // The language with which the semantics of the app mark the whole of
+      // [name] where [finder] shows it, or null. A screen reader reads a
+      // text in the language of the app unless something marks it with
+      // another one.
+      Locale? markedLanguage(Finder finder, String name) {
+        final label =
+            tester.getSemantics(finder).getSemanticsData().attributedLabel;
+        for (final attribute in label.attributes) {
+          if (attribute is LocaleStringAttribute &&
+              attribute.range.textInside(label.string) == name) {
+            return attribute.locale;
+          }
+        }
+        return null;
       }
 
       expect(
@@ -156,6 +176,30 @@ void main() {
               'its name in that language, or its code.',
         );
       }
+      for (final locale in appLocales) {
+        final name = languageLabels[locale.languageCode]!;
+        expect(
+          markedLanguage(option(name), name),
+          locale,
+          reason: 'The sheet marks the name of each language with that '
+              'language, so that a screen reader reads it in that language '
+              'whatever language the app is in: $name.',
+        );
+      }
+      expect(
+        [
+          for (final attribute in tester
+              .getSemantics(option(deviceOptions[device]!))
+              .getSemanticsData()
+              .attributedLabel
+              .attributes)
+            if (attribute is LocaleStringAttribute)
+              attribute.locale.languageCode,
+        ],
+        everyElement(device),
+        reason: 'The option of the languages of the device is in the '
+            'language of the app, and nothing marks it with another one.',
+      );
       expect(
         tester.getSemantics(option(deviceOptions[device]!)),
         isSemantics(isSelected: true),
@@ -200,6 +244,12 @@ void main() {
         findsOneWidget,
         reason: 'The setting shows the language that the user chose, by its '
             'name in that language, or its code.',
+      );
+      expect(
+        markedLanguage(inSetting(languageLabels[code]!), languageLabels[code]!),
+        chosen,
+        reason: 'The setting marks the name of the chosen language with that '
+            'language too.',
       );
       expect(
         inSetting(settingTitles[code]!),
