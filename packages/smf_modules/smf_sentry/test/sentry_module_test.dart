@@ -112,6 +112,20 @@ List<T> _nodesIn<T extends AstNode>(AstNode node) {
   return nodes.found;
 }
 
+/// The assignments in [node], as `<name> = <value>`. The test prints the
+/// property of a cascade section itself, without its `..`: analyzer 14.5,
+/// which pub resolves for a Dart SDK below 3.13, prints the section without
+/// it, and analyzer 14.7 prints it with it.
+List<String> _assignmentsIn(AstNode node) => [
+      for (final assignment in _nodesIn<AssignmentExpression>(node))
+        switch (assignment.leftHandSide) {
+          PropertyAccess(isCascaded: true, :final propertyName) =>
+            '$propertyName ${assignment.operator} '
+                '${assignment.rightHandSide}',
+          _ => '$assignment',
+        },
+    ];
+
 /// The types of the mechanisms that [node] creates, as written. A unit that
 /// is parsed and not resolved has the call of a constructor without `new` as
 /// an invocation of a method.
@@ -385,12 +399,7 @@ void main() {
       final init = _nodesIn<MethodInvocation>(start).firstWhere(
         (call) => '${call.target}.${call.methodName}' == 'SentryFlutter.init',
       );
-      final assignments = [
-        for (final assignment in _nodesIn<AssignmentExpression>(init))
-          '$assignment',
-      ];
-
-      expect(assignments, [
+      expect(_assignmentsIn(init), [
         'started = options',
         'dsn = dsn',
         "environment = appFlavor ?? 'dev'",
