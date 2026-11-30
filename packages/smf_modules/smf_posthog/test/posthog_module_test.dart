@@ -177,6 +177,20 @@ List<T> _nodesIn<T extends AstNode>(AstNode node) {
   return nodes.found;
 }
 
+/// The assignments in [node], as `<name> = <value>`. The test prints the
+/// property of a cascade section itself, without its `..`: analyzer 14.5,
+/// which pub resolves for a Dart SDK below 3.13, prints the section without
+/// it, and analyzer 14.7 prints it with it.
+List<String> _assignmentsIn(AstNode node) => [
+      for (final assignment in _nodesIn<AssignmentExpression>(node))
+        switch (assignment.leftHandSide) {
+          PropertyAccess(isCascaded: true, :final propertyName) =>
+            '$propertyName ${assignment.operator} '
+                '${assignment.rightHandSide}',
+          _ => '$assignment',
+        },
+    ];
+
 /// The calls of PostHog in [node], as written: `Posthog().<method>`.
 List<String> _postHogCallsIn(AstNode node) => [
       for (final call in _nodesIn<MethodInvocation>(node))
@@ -585,12 +599,7 @@ void main() {
         'PostHogConfig(token)',
       );
       expect(
-        [
-          for (final assignment in _nodesIn<AssignmentExpression>(
-            config.initializer!,
-          ))
-            '$assignment',
-        ],
+        _assignmentsIn(config.initializer!),
         [
           'optOut = !analyticsCollectedFromFirstStart',
           'personProfiles = PostHogPersonProfiles.identifiedOnly',
