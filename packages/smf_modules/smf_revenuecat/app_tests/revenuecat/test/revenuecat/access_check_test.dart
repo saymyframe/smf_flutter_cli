@@ -8,10 +8,13 @@
 // once appPurchases shows that access, and `failed: ` and the problem when
 // it shows access that ends at another time or renews, none in time, or
 // access before the check asked for it, which then asks for nothing, as it
-// does when RevenueCat is not configured. Neither the request nor the
-// verdict has the key of RevenueCat. Here the test answers, with a grant of
-// the backend of the mocks of RevenueCat, which reaches the app once the
-// check reads the customer info anew.
+// does when RevenueCat is not configured or gives no customer info in the
+// time of the check. It asks once RevenueCat gives the customer info, also
+// after a read that RevenueCat fails or answers late, as on a device of CI
+// whose network comes up after the start of the app. Neither the request
+// nor the verdict has the key of RevenueCat. Here the test answers, with a
+// grant of the backend of the mocks of RevenueCat, which reaches the app
+// once the check reads the customer info anew.
 //
 // It has a file of its own, since the probe starts the check once in a run
 // of the app, and the start-up of the app runs once in a test file. The
@@ -20,6 +23,7 @@
 // each test file (flutter_test_config.dart), and a device of its own of the
 // mocks of RevenueCat. The temporary directory of the app is one of the
 // test.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -311,6 +315,153 @@ void main() {
       );
       expect(requestBefore, isNull);
       expect(report().readAsStringSync().trim(), before);
+    },
+    timeout: timeout,
+  );
+
+  testWidgets(
+    'the check asks once RevenueCat gives the customer info, also after a '
+    'read that RevenueCat fails and one that it answers only after a while, '
+    'as on a device of CI whose network comes up after the start of the app',
+    (tester) async {
+      await startUp(tester);
+      const interval = Duration(milliseconds: 50);
+      await startWithNewUser(tester, 'throwaway');
+
+      /// The verdict of the check for a user that no logIn named, and what
+      /// the check printed. Right before the check starts, [first] scripts
+      /// the first read of the customer info, once the purchases of the app
+      /// read theirs; [meanwhile] runs once the check started. The test
+      /// grants the access that the check asks for.
+      Future<(String, List<String>)> checked(
+        String user, {
+        required void Function() first,
+        Future<void> Function()? meanwhile,
+      }) async {
+        await startWithNewUser(tester, user);
+        late String verdict;
+        final printed = await checking(tester, () async {
+          if (request().existsSync()) request().deleteSync();
+          first();
+          final check = checkAccess(
+            directory: temporary,
+            wait: const Duration(seconds: 5),
+            interval: interval,
+          );
+          await meanwhile?.call();
+          // A check that asks for nothing tells why in its verdict.
+          if (await written(request()) case final requested?) {
+            final asked = jsonDecode(requested) as Map;
+            revenueCat.grant(
+              asked['appUserId']! as String,
+              until: DateTime.fromMillisecondsSinceEpoch(
+                asked['expiresAt']! as int,
+                isUtc: true,
+              ),
+            );
+          }
+          verdict = await check;
+        });
+        return (verdict, printed);
+      }
+
+      // An Android emulator of CI that resolves no host yet: RevenueCat
+      // fails the read at once.
+      final (afterFailure, printedAfterFailure) = await checked(
+        'failed first',
+        first: () => revenueCat.failNext(
+          'getCustomerInfo',
+          '10',
+          message: 'Error performing request.',
+          underlying: 'Unable to resolve host "api.revenuecat.com": No '
+              'address associated with hostname',
+        ),
+      );
+      // An iOS simulator of CI whose network is not up yet: RevenueCat
+      // answers the read once it is, here after 11 seconds, longer than the
+      // 10 seconds of a read of the probe.
+      late Completer<void> held;
+      final (afterLateAnswer, _) = await checked(
+        'answered late',
+        first: () => held = revenueCat.holdNext('getCustomerInfo'),
+        meanwhile: () async {
+          await Future<void>.delayed(const Duration(seconds: 11));
+          held.complete();
+        },
+      );
+
+      expect(
+        afterFailure,
+        'passed',
+        reason: 'The check reads the customer info again after a read that '
+            'RevenueCat fails, and asks once it has it.',
+      );
+      expect(
+        printedAfterFailure,
+        contains(
+          'The check of the access read no customer info, since it failed '
+          'the last read with 10 Error performing request. (Unable to resolve '
+          'host "api.revenuecat.com": No address associated with hostname). '
+          'It reads it again in 50 ms.',
+        ),
+      );
+      expect(
+        afterLateAnswer,
+        'passed',
+        reason: 'The check waits for a read that RevenueCat answers late, and '
+            'asks once it has the customer info.',
+      );
+    },
+    timeout: timeout,
+  );
+
+  testWidgets(
+    'the check asks for nothing when RevenueCat gives no customer info in its '
+    'time, and tells what RevenueCat answered last',
+    (tester) async {
+      await startUp(tester);
+      await startWithNewUser(tester, 'throwaway');
+      await startWithNewUser(tester, 'no info');
+      late String unanswered;
+      late String failed;
+
+      await checking(tester, () async {
+        final held = revenueCat.holdNext('getCustomerInfo');
+        unanswered = await checkAccess(
+          directory: temporary,
+          answerWait: const Duration(milliseconds: 300),
+        );
+        // The read that RevenueCat left unanswered ends before the next
+        // read, which RevenueCat fails.
+        held.complete();
+        await Future<void>.delayed(Duration.zero);
+        // The time of the check ends before it would read again.
+        revenueCat.failNext(
+          'getCustomerInfo',
+          '10',
+          message: 'Error performing request.',
+        );
+        failed = await checkAccess(
+          directory: temporary,
+          answerWait: const Duration(milliseconds: 40),
+          interval: const Duration(milliseconds: 50),
+        );
+      });
+
+      expect(
+        unanswered,
+        'failed: RevenueCat gave no customer info in the 300 ms that the '
+        'check waits for it, so it asked for no access: it left the last read '
+        'unanswered',
+      );
+      expect(
+        failed,
+        'failed: RevenueCat gave no customer info in the 40 ms that the check '
+        'waits for it, so it asked for no access: it failed the last read '
+        'with 10 Error performing request.',
+      );
+      expect(request().existsSync(), isFalse);
+      expect(report().readAsStringSync().trim(), failed);
     },
     timeout: timeout,
   );
