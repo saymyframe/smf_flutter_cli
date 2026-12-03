@@ -2,12 +2,15 @@
 // module: the probe of the module, which the start check runs on a device,
 // finds no problem after the start-up of the app, with the key of the tests,
 // nor for a user with premium access, nor for a grant of the backend that
-// reaches the app while the probe reads it. It reports an access of the app
-// that RevenueCat does not give, plans that differ from the packages of the
-// current offering, a configured RevenueCat in an app without a key, and
-// purchases that are not those of RevenueCat. The test asks problemsOf,
-// whose problems the probe returns, since the probe also starts the check of
-// the access once in a run of the app, which access_check_test.dart checks.
+// reaches the app while the probe reads it, nor when RevenueCat fails the
+// read of the customer info or leaves it unanswered, as on a device whose
+// network is not up yet. It reports an access of the app that RevenueCat
+// does not give, also while RevenueCat leaves the read unanswered, plans
+// that differ from the packages of the current offering, a configured
+// RevenueCat in an app without a key, and purchases that are not those of
+// RevenueCat. The test asks problemsOf, whose problems the probe returns,
+// since the probe also starts the check of the access once in a run of the
+// app, which access_check_test.dart checks.
 //
 // The start-up of the app runs first, as on a device, with the mocks of the
 // platform side of every module of the app, which the matrix sets up before
@@ -153,6 +156,78 @@ void main() {
             'RevenueCat renews every P1Y.',
         r'The plan $rc_lifetime of the app costs $1.00, but its package in '
             r'RevenueCat costs $99.99.',
+      ]);
+    },
+    timeout: timeout,
+  );
+
+  testWidgets(
+    'finds no problem when RevenueCat gives no customer info, as on a device '
+    'of CI whose network is not up yet, whether it fails the read or leaves '
+    'it unanswered, and reports the premium access that the app shows then',
+    (tester) async {
+      await startUp(tester);
+      late List<String> failed;
+      late List<String> unanswered;
+      late List<String> withOtherAccess;
+
+      // A user without purchases, whatever the tests before bought.
+      for (final user in [freshUser('throwaway'), freshUser('offline')]) {
+        await inRealTime(
+          tester,
+          'starting the purchases',
+          () =>
+              appPurchases.start(createPurchasesService(), userId: () => user),
+        );
+      }
+      await inRealTime(tester, 'the probe', () async {
+        // An Android emulator of CI that resolves no host yet: RevenueCat
+        // fails the read at once.
+        final service = createPurchasesService();
+        revenueCat.failNext(
+          'getCustomerInfo',
+          '10',
+          message: 'Error performing request.',
+          underlying: 'Unable to resolve host "api.revenuecat.com": No '
+              'address associated with hostname',
+        );
+        failed = await problemsOf(service);
+        // An iOS simulator of CI whose network is not up yet: RevenueCat
+        // leaves the read unanswered until it is, longer than the 10
+        // seconds that the probe waits for a read.
+        final held = revenueCat.holdNext('getCustomerInfo');
+        unanswered = await problemsOf(service);
+        held.complete();
+      });
+      await inRealTime(tester, 'another service and the probe', () async {
+        await appPurchases.start(
+          _OtherPurchases(premium: true),
+          userId: () => 'a user',
+        );
+        final held = revenueCat.holdNext('getCustomerInfo');
+        withOtherAccess = await problemsOf(
+          createPurchasesService(),
+          wait: const Duration(milliseconds: 200),
+        );
+        held.complete();
+      });
+
+      expect(
+        failed,
+        isEmpty,
+        reason: 'A read that RevenueCat fails leaves the app nothing to show, '
+            'no premium access and no plans.',
+      );
+      expect(
+        unanswered,
+        isEmpty,
+        reason: 'A read that RevenueCat leaves unanswered leaves the app '
+            'nothing to show either, and the probe reads no plans then, '
+            'which RevenueCat would leave unanswered too.',
+      );
+      expect(withOtherAccess, [
+        'The app shows premium access, but RevenueCat gives no customer info: '
+            'it does not answer the read in 200 ms.',
       ]);
     },
     timeout: timeout,

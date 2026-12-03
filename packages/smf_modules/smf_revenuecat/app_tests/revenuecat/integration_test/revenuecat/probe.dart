@@ -12,8 +12,12 @@
 // identifies is the user of the app, as appPurchases.plans() does. An
 // app without a key, as on a device of CI with an empty .env, has
 // RevenueCat not configured, which is no problem. A read that RevenueCat
-// fails, as without a network, leaves the app nothing to show: the app
-// then shows no premium access and no plans either.
+// fails, as without a network, or does not answer in time leaves the app
+// nothing to show: the app then shows no premium access and no plans
+// either, and the probe compares nothing more. A device of CI sometimes has
+// no network for a while after the start of the app: an Android emulator
+// then resolves no host, and RevenueCat fails the read at once, while an
+// iOS simulator leaves the read unanswered until the network is there.
 //
 // The probe also starts a check that outlives it and the start check, once
 // in a run of the app: whether premium access that a server grants the user
@@ -28,9 +32,12 @@
 // revenuecat, a test of the module that grants the entitlement with the
 // REST API v2 of RevenueCat, and then waits for the verdict that the check
 // writes into smf_start_report_revenuecat there: `passed`, or `failed: `
-// and the problem. The check reads the customer info anew every few
-// seconds, past the cache of the SDK, until the app shows that access. It
-// writes its verdict without a request when RevenueCat is not configured,
+// and the problem. Before it asks, it reads the customer info until
+// RevenueCat gives it, for at most two minutes, so that a device whose
+// network comes late still asks; after it asked, it reads the customer info
+// anew every few seconds, past the cache of the SDK, until the app shows
+// that access. It writes its verdict without a request when RevenueCat
+// gives no customer info in that time, when RevenueCat is not configured,
 // as in a release build, which never takes the key of the Test Store, or
 // when the app shows premium access already. Each file is written next to
 // its place and renamed, so that it is there only whole. Neither file has
@@ -63,6 +70,13 @@ const String exchangeName = 'revenuecat';
 /// its own, so nothing has to take it back once the check is done.
 const Duration grantDuration = Duration(hours: 1);
 
+/// How long the check reads the customer info until RevenueCat gives it,
+/// before it asks for access: the network of a device of CI may come up only
+/// a while after the start of the app. Shorter than start_app.sh waits for
+/// the request once the start check passed, 150 s, so that the check tells
+/// why it asked for nothing.
+const Duration answerTimeout = Duration(minutes: 2);
+
 /// How long the check waits for the access once it asked for it: longer
 /// than start_app.sh waits for the answer and the verdict, so that the
 /// script tells what it waited for when nothing comes.
@@ -90,12 +104,16 @@ Future<List<String>> probeRevenueCat(Future<void> Function() settle) {
 }
 
 /// What is wrong with the purchases of the app on RevenueCat with
-/// [service], the service of purchases that the app started with.
-Future<List<String>> problemsOf(PurchasesService service) async {
+/// [service], the service of purchases that the app started with. Each read
+/// waits at most [wait].
+Future<List<String>> problemsOf(
+  PurchasesService service, {
+  Duration wait = _wait,
+}) async {
   if (service is! RevenueCatPurchasesService) {
     return ['The purchases of the app are not those of RevenueCat.'];
   }
-  final configured = await Purchases.isConfigured.timeout(_wait);
+  final configured = await Purchases.isConfigured.timeout(wait);
   if (service.key.value == null) {
     return [
       if (configured)
@@ -103,29 +121,45 @@ Future<List<String>> problemsOf(PurchasesService service) async {
             '${service.key.hint}',
     ];
   }
-  if (!await service.configured.timeout(_wait) || !configured) {
+  if (!await service.configured.timeout(wait) || !configured) {
     return [
       'The app has the key ${service.key.name}, but RevenueCat is not '
           'configured.',
     ];
   }
-  return [...await _accessProblems(), ...await _planProblems()];
+  final CustomerInfo info;
+  try {
+    info = await Purchases.getCustomerInfo().timeout(wait);
+  } on PlatformException catch (error) {
+    return _withoutInfo('it fails the read with ${_failureOf(error)}');
+  } on TimeoutException {
+    return _withoutInfo('it does not answer the read in ${_timeOf(wait)}');
+  }
+  return [...await _accessProblems(info), ...await _planProblems(wait)];
+}
+
+/// What is wrong when RevenueCat gives no customer info, for the reason
+/// [why]: the app has nothing of RevenueCat to show then, no premium access
+/// and no plans, and the probe nothing to compare them with. RevenueCat
+/// fails the read, or leaves it unanswered, as on a device whose network is
+/// not up yet, and a read of the offerings would fare no better.
+List<String> _withoutInfo(String why) {
+  debugPrint(
+    'The probe of revenuecat compares nothing: RevenueCat gives no customer '
+    'info, $why.',
+  );
+  return [
+    if (appPurchases.value is PremiumAccess)
+      'The app shows premium access, but RevenueCat gives no customer info: '
+          '$why.',
+  ];
 }
 
 /// Whether the access of the app is premium exactly when the entitlement
-/// premium of RevenueCat is active.
-Future<List<String>> _accessProblems() async {
-  final bool active;
-  try {
-    final info = await Purchases.getCustomerInfo().timeout(_wait);
-    active = info.entitlements.active.containsKey(_premium);
-  } on PlatformException catch (error) {
-    return [
-      if (appPurchases.value is PremiumAccess)
-        'The app shows premium access, but RevenueCat fails to give the '
-            'customer info: ${error.code} ${error.message}',
-    ];
-  }
+/// premium of RevenueCat is active in [info], the customer info that the
+/// probe read.
+Future<List<String>> _accessProblems(CustomerInfo info) async {
+  final active = info.entitlements.active.containsKey(_premium);
   // The access of the app once RevenueCat has told it of the info that it
   // read, as a read that fetched the info does, also of an access that came
   // while the probe waited for the read.
@@ -140,18 +174,18 @@ Future<List<String>> _accessProblems() async {
 
 /// Whether the plans of the app are the packages of the current offering
 /// of RevenueCat, in its order, each with the price of its package and a
-/// period exactly when its product renews.
-Future<List<String>> _planProblems() async {
+/// period exactly when its product renews. Each read waits at most [wait].
+Future<List<String>> _planProblems(Duration wait) async {
   List<Package> packages;
   try {
-    final offerings = await Purchases.getOfferings().timeout(_wait);
+    final offerings = await Purchases.getOfferings().timeout(wait);
     packages = offerings.current?.availablePackages ?? const [];
   } on PlatformException {
     packages = const [];
   }
   List<Plan> plans;
   try {
-    plans = await appPurchases.plans().timeout(_wait);
+    plans = await appPurchases.plans().timeout(wait);
   } on PurchasesFailure {
     plans = const [];
   }
@@ -195,12 +229,19 @@ List<String> _differencesOf(Plan plan, StoreProduct product) {
 /// at most [wait]. Then writes its verdict there, `passed` or `failed: ` and
 /// the problem, prints it and returns it.
 ///
-/// It asks for nothing when RevenueCat is not configured, as in a build
-/// without a key or in a release build, which takes the key of the Test
-/// Store in no build but a debug one, nor when the app shows premium access
-/// already, which the user of a new install does not have: the verdict then
-/// tells why. The [service] is that of the app, and the [directory] the
-/// temporary directory of the app, unless a test gives another.
+/// RevenueCat knows the customer once it gave the customer info, which the
+/// check reads until it does, for at most [answerWait]: it reads again
+/// [interval] after a read that RevenueCat fails, and waits for a read that
+/// RevenueCat leaves unanswered, as on a device of CI whose network comes up
+/// only a while after the start of the app.
+///
+/// It asks for nothing when RevenueCat gives no customer info in that time,
+/// when RevenueCat is not configured, as in a build without a key or in a
+/// release build, which takes the key of the Test Store in no build but a
+/// debug one, nor when the app shows premium access already, which the user
+/// of a new install does not have: the verdict then tells why. The [service]
+/// is that of the app, and the [directory] the temporary directory of the
+/// app, unless a test gives another.
 ///
 /// The check of a [release] build, whose files the script of CI cannot read,
 /// prints its verdict only once it asked for access. So the start of a
@@ -209,6 +250,7 @@ List<String> _differencesOf(Plan plan, StoreProduct product) {
 Future<String> checkAccess({
   PurchasesService? service,
   Directory? directory,
+  Duration answerWait = answerTimeout,
   Duration wait = accessTimeout,
   Duration interval = readInterval,
   bool release = kReleaseMode,
@@ -220,7 +262,7 @@ Future<String> checkAccess({
     final problem = await _problemOfAccess(
       service ?? createPurchasesService(),
       files,
-      wait,
+      (answer: answerWait, access: wait),
       interval,
     );
     verdict = problem == null ? 'passed' : 'failed: $problem';
@@ -239,11 +281,13 @@ Future<String> checkAccess({
 }
 
 /// What is wrong with the access that the check asks for in [directory]
-/// through [service], or `null` if it reached the app as asked for.
+/// through [service], or `null` if it reached the app as asked for, once
+/// RevenueCat gave the customer info within the `answer` of [waits] and the
+/// app showed the access within its `access`.
 Future<String?> _problemOfAccess(
   PurchasesService service,
   Directory directory,
-  Duration wait,
+  ({Duration answer, Duration access}) waits,
   Duration interval,
 ) async {
   if (service is! RevenueCatPurchasesService) {
@@ -262,7 +306,10 @@ Future<String?> _problemOfAccess(
   }
   // RevenueCat knows the customer once it gave the customer info, so the
   // server finds the customer that it grants the access to.
-  await Purchases.getCustomerInfo().timeout(_wait);
+  if (await _noCustomerInfo(waits.answer, interval) case final why?) {
+    return 'RevenueCat gave no customer info in the ${_timeOf(waits.answer)} '
+        'that the check waits for it, so it asked for no access: $why';
+  }
   if (appPurchases.value case final PremiumAccess access) {
     return 'the app shows premium access (${_described(access)}) before the '
         'check asked for any, which the user of a new install does not have';
@@ -286,7 +333,7 @@ Future<String?> _problemOfAccess(
     '${asked.toIso8601String()}, in the state '
     '${WidgetsBinding.instance.lifecycleState} of the app, and waits for it.',
   );
-  final until = DateTime.now().add(wait);
+  final until = DateTime.now().add(waits.access);
   String? other;
   while (true) {
     if (appPurchases.value case final PremiumAccess access) {
@@ -307,9 +354,52 @@ Future<String?> _problemOfAccess(
     }
   }
   return other ??
-      'the app shows no premium access ${_timeOf(wait)} after the check '
-          'asked for it, in the state '
+      'the app shows no premium access ${_timeOf(waits.access)} after the '
+          'check asked for it, in the state '
           '${WidgetsBinding.instance.lifecycleState} of the app';
+}
+
+/// Reads the customer info until RevenueCat gives it, for at most [wait],
+/// and returns `null` once it did, or else what RevenueCat answered last. A
+/// read that RevenueCat fails, as on an Android emulator that resolves no
+/// host yet, is read again [interval] later. A read that RevenueCat leaves
+/// unanswered, as on an iOS simulator whose network is not up yet, is waited
+/// for, since RevenueCat answers it once the network is there.
+Future<String?> _noCustomerInfo(Duration wait, Duration interval) async {
+  final until = DateTime.now().add(wait);
+  var why = 'the check read it not once';
+  for (var left = wait;
+      left > Duration.zero;
+      left = until.difference(DateTime.now())) {
+    try {
+      await Purchases.getCustomerInfo().timeout(left);
+      return null;
+    } on TimeoutException {
+      return 'it left the last read unanswered';
+    } on PlatformException catch (error) {
+      why = 'it failed the last read with ${_failureOf(error)}';
+    }
+    if (until.difference(DateTime.now()) <= interval) break;
+    debugPrint(
+      'The check of the access read no customer info, since $why. It reads '
+      'it again in ${_timeOf(interval)}.',
+    );
+    await Future<void>.delayed(interval);
+  }
+  return why;
+}
+
+/// What RevenueCat failed a read with: the code, the message and the
+/// message of the error below it, such as a host that the device could not
+/// resolve.
+String _failureOf(PlatformException error) {
+  var failure = error.code;
+  if (error.message case final message?) failure += ' $message';
+  final details = error.details;
+  if (details is Map && details['underlyingErrorMessage'] is String) {
+    failure += ' (${details['underlyingErrorMessage']})';
+  }
+  return failure;
 }
 
 /// What differs between [access], the premium access of the app, and the

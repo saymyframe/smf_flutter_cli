@@ -5,8 +5,9 @@
 // user who buys a plan has premium access as the plan gives it, the
 // listeners hear of it once, and a restore gives the access. The purchases
 // of each user stay apart. And the probe of the role, which the start check
-// runs on a device, finds no problem, and reports an access of the app that
-// the service of the provider does not give.
+// runs on a device, finds no problem, also with a service that gives no
+// access in time, and reports an access of the app that the service of the
+// provider does not give.
 //
 // It knows only the role. The start-up of the app runs first, as on a
 // device, since it starts the purchases, with the mocks of the platform side
@@ -122,6 +123,57 @@ void main() {
         (describe(premiumOfTests), 1),
         reason: 'The probe reports an access of the app that is not the one '
             'that the service of the provider gives for the user of the app.',
+      );
+    },
+    timeout: timeout,
+  );
+
+  testWidgets(
+    'the probe of the role finds no problem with a service that gives no '
+    'access in time, as one that waits for the network of the device, and '
+    'reports the premium access that the app shows then',
+    (tester) async {
+      await startUp(tester);
+      // A service of the test that holds the access back, as RevenueCat on
+      // an iOS simulator of CI whose network is not up yet: the start check
+      // gives its probes 60 seconds in all, so the probe waits for it only a
+      // while.
+      final silent = ScriptedPurchases();
+      const wait = Duration(milliseconds: 200);
+      Future<List<String>> probed() async {
+        late List<String> problems;
+        await inRealTime(tester, 'the probe', () async {
+          final held = silent.hold('access');
+          problems = await problemsOfPurchases(silent, wait: wait);
+          held.complete();
+        });
+        return problems;
+      }
+
+      await startAs(tester, ScriptedPurchases(), null);
+      final withoutPremium = await probed();
+      await startAs(
+        tester,
+        ScriptedPurchases()..accessOf[null] = premiumOfTests,
+        null,
+      );
+      final withPremium = await probed();
+
+      expect(
+        withoutPremium,
+        isEmpty,
+        reason: 'A service that gives no access in time is no problem while '
+            'the app shows no premium access, as one that fails for the '
+            'network.',
+      );
+      expect(
+        withPremium,
+        [
+          'The app shows premium access, but the service of the provider '
+              'gives no access within 200 ms.',
+        ],
+        reason: 'The probe reports the premium access that the app shows '
+            'while the service gives no access.',
       );
     },
     timeout: timeout,
