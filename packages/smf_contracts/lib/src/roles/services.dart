@@ -361,6 +361,64 @@ List<SmfIssue> _checkControllerStart<D extends Object>(
       ],
     ];
 
+/// The code of the controller of a role that tells whether the user is in
+/// the flow of a guard of the routes in the app of [input]: in an app with
+/// guards, a gate that does not allow, or a screen on top that is in the
+/// flow of a guard, which the listener of the screen notes; and never in an
+/// app without guards, a router included.
+///
+/// In an app with guards the code is a [Fragment], with the listener of the
+/// screen [listener], which the template of the role gives the router, and
+/// otherwise a string of code without imports. The listener notes the route
+/// of the screen, so that the app [purpose] in the flow of a guard, such as
+/// `asks for no review`, and then runs [then], a statement of the role, if
+/// any. A listener only takes note of a screen, since the router may call
+/// it while the app builds, so [then] changes nothing that a widget follows.
+Object _guardFlowsOf(
+  RoleHookInput<Object> input, {
+  required String listener,
+  required String purpose,
+  String? then,
+}) {
+  final guarded =
+      input.has(routerRole) && routerRole.facadeOf(input).guards.isNotEmpty;
+  if (!guarded) {
+    return '''
+/// Whether the user is in the flow of a guard of the routes: never, since
+/// the app has no guards.
+bool _inAGuardFlow() => false;''';
+  }
+  final body = then == null
+      ? '(String? route, String location) => _screen = route;'
+      : '(String? route, String location) {\n'
+          '  _screen = route;\n'
+          '  $then\n'
+          '}';
+  return Fragment(
+    '''
+/// The full name of the route of the screen that the user sees, as the
+/// router last told [$listener], or `null` before the first screen
+/// and for a screen that is no route of a module.
+String? _screen;
+
+/// A listener of the screen that the user sees, which the router calls:
+/// it notes the route of the screen, so that the app $purpose in
+/// the flow of a guard of the routes.
+void $listener$body
+
+/// Whether the user is in the flow of a guard of the routes, such as the
+/// onboarding or a sign-in: a gate that does not allow keeps the user in
+/// its flow, and the screen on top may be a route of the flow of a guard,
+/// such as one that a guard of a condition opened over a page.
+bool _inAGuardFlow() => ${RouterRole.routeGuards}.any(
+      (guard) =>
+          (guard.routes == null && !guard.allows.value) ||
+          guard.flow.contains(_screen),
+    );''',
+    imports: const [ImportRef.app('core/router/app_router.dart')],
+  );
+}
+
 /// The implementations that the providers of the role of [input] give it,
 /// each with its origin, in the order of the data of the role; see
 /// [_ServiceTemplate.implementationOf].

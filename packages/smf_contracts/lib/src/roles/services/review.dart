@@ -461,45 +461,6 @@ const _reviewSettingImport = ImportRef.app('core/review/review_setting.dart');
 /// with guards, so that the app asks for no review in the flow of a guard.
 const _screenListener = 'noteScreenForReview';
 
-/// The code of the controller that tells whether the user is in the flow
-/// of a guard of the routes in the app of [input]: in an app with guards,
-/// a gate that does not allow, or a screen on top that is in the flow of a
-/// guard, which the listener of the screen notes; and never in an app
-/// without guards, a router included.
-Object _guardFlowsOf(RoleHookInput<RoleImplementation> input) {
-  final guarded =
-      input.has(routerRole) && routerRole.facadeOf(input).guards.isNotEmpty;
-  if (!guarded) {
-    return '''
-/// Whether the user is in the flow of a guard of the routes: never, since
-/// the app has no guards.
-bool _inAGuardFlow() => false;''';
-  }
-  return const Fragment(
-    '''
-/// The full name of the route of the screen that the user sees, as the
-/// router last told [$_screenListener], or `null` before the first screen
-/// and for a screen that is no route of a module.
-String? _screen;
-
-/// A listener of the screen that the user sees, which the router calls:
-/// it notes the route of the screen, so that the app asks for no review in
-/// the flow of a guard of the routes.
-void $_screenListener(String? route, String location) => _screen = route;
-
-/// Whether the user is in the flow of a guard of the routes, such as the
-/// onboarding or a sign-in: a gate that does not allow keeps the user in
-/// its flow, and the screen on top may be a route of the flow of a guard,
-/// such as one that a guard of a condition opened over a page.
-bool _inAGuardFlow() => ${RouterRole.routeGuards}.any(
-      (guard) =>
-          (guard.routes == null && !guard.allows.value) ||
-          guard.flow.contains(_screen),
-    );''',
-    imports: [ImportRef.app('core/router/app_router.dart')],
-  );
-}
-
 /// The section of the role in the README of an app: where the app asks for
 /// a review and how, when a review is due, what the stores forbid, when
 /// the dialog shows, the page of the app in its store and, in an app with
@@ -649,7 +610,11 @@ final class _ReviewTemplate extends _ServiceTemplate<RoleImplementation> {
     final googlePlayId = AppEntryRole.releaseFlavor.applicationIdIn(
       input.appIdentity,
     );
-    final guardFlows = _guardFlowsOf(input);
+    final guardFlows = _guardFlowsOf(
+      input,
+      listener: _screenListener,
+      purpose: 'asks for no review',
+    );
     final guards = guardFlows is Fragment;
     return RoleOutput(
       fragments: [
