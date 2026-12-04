@@ -109,7 +109,9 @@ class _AppBannerAdState extends State<AppBannerAd> {
         final banner = _banner;
         final Widget shown;
         if (banner != null) {
+          // As high as the banner, wherever the screen puts the widget.
           shown = Center(
+            heightFactor: 1,
             child: SizedBox(
               width: banner.size.width,
               height: banner.size.height,
