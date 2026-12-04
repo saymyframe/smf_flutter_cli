@@ -32,7 +32,7 @@ import 'setting.dart';
 /// keeps the words around it together: a line that starts between two of
 /// them starts inside a word.
 final RegExp _joined = RegExp(
-  r'[\p{L}\p{M}\p{N}   ]',
+  r'[\p{L}\p{M}\p{N}\u00A0\u2007\u202F]',
   unicode: true,
 );
 
