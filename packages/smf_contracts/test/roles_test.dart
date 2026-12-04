@@ -24,6 +24,7 @@ const List<Role> _roles = [
   remoteConfigRole,
   reviewRole,
   feedbackRole,
+  adsRole,
   settingsScreenRole,
   onboardingScreenRole,
   themeRole,
@@ -71,6 +72,7 @@ void main() {
       'remote config role',
       'store reviews role',
       'feedback role',
+      'ads role',
       'settings screen role',
       'onboarding screen role',
       'theme role',
@@ -181,7 +183,7 @@ void main() {
       'cardinality': RoleCardinality.atMostOne,
       'requires': <String>{},
       'uses': {'auth', 'settings_screen', 'localization'},
-      'feeds': {'state_management'},
+      'feeds': {'state_management', 'ads'},
     });
     // The address of the API is a value of the app, and the token of the user
     // goes with the requests in an app with sign-in.
@@ -220,6 +222,17 @@ void main() {
       'requires': <String>{},
       'uses': {'settings_screen', 'localization'},
       'feeds': <String>{},
+    });
+    // The guards of the routes keep the consent form and the interstitial
+    // ads out of their flows, and the template gives the settings screen an
+    // entry that opens the privacy options, with texts in the language of
+    // the app. The banner is in every app with the role, and shows in the
+    // main navigation where the app has one.
+    expect(shape(adsRole), {
+      'cardinality': RoleCardinality.atMostOne,
+      'requires': <String>{},
+      'uses': {'router', 'settings_screen', 'localization'},
+      'feeds': {'layout'},
     });
     expect(shape(settingsScreenRole), {
       'cardinality': RoleCardinality.atMostOne,
@@ -383,6 +396,7 @@ void main() {
           'remote_config',
           'review',
           'feedback',
+          'ads',
           'settings_screen',
           'onboarding_screen',
           'theme',

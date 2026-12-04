@@ -280,6 +280,42 @@ void main() {
     });
 
     test(
+        'lets each provider of the ads role contribute one implementation, '
+        'whatever sources of ad-free it gives the role too', () {
+      AdsImplementation implementation(String name) => AdsImplementation(
+            type: TypeRef(name, import: const ImportRef.app('fakes/a.dart')),
+            create: FactoryRef(
+              'create$name',
+              import: const ImportRef.app('fakes/a.dart'),
+            ),
+          );
+      const source = AdFree(
+        listenable: FunctionRef(
+          'vendorPaid',
+          import: ImportRef.app('fakes/a.dart'),
+        ),
+        reason: 'the user paid the vendor',
+      );
+
+      expectOneImplementation<AdsData>(
+        adsRole,
+        implementation('A'),
+        implementation('B'),
+      );
+      // A source of ad-free is no implementation.
+      for (final provides in [true, false]) {
+        expect(
+          _moduleIssues<AdsData>(
+            adsRole,
+            provides: provides,
+            implementations: [if (provides) implementation('A'), source],
+          ).map((issue) => issue.message),
+          isNot(contains(contains('implementation'))),
+        );
+      }
+    });
+
+    test(
         'lets each provider of the remote config role contribute one '
         'implementation, whatever parameters it gives the role too', () {
       RemoteConfigImplementation implementation(String name) =>
@@ -319,8 +355,8 @@ void main() {
     test(
         'register the service in the DI container, but for the auth role, '
         'the notifications role, the push role, the purchases role, the REST '
-        'role, the remote config role, the review role and the feedback role, '
-        'whose services are not for the code of the app', () {
+        'role, the remote config role, the review role, the feedback role and '
+        'the ads role, whose services are not for the code of the app', () {
       expect(
         authRole.template
             .contribute(testContext)
@@ -335,6 +371,7 @@ void main() {
         remoteConfigRole,
         reviewRole,
         feedbackRole,
+        adsRole,
       ]) {
         expect(
           role.template!
