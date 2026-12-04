@@ -2,13 +2,21 @@
 // on a device once the first screen of the app settled: the only place
 // where the platform side of the plugin is the Firebase SDK. The service of
 // remote config of the app fetches the values of the Firebase project of the
-// build within 5 seconds. A fetch that fails, or that takes longer, is a
-// problem, with the error of Firebase, such as a Firebase Remote Config API
-// that the project has not enabled. The probe makes a fetch of its own and
-// awaits it: Firebase tells of a fetch that failed in lastFetchStatus on
-// Android, but not on iOS, where it stays noFetchYet. It activates nothing,
-// so the values of the app stay as they are. It uses no test framework. The
-// tests of the module run it too (probe_test.dart and delivery_test.dart).
+// build. A fetch that Firebase fails is a problem, with the error of
+// Firebase, such as `forbidden` of a project that has not enabled the
+// Firebase Remote Config API, which the backend answers at once. A fetch
+// that does not reach the backend tells nothing of the project, and a
+// device of CI has its network only a while after the start of the app: an
+// iOS simulator fails the TLS handshake or leaves the fetch unanswered, and
+// an Android emulator resolves no host. So the probe fetches again after a
+// fetch that Firebase fails for the network (`network-error`), for at most
+// 30 seconds of the minute that the probes share, and finds no problem when
+// no fetch reached the backend in that time. The probe makes a fetch of its
+// own and awaits it: Firebase tells of a fetch that failed in
+// lastFetchStatus on Android, but not on iOS, where it stays noFetchYet. It
+// activates nothing, so the values of the app stay as they are. It uses no
+// test framework. The tests of the module run it too (probe_test.dart and
+// delivery_test.dart).
 //
 // The probe also starts a check that outlives it and the start check, once
 // in a run of the app: whether a value that the Firebase project publishes
@@ -39,13 +47,19 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/widgets.dart';
 import 'package:{{app_name}}/core/remote_config/app_remote_config.dart';
 
-/// How long the probe waits for its fetch: the probes of the start check
-/// share a minute.
-const Duration fetchTimeout = Duration(seconds: 5);
+/// How long the probe waits for a fetch that reaches the backend, in all:
+/// the probes of the start check share a minute, and a device of CI may have
+/// its network only a while after the start of the app.
+const Duration fetchTimeout = Duration(seconds: 30);
+
+/// How long the probe waits before it fetches again after a fetch that
+/// Firebase failed for the network.
+const Duration fetchRetryInterval = Duration(seconds: 2);
 
 /// The name of the exchange of the check with start_app.sh, in the names of
 /// its files and of the answer that the script is given.
@@ -83,29 +97,54 @@ Future<List<String>> probeFirebaseRemoteConfig(
 }
 
 /// What is wrong with a fetch of the values of the Firebase project through
-/// the service of remote config of the app: nothing when it ends within
-/// [timeout], or why it failed or did not end.
+/// the service of remote config of the app: why Firebase failed it, or
+/// nothing when it ends. After a fetch that Firebase fails for the network,
+/// the probe fetches again every [interval], for at most [timeout] in all,
+/// and when no fetch reached the backend in that time, failed for the
+/// network or unanswered, it finds nothing either and prints why.
 Future<List<String>> problemsOfFetch({
   Duration timeout = fetchTimeout,
+  Duration interval = fetchRetryInterval,
 }) async {
-  const needs = 'The Firebase project of the build needs the Firebase Remote '
-      'Config API (firebaseremoteconfig.googleapis.com), and the API key of '
-      'the app must allow it.';
-  try {
-    await createRemoteConfigService().fetch().timeout(timeout);
-  } on TimeoutException {
-    return [
-      'A fetch of Firebase Remote Config did not end within '
-          '${_timeOf(timeout)}. $needs',
-    ];
-  } on Object catch (error) {
-    return [
-      'A fetch of Firebase Remote Config failed: '
-          '${'$error'.trim().split('\n').first} $needs',
-    ];
+  List<String> failed(Object error) => [
+        'A fetch of Firebase Remote Config failed: ${_firstLineOf(error)} '
+            'The Firebase project of the build needs the Firebase Remote '
+            'Config API (firebaseremoteconfig.googleapis.com), and the API key '
+            'of the app must allow it.',
+      ];
+  final service = createRemoteConfigService();
+  final until = DateTime.now().add(timeout);
+  var why = 'it made no fetch.';
+  for (var left = timeout;
+      left > Duration.zero;
+      left = until.difference(DateTime.now())) {
+    try {
+      await service.fetch().timeout(left);
+      return const [];
+    } on TimeoutException {
+      why = 'Firebase left its last fetch unanswered.';
+      break;
+    } on FirebaseException catch (error) {
+      if (error.code != 'network-error') return failed(error);
+      why = 'Firebase failed its last fetch for the network with '
+          '${_firstLineOf(error)}';
+    } on Object catch (error) {
+      return failed(error);
+    }
+    if (until.difference(DateTime.now()) <= interval) break;
+    debugPrint('The probe of firebase_remote_config fetches again in '
+        '${_timeOf(interval)}, since $why');
+    await Future<void>.delayed(interval);
   }
+  debugPrint('The probe of firebase_remote_config finds nothing of the '
+      'Firebase project: no fetch reached Firebase Remote Config in '
+      '${_timeOf(timeout)}, as on a device whose network is not up yet, '
+      'since $why');
   return const [];
 }
+
+/// The first line of what [error] says.
+String _firstLineOf(Object error) => '$error'.trim().split('\n').first;
 
 /// Checks that a value that the Firebase project publishes while the app
 /// runs becomes active in the app, with start_app.sh as the server that
