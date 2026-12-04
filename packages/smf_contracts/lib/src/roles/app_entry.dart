@@ -92,6 +92,24 @@ const appEntryRole = AppEntryRole._();
 /// `main()` stops after it only a running app shows: the fixture registry
 /// keeps the test of the role that does, `failed_start`.
 ///
+/// The template also writes [infoPlistTextsFile], a String Catalog with the
+/// texts of keys of `Info.plist` in the other languages of the app, which
+/// only the template of the [LocalizationRole] gives it (see
+/// [infoPlistTexts]): every provider builds the catalog in its iOS app.
+///
+/// A module stops a build of the app for a store while the app is not
+/// ready to ship, such as while it has the sample id of a service, with a
+/// check of [androidStoreChecks] or [iosStoreChecks]. The checks run only on
+/// a build for a store of [releaseFlavor], so a release APK and an archive
+/// that Xcode does not sign still build, as CI builds them.
+///
+/// The role takes one kind of data, [AppEntryData], from every module: an
+/// [AndroidKeepRule] of a module whose library R8 would break in a release
+/// build of the Android app, such as one that creates a class by its name.
+/// The template writes the rules into [androidKeepRulesFile], only in an
+/// app with such rules, so an app without them has the files of
+/// `flutter create`.
+///
 /// In an app with steps of the setup that its developer does by hand (see
 /// [ManualStep]), the template lists them in the section [setupHeading] of
 /// [readmeFile], the first of its sections, and tells coding agents in the
@@ -117,7 +135,7 @@ const appEntryRole = AppEntryRole._();
 ///
 /// Unlike other roles, its sockets and symbols are open to every module
 /// (see [openToAllModules]), so any module can take part in start-up.
-final class AppEntryRole extends Role<NoDsl> {
+final class AppEntryRole extends Role<AppEntryData> {
   const AppEntryRole._();
 
   /// The path of the file with `main()`.
@@ -139,6 +157,15 @@ final class AppEntryRole extends Role<NoDsl> {
   /// The path of the Gradle build script of the Android app module.
   static const gradleAppFile = 'android/app/build.gradle.kts';
 
+  /// The path of the rules that R8 keeps when it shrinks a release build
+  /// of the Android app, which Flutter's Gradle plugin adds to that build
+  /// when the file exists.
+  ///
+  /// The template of the role writes it, whichever module provides the
+  /// role, from the [AndroidKeepRule]s that the modules and the templates
+  /// of roles give the role, and only in an app with such rules.
+  static const androidKeepRulesFile = 'android/app/proguard-rules.pro';
+
   /// The path of the `Info.plist` of the iOS app.
   static const infoPlistFile = 'ios/Runner/Info.plist';
 
@@ -147,6 +174,14 @@ final class AppEntryRole extends Role<NoDsl> {
 
   /// The path of the entitlements of the iOS app; see [iosEntitlements].
   static const iosEntitlementsFile = 'ios/Runner/Runner.entitlements';
+
+  /// The path of the String Catalog of the texts of `Info.plist` in other
+  /// languages than English; see [infoPlistTexts].
+  static const infoPlistTextsFile = 'ios/Runner/InfoPlist.xcstrings';
+
+  /// The path of the shell script with the checks of a build of the iOS app
+  /// for the App Store; see [iosStoreChecks].
+  static const iosStoreChecksFile = 'ios/Runner/store_checks.sh';
 
   /// The path of the app delegate of the iOS app, in Swift; see
   /// [iosAppDelegateLaunch] and [iosAppDelegateEngine].
@@ -237,6 +272,20 @@ final class AppEntryRole extends Role<NoDsl> {
   /// The flavor that a build for the stores names, which has the id of the
   /// app itself.
   static const AppFlavor releaseFlavor = _prodFlavor;
+
+  /// The Gradle task of a build of the app for Google Play: the app bundle
+  /// of [releaseFlavor] in release mode, such as `bundleProdRelease`, which
+  /// `flutter build appbundle --flavor prod` runs. The checks of
+  /// [androidStoreChecks] run before it.
+  static String get androidStoreBuildTask =>
+      'bundle${releaseFlavor.name[0].toUpperCase()}'
+      '${releaseFlavor.name.substring(1)}Release';
+
+  /// The Xcode build configuration of an archive of the app for the App
+  /// Store: that of [releaseFlavor] in release mode, such as `Release-prod`.
+  /// The checks of [iosStoreChecks] run in it.
+  static String get iosStoreBuildConfiguration =>
+      'Release-${releaseFlavor.name}';
 
   /// The screen that an app starts on when no route starts it, created as
   /// `const FallbackStartScreen()`; import it with
@@ -484,7 +533,9 @@ final class AppEntryRole extends Role<NoDsl> {
   );
 
   /// Keys of the iOS `Info.plist`, such as `UIBackgroundModes`: scalar
-  /// values must agree, string arrays are united.
+  /// values must agree, string arrays are united, and so are arrays of
+  /// dictionaries ([PlistDictionaryArray]), such as `SKAdNetworkItems`, each
+  /// dictionary once.
   ///
   /// The keys of the provider's `Info.plist`, such as `CFBundleName`, cannot
   /// be contributed: the dictionary must not have a key twice.
@@ -492,6 +543,37 @@ final class AppEntryRole extends Role<NoDsl> {
     appEntryRole,
     'info_plist',
     KeyedSocket(policy: PlistMergePolicy(), renderer: _renderPlistEntries),
+  );
+
+  /// The texts of keys of `Info.plist` in other languages than English,
+  /// such as the purpose that iOS shows when the app asks for the camera,
+  /// keyed by the key of `Info.plist`, with the text in each language by its
+  /// code.
+  ///
+  /// Only the template of the [LocalizationRole] gives them, since only it
+  /// knows the languages of the app: a module, or the template of another
+  /// role, gives the localization role the text with its translations, and
+  /// `Info.plist` its English text, with [LocalizationRole.infoPlistText].
+  /// The template writes a text into each language of the app that it has a
+  /// translation into, so iOS shows the English text of `Info.plist` in a
+  /// language without one, and in an app without the localization role.
+  ///
+  /// The template of this role writes them into [infoPlistTextsFile], a
+  /// String Catalog, in every app: without texts its `strings` is empty.
+  /// Xcode compiles the catalog into the strings of each language of the
+  /// app bundle, so every provider of the role references the file in the
+  /// group of its app target and builds it in the Resources phase of that
+  /// target, which the structural rule `app_entry.info_plist_texts` checks,
+  /// with the catalog itself and a text of `Info.plist` for each of its
+  /// keys. A text has no backslash, which mason may remove from the JSON of
+  /// the catalog.
+  static const infoPlistTexts = SocketRef<KeyedSocket<PlistTranslations>>.role(
+    appEntryRole,
+    'info_plist_texts',
+    KeyedSocket(
+      policy: _InfoPlistTextPolicy(),
+      renderer: _renderInfoPlistTexts,
+    ),
   );
 
   /// Entitlements of the iOS app in [iosEntitlementsFile], keyed by
@@ -718,6 +800,70 @@ final class AppEntryRole extends Role<NoDsl> {
     ),
   );
 
+  /// Checks of a build of the Android app for Google Play, as Kotlin
+  /// statements of the Gradle file of the app, [gradleAppFile], such as a
+  /// check that the app no longer has the sample id of a service.
+  ///
+  /// They run while Gradle configures the app, only when the build asks for
+  /// [androidStoreBuildTask], the app bundle of [releaseFlavor], so before
+  /// any code compiles, and on no other build: a release APK of that flavor
+  /// builds, such as one that a developer installs to try the app or that
+  /// CI starts. A check reads files of the app, such as
+  /// `file("src/main/AndroidManifest.xml")`, which Gradle resolves from the
+  /// directory of the Gradle file, never the network, and changes nothing.
+  /// While the app is not ready to ship, it stops the build with
+  /// `throw GradleException("<what to do>")`, a message that says what to
+  /// change and where. Each contribution indents its statements by four
+  /// spaces, and the checks of one contribution follow those of another.
+  ///
+  /// Every provider of the role has the tag of the socket alone on a line of
+  /// its Gradle file of the app, inside such a condition, and keeps the file
+  /// free of warnings without checks, such as of a variable that no check
+  /// reads. The contract harness reports a provider without the tag, the
+  /// module rule `app_entry.tag_lines` a tag in another file or not alone
+  /// on its line, and the structural rule `app_entry.store_checks` a file
+  /// that does not name [androidStoreBuildTask]. Only a build shows that
+  /// the checks stop it.
+  static const androidStoreChecks = SocketRef<CodeSocket>.role(
+    appEntryRole,
+    'android_store_checks',
+    CodeSocket.text(),
+  );
+
+  /// Checks of a build of the iOS app for the App Store, as lines of the
+  /// POSIX shell in [iosStoreChecksFile], such as a check that `Info.plist`
+  /// no longer has the sample id of a service.
+  ///
+  /// A shell script phase of the app target in [xcodeProjectFile], first
+  /// among its phases, runs the file with `/bin/sh`. The checks run only in
+  /// an archive of the app for the App Store: in the build configuration
+  /// [iosStoreBuildConfiguration], with `ACTION` `install`, as Xcode sets it
+  /// for an archive, and with code signing allowed. So they run on no other
+  /// build, also not `flutter build ipa --no-codesign`, which CI runs. A
+  /// check reads files of the app, under `$SRCROOT`, the directory `ios/`,
+  /// such as `"$SRCROOT/Runner/Info.plist"`, never the network, and changes
+  /// nothing. While the app is not ready to ship, it prints a line
+  /// `error: <what to do>`, which Xcode shows as an error of the build, and
+  /// stops the build with `exit 1`. Each contribution indents its lines by
+  /// two spaces, and the checks of one contribution follow those of
+  /// another.
+  ///
+  /// Every provider of the role with an iOS project has [iosStoreChecksFile]
+  /// with the tag of the socket alone on a line, inside such a condition,
+  /// and keeps the file a script that the shell runs without checks too,
+  /// such as with a line `:` before the tag, since the shell refuses an
+  /// empty `then`. The contract harness reports a provider without the tag,
+  /// the module rule `app_entry.tag_lines` a tag in another file or not
+  /// alone on its line, and the structural rule `app_entry.store_checks` an
+  /// iOS project without the file, a file that does not name
+  /// [iosStoreBuildConfiguration], and an app target that runs it from no
+  /// shell script phase. Only an archive shows that the checks stop it.
+  static const iosStoreChecks = SocketRef<CodeSocket>.role(
+    appEntryRole,
+    'ios_store_checks',
+    CodeSocket.text(),
+  );
+
   /// Patterns of [gitignoreFile], keyed by pattern, each with a comment of
   /// one line that says what it keeps out of git, such as a file of values
   /// that each developer fills in for themselves.
@@ -886,6 +1032,7 @@ final class AppEntryRole extends Role<NoDsl> {
         androidManifestApplicationComponents,
         mainActivityIntentFilters,
         infoPlist,
+        infoPlistTexts,
         iosEntitlements,
         iosAppDelegateLaunch,
         iosAppDelegateEngine,
@@ -893,6 +1040,8 @@ final class AppEntryRole extends Role<NoDsl> {
         gradleAppPlugins,
         gradleAppDependencies,
         androidCoreLibraryDesugaring,
+        androidStoreChecks,
+        iosStoreChecks,
         gitignore,
         readmeSections,
         agentSections,
@@ -903,6 +1052,7 @@ final class AppEntryRole extends Role<NoDsl> {
         files: [
           agentsFile,
           claudeFile,
+          infoPlistTextsFile,
           failedStartFile,
           statusBarIconsFile,
           statusBarIconsTestFile,
@@ -917,10 +1067,10 @@ final class AppEntryRole extends Role<NoDsl> {
       );
 
   @override
-  RoleTemplate<NoDsl> get template => const _AppEntryTemplate();
+  RoleTemplate<AppEntryData> get template => const _AppEntryTemplate();
 
   @override
-  List<ModuleRule<NoDsl>> get moduleRules => const [
+  List<ModuleRule<AppEntryData>> get moduleRules => const [
         ModuleRule(
           id: 'app_entry.bootstrap_phases',
           description: 'The tags of the phases of start-up are in the body '
@@ -987,7 +1137,7 @@ final class AppEntryRole extends Role<NoDsl> {
       ];
 
   @override
-  List<StructuralRule<NoDsl>> get structuralRules => const [
+  List<StructuralRule<AppEntryData>> get structuralRules => const [
         StructuralRule(
           id: 'app_entry.bootstrap_without_material',
           description: 'lib/bootstrap.dart imports neither material nor '
@@ -1059,6 +1209,26 @@ final class AppEntryRole extends Role<NoDsl> {
           check: _checkIosAppIdStep,
         ),
         StructuralRule(
+          id: 'app_entry.store_checks',
+          description: 'android/app/build.gradle.kts names the task of a '
+              'build for Google Play, the app bundle of the flavor for a '
+              'release. An app with an Xcode project has '
+              'ios/Runner/store_checks.sh, which names the build '
+              'configuration of an archive for the App Store, of that flavor, '
+              'and a shell script phase of the app target runs it. Only a '
+              'build shows that the checks of the modules stop it.',
+          check: _checkStoreChecks,
+        ),
+        StructuralRule(
+          id: 'app_entry.info_plist_texts',
+          description: 'An app with an Xcode project has '
+              'ios/Runner/InfoPlist.xcstrings, a String Catalog: JSON with '
+              'the sourceLanguage en and a map of strings, each of whose '
+              'keys has a text in ios/Runner/Info.plist. A Resources phase of '
+              'the app target builds it, from a reference to the file.',
+          check: _checkInfoPlistTexts,
+        ),
+        StructuralRule(
           id: 'app_entry.flavors',
           description: 'An app with a native project has the flavors of '
               'AppEntryRole.flavors there. Its pubspec names one of them as '
@@ -1110,7 +1280,7 @@ Map<String, String> _templatesOf(List<Contribution> contributions) => {
               ),
     };
 
-List<SmfIssue> _checkBootstrapPhases(ModuleRuleInput<NoDsl> input) {
+List<SmfIssue> _checkBootstrapPhases(ModuleRuleInput<AppEntryData> input) {
   const path = AppEntryRole.bootstrapFile;
   const phases = [
     AppEntryRole.bootstrapEarly,
@@ -1145,7 +1315,7 @@ List<SmfIssue> _checkBootstrapPhases(ModuleRuleInput<NoDsl> input) {
   ];
 }
 
-List<SmfIssue> _checkRootWrappersInMain(ModuleRuleInput<NoDsl> input) =>
+List<SmfIssue> _checkRootWrappersInMain(ModuleRuleInput<AppEntryData> input) =>
     _tagsOutsideBodyOf(
       AppEntryRole.main.name,
       path: AppEntryRole.mainFile,
@@ -1255,7 +1425,7 @@ final _launchMethod = RegExp(
   r'[^{]*\{',
 );
 
-List<SmfIssue> _checkLaunchCodePlace(ModuleRuleInput<NoDsl> input) {
+List<SmfIssue> _checkLaunchCodePlace(ModuleRuleInput<AppEntryData> input) {
   const path = AppEntryRole.appDelegateFile;
   const method = 'application(_:didFinishLaunchingWithOptions:)';
   final tag = '{{{${AppEntryRole.iosAppDelegateLaunch.tag}}}}';
@@ -1347,7 +1517,7 @@ bool _conformsToEngineDelegate(String code, int offset) {
   );
 }
 
-List<SmfIssue> _checkEngineCodePlace(ModuleRuleInput<NoDsl> input) {
+List<SmfIssue> _checkEngineCodePlace(ModuleRuleInput<AppEntryData> input) {
   const path = AppEntryRole.appDelegateFile;
   const method = 'didInitializeImplicitFlutterEngine(_:)';
   const call = 'GeneratedPluginRegistrant.register(with:)';
@@ -1429,7 +1599,7 @@ const _designLibraries = {
 };
 
 List<SmfIssue> _checkBootstrapWithoutMaterial(
-  StructuralRuleInput<NoDsl> input,
+  StructuralRuleInput<AppEntryData> input,
 ) {
   const path = AppEntryRole.bootstrapFile;
   final file = input.files[path];
@@ -1611,7 +1781,7 @@ List<SmfIssue> _bootstrapIssues(
   );
 }
 
-List<SmfIssue> _checkMainSequence(StructuralRuleInput<NoDsl> input) {
+List<SmfIssue> _checkMainSequence(StructuralRuleInput<AppEntryData> input) {
   const path = AppEntryRole.mainFile;
   final file = input.files[path];
   if (file == null) return const [];
@@ -1687,7 +1857,7 @@ bool _createsMaterialApp(IndexedInvocation invocation) =>
 /// of [input], each with its path and the id of the provider: the root is
 /// in the code of the app, not in its tests.
 Iterable<(String, DartFileIndex, ModuleId)> _filesOfProvider(
-  StructuralRuleInput<NoDsl> input,
+  StructuralRuleInput<AppEntryData> input,
 ) sync* {
   for (final MapEntry(key: path, value: file) in input.files.entries) {
     final owner = input.owners[path];
@@ -1698,7 +1868,7 @@ Iterable<(String, DartFileIndex, ModuleId)> _filesOfProvider(
   }
 }
 
-List<SmfIssue> _checkMaterialRoot(StructuralRuleInput<NoDsl> input) {
+List<SmfIssue> _checkMaterialRoot(StructuralRuleInput<AppEntryData> input) {
   ModuleId? provider;
   for (final (_, file, module) in _filesOfProvider(input)) {
     if (file.invocations.any(_createsMaterialApp)) return const [];
@@ -1722,7 +1892,7 @@ List<SmfIssue> _checkMaterialRoot(StructuralRuleInput<NoDsl> input) {
 /// the app, so the rule asks the same of every one that the provider
 /// creates in `lib/`: one in a helper of a widget or in a function, such as
 /// an app for tests, is reported too.
-List<SmfIssue> _checkRootInBuild(StructuralRuleInput<NoDsl> input) => [
+List<SmfIssue> _checkRootInBuild(StructuralRuleInput<AppEntryData> input) => [
       for (final (path, file, provider) in _filesOfProvider(input))
         for (final invocation in file.invocations)
           if (_createsMaterialApp(invocation) && !_inBuild(file, invocation))

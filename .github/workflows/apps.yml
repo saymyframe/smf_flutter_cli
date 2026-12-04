@@ -384,7 +384,9 @@ jobs:
     # commands of the CI of the app add a minute, and the first job of the
     # matrix builds a release app three times more: once in the clone of its
     # CI, and twice in the check that a release build stops without the
-    # values of .env and carries those that .env has.
+    # values of .env and carries those that .env has, and starts an app bundle
+    # that a check of a module stops while Gradle configures it, within a
+    # minute.
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -558,6 +560,19 @@ jobs:
         run: |
           "$GITHUB_WORKSPACE/.github/scripts/each_app.sh" --env SMF_RELEASE_APP --tool-arguments \
             "$RUNNER_TEMP/SMF apps/android" dart test test/env_release_build_test.dart --file-reporter json:build/test-results/env_release_build_test.json
+
+      # Only in the first job of the matrix: an app bundle of the flavor for a
+      # release, a build for Google Play, stops while Gradle configures the
+      # app when a check that a module adds to the Gradle file of the app does
+      # not pass, with the message of the check, for x86_64 alone. The test
+      # knows no module and reads the checks from the Gradle file, and it
+      # skips an app without checks. Gradle stops within a minute.
+      - name: Check that a build of the app with every module for Google Play stops while a check of a module does not pass
+        if: strategy.job-index == 0
+        working-directory: packages/smf_contracts
+        run: |
+          "$GITHUB_WORKSPACE/.github/scripts/each_app.sh" --env SMF_RELEASE_APP --tool-arguments \
+            "$RUNNER_TEMP/SMF apps/android" dart test test/store_checks_test.dart --file-reporter json:build/test-results/store_checks_test.json
 
       # The tests of the packages that failed, as annotations that the page
       # of the run lists at the top rather than as lines in the long log of

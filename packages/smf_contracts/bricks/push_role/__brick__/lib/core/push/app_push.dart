@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../notifications/app_notifications.dart';
+import '../preferences/app_preferences.dart';
 import 'push_service.dart';
 
 export 'push_service.dart' show PushMessage;
@@ -16,7 +17,8 @@ final appPush = AppPushController._();
 
 /// The address of the device for push messages, as a [ValueListenable] for
 /// the state manager of the app: [AppPushController.address] of [appPush],
-/// `null` while the platform gives none.
+/// `null` while the device has none, such as from a change of the user that
+/// resets the address until the device has the new one.
 ValueListenable<String?> pushAddressListenable() => appPush.address;
 
 /// Receives the push messages of the app through the service of the
@@ -27,6 +29,11 @@ ValueListenable<String?> pushAddressListenable() => appPush.address;
 /// [appNotifications], where the platform does not show it itself. Such a
 /// notification has [appPush] as its owner, so a tap on it reaches [taps]
 /// and not [NotificationsController.taps].
+///
+/// When it follows the user of the app (see [start]), it gives the device a
+/// new address each time another user, or nobody, takes the place of a user
+/// who may have had the address, so that what the backend sends to that
+/// user no longer reaches this device.
 ///
 /// An error of the service on its streams, of a notification that the
 /// controller shows, of an address that it asks for, or of the message that
@@ -42,6 +49,10 @@ final class AppPushController {
   /// The key under which such a notification keeps its message in its data.
   static const _messageKey = {{{message_key}}};
 
+  /// The key under which the preferences keep that the address of the
+  /// device is still to be reset, so that the next launch resets it first.
+  static const _resetKey = {{{reset_key}}};
+
   PushService? _service;
   StreamSubscription<PushMessage>? _serviceMessages;
   StreamSubscription<PushMessage>? _serviceTaps;
@@ -49,8 +60,37 @@ final class AppPushController {
   StreamSubscription<NotificationTap>? _notificationTaps;
   PushMessage? _launchMessage;
 
-  /// The service whose address the controller is asking for, if any.
+  /// The service whose address the controller is asking for, if any, and
+  /// the reset after which it asked.
   PushService? _asking;
+  int _askedAfter = 0;
+
+  /// How many resets of the address the controller began: an answer to a
+  /// question asked before the last one is the former address.
+  int _resets = 0;
+
+  /// Returns the id of the user of the app, or `null` for nobody, and tells
+  /// when that may have changed; see [start].
+  String? Function()? _userId;
+  Listenable? _userChanges;
+
+  /// The user of the app who may have the address of the device: the user
+  /// when the controller started or got the address, or a user who came
+  /// after nobody. `null` for nobody.
+  String? _holder;
+
+  /// Whether the address of the device is still to be reset; the
+  /// preferences keep it under [_resetKey].
+  bool _resetDue = false;
+
+  /// The service whose reset of the address is on its way, if any.
+  PushService? _resetting;
+
+  /// The address that the controller reset, which it never takes again.
+  String? _formerAddress;
+
+  /// The preferences of the app, which [restorePush] gave the controller.
+  AppPreferences? _preferences;
 
   /// Tells when the user comes back to the app.
   _ResumeObserver? _observer;
@@ -69,7 +109,9 @@ final class AppPushController {
   /// change. A widget follows it with a `ValueListenableBuilder`.
   ///
   /// The controller asks for it when it starts, without waiting for it, and
-  /// again each time the user comes back to the app while it has none.
+  /// again each time the user comes back to the app while it has none. When
+  /// it follows the user of the app, it is `null` from a change of the user
+  /// that resets it until the device has the new one.
   ValueListenable<String?> get address => _address;
 
   /// The message whose tap launched the app, or `null` if the app was
@@ -90,6 +132,16 @@ final class AppPushController {
   /// asks for the address without waiting for it, and takes the message
   /// whose tap launched the app.
   ///
+  /// [userId] returns the id of the user of the app, or `null` for nobody,
+  /// and [userChanges] tells when it may have changed, such as the session
+  /// of an app with sign-in. When another user, or nobody, takes the place
+  /// of a user who may have had the address, the controller resets the
+  /// address with the service, and [address] is `null` until the device has
+  /// the new one. A reset that fails, such as without the network, is tried
+  /// again each time the user comes back to the app, when the service tells
+  /// of an address, and at the next start, and meanwhile the app has no
+  /// address. Without them, the address belongs to the device alone.
+  ///
   /// `initPush()` calls it in `bootstrap()`, after the notifications of the
   /// app started, so [launchMessage] is known before the first frame. It may
   /// be called again, with the service that the app has from then on:
@@ -101,26 +153,34 @@ final class AppPushController {
   /// app still starts: the error reaches the handlers of the uncaught errors
   /// of the app, and [launchMessage] is the message of a notification that
   /// the app showed, if its tap launched the app, or `null`.
-  Future<void> start(PushService service) async {
+  Future<void> start(
+    PushService service, {
+    String? Function()? userId,
+    Listenable? userChanges,
+  }) async {
     unawaited(_serviceMessages?.cancel());
     unawaited(_serviceTaps?.cancel());
     unawaited(_serviceAddresses?.cancel());
+    _userChanges?.removeListener(_onUserChange);
     _service = service;
     _launchMessage = null;
     _address.value = null;
+    _userId = userId;
+    _userChanges = userChanges?..addListener(_onUserChange);
+    _holder = userId?.call();
     // An error of these streams has no caller: it reaches the handlers of
     // the uncaught errors of the app, and the streams go on.
     _serviceMessages = service.messages.listen(_onMessage);
     _serviceTaps = service.taps.listen(_taps.add);
-    _serviceAddresses = service.addressChanges.listen(_setAddress);
+    _serviceAddresses = service.addressChanges.listen(_onAddress);
     _notificationTaps ??= appNotifications
         .tapsOf(_owner)
         .listen((tap) => _taps.add(_messageIn(tap.data)));
     if (_observer == null) {
-      final observer = _observer = _ResumeObserver(_askForAddress);
+      final observer = _observer = _ResumeObserver(_resetOrAsk);
       WidgetsBinding.instance.addObserver(observer);
     }
-    _askForAddress();
+    _resetOrAsk();
     PushMessage? launched;
     try {
       launched = await service.launchMessage();
@@ -133,36 +193,111 @@ final class AppPushController {
     _launchMessage = launched ?? (tap == null ? null : _messageIn(tap.data));
   }
 
-  /// Asks the service for the address while the controller has none, unless
-  /// it is asking already.
+  /// Resets the address while that is due, or else asks for it while the
+  /// controller has none.
+  void _resetOrAsk() => _resetDue ? _reset() : _askForAddress();
+
+  /// Asks the service for the address while the controller has none and no
+  /// reset is due, unless it is asking already.
   void _askForAddress() {
     final service = _service!;
-    if (_address.value != null || identical(_asking, service)) return;
+    if (_resetDue ||
+        _address.value != null ||
+        (identical(_asking, service) && _askedAfter == _resets)) {
+      return;
+    }
     _asking = service;
-    unawaited(_answer(service));
+    _askedAfter = _resets;
+    unawaited(_answer(service, _resets));
   }
 
-  Future<void> _answer(PushService service) async {
+  Future<void> _answer(PushService service, int resets) async {
     try {
       final address = await service.address();
-      // An answer of a service that the controller no longer has, or one
-      // after the service told of an address, changes nothing.
+      // An answer of a service that the controller no longer has, one to a
+      // question asked before a reset, or one after the service told of an
+      // address, changes nothing.
       if (address != null &&
           identical(service, _service) &&
+          resets == _resets &&
           _address.value == null) {
         _setAddress(address);
       }
     } finally {
-      if (identical(_asking, service)) _asking = null;
+      if (identical(_asking, service) && _askedAfter == resets) _asking = null;
     }
   }
 
+  /// Takes [address], which the service told of, unless a reset is due: an
+  /// address that comes then may be the former one, such as on iOS once the
+  /// token of APNs came, so the controller resets it first.
+  void _onAddress(String address) =>
+      _resetDue ? _reset() : _setAddress(address);
+
   void _setAddress(String address) {
-    if (address == _address.value) return;
+    if (address == _address.value || address == _formerAddress) return;
     _address.value = address;
+    _holder = _userId?.call();
     if (kDebugMode) {
       debugPrint('The address of this device for push messages: $address');
     }
+  }
+
+  /// The user of the app may have changed. When another user, or nobody,
+  /// takes the place of a user who may have had the address, the address is
+  /// reset. A user who comes after nobody takes the address as it is, and a
+  /// reset that is due already covers the change.
+  void _onUserChange() {
+    final user = _userId?.call();
+    if (user == _holder) return;
+    final former = _holder;
+    _holder = user;
+    if (former == null || _resetDue) return;
+    _resetDue = true;
+    _resets++;
+    _formerAddress = _address.value ?? _formerAddress;
+    _address.value = null;
+    // A reset that the next launch finds due happens before it takes an
+    // address.
+    unawaited(_preferences?.setBool(_resetKey, true));
+    _reset();
+  }
+
+  /// Resets the address with the service, unless that is on its way.
+  void _reset() {
+    final service = _service!;
+    if (identical(_resetting, service)) return;
+    _resetting = service;
+    unawaited(_resetWith(service));
+  }
+
+  Future<void> _resetWith(PushService service) async {
+    try {
+      await service.resetAddress();
+      if (!identical(service, _service) || !_resetDue) return;
+      _resetDue = false;
+      unawaited(_preferences?.remove(_resetKey));
+      _askForAddress();
+    } on Object catch (error) {
+      // No caller sees it, and a device without the network fails here: the
+      // controller tries again, and the app has no address meanwhile.
+      if (kDebugMode) {
+        debugPrint(
+          'The address of this device for push messages is still '
+          'to be reset: $error',
+        );
+      }
+    } finally {
+      if (identical(_resetting, service)) _resetting = null;
+    }
+  }
+
+  /// Takes from [preferences] whether a reset of the address is due, and
+  /// keeps it as it is when they have nothing saved. It keeps [preferences]
+  /// for the next reset.
+  void _restore(AppPreferences preferences) {
+    _preferences = preferences;
+    _resetDue = preferences.getBool(_resetKey) ?? _resetDue;
   }
 
   /// Tells of [message], and shows it as a notification of the app if the
@@ -256,6 +391,11 @@ final class _ResumeObserver with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) _onResume();
   }
 }
+
+/// Restores from [preferences] whether the address of the device is still
+/// to be reset, and keeps them for the next reset: a restorer of the
+/// preferences, which the app calls before its first frame.
+void restorePush(AppPreferences preferences) => appPush._restore(preferences);
 
 /// Returns the service of the provider of push messages, which [initPush]
 /// created: `bootstrap()` awaits it before the first frame, and there is

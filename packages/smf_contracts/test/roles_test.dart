@@ -24,6 +24,7 @@ const List<Role> _roles = [
   remoteConfigRole,
   reviewRole,
   feedbackRole,
+  adsRole,
   settingsScreenRole,
   onboardingScreenRole,
   themeRole,
@@ -71,6 +72,7 @@ void main() {
       'remote config role',
       'store reviews role',
       'feedback role',
+      'ads role',
       'settings screen role',
       'onboarding screen role',
       'theme role',
@@ -164,11 +166,13 @@ void main() {
       'feeds': {'state_management'},
     });
     // The push role shows a message that arrives in the foreground through
-    // the notifications, whose permission lets the app show messages.
+    // the notifications, whose permission lets the app show messages, keeps
+    // in the preferences that a reset of the address is due, and gives the
+    // device a new address when the user of the session changes.
     expect(shape(pushRole), {
       'cardinality': RoleCardinality.atMostOne,
-      'requires': {'notifications'},
-      'uses': <String>{},
+      'requires': {'notifications', 'preferences'},
+      'uses': {'auth'},
       'feeds': {'state_management'},
     });
     // The purchases belong to the user of the auth role, and the template
@@ -179,7 +183,7 @@ void main() {
       'cardinality': RoleCardinality.atMostOne,
       'requires': <String>{},
       'uses': {'auth', 'settings_screen', 'localization'},
-      'feeds': {'state_management'},
+      'feeds': {'state_management', 'ads'},
     });
     // The address of the API is a value of the app, and the token of the user
     // goes with the requests in an app with sign-in.
@@ -218,6 +222,17 @@ void main() {
       'requires': <String>{},
       'uses': {'settings_screen', 'localization'},
       'feeds': <String>{},
+    });
+    // The guards of the routes keep the consent form and the interstitial
+    // ads out of their flows, and the template gives the settings screen an
+    // entry that opens the privacy options, with texts in the language of
+    // the app. The banner is in every app with the role, and shows in the
+    // main navigation where the app has one.
+    expect(shape(adsRole), {
+      'cardinality': RoleCardinality.atMostOne,
+      'requires': <String>{},
+      'uses': {'router', 'settings_screen', 'localization'},
+      'feeds': {'layout'},
     });
     expect(shape(settingsScreenRole), {
       'cardinality': RoleCardinality.atMostOne,
@@ -318,6 +333,9 @@ void main() {
     // The file of the values of the app, and the file of their keys, at
     // its root, where the tools that read such a file look for it.
     final valuesFile = RegExp(r'^\.env(?:\.example)?$');
+    // A resource of the iOS app that the template of a role writes, such as
+    // the String Catalog of the texts of Info.plist.
+    final iosResource = RegExp(r'^ios/Runner/[A-Za-z][A-Za-z0-9_]*\.[a-z]+$');
     // An image that a provider generates and the app does not bundle.
     final sourceImage = RegExp(r'^assets/branding/[a-z_]+\.png$');
     for (final role in _roles) {
@@ -334,6 +352,7 @@ void main() {
             matches(testSupportFile),
             matches(rootFile),
             matches(androidResource),
+            matches(iosResource),
             matches(valuesFile),
           ),
           reason: file,
@@ -381,6 +400,7 @@ void main() {
           'remote_config',
           'review',
           'feedback',
+          'ads',
           'settings_screen',
           'onboarding_screen',
           'theme',
@@ -571,6 +591,7 @@ void main() {
         'text_not_found_title',
         'text_not_found_action',
         'destinations',
+        'strips',
         'steps',
         'labels',
         'locales',
@@ -593,6 +614,7 @@ void main() {
         'text_off',
         'push_owner',
         'message_key',
+        'reset_key',
         'text_active',
         'text_none',
         'text_failed',

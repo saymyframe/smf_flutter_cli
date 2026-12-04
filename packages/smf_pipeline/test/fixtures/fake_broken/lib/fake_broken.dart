@@ -14,6 +14,7 @@ import 'dart:convert';
 
 import 'package:fake_broken/bundles/broken_layout_bundle.dart';
 import 'package:fake_broken/bundles/broken_layout_labels_bundle.dart';
+import 'package:fake_broken/bundles/broken_layout_strip_bundle.dart';
 import 'package:fake_broken/bundles/broken_onboarding_bundle.dart';
 import 'package:fake_broken/bundles/broken_settings_bundle.dart';
 import 'package:fake_broken/bundles/broken_settings_shows_hidden_bundle.dart';
@@ -1229,6 +1230,24 @@ final class BrokenModule extends SmfModule {
     ],
   );
 
+  /// The fixture push messages whose reset leaves the device its address,
+  /// as a provider does that resets nothing, or only in memory: the backend
+  /// still reaches the device at the address that a former user of the app
+  /// gave it.
+  static const pushKeepingAddressOnReset = BrokenModule._(
+    FakePushModule(),
+    ModuleId('broken_push_keeps_address'),
+    'Push messages whose reset keeps the address (fixture)',
+    'lib/core/fixture_push/fixture_push.dart',
+    [
+      (
+        '    await _answer();\n    _address = null;\n'
+            '    _registration ??= _register();\n',
+        '    await _answer();\n',
+      ),
+    ],
+  );
+
   /// The fixture purchases whose service keeps the purchases in a field of
   /// its own, for every user together, rather than for each user in what
   /// stands for the backend of the provider, as a provider does that keeps
@@ -1401,6 +1420,19 @@ final class BrokenModule extends SmfModule {
     ],
   );
 
+  /// The fixture ads whose consent framework takes the user to have
+  /// consented on a first launch, before the consent form, as a provider
+  /// does that takes a status of its framework that it does not know for
+  /// consent: it allows ads, and loads them, before the user answered, so the
+  /// app would request ads that the user never agreed to.
+  static const adsBeforeConsent = BrokenModule._(
+    FakeAdsModule(),
+    ModuleId('broken_ads_before_consent'),
+    'Ads that allow ads before the user consented (fixture)',
+    'lib/core/fixture_ads/fixture_ads.dart',
+    [('bool _consented = false;\n', 'bool _consented = true;\n')],
+  );
+
   /// The fixture Riverpod whose bridges read the value of their listenable
   /// once, when a widget first reads them, and do not follow it: a widget
   /// that reads the theme mode through its bridge keeps the mode of the
@@ -1560,7 +1592,7 @@ final class BrokenLayoutModule extends SmfModule {
   const BrokenLayoutModule.givingFirstDestination()
       : id = const ModuleId('broken_layout_first_destination'),
         _description = 'Tabs at the bottom that hide a destination (fixture)',
-        _keepsLabels = false;
+        _bug = _LayoutBug.firstDestination;
 
   /// The layout whose `AppShell` reads the label of each destination when
   /// it is first built and keeps it, rather than reading it each time it
@@ -1570,15 +1602,25 @@ final class BrokenLayoutModule extends SmfModule {
       : id = const ModuleId('broken_layout_keeps_labels'),
         _description = 'Tabs at the bottom with the labels of the first '
             'build (fixture)',
-        _keepsLabels = true;
+        _bug = _LayoutBug.keptLabels;
+
+  /// The layout whose `AppShell` shows the strip of the main navigation,
+  /// `AppShellStrip`, only while the first destination is selected. Its
+  /// file still creates the strip, as the rule `layout.strip_shown` of the
+  /// role asks, so only a running app shows the bug.
+  const BrokenLayoutModule.stripOnFirstDestination()
+      : id = const ModuleId('broken_layout_strip_on_first'),
+        _description = 'Tabs at the bottom with the strip of the first '
+            'destination alone (fixture)',
+        _bug = _LayoutBug.stripOnFirst;
 
   /// The id of the module.
   final ModuleId id;
 
   final String _description;
 
-  /// Whether the bug is that of [BrokenLayoutModule.keepingLabels].
-  final bool _keepsLabels;
+  /// The bug of the layout.
+  final _LayoutBug _bug;
 
   @override
   ModuleDescriptor get descriptor => ModuleDescriptor(
@@ -1591,10 +1633,18 @@ final class BrokenLayoutModule extends SmfModule {
   @override
   List<Contribution> contribute(ModuleContext context) => [
         BrickContribution(
-          _keepsLabels ? brokenLayoutLabelsBundle : brokenLayoutBundle,
+          switch (_bug) {
+            _LayoutBug.firstDestination => brokenLayoutBundle,
+            _LayoutBug.keptLabels => brokenLayoutLabelsBundle,
+            _LayoutBug.stripOnFirst => brokenLayoutStripBundle,
+          },
         ),
       ];
 }
+
+/// The bugs of the layouts of [BrokenLayoutModule], one for each of its
+/// constructors.
+enum _LayoutBug { firstDestination, keptLabels, stripOnFirst }
 
 /// Provides the layout role, with any number of destinations.
 final class _BrokenLayoutProvider extends LayoutProvider {

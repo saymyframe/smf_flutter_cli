@@ -18,6 +18,15 @@ import 'package:smf_contracts/smf_contracts.dart';
 /// little. With one destination there is nothing to switch to, so the bar
 /// is hidden.
 ///
+/// On every destination, the shell shows the strip of the main navigation,
+/// `AppShellStrip`, which the layout role generates with what other parts
+/// of the app give it, such as a banner, between the screen and the bar.
+/// The bar keeps itself above the inset of the device at the bottom, so
+/// the strip above it gets none of that inset. With one destination, the
+/// strip is at the bottom of the app and keeps the inset, and the screen
+/// ends where the strip starts: with the inset of the device while the
+/// strip shows nothing, as without a strip.
+///
 /// The bar brings what a bar of Flutter would. Each tab is one button for a
 /// screen reader, with the label of its destination, selected or not. The
 /// bar is 64 high and grows with labels that need more. The text size of

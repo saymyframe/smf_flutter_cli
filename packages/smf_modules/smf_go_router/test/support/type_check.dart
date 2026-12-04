@@ -55,6 +55,26 @@ abstract class StatelessWidget extends Widget {
 class SizedBox extends StatelessWidget {
   const SizedBox({super.key});
 
+  const SizedBox.shrink({super.key});
+
+  @override
+  Widget build(BuildContext context) => this;
+}
+
+class Column extends StatelessWidget {
+  const Column({super.key, this.children = const []});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => this;
+}
+
+class Expanded extends StatelessWidget {
+  const Expanded({super.key, required this.child});
+
+  final Widget child;
+
   @override
   Widget build(BuildContext context) => this;
 }

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:mirrors';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
@@ -279,9 +280,11 @@ void main() {
       // tests of the role and of the module look at the screen once more,
       // next to entries that always show; the entry of the review role,
       // which the screen shows on iOS only with the App Store ID of the app,
-      // which the tests of the apps leave empty; and the entry "Write to us"
-      // of the feedback role, which shows while the module has the address of
-      // .env, which the tests of the apps give it.
+      // which the tests of the apps leave empty; the entry "Privacy" of the
+      // ads role, which shows while the consent framework of the provider
+      // requires the privacy options; and the entry "Write to us" of the
+      // feedback role, which shows while the module has the address of .env,
+      // which the tests of the apps give it.
       expect(
         [
           for (final entry in entries)
@@ -290,6 +293,7 @@ void main() {
         ],
         [
           'FixtureHidingSetting if fixtureHidingSettingShows()',
+          'PrivacySetting if adsPrivacySettingShows()',
           'ReviewSetting if reviewSettingShows()',
           'FeedbackSetting if feedbackSettingShows()',
         ],
@@ -606,6 +610,30 @@ on request staging
       expect(plist, contains('<string>fetch</string>'));
       expect(plist, contains('<string>remote-notification</string>'));
       expect('<key>FixtureName</key>'.allMatches(plist), hasLength(1));
+      // The dictionary that both modules give is in the array once, in the
+      // place where fake_overlap, which contributes first, gives it.
+      expect(
+        plist,
+        contains(
+          [
+            '\t<key>SKAdNetworkItems</key>',
+            '\t<array>',
+            '\t\t<dict>',
+            '\t\t\t<key>SKAdNetworkIdentifier</key>',
+            '\t\t\t<string>fixture-overlap.skadnetwork</string>',
+            '\t\t</dict>',
+            '\t\t<dict>',
+            '\t\t\t<key>SKAdNetworkIdentifier</key>',
+            '\t\t\t<string>fixture.skadnetwork</string>',
+            '\t\t</dict>',
+            '\t\t<dict>',
+            '\t\t\t<key>SKAdNetworkIdentifier</key>',
+            '\t\t\t<string>fixture-sockets.skadnetwork</string>',
+            '\t\t</dict>',
+            '\t</array>',
+          ].join('\n'),
+        ),
+      );
       // fake_overlap contributes first, by its id.
       expect(
         rendered(result, AppEntryRole.iosEntitlements).values.single,
@@ -660,6 +688,20 @@ on request staging
         '# What the fixture keeps on one machine\n'
         '/fixture.local',
       );
+      // The rules that R8 keeps in their order: the one that both modules
+      // give in other words under both comments.
+      expect(
+        result.app!.files[AppEntryRole.androidKeepRulesFile]?.text,
+        '# Rules for R8, which shrinks a release build of the Android app.\n'
+        '# The Flutter Gradle plugin adds this file to that build.\n'
+        '\n'
+        '# Classes that the fixture names only in its manifest\n'
+        '-dontwarn com.example.fixture.**\n'
+        '\n'
+        '# The receiver of the fixture, which Android creates by its name\n'
+        '# What Android creates of the fixture by reflection\n'
+        '-keep class com.example.fixture.FixtureReceiver { <init>(); }\n',
+      );
       // fake_overlap asks for 2.1.3: the highest version of the library
       // wins, and the switch comes with it.
       const library = 'com.android.tools:desugar_jdk_libs:2.1.4';
@@ -680,6 +722,43 @@ on request staging
       expect(
         guide,
         contains('the sockets got.\n\nThe assets of the fixture are in '),
+      );
+    });
+
+    test(
+        'has the text of Info.plist of the fixture in English in Info.plist, '
+        'and in Ukrainian in the String Catalog of an app in Ukrainian',
+        () async {
+      const key = FakeSocketsModule.infoPlistKey;
+      const text = FakeSocketsModule.infoPlistText;
+      Map<String, Object?> stringsOf(ContractResult result) => (jsonDecode(
+            result.app!.files[AppEntryRole.infoPlistTextsFile]!.text,
+          ) as Map<String, Object?>)['strings']! as Map<String, Object?>;
+
+      final every = await checked(everyFixture());
+      expect(
+        every.app!.files[AppEntryRole.infoPlistFile]!.text,
+        contains('\t<key>$key</key>\n\t<string>${text.en}</string>\n'),
+      );
+      expect(stringsOf(every), {
+        key: {
+          'localizations': {
+            'uk': {
+              'stringUnit': {
+                'state': 'translated',
+                'value': text.translations['uk'],
+              },
+            },
+          },
+        },
+      });
+
+      // Without the localization role, iOS shows the English text alone.
+      final alone = await checked(const [FakeSocketsModule.id]);
+      expect(stringsOf(alone), isEmpty);
+      expect(
+        alone.app!.files[AppEntryRole.infoPlistFile]!.text,
+        contains('<key>$key</key>'),
       );
     });
 
@@ -2156,6 +2235,7 @@ on request staging
       // the fixture way to sign in, with the texts and without them, the
       // apps of the fixture purchases with the fixture sign-in, with the
       // texts and without them, the app of the fixture REST with the fixture
+      // sign-in, the app of the fixture push messages with the fixture
       // sign-in, and each app with every module, with a clock of 24 hours and
       // with one of 12, each also collecting nothing before its code chose.
       expect(withoutMode, contains(named('fake_auth')));
@@ -2163,7 +2243,7 @@ on request staging
         named('fake_auth').hook!.presentRoles,
         isNot(contains(routerRole)),
       );
-      expect(withoutMode, hasLength(43));
+      expect(withoutMode, hasLength(44));
       for (final app in withoutMode) {
         expect(
           app.createArguments('app_1', '/apps'),
@@ -2715,9 +2795,10 @@ const _cases = [
   'fake_notifications with onboarding_screen',
   'fake_notifications with localization',
   'fake_notifications',
-  // The fixture push messages, with the fixture notifications, which the
-  // push role requires, and the fixture preferences, which those require.
-  // The push role uses no role, so its provider has one case.
+  // The fixture push messages with the fixture sign-in and without it, each
+  // with the fixture notifications and the fixture preferences, which the
+  // push role requires: the push role uses the auth role.
+  'fake_push with auth',
   'fake_push',
   // The fixture purchases with the fixture sign-in and without it, and with
   // the texts of the app and without them: the purchases role uses the auth
@@ -2753,6 +2834,12 @@ const _cases = [
   // fixture provides, and the localization role.
   'fake_feedback with localization',
   'fake_feedback',
+  'fake_ads (fake_router) with router, localization',
+  'fake_ads (go_router) with router, localization',
+  'fake_ads (fake_router) with router',
+  'fake_ads (go_router) with router',
+  'fake_ads with localization',
+  'fake_ads',
   'fake_ci with env',
   'fake_ci',
   'fake_registrations (fake_di)',

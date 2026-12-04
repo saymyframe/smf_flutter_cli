@@ -20,6 +20,9 @@ const _fakeNotificationsFile = ImportRef.app('fakes/fake_notifications.dart');
 /// The file of the fake preferences in the test app.
 const _fakePreferencesFile = ImportRef.app('fakes/fake_preferences.dart');
 
+/// The file of the fake provider of sign-in in the test app.
+const _fakeAuthFile = ImportRef.app('fakes/fake_auth.dart');
+
 /// The file of `appPush`, as code imports it.
 const _controllerImport = ImportRef.app('core/push/app_push.dart');
 
@@ -43,12 +46,30 @@ List<Contribution> _contributions() =>
 /// preferences, rendered with an implementation that is created
 /// asynchronously, or with the app, and what the template puts into other
 /// sockets.
-Future<RenderedTemplate> _rendered({bool async = false}) => renderTemplate(
+Future<RenderedTemplate> _rendered({bool async = false, bool auth = false}) =>
+    renderTemplate(
       pushRole,
       data: [
         dataOf(pushRole, _implementation(async: async), module: 'fake_push'),
       ],
-      present: {notificationsRole, preferencesRole},
+      present: {notificationsRole, preferencesRole, if (auth) authRole},
+    );
+
+/// The files of the session of an app in the mode `required`, with the fake
+/// provider of sign-in of the test app.
+Future<RenderedTemplate> _sessionRendered() => renderTemplate(
+      authRole,
+      data: [
+        dataOf(
+          authRole,
+          const AuthImplementation(
+            type: TypeRef('FakeAuth', import: _fakeAuthFile),
+            create: FactoryRef('createFakeAuth', import: _fakeAuthFile),
+          ),
+          module: 'fake_auth',
+        ),
+      ],
+      choice: AuthMode.required,
     );
 
 /// The files of the notifications of an app with their preferences,
@@ -182,7 +203,7 @@ void resumeApp() {
 /// the next launch of an app. An answer has the address that the device had
 /// when it was asked for. The services note their calls, and a test holds a
 /// call until it lets it go, or makes it fail.
-const _fakePush = '''
+const _fakePush = r'''
 import 'dart:async';
 
 import '../core/push/push_service.dart';
@@ -214,6 +235,10 @@ final Map<String, Object> failures = {};
 
 /// How many services were created.
 int created = 0;
+
+/// How many times a service reset the address of the device, which then
+/// gets the address `reset-<count>`.
+int resets = 0;
 
 PushService createFakePush() => FakePush();
 
@@ -278,6 +303,12 @@ final class FakePush implements PushService {
 
   @override
   Stream<String> get addressChanges => _addresses.stream;
+
+  @override
+  Future<void> resetAddress() async {
+    await _enter('resetAddress');
+    addressOnDevice = 'reset-${++resets}';
+  }
 
   @override
   Stream<PushMessage> get messages => _messages.stream;
@@ -357,24 +388,74 @@ final class FakeNotifications implements NotificationsService {
 }
 ''';
 
-/// Preferences of the test app that read and write a `bool`, which is all
-/// that the notifications need. Any other read or write throws.
+/// Preferences of the test app that read, write and remove a `bool`, which
+/// is all that the notifications and the push messages need, and that the
+/// device keeps for the next launch. Any other read or write throws.
 const _fakePreferences = '''
 import '../core/preferences/app_preferences.dart';
+
+/// What the device keeps of the preferences.
+final Map<String, Object> savedPreferences = {};
 
 AppPreferences openFakePreferences() => FakePreferences();
 
 final class FakePreferences implements AppPreferences {
-  final Map<String, Object> _values = {};
-
   @override
-  bool? getBool(String key) => switch (_values[key]) {
+  bool? getBool(String key) => switch (savedPreferences[key]) {
         final bool value => value,
         _ => null,
       };
 
   @override
-  Future<void> setBool(String key, bool value) async => _values[key] = value;
+  Future<void> setBool(String key, bool value) async =>
+      savedPreferences[key] = value;
+
+  @override
+  Future<void> remove(String key) async => savedPreferences.remove(key);
+
+  @override
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+''';
+
+/// A provider of sign-in for the test app, with the calls that the session
+/// of an app in the mode `required` makes for a sign-up, a sign-in and a
+/// sign-out. The id of a user follows from the email address, and the
+/// device keeps the user who is signed in for the next launch.
+const _fakeAuth = r'''
+import 'dart:async';
+
+import '../core/auth/auth_service.dart';
+
+/// The user whom the device keeps signed in.
+AuthUser? userOnDevice;
+
+AuthService createFakeAuth() => FakeAuth();
+
+final class FakeAuth implements AuthService {
+  final StreamController<AuthUser?> _changes = StreamController.broadcast();
+
+  @override
+  AuthUser? get currentUser => userOnDevice;
+
+  @override
+  Stream<AuthUser?> get userChanges => _changes.stream;
+
+  void _become(AuthUser? user) {
+    userOnDevice = user;
+    _changes.add(user);
+  }
+
+  @override
+  Future<void> signUp({required String email, required String password}) async =>
+      _become(AuthUser(uid: 'user-$email', isAnonymous: false, email: email));
+
+  @override
+  Future<void> signIn({required String email, required String password}) async =>
+      _become(AuthUser(uid: 'user-$email', isAnonymous: false, email: email));
+
+  @override
+  Future<void> signOut() async => _become(null);
 
   @override
   Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -883,6 +964,145 @@ Future<void> main(List<String> arguments, SendPort port) async {
 }
 ''';
 
+/// What the scripts of an app with sign-in share: the start of the app as
+/// `bootstrap()` does it there, the session first, and what notes the
+/// address after each step: its value, the calls that reached the provider
+/// of push messages, what the listeners of the listenable that the state
+/// manager follows heard, what the app printed, and what the preferences
+/// keep.
+const _sessionImports = '''
+import 'package:my_app/core/auth/app_session.dart';
+import 'package:my_app/fakes/fake_preferences.dart';
+''';
+
+/// See [_sessionImports].
+const _sessionNotes = '''
+/// Starts the app as `bootstrap()` does in an app with sign-in: the
+/// preferences, the notifications, the session, then the push messages.
+Future<void> startWithSession() async {
+  await initPreferences();
+  await initNotifications();
+  await initAuth();
+  await initPush();
+}
+
+final heard = <String?>[];
+
+/// Listens to the address through the function that the bridge of the
+/// state manager of the app reads (PushRole.addressState), so what [heard]
+/// has is what the state manager follows.
+void listen() {
+  final address = pushAddressListenable();
+  address.addListener(() => heard.add(address.value));
+}
+
+Future<void> note(String step) async {
+  await pump();
+  result[step] = {
+    'address': appPush.address.value,
+    'calls': takeCalls(),
+    'heard': [...heard],
+    'printed': [...debugPrinted],
+    'saved': {...savedPreferences},
+  };
+  heard.clear();
+  debugPrinted.clear();
+}
+''';
+
+/// The address through changes of the user of the session: a sign-up after
+/// nobody, a sign-out, a sign-in after nobody, a sign-in of another user
+/// over the one signed in, and a sign-in of the same user.
+const _sessionChanges = '''
+Future<void> main(List<String> arguments, SendPort port) async {
+  listen();
+  addressOnDevice = 'device-1';
+  await startWithSession();
+  await note('a first launch, with nobody signed in');
+  await appSession.signUp(email: 'ada@example.com', password: 'secret');
+  await note('a sign-up after nobody');
+  await appSession.signOut();
+  await note('a sign-out');
+  await appSession.signIn(email: 'grace@example.com', password: 'secret');
+  await note('a sign-in after nobody');
+  await appSession.signIn(email: 'ada@example.com', password: 'secret');
+  await note('a sign-in of another user over the one signed in');
+  await appSession.signIn(email: 'ada@example.com', password: 'secret');
+  await note('a sign-in of the same user');
+  port.send(result);
+}
+''';
+
+/// A reset that fails, as without the network: the app has no address, the
+/// failure reaches no handler of the uncaught errors, and the app tries
+/// again on a resume, when the service tells of an address, and at the
+/// next launch, which resets before it takes an address.
+const _resetWithoutNetwork = r'''
+Future<void> main(List<String> arguments, SendPort port) async {
+  final uncaught = <String>[];
+  final done = Completer<void>();
+  runZonedGuarded(
+    () async {
+      listen();
+      addressOnDevice = 'device-1';
+      await startWithSession();
+      await appSession.signUp(email: 'ada@example.com', password: 'secret');
+      await note('a sign-up after nobody');
+      failures['resetAddress'] = StateError('No network.');
+      await appSession.signOut();
+      await note('a sign-out without the network');
+      resumeApp();
+      await note('a resume without the network');
+      pushService.changeAddress('device-1');
+      await note('the service tells of the former address');
+      failures.clear();
+      holds['resetAddress'] = Completer<void>();
+      await startWithSession();
+      await note('the next launch, while the reset is on its way');
+      holds.remove('resetAddress')!.complete();
+      await note('the reset at the next launch');
+      done.complete();
+    },
+    (error, stackTrace) => uncaught.add('$error'),
+  );
+  await done.future;
+  result['uncaught'] = uncaught;
+  port.send(result);
+}
+''';
+
+/// An answer to a question for the address that was asked before a reset,
+/// which comes after it, and changes of the user while a reset is on its
+/// way.
+const _answerBeforeReset = '''
+Future<void> main(List<String> arguments, SendPort port) async {
+  listen();
+  addressOnDevice = 'device-1';
+  await startWithSession();
+  await appSession.signUp(email: 'ada@example.com', password: 'secret');
+  await note('a sign-up after nobody');
+  // The next launch asks for the address, which the platform holds.
+  holds['address'] = Completer<void>();
+  await startWithSession();
+  await note('the next launch, while the platform has not answered');
+  await appSession.signOut();
+  await note('a sign-out while the question is on its way');
+  holds.remove('address')!.complete();
+  await note('the answers');
+  holds['resetAddress'] = Completer<void>();
+  await appSession.signIn(email: 'grace@example.com', password: 'secret');
+  await note('a sign-in after nobody');
+  await appSession.signIn(email: 'ada@example.com', password: 'secret');
+  await note('a sign-in of another user, while the reset is on its way');
+  await appSession.signOut();
+  await appSession.signIn(email: 'grace@example.com', password: 'secret');
+  await note('a sign-out and a sign-in, while the reset is on its way');
+  holds.remove('resetAddress')!.complete();
+  await note('the reset');
+  port.send(result);
+}
+''';
+
 /// The address in a release build: the app knows it, and prints nothing.
 const _releaseAddress = '''
 Future<void> main(List<String> arguments, SendPort port) async {
@@ -900,9 +1120,14 @@ Future<void> main(List<String> arguments, SendPort port) async {
 /// The files of the test app: the files of the role, of the notifications
 /// and of the preferences, as their templates generate them, and the fakes.
 /// The app runs in debug mode, or in a release build without [debug].
-Future<DartFiles> _app({bool async = false, bool debug = true}) async {
-  final push = await _rendered(async: async);
+Future<DartFiles> _app({
+  bool async = false,
+  bool debug = true,
+  bool auth = false,
+}) async {
+  final push = await _rendered(async: async, auth: auth);
   final notifications = await _notificationsRendered();
+  final session = auth ? await _sessionRendered() : null;
   final preferences = await renderTemplate(
     preferencesRole,
     data: [
@@ -919,30 +1144,39 @@ Future<DartFiles> _app({bool async = false, bool debug = true}) async {
       ),
     ],
     fromModules: [
-      for (final contribution in notifications.contributions)
+      for (final contribution in [
+        ...notifications.contributions,
+        ...push.contributions,
+      ])
         if (contribution case final SocketContribution restorer
             when restorer.socket == PreferencesRole.restorers)
           restorer,
     ],
   );
+  final foundation = auth ? sessionFoundation : _foundation;
   return DartFiles.write(
     {
-      for (final rendered in [push, notifications])
+      for (final rendered in [
+        push,
+        notifications,
+        if (session != null) session,
+      ])
         for (final MapEntry(key: path, value: text) in rendered.files.entries)
           if (path.endsWith('.dart')) path: text,
       ...preferences.files,
       'lib/fakes/fake_push.dart': _fakePush,
       'lib/fakes/fake_notifications.dart': _fakeNotifications,
       'lib/fakes/fake_preferences.dart': _fakePreferences,
+      if (auth) 'lib/fakes/fake_auth.dart': _fakeAuth,
     },
     flutter: {
       'foundation.dart': debug
-          ? _foundation
-          : _foundation.replaceFirst(
+          ? foundation
+          : foundation.replaceFirst(
               'const bool kDebugMode = true;',
               'const bool kDebugMode = false;',
             ),
-      'widgets.dart': _widgets,
+      'widgets.dart': auth ? sessionWidgets : _widgets,
     },
   );
 }
@@ -1061,18 +1295,20 @@ DartFileIndex _calling(String path, String function) => DartFileIndex(
 void main() {
   group('the push role', () {
     test(
-        'takes one provider, and requires the notifications, which show a '
-        'message in the foreground and ask for the permission', () {
+        'takes one provider, requires the notifications, which show a '
+        'message in the foreground and ask for the permission, and the '
+        'preferences, and uses the session, whose user the address follows',
+        () {
       expect(pushRole.id, 'push');
       expect(pushRole.description, 'Push messages');
       expect(pushRole.presenceFlag, 'has_push');
       expect('$pushRole', 'push messages role');
       expect(pushRole.cardinality, RoleCardinality.atMostOne);
-      expect(pushRole.requires, {notificationsRole});
-      expect(pushRole.uses, isEmpty);
-      // Its provider requires what the role requires.
-      expect(_provider.effectiveRequires, {notificationsRole});
-      expect(_provider.effectiveUses, isEmpty);
+      expect(pushRole.requires, {notificationsRole, preferencesRole});
+      expect(pushRole.uses, {authRole});
+      // Its provider requires and uses what the role requires and uses.
+      expect(_provider.effectiveRequires, {notificationsRole, preferencesRole});
+      expect(_provider.effectiveUses, {authRole});
       expect(pushRole.sockets, const [PushRole.implementations]);
       expect(PushRole.implementations.tag, 'smf_push__implementations');
       expect(pushRole.options, isEmpty);
@@ -1104,6 +1340,9 @@ void main() {
       // A key of the data of a notification after the id of the role, as
       // the notifications role names its own.
       expect(PushRole.messageKey, '${pushRole.id}.message');
+      // A key of the preferences after the id of the role, as the keys of
+      // the other roles are.
+      expect(PushRole.resetKey, '${pushRole.id}.reset');
       expect(PushRole.apsEnvironment, 'aps-environment');
       expect(PushRole.backgroundModes, 'UIBackgroundModes');
       expect(PushRole.remoteNotificationMode, 'remote-notification');
@@ -1205,6 +1444,7 @@ void main() {
         'bool get platformShowsInForeground',
         'Future<String?> address()',
         'Stream<String> get addressChanges',
+        'Future<void> resetAddress()',
         'Stream<PushMessage> get messages',
         'Stream<PushMessage> get taps',
         'Future<PushMessage?> launchMessage()',
@@ -1242,6 +1482,7 @@ void main() {
       expect(output.vars, {
         'push_owner': "'push'",
         'message_key': "'push.message'",
+        'reset_key': "'push.reset'",
       });
     });
 
@@ -1291,6 +1532,7 @@ void main() {
             'package:flutter/foundation.dart',
             'package:flutter/widgets.dart',
             '../notifications/app_notifications.dart',
+            '../preferences/app_preferences.dart',
             'push_service.dart',
             'package:my_app/fakes/fake_push.dart',
           ],
@@ -1300,8 +1542,52 @@ void main() {
         );
         expect(start.fragment!.code, 'await initPush();');
         expect(start.fragment!.imports, [_controllerImport]);
+        expect(start.when, isEmpty);
       });
     }
+
+    test(
+        'starts appPush with the user of appSession in an app with sign-in, '
+        'after the session, whatever the names of the modules', () async {
+      final rendered = await _rendered(async: true, auth: true);
+      final code = rendered.files[PushRole.controllerFile]!;
+      final unit = parseString(content: code).unit;
+
+      const startWithUser = 'await appPush.start(_pushService, '
+          'userId: () => appSession.value.uid, userChanges: appSession);';
+      expect(_statementsOf(_functionsOf(unit)['initPush']!), [
+        '_pushService = await impl0.openFakePush();',
+        startWithUser,
+      ]);
+      // The file of the session is the one that the auth role guarantees.
+      expect(
+        [
+          for (final directive in unit.directives.whereType<ImportDirective>())
+            directive.uri.stringValue,
+        ],
+        contains('package:my_app/${AuthRole.sessionFile.substring(4)}'),
+      );
+      expect(authRole.interface.files, contains(AuthRole.sessionFile));
+      // The order of the code of the platform phase follows the conditions
+      // of that code, and a role that the role uses gives no edge of the
+      // order.
+      final start = rendered.elsewhere.singleWhere(
+        (entry) => entry.socket == AppEntryRole.bootstrapPlatform,
+      );
+      expect(start.fragment!.code, 'await initPush();');
+      expect(start.when, {authRole});
+    });
+
+    test(
+        'gives the preferences the restorer of a reset that is due, in every '
+        'app', () {
+      final restorer = _contributions()
+          .whereType<SocketContribution>()
+          .singleWhere((entry) => entry.socket == PreferencesRole.restorers);
+      expect(restorer.fragment!.code, 'restorePush');
+      expect(restorer.fragment!.imports, [_controllerImport]);
+      expect(restorer.when, isEmpty);
+    });
 
     test('reports the problems of the implementation', () {
       final issues = pushRole.template.validate(
@@ -1553,6 +1839,221 @@ void main() {
     });
   });
 
+  group('the generated controller in an app with sign-in', () {
+    late DartFiles app;
+
+    setUpAll(() async => app = await _app(auth: true));
+
+    tearDownAll(() => app.delete());
+
+    test('is code that type-checks', () async {
+      expect(await app.analysisProblems(), isEmpty);
+    });
+
+    test(
+        'gives the device a new address when another user, or nobody, takes '
+        'the place of a user who may have had the address, and keeps it for '
+        'a user who comes after nobody', () async {
+      const nothingSaved = <String, Object?>{};
+      expect(
+          await app
+              .run('$_sessionImports$_notes$_sessionNotes$_sessionChanges'),
+          {
+            'a first launch, with nobody signed in': {
+              'address': 'device-1',
+              'calls': ['address', 'launchMessage'],
+              'heard': ['device-1'],
+              'printed': [
+                'The address of this device for push messages: device-1',
+              ],
+              'saved': nothingSaved,
+            },
+            // Nobody had the address, so the user who signs up keeps it.
+            'a sign-up after nobody': {
+              'address': 'device-1',
+              'calls': <Object?>[],
+              'heard': <Object?>[],
+              'printed': <Object?>[],
+              'saved': nothingSaved,
+            },
+            // What the backend sends to ada no longer reaches the device.
+            // The listenable that the bridge of the state manager follows
+            // tells of no address, and then of the new one.
+            'a sign-out': {
+              'address': 'reset-1',
+              'calls': ['resetAddress', 'address'],
+              'heard': [null, 'reset-1'],
+              'printed': [
+                'The address of this device for push messages: reset-1',
+              ],
+              'saved': nothingSaved,
+            },
+            'a sign-in after nobody': {
+              'address': 'reset-1',
+              'calls': <Object?>[],
+              'heard': <Object?>[],
+              'printed': <Object?>[],
+              'saved': nothingSaved,
+            },
+            'a sign-in of another user over the one signed in': {
+              'address': 'reset-2',
+              'calls': ['resetAddress', 'address'],
+              'heard': [null, 'reset-2'],
+              'printed': [
+                'The address of this device for push messages: reset-2',
+              ],
+              'saved': nothingSaved,
+            },
+            'a sign-in of the same user': {
+              'address': 'reset-2',
+              'calls': <Object?>[],
+              'heard': <Object?>[],
+              'printed': <Object?>[],
+              'saved': nothingSaved,
+            },
+          });
+    });
+
+    test(
+        'has no address while a reset fails, reports no failure, and tries '
+        'again on a resume, when the service tells of an address, and at '
+        'the next launch, which resets before it takes an address', () async {
+      const due = {'push.reset': true};
+      const failure = 'The address of this device for push messages is still '
+          'to be reset: Bad state: No network.';
+      expect(
+          await app.run(
+            '$_sessionImports$_notes$_sessionNotes$_resetWithoutNetwork',
+          ),
+          {
+            'a sign-up after nobody': {
+              'address': 'device-1',
+              'calls': ['address', 'launchMessage'],
+              'heard': ['device-1'],
+              'printed': [
+                'The address of this device for push messages: device-1',
+              ],
+              'saved': <String, Object?>{},
+            },
+            'a sign-out without the network': {
+              'address': null,
+              'calls': ['resetAddress'],
+              'heard': [null],
+              'printed': [failure],
+              'saved': due,
+            },
+            'a resume without the network': {
+              'address': null,
+              'calls': ['resetAddress'],
+              'heard': <Object?>[],
+              'printed': [failure],
+              'saved': due,
+            },
+            // The device may have got the former address only now, as on iOS
+            // once the token of APNs came: the app resets first.
+            'the service tells of the former address': {
+              'address': null,
+              'calls': ['resetAddress'],
+              'heard': <Object?>[],
+              'printed': [failure],
+              'saved': due,
+            },
+            'the next launch, while the reset is on its way': {
+              'address': null,
+              'calls': ['resetAddress', 'launchMessage'],
+              'heard': <Object?>[],
+              'printed': <Object?>[],
+              'saved': due,
+            },
+            'the reset at the next launch': {
+              'address': 'reset-1',
+              'calls': ['address'],
+              'heard': ['reset-1'],
+              'printed': [
+                'The address of this device for push messages: reset-1',
+              ],
+              'saved': <String, Object?>{},
+            },
+            'uncaught': <Object?>[],
+          });
+    });
+
+    test(
+        'takes no answer to a question asked before a reset, and resets once '
+        'for changes of the user while the reset is on its way', () async {
+      expect(
+          await app
+              .run('$_sessionImports$_notes$_sessionNotes$_answerBeforeReset'),
+          {
+            'a sign-up after nobody': {
+              'address': 'device-1',
+              'calls': ['address', 'launchMessage'],
+              'heard': ['device-1'],
+              'printed': [
+                'The address of this device for push messages: device-1',
+              ],
+              'saved': <String, Object?>{},
+            },
+            'the next launch, while the platform has not answered': {
+              'address': null,
+              'calls': ['address', 'launchMessage'],
+              'heard': [null],
+              'printed': <Object?>[],
+              'saved': <String, Object?>{},
+            },
+            // The reset is over, and the new question waits as the first does.
+            'a sign-out while the question is on its way': {
+              'address': null,
+              'calls': ['resetAddress', 'address'],
+              'heard': <Object?>[],
+              'printed': <Object?>[],
+              'saved': <String, Object?>{},
+            },
+            // The first answer is the former address, which the app does not
+            // take.
+            'the answers': {
+              'address': 'reset-1',
+              'calls': <Object?>[],
+              'heard': ['reset-1'],
+              'printed': [
+                'The address of this device for push messages: reset-1',
+              ],
+              'saved': <String, Object?>{},
+            },
+            'a sign-in after nobody': {
+              'address': 'reset-1',
+              'calls': <Object?>[],
+              'heard': <Object?>[],
+              'printed': <Object?>[],
+              'saved': <String, Object?>{},
+            },
+            'a sign-in of another user, while the reset is on its way': {
+              'address': null,
+              'calls': ['resetAddress'],
+              'heard': [null],
+              'printed': <Object?>[],
+              'saved': {'push.reset': true},
+            },
+            'a sign-out and a sign-in, while the reset is on its way': {
+              'address': null,
+              'calls': <Object?>[],
+              'heard': <Object?>[],
+              'printed': <Object?>[],
+              'saved': {'push.reset': true},
+            },
+            'the reset': {
+              'address': 'reset-2',
+              'calls': ['address'],
+              'heard': ['reset-2'],
+              'printed': [
+                'The address of this device for push messages: reset-2',
+              ],
+              'saved': <String, Object?>{},
+            },
+          });
+    });
+  });
+
   group('the generated controller in a release build', () {
     late DartFiles app;
 
@@ -1610,24 +2111,76 @@ void main() {
         files: notifications.files,
       );
     });
+
+    test(
+        'tells in an app with sign-in that the address follows the user, and '
+        'names the code of the session', () async {
+      final note = agentNoteOf(pushRole, when: {authRole});
+      expect(
+        note.text,
+        allOf(
+          startsWith('- In this app the address follows the user of '
+              '`appSession`'),
+          contains('the app gives the device a new one'),
+          contains('Send the new address with the token of the new user.'),
+          contains('Scheduled notifications of `appNotifications` stay after '
+              'a sign-out'),
+        ),
+      );
+      expect(agentNoteOf(pushRole).text, isNot(contains('appSession')));
+      expectNamesOfCode(
+        note,
+        {
+          AuthRole.sessionFile: ['appSession'],
+        },
+        files: (await _sessionRendered()).files,
+      );
+      expectNamesOfCode(
+        note,
+        {
+          PushRole.controllerFile: ['appPush', 'AppPushController.address'],
+        },
+        files: (await _rendered(auth: true)).files,
+      );
+      expectNamesOfCode(
+        note,
+        {
+          NotificationsRole.controllerFile: ['appNotifications'],
+        },
+        files: (await _notificationsRendered()).files,
+      );
+    });
   });
 
   group('the section of the push role in the README of the app', () {
     late String section;
 
+    /// The section of the README in an app with the roles of [present].
+    SocketContribution readmeWith(Set<Role> present) => pushRole.template
+        .render(
+          inputOf(
+            pushRole,
+            data: [
+              dataOf(
+                pushRole,
+                _implementation(async: false),
+                module: 'fake_push',
+              ),
+            ],
+            present: {notificationsRole, preferencesRole, ...present},
+          ),
+        )
+        .fragments
+        .singleWhere((entry) => entry.socket == AppEntryRole.readmeSections);
+
     setUpAll(() {
-      section = _contributions()
-          .whereType<SocketContribution>()
-          .singleWhere((entry) => entry.socket == AppEntryRole.readmeSections)
-          .entryValue! as String;
+      section = readmeWith(const {}).entryValue! as String;
     });
 
     test(
         'is under its heading in every app, and names the code of the role '
         'and of the notifications', () async {
-      final readme = _contributions()
-          .whereType<SocketContribution>()
-          .singleWhere((entry) => entry.socket == AppEntryRole.readmeSections);
+      final readme = readmeWith(const {});
       expect(readme.entryKey, PushRole.readmeHeading);
       expect(readme.when, isEmpty);
       final rendered = await _rendered();
@@ -1660,6 +2213,48 @@ void main() {
       expect(
         section,
         contains('the section ${NotificationsRole.readmeHeading}'),
+      );
+    });
+
+    test(
+        'tells in an app with sign-in that the address follows the user, and '
+        'names the code of the session', () async {
+      final withAuth = readmeWith({authRole}).entryValue! as String;
+      final paragraph = withAuth
+          .split('\n\n')
+          .singleWhere((part) => part.contains('`appSession`'));
+      // The section of an app without sign-in, with one paragraph more.
+      expect(withAuth.replaceFirst('$paragraph\n\n', ''), section);
+      expect(
+        paragraph,
+        allOf(
+          startsWith('The address follows the user of `appSession`.'),
+          contains('the app resets it: the device gets a new address'),
+          contains('send it to the backend again, with the token of the new '
+              'user'),
+          contains('A user who signs in after nobody keeps the address.'),
+          contains('Without the network the reset waits'),
+          // The app drops no message that comes before the reset.
+          contains('what the backend sends to the former address still '
+              'arrives'),
+        ),
+      );
+      expect(section, isNot(contains('appSession')));
+      final session = await _sessionRendered();
+      final notifications = await _notificationsRendered();
+      expectNamesOfCodeIn(
+        withAuth,
+        {
+          AuthRole.sessionFile: ['appSession'],
+        },
+        files: session.files,
+      );
+      expectNamesOfCodeIn(
+        withAuth,
+        {
+          NotificationsRole.controllerFile: ['appNotifications'],
+        },
+        files: notifications.files,
       );
     });
 

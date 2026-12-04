@@ -35,6 +35,56 @@ final class AndroidMetaData {
   String toString() => attribute;
 }
 
+/// What the [AppEntryRole] takes from the app as data: an [AndroidKeepRule]
+/// of a module or of the template of a role.
+///
+/// Every module may give the role data, as it may use its sockets (see
+/// [Role.openToAllModules]).
+@immutable
+sealed class AppEntryData {
+  const AppEntryData();
+}
+
+/// A rule that R8 keeps when it shrinks a release build of the Android app,
+/// such as a class that a library creates by its name, which R8 would
+/// otherwise remove or rename:
+///
+/// ```dart
+/// appEntryRole.data(
+///   const AndroidKeepRule(
+///     '-keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }',
+///     comment: 'WorkManager creates its database by reflection',
+///   ),
+/// )
+/// ```
+///
+/// The template of the role writes the rules into
+/// [AppEntryRole.androidKeepRulesFile], which Flutter's Gradle plugin adds
+/// to a release build: each rule once, in the order of the rules, after an
+/// empty line and under its comments, each on a line `# <comment>` of its
+/// own. Modules that do not know each other may keep the same class, each
+/// in its own words, so a rule with different comments has each of them
+/// once, in their order. An app without rules has no such file.
+///
+/// A rule is one line of text without spaces around it that starts with
+/// `-`, as each option of R8 does, and its comment is one line of text
+/// without spaces around it. The template of the role reports a rule that
+/// is not, as a problem of its contributor.
+final class AndroidKeepRule extends AppEntryData {
+  /// Creates the rule [rule], which [comment] explains.
+  const AndroidKeepRule(this.rule, {required this.comment});
+
+  /// The rule, such as `-keep class com.example.Ads { <init>(); }`.
+  final String rule;
+
+  /// Why the app keeps what the rule keeps, such as the library that needs
+  /// it, in one line.
+  final String comment;
+
+  @override
+  String toString() => rule;
+}
+
 /// A value of a key of a property list: of `Info.plist` in
 /// [AppEntryRole.infoPlist], or of the entitlements of the iOS app in
 /// [AppEntryRole.iosEntitlements].
@@ -148,8 +198,197 @@ final class PlistStringArray extends PlistValue {
   String toString() => '$values';
 }
 
+/// An `<array>` of dictionaries whose values are strings, such as the
+/// items of `SKAdNetworkItems`, each a dictionary with the key
+/// `SKAdNetworkIdentifier`.
+///
+/// Two dictionaries with the same keys and values are the same dictionary,
+/// whatever the order of their keys.
+final class PlistDictionaryArray extends PlistValue {
+  /// Creates the array of [dictionaries].
+  const PlistDictionaryArray(this.dictionaries);
+
+  /// The dictionaries, in order, each with its keys in their order.
+  final List<Map<String, String>> dictionaries;
+
+  /// Renders each dictionary once, in the order of first appearance, with
+  /// its keys in their order.
+  @override
+  String toXml(String indent) => [
+        '$indent<array>',
+        for (final dictionary in _distinct(dictionaries)) ...[
+          '$indent\t<dict>',
+          for (final MapEntry(:key, :value) in dictionary.entries) ...[
+            '$indent\t\t<key>${_escapeXml(key)}</key>',
+            '$indent\t\t<string>${_escapeXml(value)}</string>',
+          ],
+          '$indent\t</dict>',
+        ],
+        '$indent</array>',
+      ].join('\n');
+
+  @override
+  bool operator ==(Object other) {
+    if (other is! PlistDictionaryArray ||
+        other.dictionaries.length != dictionaries.length) {
+      return false;
+    }
+    for (var i = 0; i < dictionaries.length; i++) {
+      if (!_sameDictionary(other.dictionaries[i], dictionaries[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hashAll(
+        dictionaries.map(
+          (dictionary) => Object.hashAllUnordered(
+            dictionary.entries
+                .map((entry) => Object.hash(entry.key, entry.value)),
+          ),
+        ),
+      );
+
+  @override
+  String toString() => '$dictionaries';
+
+  /// [dictionaries] without a dictionary that one before it is the same as.
+  static List<Map<String, String>> _distinct(
+    Iterable<Map<String, String>> dictionaries,
+  ) {
+    final distinct = <Map<String, String>>[];
+    for (final dictionary in dictionaries) {
+      if (!distinct.any((seen) => _sameDictionary(seen, dictionary))) {
+        distinct.add(dictionary);
+      }
+    }
+    return distinct;
+  }
+
+  /// Whether [a] and [b] have the same keys with the same values.
+  static bool _sameDictionary(Map<String, String> a, Map<String, String> b) =>
+      a.length == b.length &&
+      a.entries.every(
+        (entry) => b.containsKey(entry.key) && b[entry.key] == entry.value,
+      );
+}
+
+/// The texts of a key of `Info.plist` in languages other than English, by
+/// the code of each language, for [AppEntryRole.infoPlistTexts]: the
+/// English text is the value of the key in `Info.plist` itself.
+@immutable
+final class PlistTranslations {
+  /// Creates the texts [translations], by the code of their language.
+  const PlistTranslations(this.translations);
+
+  /// The texts, by the code of their language, such as `uk`.
+  final Map<String, String> translations;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlistTranslations &&
+      other.translations.length == translations.length &&
+      translations.entries.every(
+        (entry) => other.translations[entry.key] == entry.value,
+      );
+
+  @override
+  int get hashCode => Object.hashAllUnordered(
+        translations.entries
+            .map((entry) => Object.hash(entry.key, entry.value)),
+      );
+
+  @override
+  String toString() => '$translations';
+}
+
+/// Takes the texts of a key of `Info.plist` in other languages only from
+/// the template of the localization role, which alone knows the languages
+/// of the app, without English and without a backslash, which mason
+/// removes before a character beyond ASCII and which would then break the
+/// JSON of the String Catalog. Two different texts of one key conflict.
+final class _InfoPlistTextPolicy extends MergePolicy<PlistTranslations> {
+  const _InfoPlistTextPolicy();
+
+  @override
+  String? problemFrom(
+    ContributionOrigin? origin,
+    String key,
+    PlistTranslations value,
+  ) {
+    if (origin != null &&
+        origin != const RoleTemplateOrigin(localizationRole)) {
+      return '$origin gives the texts of the key $key of Info.plist in other '
+          'languages, which only the template of the localization role gives, '
+          'in the languages of the app. Give the localization role the text '
+          'with LocalizationRole.infoPlistText.';
+    }
+    return problemWith(key, value);
+  }
+
+  @override
+  String? problemWith(String key, PlistTranslations value) {
+    final what = 'The texts of the key $key of Info.plist in other languages';
+    if (value.translations.isEmpty) return '$what have no language.';
+    if (value.translations.containsKey('en')) {
+      return '$what have one in en, whose text is the value of the key in '
+          'Info.plist itself.';
+    }
+    if ([key, ...value.translations.values]
+        .any((text) => text.contains(r'\'))) {
+      return '$what, or the key, has a backslash, which mason may remove from '
+          'the String Catalog.';
+    }
+    return null;
+  }
+
+  @override
+  PlistTranslations merge(
+    String key,
+    PlistTranslations existing,
+    PlistTranslations incoming,
+  ) =>
+      const ConflictPolicy<PlistTranslations>().merge(key, existing, incoming);
+}
+
+/// Each key of the texts of `Info.plist` in other languages as an entry of
+/// the `strings` of a String Catalog, in the order of the keys, with its
+/// languages in their order, laid out as Xcode lays out the file.
+String _renderInfoPlistTexts(
+  List<MapEntry<String, PlistTranslations>> entries,
+) {
+  String unit(String language, String text) => [
+        '        ${jsonEncode(language)} : {',
+        '          "stringUnit" : {',
+        '            "state" : "translated",',
+        '            "value" : ${jsonEncode(text)}',
+        '          }',
+        '        }',
+      ].join('\n');
+  String entry(MapEntry<String, PlistTranslations> entry) {
+    final languages = entry.value.translations.keys.toList()..sort();
+    return [
+      '    ${jsonEncode(entry.key)} : {',
+      '      "localizations" : {',
+      [
+        for (final language in languages)
+          unit(language, entry.value.translations[language]!),
+      ].join(',\n'),
+      '      }',
+      '    }',
+    ].join('\n');
+  }
+
+  return ([...entries]..sort((a, b) => a.key.compareTo(b.key)))
+      .map(entry)
+      .join(',\n');
+}
+
 /// Merges the values of a key of a property list, such as `Info.plist`:
-/// string arrays are united, other values must be equal.
+/// string arrays are united, and so are arrays of dictionaries, each
+/// dictionary once; other values must be equal.
 final class PlistMergePolicy extends MergePolicy<PlistValue> {
   /// Creates the policy.
   const PlistMergePolicy();
@@ -160,6 +399,14 @@ final class PlistMergePolicy extends MergePolicy<PlistValue> {
       return PlistStringArray(
         const UnionPolicy<String>()
             .merge(key, existing.values, incoming.values),
+      );
+    }
+    if (existing is PlistDictionaryArray && incoming is PlistDictionaryArray) {
+      return PlistDictionaryArray(
+        PlistDictionaryArray._distinct([
+          ...existing.dictionaries,
+          ...incoming.dictionaries,
+        ]),
       );
     }
     return const ConflictPolicy<PlistValue>().merge(key, existing, incoming);
@@ -280,6 +527,68 @@ String _renderGitignore(List<MapEntry<String, String>> entries) =>
       return '\n${comments.join('\n')}\n${entry.key}';
     }).join('\n');
 
+/// The [AndroidKeepRule]s among [data], each with its contributor.
+Iterable<(AndroidKeepRule, ContributionOrigin?)> _keepRulesIn(
+  List<RoleData<AppEntryData>> data,
+) sync* {
+  for (final RoleData(:value, :origin) in data) {
+    switch (value) {
+      case final AndroidKeepRule rule:
+        yield (rule, origin);
+    }
+  }
+}
+
+/// The problems of the [AndroidKeepRule]s among [data]: a rule that is not
+/// one line of text without spaces around it that starts with `-`, and a
+/// comment that is not one line of text without spaces around it, each as
+/// a problem of the contributor of its rule.
+List<SmfIssue> _keepRuleIssues(List<RoleData<AppEntryData>> data) => [
+      for (final (keep, origin) in _keepRulesIn(data))
+        if (_keepRuleProblem(keep) case final problem?)
+          SmfIssue(problem, origin: origin),
+    ];
+
+/// What is wrong with [keep], if anything.
+String? _keepRuleProblem(AndroidKeepRule keep) {
+  final AndroidKeepRule(:rule, :comment) = keep;
+  if (!_isOneLine(rule)) {
+    return 'The keep rule "$rule" of R8 is not one line of text without '
+        'spaces around it.';
+  }
+  if (!rule.startsWith('-')) {
+    return 'The keep rule "$rule" of R8 does not start with "-", as each '
+        'option of R8 does, such as -keep.';
+  }
+  if (!_isOneLine(comment)) {
+    return 'The comment "$comment" of the keep rule "$rule" of R8 is not one '
+        'line of text without spaces around it.';
+  }
+  return null;
+}
+
+/// The text of [AppEntryRole.androidKeepRulesFile] with the
+/// [AndroidKeepRule]s among [data], or `null` when there are none: a
+/// header, then each rule once, in the order of the rules, after an empty
+/// line and under its comments, each once and in their order.
+String? _renderKeepRules(List<RoleData<AppEntryData>> data) {
+  final comments = <String, Set<String>>{};
+  for (final (keep, _) in _keepRulesIn(data)) {
+    (comments[keep.rule] ??= {}).add(keep.comment);
+  }
+  if (comments.isEmpty) return null;
+  return [
+    '# Rules for R8, which shrinks a release build of the Android app.',
+    '# The Flutter Gradle plugin adds this file to that build.',
+    for (final rule in comments.keys.toList()..sort()) ...[
+      '',
+      for (final comment in comments[rule]!.toList()..sort()) '# $comment',
+      rule,
+    ],
+    '',
+  ].join('\n');
+}
+
 String _renderString(String value) => value;
 
 /// Each section under its heading, after an empty line: the section of the
@@ -298,7 +607,9 @@ String _renderReadmeSections(List<MapEntry<String, String>> entries) {
   ].map((entry) => '\n## ${entry.key}\n\n${entry.value.trim()}').join('\n');
 }
 
-List<SmfIssue> _checkReadmeGeneratedWith(StructuralRuleInput<NoDsl> input) {
+List<SmfIssue> _checkReadmeGeneratedWith(
+  StructuralRuleInput<AppEntryData> input,
+) {
   const path = AppEntryRole.readmeFile;
   final text = input.texts[path];
   if (text == null) return const [];
@@ -411,11 +722,13 @@ const _lineSockets = <(SocketRef, String)>[
   (AppEntryRole.gradleAppPlugins, AppEntryRole.gradleAppFile),
   (AppEntryRole.gradleAppDependencies, AppEntryRole.gradleAppFile),
   (AppEntryRole.androidCoreLibraryDesugaring, AppEntryRole.gradleAppFile),
+  (AppEntryRole.androidStoreChecks, AppEntryRole.gradleAppFile),
+  (AppEntryRole.iosStoreChecks, AppEntryRole.iosStoreChecksFile),
   (AppEntryRole.gitignore, AppEntryRole.gitignoreFile),
   (AppEntryRole.readmeSections, AppEntryRole.readmeFile),
 ];
 
-List<SmfIssue> _checkTagLines(ModuleRuleInput<NoDsl> input) {
+List<SmfIssue> _checkTagLines(ModuleRuleInput<AppEntryData> input) {
   final origin = ModuleOrigin(input.module.id);
   final templates = _templatesOf(input.contributions);
   return [
@@ -479,6 +792,202 @@ Iterable<SmfIssue> _tagLineIssues(
   }
 }
 
+/// The problems of the native projects of the app of [input] with the
+/// checks of a build for a store: a Gradle file of the app that does not
+/// name [AppEntryRole.androidStoreBuildTask], and an Xcode project without
+/// [AppEntryRole.iosStoreChecksFile], with one that does not name
+/// [AppEntryRole.iosStoreBuildConfiguration], or whose app target runs it
+/// from no shell script phase.
+List<SmfIssue> _checkStoreChecks(StructuralRuleInput<AppEntryData> input) {
+  const gradle = AppEntryRole.gradleAppFile;
+  const project = AppEntryRole.xcodeProjectFile;
+  const file = AppEntryRole.iosStoreChecksFile;
+  final texts = input.texts;
+  final task = AppEntryRole.androidStoreBuildTask;
+  final configuration = AppEntryRole.iosStoreBuildConfiguration;
+  final projectText = texts[project];
+  final script = texts[file];
+  return [
+    if (texts[gradle] case final text? when !text.contains(task))
+      SmfIssue(
+        '$gradle does not name $task, the task of a build of the app for '
+        'Google Play, so the checks of the modules cannot stop that build.',
+        origin: input.owners[gradle],
+        path: gradle,
+      ),
+    if (projectText != null && script == null)
+      SmfIssue(
+        'The app has an Xcode project but no $file, so the checks of the '
+        'modules cannot stop a build of the app for the App Store.',
+        origin: input.owners[project],
+        path: project,
+      ),
+    if (script != null && !script.contains(configuration))
+      SmfIssue(
+        '$file does not name $configuration, the build configuration of an '
+        'archive for the App Store, so its checks cannot stop that build.',
+        origin: input.owners[file],
+        path: file,
+      ),
+    if (projectText != null && !_appTargetRuns(projectText, file))
+      SmfIssue(
+        'No shell script phase of the app target in $project runs '
+        '${_inIosProject(file)}, so the checks of the modules never stop a '
+        'build of the app for the App Store.',
+        hint: 'Put a Run Script phase first among the build phases of the '
+            'app target, with the script '
+            '/bin/sh "\$SRCROOT/${_inIosProject(file)}".',
+        origin: input.owners[project],
+        path: project,
+      ),
+  ];
+}
+
+/// The problems of the String Catalog of the texts of `Info.plist` in other
+/// languages in the app of [input]: an Xcode project without the catalog,
+/// or whose app target builds it in no Resources phase, a catalog that is
+/// no String Catalog, and a key of the catalog that `Info.plist` has no
+/// text of.
+List<SmfIssue> _checkInfoPlistTexts(StructuralRuleInput<AppEntryData> input) {
+  const project = AppEntryRole.xcodeProjectFile;
+  const file = AppEntryRole.infoPlistTextsFile;
+  const plist = AppEntryRole.infoPlistFile;
+  final texts = input.texts;
+  final projectText = texts[project];
+  final catalog = texts[file];
+  const english = 'so iOS shows the texts of Info.plist in English in every '
+      'language.';
+  final keys = catalog == null ? null : _catalogKeys(catalog);
+  final plistText = texts[plist];
+  return [
+    if (projectText != null && catalog == null)
+      SmfIssue(
+        'The app has an Xcode project but no $file, $english',
+        origin: input.owners[project],
+        path: project,
+      ),
+    if (catalog != null && keys == null)
+      SmfIssue(
+        '$file is not a String Catalog: JSON with "sourceLanguage" "en" and '
+        'a map "strings".',
+        origin: input.owners[file],
+        path: file,
+      ),
+    if (plistText != null)
+      for (final key in keys ?? const <String>[])
+        if (!_hasString(plistText, key))
+          SmfIssue(
+            '$file has texts of the key $key in other languages, but $plist '
+            'has no text of it, which iOS shows in English.',
+            origin: input.owners[file],
+            path: file,
+          ),
+    if (projectText != null && !_appTargetBuilds(projectText, file))
+      SmfIssue(
+        'No Resources phase of the app target in $project builds '
+        '${_inIosProject(file)}, $english',
+        hint: 'Reference the file in the group of the app target, and build '
+            'it in its Resources phase.',
+        origin: input.owners[project],
+        path: project,
+      ),
+  ];
+}
+
+/// The keys of the String Catalog [text], or `null` when it is not one:
+/// JSON with the `sourceLanguage` `en` and a map `strings`.
+List<String>? _catalogKeys(String text) {
+  final Object? json;
+  try {
+    json = jsonDecode(text);
+  } on FormatException {
+    return null;
+  }
+  if (json
+      case {
+        'sourceLanguage': 'en',
+        'strings': final Map<String, Object?> strings
+      }) {
+    return strings.keys.toList();
+  }
+  return null;
+}
+
+/// Whether the top-level dictionary of the property list [text] has [key]
+/// with a `<string>` value.
+bool _hasString(String text, String key) =>
+    _plistKeys(text).contains(key) &&
+    RegExp('<key>\\s*${RegExp.escape(key)}\\s*</key>\\s*<string>')
+        .hasMatch(_withoutXmlComments(text));
+
+/// Whether a Resources phase of the app target of the Xcode project [text]
+/// builds the file at [path] of the app, which a file reference names by
+/// its name.
+bool _appTargetBuilds(String text, String path) {
+  final objects = _projectObjects(_withoutProjectComments(text));
+  final name = path.substring(path.lastIndexOf('/') + 1);
+  final references = {
+    for (final reference in objects)
+      if (reference.isa == 'PBXFileReference' &&
+          RegExp('\\bpath\\s*=\\s*"?${RegExp.escape(name)}"?\\s*;')
+              .hasMatch(reference.body))
+        reference.id,
+  };
+  final buildFiles = {
+    for (final file in objects)
+      if (file.isa == 'PBXBuildFile' &&
+          references.contains(
+            RegExp(r'fileRef\s*=\s*(\w+)').firstMatch(file.body)?[1],
+          ))
+        file.id,
+  };
+  final phases = {
+    for (final phase in objects)
+      if (phase.isa == 'PBXResourcesBuildPhase' &&
+          _idsIn(phase.body, 'files').any(buildFiles.contains))
+        phase.id,
+  };
+  return objects.any(
+    (target) =>
+        target.isa == 'PBXNativeTarget' &&
+        _appProductType.hasMatch(target.body) &&
+        _idsIn(target.body, 'buildPhases').any(phases.contains),
+  );
+}
+
+/// The type of the product of the app target of an Xcode project.
+final _appProductType = RegExp(
+  r'productType\s*=\s*"?com\.apple\.product-type\.application"?\s*;',
+);
+
+/// The ids of the list [name], such as `buildPhases`, in the body of an
+/// object of an Xcode project.
+Iterable<String> _idsIn(String body, String name) => RegExp(r'\w+')
+    .allMatches(
+      RegExp('$name\\s*=\\s*\\(([^)]*)\\)').firstMatch(body)?[1] ?? '',
+    )
+    .map((id) => id[0]!);
+
+/// Whether a shell script phase of the app target of the Xcode project
+/// [text] runs the file at [path] of the app, which the phase names from
+/// the directory of the project.
+bool _appTargetRuns(String text, String path) {
+  final objects = _projectObjects(_withoutProjectComments(text));
+  final script = _inIosProject(path);
+  final runs = {
+    for (final phase in objects)
+      if (phase.isa == 'PBXShellScriptBuildPhase' &&
+          phase.body.contains(script))
+        phase.id,
+  };
+  return objects.any(
+    (target) =>
+        target.isa == 'PBXNativeTarget' &&
+        _appProductType.hasMatch(target.body) &&
+        _idsIn(target.body, 'buildPhases').any(runs.contains),
+  );
+}
+
 /// The sockets of the Android manifest, each with the element whose
 /// children its contributions are.
 const _manifestSockets = <(SocketRef, String)>[
@@ -488,7 +997,7 @@ const _manifestSockets = <(SocketRef, String)>[
   (AppEntryRole.mainActivityIntentFilters, 'activity'),
 ];
 
-List<SmfIssue> _checkManifestTagPlaces(ModuleRuleInput<NoDsl> input) {
+List<SmfIssue> _checkManifestTagPlaces(ModuleRuleInput<AppEntryData> input) {
   const path = AppEntryRole.androidManifestFile;
   final template = _templatesOf(input.contributions)[path] ?? '';
   // The comments, blanked so that the offsets of the rest stay.
@@ -523,7 +1032,7 @@ String? _elementAt(String text, int offset) {
   return open.lastOrNull;
 }
 
-List<SmfIssue> _checkNativeKeys(StructuralRuleInput<NoDsl> input) {
+List<SmfIssue> _checkNativeKeys(StructuralRuleInput<AppEntryData> input) {
   final texts = input.texts;
   return [
     for (final path in const [
@@ -548,7 +1057,7 @@ List<SmfIssue> _checkNativeKeys(StructuralRuleInput<NoDsl> input) {
 /// declares more than once, a component by its name as Android resolves it
 /// against the namespace of the app.
 List<SmfIssue> _repeatedInManifest(
-  StructuralRuleInput<NoDsl> input,
+  StructuralRuleInput<AppEntryData> input,
   String manifest,
 ) {
   const path = AppEntryRole.androidManifestFile;
@@ -586,7 +1095,7 @@ List<SmfIssue> _repeatedInManifest(
 /// that the file at [path] of the app of [input] has, in their order: each
 /// key that it has more than once, reported once, with [hint].
 List<SmfIssue> _repeatedIssues(
-  StructuralRuleInput<NoDsl> input,
+  StructuralRuleInput<AppEntryData> input,
   String path,
   String what,
   List<String> keys, {
@@ -786,7 +1295,9 @@ final _entitlementsSetting = RegExp(
 /// project, such as `Runner/Info.plist`.
 String _inIosProject(String path) => path.substring(path.indexOf('/') + 1);
 
-List<SmfIssue> _checkIosEntitlementsSigned(StructuralRuleInput<NoDsl> input) {
+List<SmfIssue> _checkIosEntitlementsSigned(
+  StructuralRuleInput<AppEntryData> input,
+) {
   const path = AppEntryRole.xcodeProjectFile;
   const file = AppEntryRole.iosEntitlementsFile;
   final text = input.texts[path];
@@ -916,7 +1427,7 @@ _SigningConfiguration _signingConfigurationOf(
 /// [AppEntryRole.paidTeamEntitlements] without [AppEntryRole.iosAppIdStep]
 /// among its steps by hand, as the owner of the entitlements; nothing in
 /// an app without the file, such as one that the harness did not render.
-List<SmfIssue> _checkIosAppIdStep(StructuralRuleInput<NoDsl> input) {
+List<SmfIssue> _checkIosAppIdStep(StructuralRuleInput<AppEntryData> input) {
   const path = AppEntryRole.iosEntitlementsFile;
   final text = input.texts[path];
   if (text == null) return const [];

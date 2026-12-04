@@ -21,7 +21,54 @@ List<SmfIssue> _checkTexts(ModuleRuleInput<TextsData> input) {
       SmfIssue(problem, origin: origin),
     ..._variableIssues(input, origin),
     ..._dataTextIssues(input, texts, origin),
+    ..._infoPlistTextIssues(input, origin),
+    if (input.module.feeds.contains(localizationRole) && texts.isNotEmpty)
+      SmfIssue(
+        'The module only feeds the $localizationRole, so no brick of it reads '
+        'a text of the app, such as "${texts.first.name}": give the role '
+        'texts of Info.plist alone, or add the role to the uses of the '
+        'module.',
+        origin: origin,
+      ),
   ];
+}
+
+/// The problems of the texts of `Info.plist` that the module of [input]
+/// gives the role: a key that is no key of `Info.plist`, the problems of a
+/// text, and a text whose key the module does not give `Info.plist` with
+/// the English text of the text, as [LocalizationRole.infoPlistText] does.
+List<SmfIssue> _infoPlistTextIssues(
+  ModuleRuleInput<TextsData> input,
+  ModuleOrigin origin,
+) {
+  final english = {
+    for (final contribution
+        in input.contributions.whereType<SocketContribution>())
+      if (contribution.socket == AppEntryRole.infoPlist)
+        if (contribution.entryValue case PlistString(:final value))
+          contribution.entryKey: value,
+  };
+  final issues = <SmfIssue>[];
+  void add(String problem) => issues.add(SmfIssue(problem, origin: origin));
+  for (final data in input.data) {
+    for (final MapEntry(:key, value: text) in data.value.infoPlist.entries) {
+      if (!_infoPlistKey.hasMatch(key)) {
+        add(
+          'The key "$key" of a text of Info.plist is not a key of Info.plist: '
+          'a letter, then letters, digits, "_", "." or "-".',
+        );
+      }
+      text.problems().forEach(add);
+      if (english[key] != text.en) {
+        add(
+          'The module gives the $localizationRole the text of the key $key of '
+          'Info.plist, but not Info.plist that key with the English text of '
+          'the text, which iOS shows in every language without a translation.',
+        );
+      }
+    }
+  }
+  return issues;
 }
 
 /// The problems of the texts that the module of [input] gives other roles

@@ -90,6 +90,27 @@ Future<String?> addressOfApp(WidgetTester tester) async {
   return appPush.address.value;
 }
 
+/// Resets the address of the device through [service], the service of the
+/// provider, and waits in real time, for 5 seconds at most, for the address
+/// that the device gets then, which may come late, as on iOS: returns it,
+/// or `null` if none came.
+Future<String?> addressAfterReset(PushService service) async {
+  final told = <String>[];
+  final subscription = service.addressChanges.listen(told.add);
+  try {
+    await service.resetAddress();
+    final until = DateTime.now().add(const Duration(seconds: 5));
+    while (DateTime.now().isBefore(until)) {
+      if (told.isNotEmpty) return told.last;
+      if (await service.address() case final address?) return address;
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    return null;
+  } finally {
+    await subscription.cancel();
+  }
+}
+
 /// Waits a moment in real time, for what a call or a message set off, such
 /// as a notification that the app shows, to reach a listener.
 Future<void> aMoment() =>
@@ -153,9 +174,17 @@ final class ScriptedPush implements PushService {
   /// The message whose tap launched the app, or `null`.
   final PushMessage? launch;
 
-  /// The calls that reached the service, in their order: `address` and
-  /// `launchMessage`.
+  /// The calls that reached the service, in their order: `address`,
+  /// `resetAddress` and `launchMessage`.
   final List<String> calls = [];
+
+  /// The address that the device gets after a reset, or `null` while the
+  /// platform gives none: a test changes it.
+  String? afterReset;
+
+  /// What a reset throws, as without the network, or `null` while it
+  /// succeeds: a test changes it.
+  Object? resetFails;
 
   /// How many times the app asked the service for the address.
   int get addressCalls => calls.where((call) => call == 'address').length;
@@ -187,6 +216,13 @@ final class ScriptedPush implements PushService {
 
   @override
   Stream<String> get addressChanges => _addresses.stream;
+
+  @override
+  Future<void> resetAddress() async {
+    calls.add('resetAddress');
+    if (resetFails case final failure?) throw failure;
+    answer = afterReset;
+  }
 
   @override
   Stream<PushMessage> get messages => _messages.stream;

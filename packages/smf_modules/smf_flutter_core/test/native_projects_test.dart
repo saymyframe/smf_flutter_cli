@@ -158,7 +158,15 @@ void main() {
           '    <application\n',
         ),
       );
-      expect(alone[appGradle], endsWith('dependencies {\n}\n'));
+      expect(alone[appGradle], contains('dependencies {\n}\n'));
+      expect(
+        alone[appGradle],
+        endsWith('"${AppEntryRole.androidStoreBuildTask}" }) {\n}\n'),
+      );
+      expect(
+        alone[AppEntryRole.iosStoreChecksFile],
+        endsWith('then\n  :\nfi\n'),
+      );
       expect(alone[infoPlist], endsWith('\t</array>\n</dict>\n</plist>\n'));
       expect(
         alone[settingsGradle],
@@ -355,6 +363,59 @@ void main() {
           '    ).setMethodCallHandler { _, result in result(nil) }\n'
           '  }\n',
         ),
+      );
+    });
+
+    test(
+        'build the String Catalog of the texts of Info.plist in the Resources '
+        'phase of Runner, from a reference in the group of Runner', () {
+      final project = alone[pbxproj]!;
+      final runner = RegExp(
+        r'/\* Runner \*/ = \{\n\t\t\tisa = PBXNativeTarget;.*?\n\t\t\};',
+        dotAll: true,
+      ).firstMatch(project)![0]!;
+      final resources = RegExp(
+        r'\t\t(\w+) /\* Resources \*/ = \{\n\t\t\tisa = PBXResourcesBuildPhase;'
+        r'.*?\n\t\t\};',
+        dotAll: true,
+      ).allMatches(project).firstWhere(
+            (phase) => runner.contains('${phase[1]} /* Resources */'),
+          )[0]!;
+      final group = RegExp(
+        r'/\* Runner \*/ = \{\n\t\t\tisa = PBXGroup;.*?\n\t\t\};',
+        dotAll: true,
+      ).firstMatch(project)![0]!;
+
+      expect(
+        project,
+        contains(
+          '\t\tC47A10C00000000000000002 /* InfoPlist.xcstrings */ = {isa = '
+          'PBXFileReference; lastKnownFileType = text.json.xcstrings; path = '
+          'InfoPlist.xcstrings; sourceTree = "<group>"; };\n',
+        ),
+      );
+      expect(
+        project,
+        contains(
+          '\t\tC47A10C00000000000000001 /* InfoPlist.xcstrings in Resources */ '
+          '= {isa = PBXBuildFile; fileRef = C47A10C00000000000000002 /* '
+          'InfoPlist.xcstrings */; };\n',
+        ),
+      );
+      expect(
+        group,
+        contains('C47A10C00000000000000002 /* InfoPlist.xcstrings */,'),
+      );
+      expect(
+        resources,
+        contains(
+          'C47A10C00000000000000001 /* InfoPlist.xcstrings in Resources */,',
+        ),
+      );
+      // The template of the role writes the catalog in every app.
+      expect(
+        alone[AppEntryRole.infoPlistTextsFile],
+        contains('"strings" : {'),
       );
     });
 

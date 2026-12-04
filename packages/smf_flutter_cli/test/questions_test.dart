@@ -252,6 +252,7 @@ void main() {
       'Push messages': ['None'],
       'Values in .env': ['None'],
       'Purchases': ['None'],
+      'Ads': ['None'],
       'Store reviews': ['None'],
       'Feedback': ['None'],
       'Preferences': ['None'],
@@ -292,6 +293,7 @@ void main() {
       'Push messages': ['None'],
       'Values in .env': ['None'],
       'Purchases': ['None'],
+      'Ads': ['None'],
       'Store reviews': ['None'],
       'Feedback': ['None'],
       'Preferences': ['None'],
@@ -320,6 +322,7 @@ void main() {
       'Authentication: which module provides it?',
       'REST API: which module provides it?',
       'Purchases: which module provides it?',
+      'Ads: which module provides it?',
       'Feedback: which module provides it?',
       'Crash reporting: which module provides it?',
       'Analytics: which module provides it?',
@@ -415,6 +418,7 @@ void main() {
       'Push messages': ['None'],
       'Values in .env': ['None'],
       'Purchases': ['None'],
+      'Ads': ['None'],
       'Store reviews': ['None'],
       'Feedback': ['None'],
       'Preferences': ['None'],
@@ -443,6 +447,7 @@ void main() {
       'Authentication: which module provides it?',
       'REST API: which module provides it?',
       'Purchases: which module provides it?',
+      'Ads: which module provides it?',
       'Feedback: which module provides it?',
       'Crash reporting: which module provides it?',
       'Analytics: which module provides it?',
@@ -508,6 +513,7 @@ void main() {
       'Push messages': ['None'],
       'Values in .env': ['None'],
       'Purchases': ['None'],
+      'Ads': ['None'],
       'Store reviews': ['None'],
       'Feedback': ['None'],
       'Preferences': ['None'],
@@ -611,6 +617,7 @@ void main() {
       'Push messages': ['None'],
       'Values in .env': ['None'],
       'Purchases': ['None'],
+      'Ads': ['None'],
       'Store reviews': ['None'],
       'Feedback': ['None'],
       'Preferences': ['None'],
@@ -674,6 +681,7 @@ void main() {
       'Push messages': ['None'],
       'Values in .env': ['None'],
       'Purchases': ['None'],
+      'Ads': ['None'],
       'Store reviews': ['None'],
       'Feedback': ['None'],
       'Preferences': ['None'],
@@ -702,6 +710,7 @@ void main() {
       'Authentication: which module provides it?',
       'REST API: which module provides it?',
       'Purchases: which module provides it?',
+      'Ads: which module provides it?',
       'Feedback: which module provides it?',
       'Crash reporting: which module provides it?',
       'Analytics: which module provides it?',
@@ -757,6 +766,7 @@ void main() {
       'Push messages': ['None'],
       'Values in .env': ['None'],
       'Purchases': ['None'],
+      'Ads': ['None'],
       'Store reviews': ['None'],
       'Feedback': ['None'],
       'Preferences': ['None'],
@@ -786,6 +796,7 @@ void main() {
       'Authentication: which module provides it?',
       'REST API: which module provides it?',
       'Purchases: which module provides it?',
+      'Ads: which module provides it?',
       'Feedback: which module provides it?',
       'Crash reporting: which module provides it?',
       'Analytics: which module provides it?',
@@ -833,6 +844,7 @@ void main() {
       'Push messages': ['None'],
       'Values in .env': ['None'],
       'Purchases': ['None'],
+      'Ads': ['None'],
       'Store reviews': ['None'],
       'Feedback': ['None'],
       'Crash reporting': [],
@@ -983,6 +995,7 @@ void main() {
       'Push messages': ['None'],
       'Values in .env': ['None'],
       'Purchases': ['None'],
+      'Ads': ['None'],
       'Store reviews': ['None'],
       'Feedback': ['None'],
       'Preferences': ['None'],
@@ -1061,6 +1074,7 @@ void main() {
       'Push messages': ['None'],
       'Values in .env': ['None'],
       'Purchases': ['None'],
+      'Ads': ['None'],
       'Store reviews': ['None'],
       'Feedback': ['None'],
       'Preferences': ['None'],
@@ -1139,6 +1153,7 @@ void main() {
       'Push messages': ['None'],
       'Values in .env': ['None'],
       'Purchases': ['None'],
+      'Ads': ['None'],
       'Store reviews': ['None'],
       'Feedback': ['None'],
       'Preferences': ['shared_preferences'],
@@ -1239,6 +1254,7 @@ void main() {
       'Push messages': ['None'],
       'Values in .env': ['None'],
       'Purchases': ['None'],
+      'Ads': ['None'],
       'Store reviews': ['None'],
       'Feedback': ['None'],
       'Preferences': ['None'],
@@ -1316,6 +1332,7 @@ void main() {
       'Push messages': ['None'],
       'Values in .env': ['None'],
       'Purchases': ['None'],
+      'Ads': ['None'],
       'Store reviews': ['None'],
       'Feedback': ['None'],
       'Crash reporting': [],
@@ -1414,6 +1431,7 @@ void main() {
       'Push messages': ['None'],
       'Values in .env': ['None'],
       'Purchases': ['None'],
+      'Ads': ['None'],
       'Store reviews': ['None'],
       'Feedback': ['None'],
       'Crash reporting': [],
@@ -1538,6 +1556,7 @@ void main() {
         'Push messages': ['None'],
         'Values in .env': ['None'],
         'Purchases': ['None'],
+        'Ads': ['None'],
         'Store reviews': ['None'],
         'Feedback': ['None'],
         'Preferences': ['None'],
@@ -1621,6 +1640,7 @@ void main() {
         'Push messages': ['None'],
         'Values in .env': ['None'],
         'Purchases': ['None'],
+        'Ads': ['None'],
         'Store reviews': ['None'],
         'Feedback': ['None'],
         'Preferences': ['None'],
@@ -1749,6 +1769,7 @@ void main() {
         'Push messages': ['None'],
         'Values in .env': ['None'],
         'Purchases': ['None'],
+        'Ads': ['None'],
         'Store reviews': ['None'],
         'Feedback': ['None'],
         'Preferences': ['None'],
@@ -1922,6 +1943,7 @@ void main() {
         'Push messages': ['firebase_messaging'],
         'Values in .env': ['None'],
         'Purchases': ['None'],
+        'Ads': ['None'],
         'Store reviews': ['None'],
         'Feedback': ['None'],
         'Crash reporting': [],
@@ -1937,7 +1959,8 @@ void main() {
     // push messages comes before theirs, which knows then that the app
     // needs them. local_notifications is their only provider, and
     // shared_preferences the only provider of the preferences that the
-    // notifications require, so the run asks for neither.
+    // push messages and the notifications require, so the run asks for
+    // neither.
     final messages = [for (final question in run.asked) question.message];
     final push = messages.indexOf('Push messages: which module provides it?');
     expect(
@@ -1967,7 +1990,7 @@ void main() {
         ),
         equals(
           'Adding shared_preferences: the only provider of the preferences '
-          'role, which local_notifications requires.',
+          'role, which firebase_messaging requires.',
         ),
       ]),
     );
@@ -2022,6 +2045,7 @@ void main() {
       'Push messages': ['None'],
       'Values in .env': ['None'],
       'Purchases': ['None'],
+      'Ads': ['None'],
       'Store reviews': ['None'],
       'Feedback': ['None'],
       'Notifications': ['local_notifications'],
@@ -2126,6 +2150,7 @@ void main() {
         'Push messages': ['None'],
         'Values in .env': ['None'],
         'Purchases': ['None'],
+        'Ads': ['None'],
         'Store reviews': ['None'],
         'Feedback': ['None'],
         'Preferences': ['None'],
@@ -2193,6 +2218,7 @@ void main() {
         'Push messages': ['None'],
         'Values in .env': ['None'],
         'Purchases': ['None'],
+        'Ads': ['None'],
         'Store reviews': ['None'],
         'Feedback': ['None'],
         'Preferences': ['None'],
@@ -2395,6 +2421,7 @@ void main() {
         'Push messages': ['None'],
         'Values in .env': ['None'],
         'Purchases': ['None'],
+        'Ads': ['None'],
         'Store reviews': ['None'],
         'Feedback': ['None'],
         'Preferences': ['None'],
@@ -2523,6 +2550,7 @@ void main() {
         'Push messages': ['None'],
         'Values in .env': ['None'],
         'Purchases': ['None'],
+        'Ads': ['None'],
         'Store reviews': ['None'],
         'Feedback': ['None'],
         'Preferences': ['None'],
@@ -2647,6 +2675,7 @@ void main() {
       'bloc',
       'event_bus',
       'paywall',
+      'admob',
       'firebase_crashlytics',
       'sentry',
       'firebase_analytics',
@@ -2676,6 +2705,7 @@ void main() {
         'Does the app collect analytics': ['Yes'],
         'Who may use the app': ['Nobody'],
         'REST API': ['dio'],
+        'Ads': ['admob'],
         'Feedback': ['email_feedback'],
         'CI': ['github_actions'],
       },
@@ -2693,13 +2723,13 @@ void main() {
     // the preferences that the localization, the theme, the onboarding, the
     // notifications and the store reviews require, the DI container, the
     // state manager and the events; what the app talks to, the
-    // authentication, the REST API, the purchases and the feedback; the
-    // store reviews and the remote config, which update_required requires,
-    // need no question; what tells how it runs, the crash reporting and the
-    // analytics, which come before the values of .env that sentry and
-    // posthog require; and last what gets it released, its icon, its splash
-    // screen and CI. The choices of the roles come once the modules are
-    // known, and
+    // authentication, the REST API, the purchases, the ads and the feedback;
+    // the store reviews and the remote config, which update_required
+    // requires, need no question; what tells how it runs, the crash
+    // reporting and the analytics, which come before the values of .env that
+    // sentry and posthog require; and last what gets it released, its icon,
+    // its splash screen and CI. The choices of the roles come once the
+    // modules are known, and
     // the question about a step that the user may leave for later once the
     // app is rendered.
     expect(run.asked.map((question) => question.message), [
@@ -2717,6 +2747,7 @@ void main() {
       ),
       'Events: which module provides it?',
       'REST API: which module provides it?',
+      'Ads: which module provides it?',
       'Feedback: which module provides it?',
       'Crash reporting: which module provides it?',
       'Analytics: which module provides it?',
