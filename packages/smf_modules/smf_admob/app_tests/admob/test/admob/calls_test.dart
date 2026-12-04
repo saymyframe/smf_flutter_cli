@@ -348,7 +348,7 @@ void main() {
           'answers no ad, or what UMP kept, when the platform fails, and only '
           'the privacy options throw', () async {
         final service = AdMobAdsService();
-        device.nextUpdateError = PlatformException(code: '2', message: 'down');
+        device.updateErrors.add(PlatformException(code: '2', message: 'down'));
         expect(
           await service.updateConsent(),
           const AdsConsent(canRequestAds: false, privacyOptionsRequired: false),
