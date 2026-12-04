@@ -55,7 +55,10 @@ To add a language in which Flutter has the texts of its own widgets, such as Ger
 
 1. Add `Locale('de')` to `appLocales`, one locale for each language, since the app tells its languages apart by their codes.
 2. Add `de` to `$_plistLanguages` in `${AppEntryRole.infoPlistFile}`, which tells iOS the languages of the app.
-${withSetting ? "3. Add `'de': 'Deutsch'` to `_names` in `${LocalizationRole.languageSettingFile}`, the name that the setting shows for the language. Without it, the setting shows `de`.\n" : ''}''';
+3. Add the texts of `${AppEntryRole.infoPlistFile}` that iOS shows, such as the purpose of a permission, in German to `${AppEntryRole.infoPlistTextsFile}`, a String Catalog. Without them, iOS shows the English text of `${AppEntryRole.infoPlistFile}`.
+${withSetting ? "4. Add `'de': 'Deutsch'` to `_names` in `${LocalizationRole.languageSettingFile}`, the name that the setting shows for the language. Without it, the setting shows `de`.\n" : ''}
+A build in the Xcode IDE may add to `${AppEntryRole.infoPlistTextsFile}` the keys of `${AppEntryRole.infoPlistFile}` that it finds. They are edits of yours: keep them or remove them, since nothing writes the file again.
+''';
 
 /// The note of the localization role in the guide for coding agents,
 /// whichever module provides the role: that code shows the user no text of
@@ -67,7 +70,7 @@ ${withSetting ? "3. Add `'de': 'Deutsch'` to `_names` in `${LocalizationRole.lan
 const _agentNote = '''
 - Show the user no text but the name of the app from a string literal. Read each text as `context.l10n.<name>`, with `${LocalizationRole.textsFile}` imported, where `context` is a `BuildContext` below the root of the app. Such an expression is no constant, so the widget around it cannot be `const`.
 - `${LocalizationRole.appLocaleFile}` has `appLocales`, the languages of the app, and `appLocale`, the one that the user chose. Change the language only with `appLocale.choose(locale)`, which also saves the choice in the preferences, and write nothing under the key `${LocalizationRole.localeKey}` yourself. The root `MaterialApp` gets its `locale` and its `supportedLocales` from that file: leave both as they are.
-- Every delegate among the `localizationsDelegates` of the root has to support each language of `appLocales`. A new language, one in which Flutter has the texts of its own widgets, goes into `appLocales`, into `$_plistLanguages` in the Info.plist of the iOS app, and into the texts of the app.
+- Every delegate among the `localizationsDelegates` of the root has to support each language of `appLocales`. A new language, one in which Flutter has the texts of its own widgets, goes into `appLocales`, into `$_plistLanguages` in the Info.plist of the iOS app, and into the texts of the app, those of the Info.plist too, in `${AppEntryRole.infoPlistTextsFile}`.
 ''';
 
 /// What the role adds to its note for coding agents in an app with a

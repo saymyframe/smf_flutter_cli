@@ -3083,9 +3083,9 @@ class $name {
       // they declare, and the arguments of the root. It names nothing of a
       // provider, such as its tool or the files of its texts, nothing of
       // the setting of the language, which only an app with a settings
-      // screen has, and no path of the Info.plist: the interface of the app
-      // entry role, which the paths of a note of a role are checked
-      // against, has no native file.
+      // screen has, and no path of the Info.plist: of the native files, the
+      // interface of the app entry role, which the paths of a note of a role
+      // are checked against, has only the String Catalog of its texts.
       expect(codeSpansOf(note.text).toSet(), {
         'context.l10n.<name>',
         LocalizationRole.textsFile,
@@ -3102,7 +3102,12 @@ class $name {
         'supportedLocales',
         'localizationsDelegates',
         'CFBundleLocalizations',
+        AppEntryRole.infoPlistTextsFile,
       });
+      expect(
+        appEntryRole.interface.files,
+        contains(AppEntryRole.infoPlistTextsFile),
+      );
       // What it names of the file of the languages, that file declares.
       expectNamesOfCode(
         note,
@@ -3314,7 +3319,26 @@ class $name {
         ]) {
           expect(section, contains('`$named`'), reason: named);
         }
-        expect(stepsOf(section), ['1', '2']);
+        expect(stepsOf(section), ['1', '2', '3']);
+        // The texts of Info.plist in German go into the String Catalog of
+        // the app entry role, which a build in the Xcode IDE may change.
+        expect(
+          section,
+          contains(
+            '3. Add the texts of `${AppEntryRole.infoPlistFile}` that iOS '
+            'shows, such as the purpose of a permission, in German to '
+            '`${AppEntryRole.infoPlistTextsFile}`, a String Catalog.',
+          ),
+        );
+        expect(
+          section,
+          contains(
+            'A build in the Xcode IDE may add to '
+            '`${AppEntryRole.infoPlistTextsFile}` the keys of '
+            '`${AppEntryRole.infoPlistFile}` that it finds. They are edits of '
+            'yours',
+          ),
+        );
         // A language has one locale there, as the file of the languages
         // says where it declares them.
         const oneLocale =
@@ -3349,7 +3373,7 @@ class $name {
 
       test(
           'names the setting of the language too in an app with a settings '
-          'screen, where a new language has a third place, for its name',
+          'screen, where a new language has a fourth place, for its name',
           () async {
         final (:files, :entries, :app, :section) =
             await placesOf(setting: true);
@@ -3379,9 +3403,9 @@ class $name {
           declarationsOf(setting),
           containsAll(['_names', 'LanguageSetting']),
         );
-        expect(stepsOf(section), ['1', '2', '3']);
+        expect(stepsOf(section), ['1', '2', '3', '4']);
         // It is the section of an app without the setting, with the entry
-        // and the third step.
+        // and the fourth step.
         final lines = section.split('\n');
         final added = [
           for (final line in lines)
@@ -3393,7 +3417,7 @@ class $name {
           added.first,
           contains('`LanguageSetting` of the settings screen'),
         );
-        expect(added.last, startsWith('3. Add '));
+        expect(added.last, startsWith('4. Add '));
       });
     });
 

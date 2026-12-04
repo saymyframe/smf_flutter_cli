@@ -184,7 +184,7 @@ Format only `lib/` and `test/`: `dart format .` also formats what Flutter writes
 
 - Show the user no text but the name of the app from a string literal. Read each text as `context.l10n.<name>`, with `lib/core/l10n/l10n.dart` imported, where `context` is a `BuildContext` below the root of the app. Such an expression is no constant, so the widget around it cannot be `const`.
 - `lib/core/l10n/app_locale.dart` has `appLocales`, the languages of the app, and `appLocale`, the one that the user chose. Change the language only with `appLocale.choose(locale)`, which also saves the choice in the preferences, and write nothing under the key `localization.locale` yourself. The root `MaterialApp` gets its `locale` and its `supportedLocales` from that file: leave both as they are.
-- Every delegate among the `localizationsDelegates` of the root has to support each language of `appLocales`. A new language, one in which Flutter has the texts of its own widgets, goes into `appLocales`, into `CFBundleLocalizations` in the Info.plist of the iOS app, and into the texts of the app.
+- Every delegate among the `localizationsDelegates` of the root has to support each language of `appLocales`. A new language, one in which Flutter has the texts of its own widgets, goes into `appLocales`, into `CFBundleLocalizations` in the Info.plist of the iOS app, and into the texts of the app, those of the Info.plist too, in `ios/Runner/InfoPlist.xcstrings`.
 
 With `gen-l10n` of Flutter:
 
@@ -400,6 +400,9 @@ To add a language in which Flutter has the texts of its own widgets, such as Ger
 
 1. Add `Locale('de')` to `appLocales`, one locale for each language, since the app tells its languages apart by their codes.
 2. Add `de` to `CFBundleLocalizations` in `ios/Runner/Info.plist`, which tells iOS the languages of the app.
+3. Add the texts of `ios/Runner/Info.plist` that iOS shows, such as the purpose of a permission, in German to `ios/Runner/InfoPlist.xcstrings`, a String Catalog. Without them, iOS shows the English text of `ios/Runner/Info.plist`.
+
+A build in the Xcode IDE may add to `ios/Runner/InfoPlist.xcstrings` the keys of `ios/Runner/Info.plist` that it finds. They are edits of yours: keep them or remove them, since nothing writes the file again.
 
 ## Purchases
 
