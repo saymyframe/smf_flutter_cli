@@ -137,6 +137,12 @@ final class FakeFeatureModule extends SmfModule {
 /// the file of each with a prefix of its own, as the role asks of every
 /// provider.
 ///
+/// It feeds the layout role a strip: a band 24 high, with a key, which the
+/// main navigation shows on every destination, between the screen and the
+/// bar, in an app with a layout. The band keeps itself above the inset of
+/// the device at the bottom, as every widget of the strip does, so the
+/// tests of the layout role see where the strip is and what it is given.
+///
 /// And it uses the fixture badge role: its route `/fake_second/members`,
 /// outside the main navigation, asks for the condition that the role
 /// publishes ([BadgeRole.holder]), and so does the route below it, by being
@@ -202,6 +208,7 @@ final class FakeSecondModule extends SmfModule {
         description: 'A second start screen (fixture)',
         kind: ModuleKinds.feature,
         uses: {localizationRole, settingsScreenRole, badgeRole},
+        feeds: {layoutRole},
       );
 
   @override
@@ -286,6 +293,16 @@ final class FakeSecondModule extends SmfModule {
               ],
             ),
           ]),
+        ),
+        // The band of the strip, which every app with the module gets and
+        // which shows only in an app with a main navigation.
+        layoutRole.data(
+          const ShellStrip(
+            widget: TypeRef(
+              'FixtureStrip',
+              import: ImportRef.app('$_folder/fixture_strip.dart'),
+            ),
+          ),
         ),
         // Only an app with a settings screen gets the widget of the
         // setting and its text, and only there does the entry apply.
