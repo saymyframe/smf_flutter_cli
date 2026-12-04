@@ -79,6 +79,35 @@ const _settingAgentNote = '''
 - A new language also needs its name in `_names` in `${LocalizationRole.languageSettingFile}`: the setting of the language on the settings screen shows a language by that name, and by its code without one. Each name there is a string literal, the name of the language in that language, which is the same whatever language the app is in.
 ''';
 
+/// The texts of `Info.plist` of the app of [input] in the [locales] of the
+/// app but English, each key once: an entry of
+/// [AppEntryRole.infoPlistTexts] for each key with a translation into one
+/// of them, with the translations into those alone.
+List<SocketContribution> _infoPlistTranslations(
+  RoleHookInput<TextsData> input,
+  List<String> locales,
+) {
+  final byKey = <String, LocalizedText>{};
+  for (final text in localizationRole.infoPlistTextsIn(input)) {
+    byKey.putIfAbsent(text.key, () => text.text);
+  }
+  return [
+    for (final MapEntry(:key, value: text) in byKey.entries)
+      if ({
+        for (final language in locales)
+          if (language != _english)
+            if (text.textIn(language) case final translation?)
+              language: translation,
+      }
+          case final translations when translations.isNotEmpty)
+        AppEntryRole.infoPlistTexts.entry(key, PlistTranslations(translations)),
+  ];
+}
+
+/// [text] with its first letter in upper case.
+String _capitalized(String text) =>
+    '${text[0].toUpperCase()}${text.substring(1)}';
+
 /// The template of the [LocalizationRole]: the languages of the app, the
 /// language that the user chose, which the app remembers, what the root of
 /// the app needs to follow it, its setting in an app with a settings
@@ -193,7 +222,25 @@ final class _LocalizationTemplate extends RoleTemplate<TextsData> {
         );
       }
     }
-    return issues;
+    return [...issues, ..._infoPlistIssues(input)];
+  }
+
+  /// The problems of the texts of `Info.plist` of all owners in [input]:
+  /// two owners that give one key texts that differ, as a problem of the
+  /// later owner, since `Info.plist` has one text of a key.
+  List<SmfIssue> _infoPlistIssues(RoleHookInput<TextsData> input) {
+    final byKey = <String, InfoPlistText>{};
+    return [
+      for (final text in localizationRole.infoPlistTextsIn(input))
+        if (byKey.putIfAbsent(text.key, () => text) case final first
+            when !sameText(first.text, text.text))
+          SmfIssue(
+            '${_capitalized(_named(first.owner))} and ${_named(text.owner)} '
+            'give the key ${text.key} of Info.plist texts that differ.',
+            hint: 'Give the key one text, such as one constant.',
+            origin: text.owner,
+          ),
+    ];
   }
 
   /// Chooses the languages of the app: those of `--locales`, or every
@@ -382,6 +429,9 @@ final class _LocalizationTemplate extends RoleTemplate<TextsData> {
           _plistLanguages,
           PlistStringArray(locales),
         ),
+        // The texts of Info.plist in the other languages of the app; iOS
+        // shows the English text of Info.plist in a language without one.
+        ..._infoPlistTranslations(input, locales),
         // One text under the heading, which depends on whether the app has
         // the setting of the language.
         AppEntryRole.readmeSections.entry(

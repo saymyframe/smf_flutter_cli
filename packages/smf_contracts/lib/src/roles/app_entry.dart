@@ -92,6 +92,11 @@ const appEntryRole = AppEntryRole._();
 /// `main()` stops after it only a running app shows: the fixture registry
 /// keeps the test of the role that does, `failed_start`.
 ///
+/// The template also writes [infoPlistTextsFile], a String Catalog with the
+/// texts of keys of `Info.plist` in the other languages of the app, which
+/// only the template of the [LocalizationRole] gives it (see
+/// [infoPlistTexts]): every provider builds the catalog in its iOS app.
+///
 /// A module stops a build of the app for a store while the app is not
 /// ready to ship, such as while it has the sample id of a service, with a
 /// check of [androidStoreChecks] or [iosStoreChecks]. The checks run only on
@@ -169,6 +174,10 @@ final class AppEntryRole extends Role<AppEntryData> {
 
   /// The path of the entitlements of the iOS app; see [iosEntitlements].
   static const iosEntitlementsFile = 'ios/Runner/Runner.entitlements';
+
+  /// The path of the String Catalog of the texts of `Info.plist` in other
+  /// languages than English; see [infoPlistTexts].
+  static const infoPlistTextsFile = 'ios/Runner/InfoPlist.xcstrings';
 
   /// The path of the shell script with the checks of a build of the iOS app
   /// for the App Store; see [iosStoreChecks].
@@ -534,6 +543,37 @@ final class AppEntryRole extends Role<AppEntryData> {
     appEntryRole,
     'info_plist',
     KeyedSocket(policy: PlistMergePolicy(), renderer: _renderPlistEntries),
+  );
+
+  /// The texts of keys of `Info.plist` in other languages than English,
+  /// such as the purpose that iOS shows when the app asks for the camera,
+  /// keyed by the key of `Info.plist`, with the text in each language by its
+  /// code.
+  ///
+  /// Only the template of the [LocalizationRole] gives them, since only it
+  /// knows the languages of the app: a module, or the template of another
+  /// role, gives the localization role the text with its translations, and
+  /// `Info.plist` its English text, with [LocalizationRole.infoPlistText].
+  /// The template writes a text into each language of the app that it has a
+  /// translation into, so iOS shows the English text of `Info.plist` in a
+  /// language without one, and in an app without the localization role.
+  ///
+  /// The template of this role writes them into [infoPlistTextsFile], a
+  /// String Catalog, in every app: without texts its `strings` is empty.
+  /// Xcode compiles the catalog into the strings of each language of the
+  /// app bundle, so every provider of the role references the file in the
+  /// group of its app target and builds it in the Resources phase of that
+  /// target, which the structural rule `app_entry.info_plist_texts` checks,
+  /// with the catalog itself and a text of `Info.plist` for each of its
+  /// keys. A text has no backslash, which mason may remove from the JSON of
+  /// the catalog.
+  static const infoPlistTexts = SocketRef<KeyedSocket<PlistTranslations>>.role(
+    appEntryRole,
+    'info_plist_texts',
+    KeyedSocket(
+      policy: _InfoPlistTextPolicy(),
+      renderer: _renderInfoPlistTexts,
+    ),
   );
 
   /// Entitlements of the iOS app in [iosEntitlementsFile], keyed by
@@ -992,6 +1032,7 @@ final class AppEntryRole extends Role<AppEntryData> {
         androidManifestApplicationComponents,
         mainActivityIntentFilters,
         infoPlist,
+        infoPlistTexts,
         iosEntitlements,
         iosAppDelegateLaunch,
         iosAppDelegateEngine,
@@ -1011,6 +1052,7 @@ final class AppEntryRole extends Role<AppEntryData> {
         files: [
           agentsFile,
           claudeFile,
+          infoPlistTextsFile,
           failedStartFile,
           statusBarIconsFile,
           statusBarIconsTestFile,
@@ -1176,6 +1218,15 @@ final class AppEntryRole extends Role<AppEntryData> {
               'and a shell script phase of the app target runs it. Only a '
               'build shows that the checks of the modules stop it.',
           check: _checkStoreChecks,
+        ),
+        StructuralRule(
+          id: 'app_entry.info_plist_texts',
+          description: 'An app with an Xcode project has '
+              'ios/Runner/InfoPlist.xcstrings, a String Catalog: JSON with '
+              'the sourceLanguage en and a map of strings, each of whose '
+              'keys has a text in ios/Runner/Info.plist. A Resources phase of '
+              'the app target builds it, from a reference to the file.',
+          check: _checkInfoPlistTexts,
         ),
         StructuralRule(
           id: 'app_entry.flavors',

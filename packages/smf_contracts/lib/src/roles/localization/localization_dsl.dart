@@ -21,14 +21,62 @@ final RegExp _languageCode = RegExp(r'^[a-z]{2,3}$');
 ///   ]),
 /// )
 /// ```
+///
+/// It may also have texts of keys of `Info.plist` ([infoPlist]), which iOS
+/// shows, such as the purpose of a permission. Give such a text with
+/// [LocalizationRole.infoPlistText], which also gives `Info.plist` its
+/// English text.
 @immutable
 final class TextsData {
-  /// Creates the data with the [texts] of one owner.
-  const TextsData(this.texts);
+  /// Creates the data with the [texts] of one owner, and its texts of
+  /// `Info.plist` [infoPlist].
+  const TextsData(this.texts, {this.infoPlist = const {}});
 
   /// The texts, each with a name of its own among them.
   final List<LocalizedText> texts;
+
+  /// The texts of keys of `Info.plist`, by the key, such as
+  /// `NSCameraUsageDescription`.
+  ///
+  /// No code reads them: the template of the role writes each into the
+  /// other languages of the app that it has a translation into (see
+  /// [AppEntryRole.infoPlistTexts]). So they have no getter, and add no
+  /// language to the app.
+  final Map<String, LocalizedText> infoPlist;
 }
+
+/// A text of a key of `Info.plist` of the app, with its owner.
+///
+/// Obtain the texts of an app with [LocalizationRole.infoPlistTextsIn].
+@immutable
+final class InfoPlistText {
+  const InfoPlistText._(this.owner, this.key, this.text);
+
+  /// Who gave the app the text: a module, also for a text of its variant,
+  /// or the template of a role.
+  final ContributionOrigin owner;
+
+  /// The key of `Info.plist`, such as `NSCameraUsageDescription`.
+  final String key;
+
+  /// The text.
+  final LocalizedText text;
+
+  @override
+  String toString() => 'the text of $key in Info.plist of ${_named(owner)}';
+}
+
+/// A key of `Info.plist`: a letter, then letters, digits, `_`, `.` or `-`.
+final RegExp _infoPlistKey = RegExp(r'^[A-Za-z][A-Za-z0-9_.-]*$');
+
+/// The texts of `Info.plist` of [data], the data of the [LocalizationRole]
+/// in the order of its owners, each with its owner.
+List<InfoPlistText> _infoPlistTextsOf(Iterable<RoleData<TextsData>> data) => [
+      for (final entry in data)
+        for (final MapEntry(:key, :value) in entry.value.infoPlist.entries)
+          // Every data that a hook gets has an origin.
+          InfoPlistText._(_ownerOf(entry.origin!), key, value),
+    ];
 
 /// The data of a role other than the [LocalizationRole] with texts that a
 /// user sees, such as the routes of a module, whose destinations of the
