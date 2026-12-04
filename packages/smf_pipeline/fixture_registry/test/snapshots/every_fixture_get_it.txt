@@ -759,6 +759,16 @@ dependencies {
     implementation("androidx.annotation:annotation:1.9.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
+=== android/app/proguard-rules.pro (role:app_entry) ===
+# Rules for R8, which shrinks a release build of the Android app.
+# The Flutter Gradle plugin adds this file to that build.
+
+# Classes that the fixture names only in its manifest
+-dontwarn com.example.fixture.**
+
+# The receiver of the fixture, which Android creates by its name
+# What Android creates of the fixture by reflection
+-keep class com.example.fixture.FixtureReceiver { <init>(); }
 === android/app/src/main/AndroidManifest.xml (flutter_core) ===
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
@@ -1021,6 +1031,21 @@ import UIKit
 	<array>
 		<string>remote-notification</string>
 		<string>fetch</string>
+	</array>
+	<key>SKAdNetworkItems</key>
+	<array>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>fixture-overlap.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>fixture.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>fixture-sockets.skadnetwork</string>
+		</dict>
 	</array>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
