@@ -779,10 +779,11 @@ final class AppEntryRole extends Role<AppEntryData> {
   /// Every provider of the role has the tag of the socket alone on a line of
   /// its Gradle file of the app, inside such a condition, and keeps the file
   /// free of warnings without checks, such as of a variable that no check
-  /// reads. The module rules `app_entry.store_check_tags` and
-  /// `app_entry.tag_lines` check the tag, and the structural rule
-  /// `app_entry.store_checks` that the file names [androidStoreBuildTask].
-  /// Only a build shows that the checks stop it.
+  /// reads. The contract harness reports a provider without the tag, the
+  /// module rule `app_entry.tag_lines` a tag in another file or not alone
+  /// on its line, and the structural rule `app_entry.store_checks` a file
+  /// that does not name [androidStoreBuildTask]. Only a build shows that
+  /// the checks stop it.
   static const androidStoreChecks = SocketRef<CodeSocket>.role(
     appEntryRole,
     'android_store_checks',
@@ -811,11 +812,12 @@ final class AppEntryRole extends Role<AppEntryData> {
   /// with the tag of the socket alone on a line, inside such a condition,
   /// and keeps the file a script that the shell runs without checks too,
   /// such as with a line `:` before the tag, since the shell refuses an
-  /// empty `then`. The module rules `app_entry.store_check_tags` and
-  /// `app_entry.tag_lines` check the tag, and the structural rule
-  /// `app_entry.store_checks` that the file names
-  /// [iosStoreBuildConfiguration] and that a shell script phase of the app
-  /// target runs it. Only an archive shows that the checks stop it.
+  /// empty `then`. The contract harness reports a provider without the tag,
+  /// the module rule `app_entry.tag_lines` a tag in another file or not
+  /// alone on its line, and the structural rule `app_entry.store_checks` an
+  /// iOS project without the file, a file that does not name
+  /// [iosStoreBuildConfiguration], and an app target that runs it from no
+  /// shell script phase. Only an archive shows that the checks stop it.
   static const iosStoreChecks = SocketRef<CodeSocket>.role(
     appEntryRole,
     'ios_store_checks',
@@ -1079,15 +1081,6 @@ final class AppEntryRole extends Role<AppEntryData> {
               '.gitignore is on its last line with text, after the lines of '
               'the provider.',
           check: _checkTagLines,
-        ),
-        ModuleRule(
-          id: 'app_entry.store_check_tags',
-          description: 'The template of android/app/build.gradle.kts has the '
-              'tag of the checks of a build for Google Play, and a provider '
-              'with an Xcode project has a template of '
-              'ios/Runner/store_checks.sh with the tag of the checks of a '
-              'build for the App Store.',
-          check: _checkStoreCheckTags,
         ),
         ModuleRule(
           id: 'app_entry.ios_deployment_target_tag',

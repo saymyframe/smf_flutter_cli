@@ -429,7 +429,6 @@ void main() {
           'app_entry.engine_code_place',
           'app_entry.manifest_tag_places',
           'app_entry.tag_lines',
-          'app_entry.store_check_tags',
           'app_entry.ios_deployment_target_tag',
         ],
       );
@@ -4977,9 +4976,6 @@ Future<void> main() async {
             '{{{smf_app_entry__android_core_library_desugaring_enabled}}}\n',
         AppEntryRole.gradleAppFile: 'dependencies {\n'
             '    {{{smf_app_entry__android_core_library_desugaring_library}}}\n'
-            '}\n\n'
-            'if (bundle) {\n'
-            '{{{smf_app_entry__android_store_checks}}}\n'
             '}\n',
         // The patterns of the modules are lines of the .gitignore at the
         // root of the app, not of another one.
@@ -5089,72 +5085,38 @@ Future<void> main() async {
     });
 
     test(
-        'the provider has the tags of the checks of a build for a store, in '
-        'the Gradle file of the app and in the script of the store checks of '
-        'an iOS project', () {
+        'the tags of the checks of a build for a store stand alone on lines of '
+        'the Gradle file of the app and of the script of the store checks', () {
       const android = '{{{smf_app_entry__android_store_checks}}}';
       const ios = '{{{smf_app_entry__ios_store_checks}}}';
-      const gradle = AppEntryRole.gradleAppFile;
-      const script = AppEntryRole.iosStoreChecksFile;
-      const project = AppEntryRole.xcodeProjectFile;
-      const gradleTemplate = 'if (gradle.startParameter.taskNames.any { it == '
-          '"bundleProdRelease" }) {\n$android\n}\n';
-      const scriptTemplate =
-          'if [ "\$ACTION" = install ]; then\n  :\n$ios\nfi\n';
-      const noAndroidTag = 'The template of android/app/build.gradle.kts '
-          'has no tag $android, so the checks of the modules cannot stop a '
-          'build of the app for Google Play.';
-      const noIosTag = 'The provider has an Xcode project but no template of '
-          'ios/Runner/store_checks.sh with the tag $ios, so the checks of the '
-          'modules cannot stop a build of the app for the App Store.';
-      const notAlone = 'The tag $android must stand alone at the start of a '
-          'line of android/app/build.gradle.kts, because its contributions '
-          'render as complete lines.';
-      const elsewhere = 'The tag $android is in android/build.gradle.kts, but '
-          'its lines belong in android/app/build.gradle.kts.';
       List<String> problems(Map<String, String> templates) => [
             for (final issue in checkModule(templates)) issue.message,
           ];
 
       expect(
         problems({
-          gradle: gradleTemplate,
-          project: '// !\$*UTF8*\$!\n',
-          script: scriptTemplate,
+          AppEntryRole.gradleAppFile: 'if (bundle) {\n$android\n}\n',
+          AppEntryRole.iosStoreChecksFile:
+              'if [ install ]; then\n  :\n$ios\nfi\n',
         }),
         isEmpty,
       );
-      // A provider without an Android or an iOS project has nothing to stop.
-      expect(problems({'README.md': '# My app\n'}), isEmpty);
-
-      final issues = checkModule({
-        gradle: 'android {\n}\n',
-        project: '// !\$*UTF8*\$!\n',
-      });
-      expect(
-        [for (final issue in issues) issue.message],
-        [noAndroidTag, noIosTag],
-      );
-      expect(
-        [for (final issue in issues) (issue.origin, issue.path)],
-        [
-          (const ModuleOrigin(ModuleId('scaffold')), gradle),
-          (const ModuleOrigin(ModuleId('scaffold')), script),
-        ],
-      );
-      expect(
-        problems({project: '// !\$*UTF8*\$!\n', script: 'exit 0\n'}),
-        [noIosTag],
-      );
-      // Each tag stands alone on a line of its file.
       expect(
         problems({
-          gradle: 'if (bundle) { $android }\n',
-          project: '// !\$*UTF8*\$!\n',
-          script: scriptTemplate,
-          'android/build.gradle.kts': '$android\n',
+          AppEntryRole.gradleAppFile: 'if (bundle) { $android }\n',
+          'ios/Runner/checks.sh': '$ios\n',
         }),
-        [notAlone, elsewhere],
+        [
+          equals(
+            'The tag $android must stand alone at the start of a line of '
+            'android/app/build.gradle.kts, because its contributions render '
+            'as complete lines.',
+          ),
+          equals(
+            'The tag $ios is in ios/Runner/checks.sh, but its lines belong in '
+            'ios/Runner/store_checks.sh.',
+          ),
+        ],
       );
     });
 
@@ -6337,11 +6299,7 @@ $components
       );
 
       List<String> problems(String text) => [
-            for (final issue in checkModule({
-              path: text,
-              _storeChecksPath: _storeChecksTemplate,
-            }))
-              issue.message,
+            for (final issue in checkModule({path: text})) issue.message,
           ];
 
       test('is the tag in every configuration of the project', () {
@@ -6362,7 +6320,6 @@ $components
         final id = _configurationId('A', 'Debug-dev');
         final at = template.indexOf('$id /*');
         final issues = checkModule({
-          _storeChecksPath: _storeChecksTemplate,
           path: template.replaceRange(
             at,
             null,
@@ -6847,18 +6804,6 @@ const _storeCheckPhase = '57C4EC5C0000000000000001';
 const _storeChecks = r'''
 if [ "$CONFIGURATION" = "Release-prod" ] && [ "$ACTION" = install ] && [ "$CODE_SIGNING_ALLOWED" != NO ]; then
   :
-fi
-''';
-
-/// The path of the checks of a build for the App Store.
-const String _storeChecksPath = AppEntryRole.iosStoreChecksFile;
-
-/// The template of [_storeChecks], with the tag of the checks of the
-/// modules.
-const _storeChecksTemplate = r'''
-if [ "$CONFIGURATION" = "Release-prod" ] && [ "$ACTION" = install ] && [ "$CODE_SIGNING_ALLOWED" != NO ]; then
-  :
-{{{smf_app_entry__ios_store_checks}}}
 fi
 ''';
 

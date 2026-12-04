@@ -681,40 +681,6 @@ Iterable<SmfIssue> _tagLineIssues(
   }
 }
 
-/// The problems of the templates of a provider: the template of the Gradle
-/// file of the app without the tag of [AppEntryRole.androidStoreChecks],
-/// and an Xcode project without a template of
-/// [AppEntryRole.iosStoreChecksFile] with the tag of
-/// [AppEntryRole.iosStoreChecks].
-List<SmfIssue> _checkStoreCheckTags(ModuleRuleInput<AppEntryData> input) {
-  final origin = ModuleOrigin(input.module.id);
-  final templates = _templatesOf(input.contributions);
-  bool lacks(String path, SocketRef socket) =>
-      !(templates[path] ?? '').contains('{{{${socket.tag}}}}');
-  const gradle = AppEntryRole.gradleAppFile;
-  const script = AppEntryRole.iosStoreChecksFile;
-  return [
-    if (templates.containsKey(gradle) &&
-        lacks(gradle, AppEntryRole.androidStoreChecks))
-      SmfIssue(
-        'The template of $gradle has no tag '
-        '{{{${AppEntryRole.androidStoreChecks.tag}}}}, so the checks of the '
-        'modules cannot stop a build of the app for Google Play.',
-        origin: origin,
-        path: gradle,
-      ),
-    if (templates.containsKey(AppEntryRole.xcodeProjectFile) &&
-        lacks(script, AppEntryRole.iosStoreChecks))
-      SmfIssue(
-        'The provider has an Xcode project but no template of $script with '
-        'the tag {{{${AppEntryRole.iosStoreChecks.tag}}}}, so the checks of '
-        'the modules cannot stop a build of the app for the App Store.',
-        origin: origin,
-        path: script,
-      ),
-  ];
-}
-
 /// The problems of the native projects of the app of [input] with the
 /// checks of a build for a store: a Gradle file of the app that does not
 /// name [AppEntryRole.androidStoreBuildTask], and an Xcode project without
