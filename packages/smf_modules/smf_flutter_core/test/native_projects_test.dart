@@ -158,7 +158,15 @@ void main() {
           '    <application\n',
         ),
       );
-      expect(alone[appGradle], endsWith('dependencies {\n}\n'));
+      expect(alone[appGradle], contains('dependencies {\n}\n'));
+      expect(
+        alone[appGradle],
+        endsWith('"${AppEntryRole.androidStoreBuildTask}" }) {\n}\n'),
+      );
+      expect(
+        alone[AppEntryRole.iosStoreChecksFile],
+        endsWith('then\n  :\nfi\n'),
+      );
       expect(alone[infoPlist], endsWith('\t</array>\n</dict>\n</plist>\n'));
       expect(
         alone[settingsGradle],

@@ -68,3 +68,11 @@ dependencies {
 {{{smf_app_entry__gradle_app_dependencies}}}
 {{{smf_app_entry__android_core_library_desugaring_library}}}
 }
+
+// Checks of a build for Google Play, the app bundle of the flavor prod: each
+// stops the build while the app is not ready to ship, before anything
+// compiles, and says what to change. They run on no other build, such as a
+// release APK.
+if (gradle.startParameter.taskNames.any { it.substringAfterLast(':') == "bundleProdRelease" }) {
+{{{smf_app_entry__android_store_checks}}}
+}

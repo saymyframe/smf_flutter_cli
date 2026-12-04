@@ -401,6 +401,14 @@ final class EverySocketModule extends SmfModule {
   /// The id of the module.
   static const id = ModuleId('every_socket');
 
+  /// The file at the root of the app with which the checks of the module
+  /// stop a build for a store; the app has none until a test writes it.
+  static const notReadyFile = 'not_ready.txt';
+
+  /// What the checks of the module say when they stop a build for a store.
+  static const notReadyMessage =
+      'not_ready.txt says that the app is not ready to ship.';
+
   /// The theme mode that the module gives the root of the app, an
   /// expression that reads the context of the root.
   static const themeMode =
@@ -528,6 +536,25 @@ final class EverySocketModule extends SmfModule {
           '1.9.1',
         ),
         AppEntryRole.androidCoreLibraryDesugaring.value('2.1.4'),
+        // A check of each build for a store, which stops it while the app
+        // has the file of [notReadyFile].
+        const SocketContribution.code(
+          AppEntryRole.androidStoreChecks,
+          Fragment(
+            '    if (file("../../$notReadyFile").exists()) {\n'
+            '        throw GradleException("$notReadyMessage")\n'
+            '    }',
+          ),
+        ),
+        const SocketContribution.code(
+          AppEntryRole.iosStoreChecks,
+          Fragment(
+            '  if [ -f "\$SRCROOT/../$notReadyFile" ]; then\n'
+            '    echo "error: $notReadyMessage"\n'
+            '    exit 1\n'
+            '  fi',
+          ),
+        ),
         AppEntryRole.gitignore.entry(
           '/every_socket.local',
           'What each developer keeps of every socket',
