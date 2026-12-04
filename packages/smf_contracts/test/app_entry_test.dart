@@ -337,7 +337,7 @@ void main() {
       final sockets = appEntryRole.sockets;
       final tags = [for (final socket in sockets) ...socket.tags];
 
-      expect(sockets, hasLength(26));
+      expect(sockets, hasLength(27));
       for (final socket in sockets) {
         expect(socket.role, same(appEntryRole), reason: '$socket');
         expect(socket.problems(), isEmpty, reason: '$socket');
@@ -415,6 +415,7 @@ void main() {
           'app_entry.ios_entitlements_signed',
           'app_entry.ios_app_id_step',
           'app_entry.store_checks',
+          'app_entry.info_plist_texts',
           'app_entry.flavors',
           'app_entry.agent_guide_paths',
           'app_entry.readme_generated_with',
@@ -1723,6 +1724,133 @@ void main() {
     });
 
     test(
+        'the texts of Info.plist in other languages are entries of a String '
+        'Catalog, each key once, in the order of the keys', () {
+      const socket = AppEntryRole.infoPlistTexts;
+      const template = RoleTemplateOrigin(localizationRole);
+      SocketContribution entry(String key, Map<String, String> translations) =>
+          socket.entry(key, PlistTranslations(translations)).withOrigin(
+                template,
+              );
+
+      /// The catalog of [entries], as the template of the role has it.
+      Map<String, Object?> catalogOf(String entries) => jsonDecode(
+            '{\n  "sourceLanguage" : "en",\n  "strings" : {\n'
+            '${entries.isEmpty ? '' : '$entries\n'}'
+            '  },\n  "version" : "1.0"\n}\n',
+          ) as Map<String, Object?>;
+
+      expect(socket.name, 'info_plist_texts');
+      expect(socket.kind.carriesImports, isFalse);
+      expect(AppEntryRole.infoPlistTextsFile, 'ios/Runner/InfoPlist.xcstrings');
+      expect(socket.render(const []), {socket.tag: ''});
+      expect(catalogOf(''), {
+        'sourceLanguage': 'en',
+        'strings': <String, Object?>{},
+        'version': '1.0',
+      });
+
+      final rendered = socket.render([
+        entry('NSCameraUsageDescription', {
+          'uk': 'Камера "сканує" коди\nу два рядки',
+          'de': 'Die Kamera',
+        }),
+        entry('NSBluetoothAlwaysUsageDescription', {'uk': 'Bluetooth'}),
+      ])[socket.tag]!;
+      expect(
+        rendered,
+        startsWith(
+          '    "NSBluetoothAlwaysUsageDescription" : {\n'
+          '      "localizations" : {\n'
+          '        "uk" : {\n'
+          '          "stringUnit" : {\n'
+          '            "state" : "translated",\n'
+          '            "value" : "Bluetooth"\n'
+          '          }\n'
+          '        }\n'
+          '      }\n'
+          '    },\n'
+          '    "NSCameraUsageDescription" : {\n'
+          '      "localizations" : {\n'
+          '        "de" : {\n',
+        ),
+      );
+      final strings = catalogOf(rendered)['strings']! as Map<String, Object?>;
+      expect(strings.keys, [
+        'NSBluetoothAlwaysUsageDescription',
+        'NSCameraUsageDescription',
+      ]);
+      expect(strings['NSCameraUsageDescription'], {
+        'localizations': {
+          'de': {
+            'stringUnit': {'state': 'translated', 'value': 'Die Kamera'},
+          },
+          'uk': {
+            'stringUnit': {
+              'state': 'translated',
+              'value': 'Камера "сканує" коди\nу два рядки',
+            },
+          },
+        },
+      });
+    });
+
+    test(
+        'only the template of the localization role gives the texts of '
+        'Info.plist in other languages, without English and backslashes', () {
+      const socket = AppEntryRole.infoPlistTexts;
+      final policy = socket.kind.policy;
+      const key = 'NSCameraUsageDescription';
+      const uk = PlistTranslations({'uk': 'Камера'});
+
+      expect(
+        policy.problemFrom(const RoleTemplateOrigin(localizationRole), key, uk),
+        isNull,
+      );
+      for (final origin in const [
+        ModuleOrigin(ModuleId('camera')),
+        RoleTemplateOrigin(appEntryRole),
+      ]) {
+        expect(
+          policy.problemFrom(origin, key, uk),
+          contains('only the template of the localization role'),
+          reason: '$origin',
+        );
+      }
+      expect(
+        policy.problemWith(key, const PlistTranslations({'en': 'Camera'})),
+        'The texts of the key NSCameraUsageDescription of Info.plist in other '
+        'languages have one in en, whose text is the value of the key in '
+        'Info.plist itself.',
+      );
+      expect(
+        policy.problemWith(key, const PlistTranslations({})),
+        'The texts of the key NSCameraUsageDescription of Info.plist in other '
+        'languages have no language.',
+      );
+      expect(
+        policy.problemWith(key, const PlistTranslations({'uk': r'A \ B'})),
+        contains('has a backslash'),
+      );
+      expect(
+        policy.problemWith(r'NS\Camera', uk),
+        contains('has a backslash'),
+      );
+      expect(uk, const PlistTranslations({'uk': 'Камера'}));
+      expect(uk.hashCode, const PlistTranslations({'uk': 'Камера'}).hashCode);
+      expect(uk, isNot(const PlistTranslations({'uk': 'Камери'})));
+      expect(uk, isNot(const PlistTranslations({'de': 'Камера'})));
+      expect('$uk', '{uk: Камера}');
+      expect(
+        () => socket.render([
+          socket.entry(key, uk),
+          socket.entry(key, const PlistTranslations({'uk': 'Інша'})),
+        ]),
+        throwsA(isA<MergeConflict>()),
+      );
+    });
+
+    test(
         'the entitlements of the iOS app unite string arrays and keep '
         'scalars unique, as the keys of Info.plist', () {
       const socket = AppEntryRole.iosEntitlements;
@@ -2251,6 +2379,7 @@ void main() {
       expect(appEntryRole.interface.files, [
         AppEntryRole.agentsFile,
         AppEntryRole.claudeFile,
+        AppEntryRole.infoPlistTextsFile,
         AppEntryRole.failedStartFile,
         AppEntryRole.statusBarIconsFile,
         AppEntryRole.statusBarIconsTestFile,
@@ -3130,6 +3259,46 @@ void main() {
           ),
         ],
       );
+    });
+  });
+
+  group('the texts of Info.plist in other languages', () {
+    test(
+        'are a String Catalog that the template writes in every app, empty '
+        'without texts', () async {
+      Map<String, Object?> catalogOf(RenderedTemplate rendered) =>
+          jsonDecode(rendered.files[AppEntryRole.infoPlistTextsFile]!)
+              as Map<String, Object?>;
+
+      final without = catalogOf(await renderTemplate(appEntryRole));
+      expect(without, {
+        'sourceLanguage': 'en',
+        'strings': <String, Object?>{},
+        'version': '1.0',
+      });
+
+      final rendered = catalogOf(
+        await renderTemplate(
+          appEntryRole,
+          fromModules: [
+            AppEntryRole.infoPlistTexts
+                .entry(
+                  'NSCameraUsageDescription',
+                  const PlistTranslations({'uk': 'Камера'}),
+                )
+                .withOrigin(const RoleTemplateOrigin(localizationRole)),
+          ],
+        ),
+      );
+      expect(rendered['strings'], {
+        'NSCameraUsageDescription': {
+          'localizations': {
+            'uk': {
+              'stringUnit': {'state': 'translated', 'value': 'Камера'},
+            },
+          },
+        },
+      });
     });
   });
 
@@ -5521,6 +5690,7 @@ $components
             project: texts[project]!,
             AppEntryRole.iosEntitlementsFile: _entitlements,
             AppEntryRole.iosStoreChecksFile: _storeChecks,
+            AppEntryRole.infoPlistTextsFile: _emptyCatalog,
           }),
           [
             equals(_noDefaultFlavor),
@@ -6263,7 +6433,8 @@ $components
           ),
           [notRun],
         );
-        // An app target without phases.
+        // An app target without phases, which builds no String Catalog of
+        // the texts of Info.plist either.
         expect(
           messagesChanged(
             project,
@@ -6272,7 +6443,7 @@ $components
               'name = Runner;',
             ),
           ),
-          [notRun],
+          [notRun, startsWith('No Resources phase of the app target')],
         );
       });
 
@@ -6282,6 +6453,173 @@ $components
             checkWith(
               appEntryRole,
               {script: _storeChecks},
+              const [AppEntryRole.iosAppIdStep],
+            ),
+          ),
+          isEmpty,
+        );
+      });
+    });
+
+    group('the rule of the texts of Info.plist in other languages', () {
+      const project = AppEntryRole.xcodeProjectFile;
+      const catalog = AppEntryRole.infoPlistTextsFile;
+      const plist = AppEntryRole.infoPlistFile;
+      const noCatalog = 'The app has an Xcode project but no '
+          'ios/Runner/InfoPlist.xcstrings, so iOS shows the texts of '
+          'Info.plist in English in every language.';
+      const notBuilt = 'No Resources phase of the app target in '
+          'ios/Runner.xcodeproj/project.pbxproj builds '
+          'Runner/InfoPlist.xcstrings, so iOS shows the texts of Info.plist '
+          'in English in every language.';
+      const notACatalog = 'ios/Runner/InfoPlist.xcstrings is not a String '
+          'Catalog: JSON with "sourceLanguage" "en" and a map "strings".';
+
+      /// A catalog with a translation of each of [keys] into Ukrainian.
+      String catalogOf(List<String> keys) => jsonEncode({
+            'sourceLanguage': 'en',
+            'strings': {
+              for (final key in keys)
+                key: {
+                  'localizations': {
+                    'uk': {
+                      'stringUnit': {'state': 'translated', 'value': 'Текст'},
+                    },
+                  },
+                },
+            },
+            'version': '1.0',
+          });
+
+      /// The messages of the rules over the flavored app with [changes],
+      /// where a `null` removes the file.
+      List<String> check(Map<String, String?> changes) {
+        final texts = {..._flavoredApp(), ...changes};
+        return messages(
+          checkWith(
+            appEntryRole,
+            {
+              for (final MapEntry(:key, :value) in texts.entries)
+                if (value != null) key: value,
+            },
+            const [AppEntryRole.iosAppIdStep],
+          ),
+        );
+      }
+
+      String projectWith(String Function(String) change) =>
+          change(_flavoredProject);
+
+      test('accepts an app whose app target builds the catalog', () {
+        expect(check(const {}), isEmpty);
+        expect(
+          check({
+            catalog: catalogOf(['NSCameraUsageDescription']),
+            plist: _plist.replaceFirst(
+              '</dict>\n</plist>',
+              '\t<key>NSCameraUsageDescription</key>\n'
+                  '\t<string>Scan codes</string>\n</dict>\n</plist>',
+            ),
+          }),
+          isEmpty,
+        );
+      });
+
+      test('reports an iOS project without the catalog', () {
+        final issues = checkWith(
+          appEntryRole,
+          {
+            for (final MapEntry(:key, :value) in _flavoredApp().entries)
+              if (key != catalog) key: value,
+          },
+          const [AppEntryRole.iosAppIdStep],
+        );
+        expect(messages(issues), [noCatalog]);
+        expect(issues.single.path, project);
+      });
+
+      test('reports a catalog that is no String Catalog', () {
+        for (final text in [
+          '{',
+          '[]',
+          '{"sourceLanguage": "uk", "strings": {}}',
+          '{"sourceLanguage": "en", "strings": []}',
+          '{"sourceLanguage": "en"}',
+        ]) {
+          expect(check({catalog: text}), [notACatalog], reason: text);
+        }
+      });
+
+      test('reports a key of the catalog without a text in Info.plist', () {
+        const message = 'ios/Runner/InfoPlist.xcstrings has texts of the key '
+            'NSCameraUsageDescription in other languages, but '
+            'ios/Runner/Info.plist has no text of it, which iOS shows in '
+            'English.';
+        final withKey = catalogOf(['NSCameraUsageDescription']);
+
+        expect(check({catalog: withKey, plist: _plist}), [message]);
+        expect(
+          check({
+            catalog: withKey,
+            plist: _plist.replaceFirst(
+              '</dict>\n</plist>',
+              '\t<key>NSCameraUsageDescription</key>\n'
+                  '\t<true/>\n</dict>\n</plist>',
+            ),
+          }),
+          [message],
+        );
+        // A key of a dictionary inside Info.plist is no key of Info.plist.
+        expect(
+          check({
+            catalog: catalogOf(['UISceneClassName']),
+            plist: _plist,
+          }),
+          [contains('the key UISceneClassName')],
+        );
+        // Without Info.plist, the rule cannot tell.
+        expect(check({catalog: withKey}), isEmpty);
+      });
+
+      test('reports an app target that does not build the catalog', () {
+        for (final (name, change) in [
+          (
+            'no build file in the Resources phase',
+            (String text) => text.replaceFirst(
+                  '\t\t\t\t$_catalogBuildFile /* InfoPlist.xcstrings in '
+                      'Resources */,\n',
+                  '',
+                ),
+          ),
+          (
+            'a reference to another file',
+            (String text) => text.replaceFirst(
+                  'path = InfoPlist.xcstrings;',
+                  'path = Other.xcstrings;',
+                ),
+          ),
+          (
+            'the Resources phase in no target',
+            (String text) => text.replaceFirst(
+                  '\t\t\t\t97C146EC1CF9000F007C117D /* Resources */,\n',
+                  '',
+                ),
+          ),
+        ]) {
+          expect(
+            check({project: projectWith(change)}),
+            [notBuilt],
+            reason: name,
+          );
+        }
+      });
+
+      test('looks at no project or catalog that the app does not have', () {
+        expect(
+          messages(
+            checkWith(
+              appEntryRole,
+              {catalog: _emptyCatalog},
               const [AppEntryRole.iosAppIdStep],
             ),
           ),
@@ -6682,9 +7020,10 @@ const _xcodeProject = r'''
 }
 ''';
 
-/// The app entry role with every structural rule but those of the flavors
-/// and of the checks of a build for a store, which read a whole native
-/// project, for tests that look at the other rules.
+/// The app entry role with every structural rule but those of the flavors,
+/// of the checks of a build for a store and of the texts of Info.plist in
+/// other languages, which read a whole native project, for tests that look
+/// at the other rules.
 final class _AppEntryWithoutFlavorRule extends Role<AppEntryData> {
   const _AppEntryWithoutFlavorRule();
 
@@ -6703,8 +7042,11 @@ final class _AppEntryWithoutFlavorRule extends Role<AppEntryData> {
   @override
   List<StructuralRule<AppEntryData>> get structuralRules => [
         for (final rule in appEntryRole.structuralRules)
-          if (!const {'app_entry.flavors', 'app_entry.store_checks'}
-              .contains(rule.id))
+          if (!const {
+            'app_entry.flavors',
+            'app_entry.store_checks',
+            'app_entry.info_plist_texts',
+          }.contains(rule.id))
             rule,
       ];
 }
@@ -6723,6 +7065,7 @@ Map<String, String> _flavoredApp() => {
       AppEntryRole.xcodeProjectFile: _flavoredProject,
       AppEntryRole.iosEntitlementsFile: _entitlements,
       AppEntryRole.iosStoreChecksFile: _storeChecks,
+      AppEntryRole.infoPlistTextsFile: _emptyCatalog,
       for (final flavor in AppEntryRole.flavors)
         flavor.xcodeSchemeFile: _schemeOf(flavor.name),
     };
@@ -6799,6 +7142,19 @@ String _listId(String owner) => '$owner${'F' * 23}';
 /// checks of a build for the App Store.
 const _storeCheckPhase = '57C4EC5C0000000000000001';
 
+/// The id of the build file of [_flavoredProject] that builds the String
+/// Catalog of the texts of Info.plist in the Resources phase of Runner.
+const _catalogBuildFile = 'C47A10C00000000000000001';
+
+/// The id of the reference of [_flavoredProject] to the String Catalog of
+/// the texts of Info.plist.
+const _catalogFile = 'C47A10C00000000000000002';
+
+/// The String Catalog of the texts of Info.plist of an app without such
+/// texts, as the template of the role writes it.
+const _emptyCatalog = '{\n  "sourceLanguage" : "en",\n  "strings" : {\n  },\n'
+    '  "version" : "1.0"\n}\n';
+
 /// The checks of a build for the App Store without checks of modules,
 /// shortened from that of flutter_core.
 const _storeChecks = r'''
@@ -6864,6 +7220,14 @@ ${[
 		};
 /* End PBXProject section */
 
+/* Begin PBXBuildFile section */
+		$_catalogBuildFile /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = $_catalogFile /* InfoPlist.xcstrings */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		$_catalogFile /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
 /* Begin PBXNativeTarget section */
 		97C146ED1CF9000F007C117D /* Runner */ = {
 			isa = PBXNativeTarget;
@@ -6871,6 +7235,7 @@ ${[
 			buildPhases = (
 				$_storeCheckPhase /* Check a build for the App Store */,
 				9740EEB61CF901F6004384FC /* Run Script */,
+				97C146EC1CF9000F007C117D /* Resources */,
 			);
 			name = Runner;
 			productType = "com.apple.product-type.application";
@@ -6884,6 +7249,15 @@ ${[
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
+
+/* Begin PBXResourcesBuildPhase section */
+		97C146EC1CF9000F007C117D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+				$_catalogBuildFile /* InfoPlist.xcstrings in Resources */,
+			);
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
 		$_storeCheckPhase /* Check a build for the App Store */ = {

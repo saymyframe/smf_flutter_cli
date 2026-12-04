@@ -478,8 +478,17 @@ import UIKit
 	<array>
 		<string>fixture</string>
 	</array>
+	<key>FixtureUsageDescription</key>
+	<string>A text of the fixture in Info.plist</string>
 </dict>
 </plist>
+=== ios/Runner/InfoPlist.xcstrings (role:app_entry) ===
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+  },
+  "version" : "1.0"
+}
 === ios/Runner/Runner.entitlements (flutter_core) ===
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

@@ -23,8 +23,9 @@ const _createdApp = 'SMF_FLUTTER_CREATE_APP';
 /// coding agents, which the app entry role adds to every app, is no file of
 /// `flutter create` either, and neither are the entitlements of the iOS
 /// app and its checks of a build for the App Store, which the brick adds,
-/// or the schemes of the flavors, which `test/native_projects_test.dart`
-/// compares with the `Runner` scheme.
+/// the String Catalog of the texts of Info.plist, which the template of the
+/// app entry role adds, or the schemes of the flavors, which
+/// `test/native_projects_test.dart` compares with the `Runner` scheme.
 bool _leftOut(String path) =>
     {
       'pubspec.yaml',
@@ -34,6 +35,7 @@ bool _leftOut(String path) =>
       AppEntryRole.claudeFile,
       AppEntryRole.iosEntitlementsFile,
       AppEntryRole.iosStoreChecksFile,
+      AppEntryRole.infoPlistTextsFile,
       'analysis_options.yaml',
       '.flutter-plugins-dependencies',
       'android/gradlew',
@@ -129,6 +131,15 @@ final _storeCheckPhase = RegExp(
 final _storeCheckPhaseItem =
     RegExp(r'\t\t\t\t57C4EC5C0000000000000001 /\* [^*]+ \*/,\n');
 
+/// A line of the Xcode project that builds the String Catalog of the texts
+/// of Info.plist, which `flutter create` does not write: the build file, the
+/// file reference, the child of the group of Runner and the item of its
+/// Resources phase.
+final _infoPlistTextsLine = RegExp(
+  r'^\t+C47A10C0[0-9A-F]{16} /\* [^\n]*\n',
+  multiLine: true,
+);
+
 /// The checks of a build for Google Play at the end of the Gradle file of
 /// the app, with the empty line before them.
 final _storeChecksBlock = RegExp(
@@ -142,8 +153,9 @@ final _productFlavors = RegExp(
   dotAll: true,
 );
 
-/// What the brick adds for its flavors, and for the checks of a build for a
-/// store of the flavor for a release, to the file of `flutter create` at
+/// What the brick adds for its flavors, for the checks of a build for a
+/// store of the flavor for a release, and for the texts of Info.plist in
+/// other languages, to the file of `flutter create` at
 /// [path], as the list of what comes out of it and how many times.
 List<(RegExp, int)> _flavorsIn(String path) => switch (path) {
       AppEntryRole.xcodeProjectFile => [
@@ -152,6 +164,7 @@ List<(RegExp, int)> _flavorsIn(String path) => switch (path) {
           (_displayNameSetting, 3),
           (_storeCheckPhase, 1),
           (_storeCheckPhaseItem, 1),
+          (_infoPlistTextsLine, 4),
         ],
       AppEntryRole.gradleAppFile => [
           (_productFlavors, 1),
