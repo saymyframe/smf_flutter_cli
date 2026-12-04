@@ -2,6 +2,7 @@
 /// modules to use.
 library;
 
+import 'package:fake_infra/bundles/fake_ads_bundle.dart';
 import 'package:fake_infra/bundles/fake_analytics_bundle.dart';
 import 'package:fake_infra/bundles/fake_auth_bundle.dart';
 import 'package:fake_infra/bundles/fake_codegen_bundle.dart';
@@ -1449,6 +1450,50 @@ final class FakeReviewModule extends SmfModule {
           const RoleImplementation(
             type: TypeRef('FixtureReview', import: _file),
             create: FactoryRef('createFixtureReview', import: _file),
+          ),
+        ),
+      ];
+}
+
+/// A provider of the ads role, which has at most one provider, on a device
+/// of the European Economic Area, as the role asks of the mocks of every
+/// provider: a first launch finds that the user needs to consent, and allows
+/// no ads. The consent form shows when it is asked for, the user consents,
+/// and the next start of the app keeps that. A banner of any width loads,
+/// 50 high, a grey box that a screen reader calls "Test ad", and the fixture
+/// tells that height before the load. An interstitial ad shows, and the user
+/// closes it a moment later. Each call takes a turn of the event loop, and
+/// no call loads an ad before the user consented.
+///
+/// The template of the role does the rest in an app with it, whichever
+/// module provides the role: `appAds`, the banner, which the main navigation
+/// shows in an app with a layout, and in an app with a settings screen the
+/// entry that opens the privacy options.
+final class FakeAdsModule extends SmfModule {
+  /// Creates the module.
+  const FakeAdsModule();
+
+  /// The id of the module.
+  static const id = ModuleId('fake_ads');
+
+  static const _file = ImportRef.app('core/fixture_ads/fixture_ads.dart');
+
+  @override
+  ModuleDescriptor get descriptor => const ModuleDescriptor(
+        id: id,
+        description: 'Ads on a device of the European Economic Area '
+            '(fixture)',
+        kind: ModuleKinds.infrastructure,
+        providers: [RoleProvider.plain(adsRole)],
+      );
+
+  @override
+  List<Contribution> contribute(ModuleContext context) => [
+        BrickContribution(fakeAdsBundle),
+        adsRole.data(
+          const AdsImplementation(
+            type: TypeRef('FixtureAds', import: _file),
+            create: FactoryRef('createFixtureAds', import: _file),
           ),
         ),
       ];

@@ -2793,6 +2793,12 @@ const _cases = [
   // fixture provides, and the localization role.
   'fake_feedback with localization',
   'fake_feedback',
+  'fake_ads (fake_router) with router, localization',
+  'fake_ads (go_router) with router, localization',
+  'fake_ads (fake_router) with router',
+  'fake_ads (go_router) with router',
+  'fake_ads with localization',
+  'fake_ads',
   'fake_ci with env',
   'fake_ci',
   'fake_registrations (fake_di)',
