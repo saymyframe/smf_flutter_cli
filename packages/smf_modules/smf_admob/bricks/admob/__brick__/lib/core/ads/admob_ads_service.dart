@@ -28,13 +28,8 @@ const Duration _interstitialLife = Duration(minutes: 55);
 /// the device that `ADMOB_CONSENT_TEST_DEVICE` of `.env` names, which only a
 /// debug build reads.
 AdsService createAdMobAdsService() => AdMobAdsService(
-      consentTestDevice: kDebugMode
-          ? {
-              {
-                {env_admob_consent_test_device}
-              }
-            }
-          : null,
+      consentTestDevice:
+          kDebugMode ? {{{env_admob_consent_test_device}}} : null,
     );
 
 /// What an ad unit shows.
@@ -310,35 +305,19 @@ final class AdMobAdsService implements AdsService {
     final (key, unit) = switch ((format, iOS)) {
       (_Format.banner, false) => (
           'ADMOB_ANDROID_BANNER',
-          {
-            {
-              {env_admob_android_banner}
-            }
-          },
+          {{{env_admob_android_banner}}},
         ),
       (_Format.banner, true) => (
           'ADMOB_IOS_BANNER',
-          {
-            {
-              {env_admob_ios_banner}
-            }
-          },
+          {{{env_admob_ios_banner}}},
         ),
       (_Format.interstitial, false) => (
           'ADMOB_ANDROID_INTERSTITIAL',
-          {
-            {
-              {env_admob_android_interstitial}
-            }
-          },
+          {{{env_admob_android_interstitial}}},
         ),
       (_Format.interstitial, true) => (
           'ADMOB_IOS_INTERSTITIAL',
-          {
-            {
-              {env_admob_ios_interstitial}
-            }
-          },
+          {{{env_admob_ios_interstitial}}},
         ),
     };
     if (unit == null && _toldKeys.add(key)) {
