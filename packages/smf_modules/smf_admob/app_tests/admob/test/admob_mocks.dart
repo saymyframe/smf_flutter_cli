@@ -103,8 +103,13 @@ final class MockAdMob {
   /// What the next interstitial ad that shows fails with, if anything.
   MockAdError? nextShowError;
 
-  /// What the next update of UMP fails with, if anything.
-  PlatformException? nextUpdateError;
+  /// What the next updates of UMP fail with, one each in their order, such
+  /// as failures of the network while the device has none yet.
+  final List<PlatformException> updateErrors = [];
+
+  /// The methods of UMP whose calls wait for their completer here, as on a
+  /// device that leaves them unanswered for a while; a test completes it.
+  final Map<String, Completer<void>> holds = {};
 
   /// What the next consent form, or the next privacy options, fail with, if
   /// anything.
@@ -157,12 +162,10 @@ final class MockAdMob {
 
   Future<Object?> _answerUmp(MethodCall call) async {
     calls.add(call);
+    if (holds[call.method] case final hold?) await hold.future;
     switch (call.method) {
       case 'ConsentInformation#requestConsentInfoUpdate':
-        if (nextUpdateError case final error?) {
-          nextUpdateError = null;
-          throw error;
-        }
+        if (updateErrors.isNotEmpty) throw updateErrors.removeAt(0);
         asked = true;
         return null;
       case 'ConsentInformation#getConsentStatus':
