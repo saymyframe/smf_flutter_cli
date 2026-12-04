@@ -237,11 +237,11 @@ final class PurchasesRole extends Role<RoleImplementation> {
     'purchasesAccess',
     listenable: FunctionRef(
       'purchasesAccessListenable',
-      import: ImportRef.app('core/purchases/app_purchases.dart'),
+      import: _appPurchasesImport,
     ),
     type: TypeRef(
       'AppAccess',
-      import: ImportRef.app('core/purchases/app_purchases.dart'),
+      import: _appPurchasesImport,
     ),
     description: 'The premium access of the user; the calls of '
         '`appPurchases` change it.',
@@ -254,7 +254,7 @@ final class PurchasesRole extends Role<RoleImplementation> {
   static const adFree = AdFree(
     listenable: FunctionRef(
       'premiumListenable',
-      import: ImportRef.app('core/purchases/app_purchases.dart'),
+      import: _appPurchasesImport,
     ),
     reason: 'the user has premium access',
   );
@@ -686,3 +686,7 @@ $start
 /// The file of `appSession`, the session of an app with sign-in, as code
 /// imports it.
 const _sessionImport = ImportRef.app('core/auth/app_session.dart');
+
+/// The file of `appPurchases`, [PurchasesRole.controllerFile], as code
+/// imports it.
+const _appPurchasesImport = ImportRef.app('core/purchases/app_purchases.dart');

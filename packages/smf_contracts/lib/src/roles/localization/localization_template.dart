@@ -96,16 +96,21 @@ List<SocketContribution> _infoPlistTranslations(
   }
   return [
     for (final MapEntry(:key, value: text) in byKey.entries)
-      if ({
-        for (final language in locales)
-          if (language != _english)
-            if (text.textIn(language) case final translation?)
-              language: translation,
-      }
-          case final translations when translations.isNotEmpty)
+      if (_translationsOf(text, locales) case final translations
+          when translations.isNotEmpty)
         AppEntryRole.infoPlistTexts.entry(key, PlistTranslations(translations)),
   ];
 }
+
+/// The translations of [text] into the [locales] of the app but English,
+/// by the code of their language.
+Map<String, String> _translationsOf(LocalizedText text, List<String> locales) =>
+    {
+      for (final language in locales)
+        if (language != _english)
+          if (text.textIn(language) case final translation?)
+            language: translation,
+    };
 
 /// [text] with its first letter in upper case.
 String _capitalized(String text) =>
