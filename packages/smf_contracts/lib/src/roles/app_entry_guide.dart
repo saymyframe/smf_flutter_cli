@@ -226,9 +226,10 @@ const _statusBarIcons = Fragment.wrap(
 /// role itself, the icons of the status bar that suit the theme of the
 /// app, on every screen, with a widget test of them, the screen of a failed
 /// start, the sections of the README on the flavors of the app and on a
-/// start-up that fails, and in an app with steps by hand the section of the
-/// README that lists them.
-final class _AppEntryTemplate extends RoleTemplate<NoDsl> {
+/// start-up that fails, in an app with steps by hand the section of the
+/// README that lists them, and in an app with keep rules of R8 the file of
+/// those rules.
+final class _AppEntryTemplate extends RoleTemplate<AppEntryData> {
   const _AppEntryTemplate();
 
   @override
@@ -252,24 +253,36 @@ final class _AppEntryTemplate extends RoleTemplate<NoDsl> {
         ),
       ];
 
+  /// The problems of the keep rules of R8 that the modules and the
+  /// templates of roles give the role, each of its contributor.
+  @override
+  List<SmfIssue> validate(RoleHookInput<AppEntryData> input) =>
+      _keepRuleIssues(input.data);
+
   /// The section [AppEntryRole.setupHeading] of the README, with the note
   /// of the role about it in the guide for coding agents, in an app with
-  /// steps by hand; nothing in an app without them.
+  /// steps by hand, and [AppEntryRole.androidKeepRulesFile] in an app with
+  /// keep rules of R8; nothing in an app without either.
   @override
-  RoleOutput render(RoleHookInput<NoDsl> input) {
+  RoleOutput render(RoleHookInput<AppEntryData> input) {
     final setup = input.manualSetup;
-    if (setup.steps.isEmpty) return const RoleOutput();
+    final keepRules = _renderKeepRules(input.data);
     return RoleOutput(
       fragments: [
-        AppEntryRole.readmeSections.entry(
-          AppEntryRole.setupHeading,
-          _setupSection(setup),
-        ),
-        AppEntryRole.agentSections.entry(
-          appEntryRole.description,
-          AgentNote.ofRole(_setupAgentNote),
-        ),
+        if (setup.steps.isNotEmpty) ...[
+          AppEntryRole.readmeSections.entry(
+            AppEntryRole.setupHeading,
+            _setupSection(setup),
+          ),
+          AppEntryRole.agentSections.entry(
+            appEntryRole.description,
+            AgentNote.ofRole(_setupAgentNote),
+          ),
+        ],
       ],
+      files: {
+        if (keepRules != null) AppEntryRole.androidKeepRulesFile: keepRules,
+      },
     );
   }
 }
@@ -376,7 +389,7 @@ const _flutterDirectories = {
 /// nothing tells from a name such as `Icons.home`, or a path below a
 /// directory that is neither of a Flutter project nor of the app, such as
 /// `build/`.
-List<SmfIssue> _checkAgentGuidePaths(StructuralRuleInput<NoDsl> input) {
+List<SmfIssue> _checkAgentGuidePaths(StructuralRuleInput<AppEntryData> input) {
   const guide = AppEntryRole.agentsFile;
   final text = input.texts[guide];
   if (text == null) return const [];

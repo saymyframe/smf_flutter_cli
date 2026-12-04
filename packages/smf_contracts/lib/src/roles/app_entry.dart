@@ -92,6 +92,13 @@ const appEntryRole = AppEntryRole._();
 /// `main()` stops after it only a running app shows: the fixture registry
 /// keeps the test of the role that does, `failed_start`.
 ///
+/// The role takes one kind of data, [AppEntryData], from every module: an
+/// [AndroidKeepRule] of a module whose library R8 would break in a release
+/// build of the Android app, such as one that creates a class by its name.
+/// The template writes the rules into [androidKeepRulesFile], only in an
+/// app with such rules, so an app without them has the files of
+/// `flutter create`.
+///
 /// In an app with steps of the setup that its developer does by hand (see
 /// [ManualStep]), the template lists them in the section [setupHeading] of
 /// [readmeFile], the first of its sections, and tells coding agents in the
@@ -117,7 +124,7 @@ const appEntryRole = AppEntryRole._();
 ///
 /// Unlike other roles, its sockets and symbols are open to every module
 /// (see [openToAllModules]), so any module can take part in start-up.
-final class AppEntryRole extends Role<NoDsl> {
+final class AppEntryRole extends Role<AppEntryData> {
   const AppEntryRole._();
 
   /// The path of the file with `main()`.
@@ -138,6 +145,15 @@ final class AppEntryRole extends Role<NoDsl> {
 
   /// The path of the Gradle build script of the Android app module.
   static const gradleAppFile = 'android/app/build.gradle.kts';
+
+  /// The path of the rules that R8 keeps when it shrinks a release build
+  /// of the Android app, which Flutter's Gradle plugin adds to that build
+  /// when the file exists.
+  ///
+  /// The template of the role writes it, whichever module provides the
+  /// role, from the [AndroidKeepRule]s that the modules and the templates
+  /// of roles give the role, and only in an app with such rules.
+  static const androidKeepRulesFile = 'android/app/proguard-rules.pro';
 
   /// The path of the `Info.plist` of the iOS app.
   static const infoPlistFile = 'ios/Runner/Info.plist';
@@ -484,7 +500,9 @@ final class AppEntryRole extends Role<NoDsl> {
   );
 
   /// Keys of the iOS `Info.plist`, such as `UIBackgroundModes`: scalar
-  /// values must agree, string arrays are united.
+  /// values must agree, string arrays are united, and so are arrays of
+  /// dictionaries ([PlistDictionaryArray]), such as `SKAdNetworkItems`, each
+  /// dictionary once.
   ///
   /// The keys of the provider's `Info.plist`, such as `CFBundleName`, cannot
   /// be contributed: the dictionary must not have a key twice.
@@ -917,10 +935,10 @@ final class AppEntryRole extends Role<NoDsl> {
       );
 
   @override
-  RoleTemplate<NoDsl> get template => const _AppEntryTemplate();
+  RoleTemplate<AppEntryData> get template => const _AppEntryTemplate();
 
   @override
-  List<ModuleRule<NoDsl>> get moduleRules => const [
+  List<ModuleRule<AppEntryData>> get moduleRules => const [
         ModuleRule(
           id: 'app_entry.bootstrap_phases',
           description: 'The tags of the phases of start-up are in the body '
@@ -987,7 +1005,7 @@ final class AppEntryRole extends Role<NoDsl> {
       ];
 
   @override
-  List<StructuralRule<NoDsl>> get structuralRules => const [
+  List<StructuralRule<AppEntryData>> get structuralRules => const [
         StructuralRule(
           id: 'app_entry.bootstrap_without_material',
           description: 'lib/bootstrap.dart imports neither material nor '
@@ -1110,7 +1128,7 @@ Map<String, String> _templatesOf(List<Contribution> contributions) => {
               ),
     };
 
-List<SmfIssue> _checkBootstrapPhases(ModuleRuleInput<NoDsl> input) {
+List<SmfIssue> _checkBootstrapPhases(ModuleRuleInput<AppEntryData> input) {
   const path = AppEntryRole.bootstrapFile;
   const phases = [
     AppEntryRole.bootstrapEarly,
@@ -1145,7 +1163,7 @@ List<SmfIssue> _checkBootstrapPhases(ModuleRuleInput<NoDsl> input) {
   ];
 }
 
-List<SmfIssue> _checkRootWrappersInMain(ModuleRuleInput<NoDsl> input) =>
+List<SmfIssue> _checkRootWrappersInMain(ModuleRuleInput<AppEntryData> input) =>
     _tagsOutsideBodyOf(
       AppEntryRole.main.name,
       path: AppEntryRole.mainFile,
@@ -1255,7 +1273,7 @@ final _launchMethod = RegExp(
   r'[^{]*\{',
 );
 
-List<SmfIssue> _checkLaunchCodePlace(ModuleRuleInput<NoDsl> input) {
+List<SmfIssue> _checkLaunchCodePlace(ModuleRuleInput<AppEntryData> input) {
   const path = AppEntryRole.appDelegateFile;
   const method = 'application(_:didFinishLaunchingWithOptions:)';
   final tag = '{{{${AppEntryRole.iosAppDelegateLaunch.tag}}}}';
@@ -1347,7 +1365,7 @@ bool _conformsToEngineDelegate(String code, int offset) {
   );
 }
 
-List<SmfIssue> _checkEngineCodePlace(ModuleRuleInput<NoDsl> input) {
+List<SmfIssue> _checkEngineCodePlace(ModuleRuleInput<AppEntryData> input) {
   const path = AppEntryRole.appDelegateFile;
   const method = 'didInitializeImplicitFlutterEngine(_:)';
   const call = 'GeneratedPluginRegistrant.register(with:)';
@@ -1429,7 +1447,7 @@ const _designLibraries = {
 };
 
 List<SmfIssue> _checkBootstrapWithoutMaterial(
-  StructuralRuleInput<NoDsl> input,
+  StructuralRuleInput<AppEntryData> input,
 ) {
   const path = AppEntryRole.bootstrapFile;
   final file = input.files[path];
@@ -1611,7 +1629,7 @@ List<SmfIssue> _bootstrapIssues(
   );
 }
 
-List<SmfIssue> _checkMainSequence(StructuralRuleInput<NoDsl> input) {
+List<SmfIssue> _checkMainSequence(StructuralRuleInput<AppEntryData> input) {
   const path = AppEntryRole.mainFile;
   final file = input.files[path];
   if (file == null) return const [];
@@ -1687,7 +1705,7 @@ bool _createsMaterialApp(IndexedInvocation invocation) =>
 /// of [input], each with its path and the id of the provider: the root is
 /// in the code of the app, not in its tests.
 Iterable<(String, DartFileIndex, ModuleId)> _filesOfProvider(
-  StructuralRuleInput<NoDsl> input,
+  StructuralRuleInput<AppEntryData> input,
 ) sync* {
   for (final MapEntry(key: path, value: file) in input.files.entries) {
     final owner = input.owners[path];
@@ -1698,7 +1716,7 @@ Iterable<(String, DartFileIndex, ModuleId)> _filesOfProvider(
   }
 }
 
-List<SmfIssue> _checkMaterialRoot(StructuralRuleInput<NoDsl> input) {
+List<SmfIssue> _checkMaterialRoot(StructuralRuleInput<AppEntryData> input) {
   ModuleId? provider;
   for (final (_, file, module) in _filesOfProvider(input)) {
     if (file.invocations.any(_createsMaterialApp)) return const [];
@@ -1722,7 +1740,7 @@ List<SmfIssue> _checkMaterialRoot(StructuralRuleInput<NoDsl> input) {
 /// the app, so the rule asks the same of every one that the provider
 /// creates in `lib/`: one in a helper of a widget or in a function, such as
 /// an app for tests, is reported too.
-List<SmfIssue> _checkRootInBuild(StructuralRuleInput<NoDsl> input) => [
+List<SmfIssue> _checkRootInBuild(StructuralRuleInput<AppEntryData> input) => [
       for (final (path, file, provider) in _filesOfProvider(input))
         for (final invocation in file.invocations)
           if (_createsMaterialApp(invocation) && !_inBuild(file, invocation))

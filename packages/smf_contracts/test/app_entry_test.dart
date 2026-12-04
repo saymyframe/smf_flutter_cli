@@ -1599,6 +1599,127 @@ void main() {
     });
 
     test(
+        'Info.plist unites arrays of dictionaries, each dictionary once, in '
+        'the order of first appearance', () {
+      const socket = AppEntryRole.infoPlist;
+      const ads = ModuleOrigin(ModuleId('ads'));
+      const attribution = ModuleOrigin(ModuleId('attribution'));
+      const shared = {'SKAdNetworkIdentifier': 'cstr6suwn9.skadnetwork'};
+      SocketContribution items(
+        ContributionOrigin origin,
+        List<Map<String, String>> dictionaries,
+      ) =>
+          socket
+              .entry('SKAdNetworkItems', PlistDictionaryArray(dictionaries))
+              .withOrigin(origin);
+
+      expect(
+        socket.render([
+          items(ads, const [
+            shared,
+            {'SKAdNetworkIdentifier': '4fzdc2evr5.skadnetwork'},
+          ]),
+          items(attribution, const [
+            {'SKAdNetworkIdentifier': 'v9wttpbfk9.skadnetwork'},
+            shared,
+          ]),
+        ]),
+        {
+          socket.tag: [
+            '\t<key>SKAdNetworkItems</key>',
+            '\t<array>',
+            '\t\t<dict>',
+            '\t\t\t<key>SKAdNetworkIdentifier</key>',
+            '\t\t\t<string>cstr6suwn9.skadnetwork</string>',
+            '\t\t</dict>',
+            '\t\t<dict>',
+            '\t\t\t<key>SKAdNetworkIdentifier</key>',
+            '\t\t\t<string>4fzdc2evr5.skadnetwork</string>',
+            '\t\t</dict>',
+            '\t\t<dict>',
+            '\t\t\t<key>SKAdNetworkIdentifier</key>',
+            '\t\t\t<string>v9wttpbfk9.skadnetwork</string>',
+            '\t\t</dict>',
+            '\t</array>',
+          ].join('\n'),
+        },
+      );
+      // A dictionary keeps the order of its keys, and escapes them and
+      // their values.
+      expect(
+        const PlistDictionaryArray([
+          {'Name': 'A & B', 'Kind': '<ads>'},
+        ]).toXml(''),
+        [
+          '<array>',
+          '\t<dict>',
+          '\t\t<key>Name</key>',
+          '\t\t<string>A &amp; B</string>',
+          '\t\t<key>Kind</key>',
+          '\t\t<string>&lt;ads&gt;</string>',
+          '\t</dict>',
+          '</array>',
+        ].join('\n'),
+      );
+      // Two dictionaries with the same keys and values are one, whatever
+      // the order of their keys.
+      const ab = PlistDictionaryArray([
+        {'a': '1', 'b': '2'},
+      ]);
+      const ba = PlistDictionaryArray([
+        {'b': '2', 'a': '1'},
+      ]);
+      expect(ab, ba);
+      expect(ab.hashCode, ba.hashCode);
+      expect(
+        const PlistMergePolicy().merge('Items', ab, ba),
+        ab,
+      );
+      expect(
+        ab,
+        isNot(
+          const PlistDictionaryArray([
+            {'a': '1'},
+          ]),
+        ),
+      );
+      expect(
+        ab,
+        isNot(
+          const PlistDictionaryArray([
+            {'a': '1', 'b': '3'},
+          ]),
+        ),
+      );
+      expect(
+        ab,
+        isNot(
+          const PlistDictionaryArray([
+            {'a': '1', 'b': '2'},
+            {'c': '3'},
+          ]),
+        ),
+      );
+      expect(
+        ab,
+        isNot(
+          const PlistDictionaryArray([
+            {'a': '1', 'c': '2'},
+          ]),
+        ),
+      );
+      expect(ab, isNot(const PlistStringArray(['1', '2'])));
+      // An array of dictionaries and one of strings under one key conflict.
+      expect(
+        () => _render(socket, const [
+          ('SKAdNetworkItems', ab),
+          ('SKAdNetworkItems', PlistStringArray(['cstr6suwn9.skadnetwork'])),
+        ]),
+        throwsA(isA<MergeConflict>()),
+      );
+    });
+
+    test(
         'the entitlements of the iOS app unite string arrays and keep '
         'scalars unique, as the keys of Info.plist', () {
       const socket = AppEntryRole.iosEntitlements;
@@ -2843,6 +2964,133 @@ void main() {
     });
   });
 
+  group('the rules that R8 keeps', () {
+    const ads = ModuleOrigin(ModuleId('ads'));
+    const jobs = ModuleOrigin(ModuleId('jobs'));
+    const workDatabase =
+        '-keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }';
+
+    /// A keep rule [rule] under [comment] that [origin] gives the role.
+    RoleData<Object> ruleOf(
+      ContributionOrigin origin,
+      String rule,
+      String comment,
+    ) =>
+        appEntryRole
+            .data(AndroidKeepRule(rule, comment: comment))
+            .withOrigin(origin);
+
+    /// What the render hook of the template returns in an app with the
+    /// keep rules [data] and the steps by hand of [setup].
+    RoleOutput renderWith(
+      List<RoleData<Object>> data, {
+      ManualSetup setup = ManualSetup.none,
+    }) =>
+        appEntryRole.template
+            .render(inputOf(appEntryRole, data: data, manualSetup: setup));
+
+    test(
+        'are written into android/app/proguard-rules.pro, each under its '
+        'comments, in the order of the rules', () {
+      final output = renderWith([
+        ruleOf(ads, workDatabase, 'WorkManager creates its database by name'),
+        ruleOf(jobs, '-dontwarn com.example.jobs.**', 'Classes of a server'),
+        // Modules that do not know each other keep the same class, in the
+        // same words or in their own.
+        ruleOf(jobs, workDatabase, 'WorkManager creates its database by name'),
+        ruleOf(jobs, workDatabase, 'Room needs the constructor'),
+      ]);
+
+      expect(
+        AppEntryRole.androidKeepRulesFile,
+        'android/app/proguard-rules.pro',
+      );
+      expect(output.fragments, isEmpty);
+      expect(output.files, {
+        AppEntryRole.androidKeepRulesFile: '# Rules for R8, which shrinks a '
+            'release build of the Android app.\n'
+            '# The Flutter Gradle plugin adds this file to that build.\n'
+            '\n'
+            '# Classes of a server\n'
+            '-dontwarn com.example.jobs.**\n'
+            '\n'
+            '# Room needs the constructor\n'
+            '# WorkManager creates its database by name\n'
+            '$workDatabase\n',
+      });
+    });
+
+    test(
+        'are in no file of an app without them, and come with the steps by '
+        'hand in an app with both', () {
+      expect(
+        renderWith(const []).files.keys,
+        isNot(contains(AppEntryRole.androidKeepRulesFile)),
+      );
+
+      final output = renderWith(
+        [ruleOf(ads, workDatabase, 'WorkManager creates its database')],
+        setup: const ManualSetup(steps: [AppEntryRole.iosAppIdStep]),
+      );
+
+      expect(output.files.keys, [AppEntryRole.androidKeepRulesFile]);
+      expect(
+        output.fragments.map((fragment) => fragment.entryKey),
+        [AppEntryRole.setupHeading, appEntryRole.description],
+      );
+    });
+
+    test('a rule is one line that starts with "-", under a comment of one line',
+        () {
+      final issues = appEntryRole.template.validate(
+        inputOf(
+          appEntryRole,
+          data: [
+            ruleOf(ads, workDatabase, 'WorkManager creates its database'),
+            ruleOf(ads, 'keep class com.example.Ads', 'The ads'),
+            ruleOf(jobs, '-keep class com.example.Jobs {\n}', 'The jobs'),
+            ruleOf(jobs, ' -dontwarn com.example.**', 'The jobs'),
+            ruleOf(jobs, '-dontwarn com.example.jobs.**', 'Two\nlines'),
+            ruleOf(jobs, '-dontwarn com.example.server.**', ''),
+          ],
+        ),
+      );
+
+      expect(
+        [for (final issue in issues) (issue.origin, issue.message)],
+        [
+          (
+            ads,
+            'The keep rule "keep class com.example.Ads" of R8 does not start '
+                'with "-", as each option of R8 does, such as -keep.',
+          ),
+          (
+            jobs,
+            'The keep rule "-keep class com.example.Jobs {\n}" of R8 is not '
+                'one line of text without spaces around it.',
+          ),
+          (
+            jobs,
+            'The keep rule " -dontwarn com.example.**" of R8 is not one line '
+                'of text without spaces around it.',
+          ),
+          (
+            jobs,
+            'The comment "Two\nlines" of the keep rule '
+                '"-dontwarn com.example.jobs.**" of R8 is not one line of text '
+                'without spaces around it.',
+          ),
+          (
+            jobs,
+            'The comment "" of the keep rule '
+                '"-dontwarn com.example.server.**" of R8 is not one line of '
+                'text without spaces around it.',
+          ),
+        ],
+      );
+    });
+  });
+
   group('the App ID of the iOS app', () {
     test(
         'is a step by hand of the role, with a title that keeps the rules of '
@@ -3643,7 +3891,7 @@ See `lib/missing.dart`.
     /// What the structural rules of [role] find in an app with [texts],
     /// whose steps by hand are [steps].
     List<SmfIssue> checkWith(
-      Role<NoDsl> role,
+      Role<AppEntryData> role,
       Map<String, String> texts,
       List<ManualStep> steps,
     ) =>
@@ -3691,6 +3939,37 @@ See `lib/missing.dart`.
           }),
         ),
         isEmpty,
+      );
+    });
+
+    test(
+        'accept an array of dictionaries in Info.plist, whose dictionaries '
+        'name the same key', () {
+      const items = PlistDictionaryArray([
+        {'SKAdNetworkIdentifier': 'cstr6suwn9.skadnetwork'},
+        {'SKAdNetworkIdentifier': '4fzdc2evr5.skadnetwork'},
+      ]);
+      final plist = _plist.replaceFirst(
+        '</dict>\n</plist>',
+        '\t<key>SKAdNetworkItems</key>\n${items.toXml('\t')}\n</dict>\n</plist>',
+      );
+
+      expect(
+        messages(checkTexts({AppEntryRole.infoPlistFile: plist})),
+        isEmpty,
+      );
+      // The key of the array itself is a key of Info.plist like any other.
+      expect(
+        messages(
+          checkTexts({
+            AppEntryRole.infoPlistFile: plist.replaceFirst(
+              '</dict>\n</plist>',
+              '\t<key>SKAdNetworkItems</key>\n${items.toXml('\t')}\n'
+                  '</dict>\n</plist>',
+            ),
+          }),
+        ),
+        ['ios/Runner/Info.plist has the key SKAdNetworkItems more than once.'],
       );
     });
 
@@ -5978,6 +6257,26 @@ $components
         '<array>\n\t<string>fetch</string>\n</array>',
       );
       expect(const PlistStringArray(['a']), isNot(const PlistString('a')));
+      expect(
+        const PlistDictionaryArray([
+          {'a': '1'},
+          {'b': '2'},
+        ]),
+        isNot(
+          const PlistDictionaryArray([
+            {'b': '2'},
+            {'a': '1'},
+          ]),
+        ),
+      );
+      expect(
+        const PlistDictionaryArray([
+          {'a': '1'},
+          {'a': '1'},
+        ]).toXml(''),
+        '<array>\n\t<dict>\n\t\t<key>a</key>\n\t\t<string>1</string>\n'
+        '\t</dict>\n</array>',
+      );
     });
 
     test('describes itself', () {
@@ -5985,7 +6284,20 @@ $components
       expect('${const PlistBoolean(true)}', 'true');
       expect('${const PlistInteger(2)}', '2');
       expect('${const PlistStringArray(['a'])}', '[a]');
+      expect(
+        '${const PlistDictionaryArray([
+              {'a': '1'},
+            ])}',
+        '[{a: 1}]',
+      );
     });
+  });
+
+  test('a keep rule of R8 describes itself by its rule', () {
+    expect(
+      '${const AndroidKeepRule('-keep class A', comment: 'Why')}',
+      '-keep class A',
+    );
   });
 
   test('the scaffold kind provides the app entry', () {
@@ -6154,7 +6466,7 @@ const _xcodeProject = r'''
 
 /// The app entry role with every structural rule but that of the flavors, for
 /// tests that look at the other rules.
-final class _AppEntryWithoutFlavorRule extends Role<NoDsl> {
+final class _AppEntryWithoutFlavorRule extends Role<AppEntryData> {
   const _AppEntryWithoutFlavorRule();
 
   @override
@@ -6170,7 +6482,7 @@ final class _AppEntryWithoutFlavorRule extends Role<NoDsl> {
   bool get openToAllModules => appEntryRole.openToAllModules;
 
   @override
-  List<StructuralRule<NoDsl>> get structuralRules => [
+  List<StructuralRule<AppEntryData>> get structuralRules => [
         for (final rule in appEntryRole.structuralRules)
           if (rule.id != 'app_entry.flavors') rule,
       ];

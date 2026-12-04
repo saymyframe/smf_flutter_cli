@@ -66,6 +66,16 @@ const _readmeSection = 'The app has something in every socket of its entry, '
 /// [FakeOverlapModule] both add.
 const _logsComment = 'The logs of the fixture';
 
+/// The rule of R8 that [FakeSocketsModule] and [FakeOverlapModule] both
+/// give the app entry role, each in its own words: the receiver of
+/// [FakeSocketsModule], which Android creates by its name.
+const _receiverRule =
+    '-keep class com.example.fixture.FixtureReceiver { <init>(); }';
+
+/// The dictionary of `SKAdNetworkItems` that [FakeSocketsModule] and
+/// [FakeOverlapModule] both add.
+const _sharedNetwork = {'SKAdNetworkIdentifier': 'fixture.skadnetwork'};
+
 /// The note for coding agents that [FakeSocketsModule] and
 /// [FakeOverlapModule] both add.
 const _agentNote = 'The modules of the fixture fill the sockets of the app '
@@ -78,7 +88,8 @@ const _filesAgentNote = 'The assets of the fixture are in `assets/fixture/`, '
     'in the directories `lib/core/fixture_*/`.';
 
 /// A module that puts something into every socket of the app entry that no
-/// real module uses yet, and into the `flutter:` section of the pubspec.
+/// real module uses yet, and into the `flutter:` section of the pubspec,
+/// and gives the role keep rules of R8.
 ///
 /// It gives the root of the app no theme and no theme mode: each takes one
 /// value, which the theme role gives in an app with a provider of it, so a
@@ -206,6 +217,13 @@ final class FakeSocketsModule extends SmfModule {
           'UIBackgroundModes',
           const PlistStringArray(['fetch']),
         ),
+        AppEntryRole.infoPlist.entry(
+          'SKAdNetworkItems',
+          const PlistDictionaryArray([
+            _sharedNetwork,
+            {'SKAdNetworkIdentifier': 'fixture-sockets.skadnetwork'},
+          ]),
+        ),
         // Only a paid team signs these entitlements, so the app lists the
         // step by hand of its App ID with each.
         ...AppEntryRole.paidTeamEntitlement(
@@ -215,6 +233,21 @@ final class FakeSocketsModule extends SmfModule {
         ...AppEntryRole.paidTeamEntitlement(
           'com.apple.developer.associated-domains',
           const PlistStringArray(['applinks:example.com']),
+        ),
+        // The rules of R8 come in their order, whatever the order of their
+        // contributions.
+        appEntryRole.data(
+          const AndroidKeepRule(
+            _receiverRule,
+            comment: 'The receiver of the fixture, which Android creates by '
+                'its name',
+          ),
+        ),
+        appEntryRole.data(
+          const AndroidKeepRule(
+            '-dontwarn com.example.fixture.**',
+            comment: 'Classes that the fixture names only in its manifest',
+          ),
         ),
         const SocketContribution.code(
           AppEntryRole.iosAppDelegateLaunch,
@@ -252,8 +285,9 @@ final class FakeSocketsModule extends SmfModule {
 /// and values that [FakeSocketsModule] does, so an app with both merges
 /// them: equal permissions, meta-data, plist strings, entitlements,
 /// patterns of `.gitignore` and README sections agree, the plist arrays of
-/// Info.plist and of the entitlements and the comments of a pattern of
-/// `.gitignore` are united, the highest versions win, those of Gradle and of
+/// Info.plist and of the entitlements, the dictionaries of an array of
+/// Info.plist, the comments of a pattern of `.gitignore` and those of a keep
+/// rule of R8 are united, the highest versions win, those of Gradle and of
 /// the library of core library desugaring too, the delegate of the
 /// localizations appears once, and so do the note for coding agents and the
 /// step by hand that both have. It puts nothing into the sockets of code of
@@ -296,6 +330,13 @@ final class FakeOverlapModule extends SmfModule {
           'UIBackgroundModes',
           const PlistStringArray(['remote-notification']),
         ),
+        AppEntryRole.infoPlist.entry(
+          'SKAdNetworkItems',
+          const PlistDictionaryArray([
+            {'SKAdNetworkIdentifier': 'fixture-overlap.skadnetwork'},
+            _sharedNetwork,
+          ]),
+        ),
         // Only a paid team signs these entitlements, so the app lists the
         // step by hand of its App ID with each.
         ...AppEntryRole.paidTeamEntitlement(
@@ -316,6 +357,14 @@ final class FakeOverlapModule extends SmfModule {
           '1.8.0',
         ),
         AppEntryRole.androidCoreLibraryDesugaring.value('2.1.3'),
+        // The rule of fake_sockets in other words: the file of the rules
+        // has both comments.
+        appEntryRole.data(
+          const AndroidKeepRule(
+            _receiverRule,
+            comment: 'What Android creates of the fixture by reflection',
+          ),
+        ),
         AppEntryRole.gitignore.entry('*.fixture.log', _logsComment),
         // The pattern of fake_sockets in other words: .gitignore has both.
         AppEntryRole.gitignore.entry(
