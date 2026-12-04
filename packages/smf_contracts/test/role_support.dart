@@ -4,6 +4,7 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:mason/mason.dart';
+import 'package:smf_contracts/bundles/ads_role_setting_bundle.dart';
 import 'package:smf_contracts/bundles/feedback_role_setting_bundle.dart';
 import 'package:smf_contracts/bundles/localization_role_settings_bundle.dart';
 import 'package:smf_contracts/bundles/notifications_role_setting_bundle.dart';
@@ -400,6 +401,7 @@ final Map<String, String> _entriesWithWholeWords = {
     localizationRoleSettingsBundle,
     notificationsRoleSettingBundle,
     purchasesRoleSettingBundle,
+    adsRoleSettingBundle,
   ])
     bundle.name: templatesOf(bundle).values.single,
 };
@@ -425,7 +427,7 @@ String _wholeWordsIn(String code) {
 ///
 /// The copy must be the same, with its comments, as that of each brick of
 /// such an entry, the entries of the review, feedback, theme, localization,
-/// notifications and purchases roles, whose tests all call this: so a
+/// notifications, purchases and ads roles, whose tests all call this: so a
 /// change of one copy goes into all of them, and they do not drift apart.
 void expectWholeWordsCopy(String code) {
   final copy = _wholeWordsIn(code);

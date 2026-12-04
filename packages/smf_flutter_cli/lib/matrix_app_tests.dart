@@ -2488,6 +2488,123 @@ $titles};
   };
 }
 
+/// The test of the ads role that the CLI keeps in its `app_tests/ads_role`,
+/// for the apps with the role, whichever module provides it, that [among]
+/// accepts, or all of them:
+/// - controllers of the test over a service of the test that scripts what a
+///   provider answers: no SDK starts, no ad loads and no consent form shows
+///   before the consent framework allows ads, no form shows before the first
+///   frame or while the app is ad-free, the SDK starts once, an interstitial
+///   ad shows as `AdsPolicy` says, one at a time, the ad-free state stops the
+///   banners and the interstitial ads, and a failure counts as no ads;
+/// - the service of the provider, on a first launch in the European Economic
+///   Area: no ad is allowed or loads before the user answered the consent
+///   form, and once the user consented a banner of the width loads with the
+///   height that the provider told before, an interstitial ad shows, and the
+///   privacy options open;
+/// - the next start allows ads at once from what the consent framework
+///   kept;
+/// - `AppBannerAd`, over a service of the test: it takes no room before the
+///   app shows ads, keeps the room of a banner while it loads, shows it as
+///   wide as its room without the insets of the device at its sides and
+///   above the inset at the bottom, and takes no room while the app is
+///   ad-free or without fill;
+/// - in an app that starts in a main navigation, the strip of the main
+///   navigation shows the banner of the provider once the user consented.
+///
+/// The test knows only the role. It relies on the convention of the mocks of
+/// every provider, which the role writes down: a first launch in the
+/// European Economic Area, a consent form that the user answers with a yes,
+/// banners and interstitial ads that fill. The matrix writes the strip of
+/// the main navigation for it into [adsOfAppFile], from the layout role and
+/// the router role of the app. Its probe, `probeAds()` of
+/// `integration_test/ads_role/probe.dart`, only reads, for the start check
+/// on a device: `appAds` tells whether the consent framework allows ads as
+/// the service of the provider tells, within four seconds. The test runs the
+/// probe too.
+Future<MatrixAppTest> adsRoleAppTest({
+  bool Function(MatrixApp app)? among,
+}) async =>
+    MatrixAppTest(
+      '${await appTestsDirectoryOf('smf_flutter_cli')}/ads_role',
+      appliesTo: (app) =>
+          app.hook!.presentRoles.contains(adsRole) &&
+          (among?.call(app) ?? true),
+      generatedFiles: _adsOfAppOf,
+      roles: {adsRole},
+      startProbe: const MatrixStartProbe(
+        'integration_test/ads_role/probe.dart',
+        'probeAds',
+      ),
+    );
+
+/// The path in an app of what the matrix writes for the test of the ads
+/// role: `shellStrip`, a finder of the strip of the main navigation
+/// ([LayoutRole.appShellStrip]) in an app that starts in its main
+/// navigation, whose strip shows the banner of the app, and `null` in any
+/// other app.
+const adsOfAppFile = 'test/ads_role/of_app.dart';
+
+/// The file at [adsOfAppFile] of [app], an app of the matrix with the ads
+/// role, whose package is [packageName]: an app starts in its main
+/// navigation when it has the layout role and the route that it starts on
+/// ([RouterRole.startIn]) is a destination of the layout
+/// ([LayoutRole.destinationsIn]).
+Map<String, String> _adsOfAppOf(MatrixApp app, String packageName) {
+  final hook = app.hook!;
+  final start = hook.presentRoles.contains(layoutRole)
+      ? routerRole.startIn(routerRole.hookInput(hook))
+      : null;
+  final inMainNavigation = start != null &&
+      layoutRole
+          .destinationsIn(layoutRole.hookInput(hook))
+          .any((destination) => destination.fullPath == start.fullPath);
+  const head = '''
+// The strip of the main navigation of the app, which the matrix of SMF
+// writes from the data of the layout role and of the router role of the
+// app for the test of the ads role, in test/ads_role.
+import 'package:flutter_test/flutter_test.dart';
+''';
+  const strip = LayoutRole.appShellStrip;
+  final body = inMainNavigation
+      ? '''
+
+import '${strip.importRef.resolveUri(packageName)}';
+
+/// The strip of the main navigation, which the app starts in.
+Finder? get shellStrip => find.byType(${strip.name});
+'''
+      : '''
+
+/// None: the app does not start in a main navigation.
+Finder? get shellStrip => null;
+''';
+  return {adsOfAppFile: '$head$body'};
+}
+
+/// The test of the ads role and of the purchases role that the CLI keeps in
+/// its `app_tests/ads_premium`, for the apps with both roles, whichever
+/// modules provide them, that [among] accepts, or all of them: a user with
+/// premium access sees no ads. Once the user bought a plan through
+/// `appPurchases`, or the mocks of a module bought one before the start,
+/// `appAds` is ad-free, a banner takes no room, and no interstitial ad shows.
+///
+/// The template of the purchases role feeds the ads role premium access as a
+/// source of ad-free, so this test sees that the two templates work together
+/// whichever modules provide the roles. It takes its helpers from the test
+/// of the ads role ([adsRoleAppTest]), so [among] accepts only apps that
+/// that test applies to.
+Future<MatrixAppTest> adsPremiumAppTest({
+  bool Function(MatrixApp app)? among,
+}) async =>
+    MatrixAppTest(
+      '${await appTestsDirectoryOf('smf_flutter_cli')}/ads_premium',
+      appliesTo: (app) =>
+          app.hook!.presentRoles.containsAll(const [adsRole, purchasesRole]) &&
+          (among?.call(app) ?? true),
+      roles: {adsRole, purchasesRole},
+    );
+
 /// The test of the entry that restores purchases on the settings screen,
 /// which the template of the purchases role contributes, that the CLI keeps
 /// in its `app_tests/purchases_setting`, for the apps with the purchases

@@ -1,5 +1,7 @@
 import 'package:mason/mason.dart' show MasonBundle;
 import 'package:meta/meta.dart';
+import 'package:smf_contracts/bundles/ads_role_bundle.dart';
+import 'package:smf_contracts/bundles/ads_role_setting_bundle.dart';
 import 'package:smf_contracts/bundles/analytics_role_bundle.dart';
 import 'package:smf_contracts/bundles/auth_role_bundle.dart';
 import 'package:smf_contracts/bundles/crash_reporting_role_bundle.dart';
@@ -23,6 +25,7 @@ import 'package:smf_contracts/src/roles/brick_templates.dart';
 import 'package:smf_contracts/src/roles/contributors.dart';
 import 'package:smf_contracts/src/roles/symbol_uses.dart';
 
+part 'services/ads.dart';
 part 'services/analytics.dart';
 part 'services/auth.dart';
 part 'services/crash_reporting.dart';
@@ -41,8 +44,8 @@ part 'services/review.dart';
 ///
 /// The service roles are [eventsRole], [preferencesRole], [analyticsRole],
 /// [crashReportingRole], [authRole], [notificationsRole], [pushRole],
-/// [purchasesRole], [restRole], [remoteConfigRole], [reviewRole] and
-/// [feedbackRole].
+/// [purchasesRole], [restRole], [remoteConfigRole], [reviewRole],
+/// [feedbackRole] and [adsRole].
 /// Each generates the interface of its service and a factory that returns
 /// the implementation, or, for a role with many providers, one service that
 /// forwards every call to all of them. Every provider contributes exactly
@@ -61,13 +64,14 @@ part 'services/review.dart';
 /// container. The role registers its service in the DI container when one
 /// is present, but for the [authRole], the [notificationsRole], the
 /// [pushRole], the [purchasesRole], the [restRole], the [remoteConfigRole],
-/// the [reviewRole] and the [feedbackRole], which register nothing: the code
-/// of an app does not use the service of their provider, only the controller
-/// that the role generates over it, the session of [AuthRole], the
-/// notifications of [NotificationsRole], the push messages of [PushRole], the
-/// purchases of [PurchasesRole], the client of [RestRole], the values of
-/// remote config of [RemoteConfigRole], the reviews of [ReviewRole] and the
-/// way to write of [FeedbackRole].
+/// the [reviewRole], the [feedbackRole] and the [adsRole], which register
+/// nothing: the code of an app does not use the service of their provider,
+/// only the controller that the role generates over it, the session of
+/// [AuthRole], the notifications of [NotificationsRole], the push messages
+/// of [PushRole], the purchases of [PurchasesRole], the client of
+/// [RestRole], the values of remote config of [RemoteConfigRole], the
+/// reviews of [ReviewRole], the way to write of [FeedbackRole] and the ads
+/// of [AdsRole].
 ///
 /// A role that an app can have several providers of creates each
 /// implementation on its own: one whose factory throws, or whose
@@ -360,6 +364,64 @@ List<SmfIssue> _checkControllerStart<D extends Object>(
           ),
       ],
     ];
+
+/// The code of the controller of a role that tells whether the user is in
+/// the flow of a guard of the routes in the app of [input]: in an app with
+/// guards, a gate that does not allow, or a screen on top that is in the
+/// flow of a guard, which the listener of the screen notes; and never in an
+/// app without guards, a router included.
+///
+/// In an app with guards the code is a [Fragment], with the listener of the
+/// screen [listener], which the template of the role gives the router, and
+/// otherwise a string of code without imports. The listener notes the route
+/// of the screen, so that the app [purpose] in the flow of a guard, such as
+/// `asks for no review`, and then runs [then], a statement of the role, if
+/// any. A listener only takes note of a screen, since the router may call
+/// it while the app builds, so [then] changes nothing that a widget follows.
+Object _guardFlowsOf(
+  RoleHookInput<Object> input, {
+  required String listener,
+  required String purpose,
+  String? then,
+}) {
+  final guarded =
+      input.has(routerRole) && routerRole.facadeOf(input).guards.isNotEmpty;
+  if (!guarded) {
+    return '''
+/// Whether the user is in the flow of a guard of the routes: never, since
+/// the app has no guards.
+bool _inAGuardFlow() => false;''';
+  }
+  final body = then == null
+      ? '(String? route, String location) => _screen = route;'
+      : '(String? route, String location) {\n'
+          '  _screen = route;\n'
+          '  $then\n'
+          '}';
+  return Fragment(
+    '''
+/// The full name of the route of the screen that the user sees, as the
+/// router last told [$listener], or `null` before the first screen
+/// and for a screen that is no route of a module.
+String? _screen;
+
+/// A listener of the screen that the user sees, which the router calls:
+/// it notes the route of the screen, so that the app $purpose in
+/// the flow of a guard of the routes.
+void $listener$body
+
+/// Whether the user is in the flow of a guard of the routes, such as the
+/// onboarding or a sign-in: a gate that does not allow keeps the user in
+/// its flow, and the screen on top may be a route of the flow of a guard,
+/// such as one that a guard of a condition opened over a page.
+bool _inAGuardFlow() => ${RouterRole.routeGuards}.any(
+      (guard) =>
+          (guard.routes == null && !guard.allows.value) ||
+          guard.flow.contains(_screen),
+    );''',
+    imports: const [ImportRef.app('core/router/app_router.dart')],
+  );
+}
 
 /// The implementations that the providers of the role of [input] give it,
 /// each with its origin, in the order of the data of the role; see

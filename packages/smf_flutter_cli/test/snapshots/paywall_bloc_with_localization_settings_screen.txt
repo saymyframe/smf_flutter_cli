@@ -1960,6 +1960,11 @@ final appPurchases = AppPurchasesController();
 /// calls.
 ValueListenable<AppAccess> purchasesAccessListenable() => appPurchases;
 
+/// Whether the user has premium access, as a [ValueListenable] for the ads
+/// of an app with them, which show none while it holds:
+/// [AppPurchasesController.hasPremium] of [appPurchases].
+ValueListenable<bool> premiumListenable() => appPurchases.hasPremium;
+
 /// Keeps the access of the user up to date with the service of the provider
 /// of purchases, and buys and restores through that service. The app has
 /// one, [appPurchases].

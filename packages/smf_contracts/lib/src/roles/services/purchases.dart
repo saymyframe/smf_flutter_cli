@@ -28,6 +28,11 @@ const purchasesRole = PurchasesRole._();
 /// `appPurchases`, a top-level variable, and no module or template of
 /// another role reaches the service of the provider.
 ///
+/// The template gives the [StateManagementRole] the access of the user
+/// ([accessState]), and the [AdsRole] premium access as a source of ad-free
+/// ([adFree]), so a user with premium access sees no ads. It feeds both
+/// roles: its files are the same in an app with them and in one without.
+///
 /// The template also writes the section [readmeHeading] of the README of
 /// the app, from its render hook, since the section tells whose the
 /// purchases are and where the user restores them, which depends on the
@@ -242,6 +247,18 @@ final class PurchasesRole extends Role<RoleImplementation> {
         '`appPurchases` change it.',
   );
 
+  /// The premium access of the user as a source of ad-free of the
+  /// [AdsRole], which the template gives the role: in an app with ads, a
+  /// user with premium access sees none, through `premiumListenable()` of
+  /// [controllerFile], which returns `appPurchases.hasPremium`.
+  static const adFree = AdFree(
+    listenable: FunctionRef(
+      'premiumListenable',
+      import: ImportRef.app('core/purchases/app_purchases.dart'),
+    ),
+    reason: 'the user has premium access',
+  );
+
   /// The path of the file with `RestorePurchasesSetting`, the entry of the
   /// settings screen, which only an app with the [SettingsScreenRole] has.
   /// So it is no file of the [interface] of the role: the provider of the
@@ -335,8 +352,11 @@ final class PurchasesRole extends Role<RoleImplementation> {
   @override
   Set<Role> get uses => {authRole, settingsScreenRole, localizationRole};
 
+  /// The state manager, which follows the access of the user, and the ads,
+  /// which show none while the user has premium access: the files of the
+  /// role are the same in an app with them and in one without.
   @override
-  Set<Role> get feeds => {stateManagementRole};
+  Set<Role> get feeds => {stateManagementRole, adsRole};
 
   @override
   List<SocketRef> get sockets => const [implementations];
@@ -536,6 +556,7 @@ final class _PurchasesTemplate extends _ServiceTemplate<RoleImplementation> {
   List<Contribution> contribute(ModuleContext context) => [
         BrickContribution(bundle),
         stateManagementRole.data(PurchasesRole.accessState),
+        adsRole.data(PurchasesRole.adFree),
         AppEntryRole.agentSections.entry(
           role.description,
           AgentNote.ofRole(agentNote),
