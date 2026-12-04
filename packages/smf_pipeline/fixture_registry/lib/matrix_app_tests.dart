@@ -12,10 +12,11 @@ import 'package:smf_flutter_cli/matrix_app_tests.dart';
 
 /// The tests of the apps of the fixture modules, and the roles whose
 /// contract they check with every provider: the router role and the layout
-/// role, whose providers call the listeners of the screen, the DI role, the
-/// events role, the preferences role, the localization role, the theme
-/// role, the app entry role, whose provider builds the root that follows
-/// the theme mode and shows the screen of a failed start, the auth role,
+/// role, whose providers call the listeners of the screen, and whose layout
+/// shows the strip of the main navigation, the DI role, the events role,
+/// the preferences role, the localization role, the theme role, the app
+/// entry role, whose provider builds the root that follows the theme mode
+/// and shows the screen of a failed start, the auth role,
 /// the onboarding screen role, the notifications role, the push role, the
 /// purchases role, the env role, the REST role, the remote config role, the
 /// review role, the feedback role, the analytics role, whose providers keep
@@ -201,6 +202,18 @@ Future<MatrixAppTests> fixtureAppTests() async {
         generatedFiles: _destinationLabelsOf,
         roles: {routerRole, layoutRole},
       ),
+      // The strip of the main navigation, whichever module provides the
+      // layout: on every destination, the layout shows it once, as wide as
+      // the main navigation, below the screen of the destination and above
+      // its bar, and gives it in its MediaQuery the part of the inset of
+      // the device at the bottom that it covers. The apps it applies to
+      // have a main navigation that the app starts in, and modules that
+      // give the strip what to show, such as the second fixture feature.
+      MatrixAppTest(
+        '$appTests/layout_strip',
+        appliesTo: _showsStrip,
+        roles: {layoutRole},
+      ),
       // What only go_router does: notifications of its delegate that leave
       // the page on top as it is, such as a refresh of its routes, which
       // the listeners of the screen do not hear of, a push() that still
@@ -264,8 +277,9 @@ Future<MatrixAppTests> fixtureAppTests() async {
             app.modules.contains(const ModuleId('go_router')),
       ),
       // What only bottom_tabs does: its bar shows a tab with the label of
-      // each destination, in the language of the app, and a tap on a tab
-      // selects the destination. It checks no role, so it names its module,
+      // each destination, in the language of the app, a tap on a tab
+      // selects the destination, and the strip of the main navigation is
+      // above the bar, or at the bottom with one destination. It checks no role, so it names its module,
       // as `tools/app_tests_test.dart` lets it. The apps it applies to have
       // the tests of router_screens, whose helpers it uses, those of
       // layout_screens, whose labels of the destinations it reads, and both
@@ -1173,6 +1187,19 @@ bool _hearsScreens(MatrixApp app) =>
     app.hook!.presentRoles.contains(routerRole) &&
     app.modules.contains(const ModuleId('fake_feature')) &&
     app.modules.contains(const ModuleId('fake_analytics'));
+
+/// Whether [app] starts in a main navigation whose strip shows something:
+/// it has the layout role, the route that it starts on is a destination of
+/// the main navigation, and its modules give the strip widgets.
+bool _showsStrip(MatrixApp app) {
+  if (!app.hook!.presentRoles.contains(layoutRole)) return false;
+  final input = layoutRole.hookInput(app.hook!);
+  final start = routerRole.startIn(routerRole.hookInput(app.hook!));
+  return layoutRole.stripsIn(input).isNotEmpty &&
+      layoutRole
+          .destinationsIn(input)
+          .any((destination) => destination.fullPath == start?.fullPath);
+}
 
 /// Whether [app] has the guards of the routes that the tests of the guards
 /// close and open: those of the fixture gates, one of which stands for a

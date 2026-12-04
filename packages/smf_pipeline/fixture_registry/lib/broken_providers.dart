@@ -1325,6 +1325,23 @@ List<BrokenProvider> brokenProviders() => const [
         ],
       ),
       BrokenProvider(
+        BrokenLayoutModule.stripOnFirstDestination(),
+        role: layoutRole,
+        bug: 'Its AppShell shows the strip of the main navigation only while '
+            'the first destination is selected.',
+        // The second fixture feature, which gives the strip what to show,
+        // and the first, for a second destination.
+        app: _appWithMainNavigation,
+        failures: [
+          MatrixExpectedFailure(
+            'test/layout_strip_test.dart',
+            'the strip shows on every destination, below its screen and '
+                'above the inset of the device',
+            'The main navigation shows the strip once on destination 1.',
+          ),
+        ],
+      ),
+      BrokenProvider(
         BrokenModule.eventsOfEveryType,
         role: eventsRole,
         bug: 'Its on<T>() gives a listener the events of every type, cast to '

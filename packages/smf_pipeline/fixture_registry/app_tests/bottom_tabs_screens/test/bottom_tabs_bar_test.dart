@@ -4,18 +4,23 @@
 // the test checks what a bar of Flutter would bring along: a tab for each
 // destination, what each tab says to a screen reader, a tap, the colours
 // of the tabs and of the bar, the screen of a destination that fades in,
-// less motion for a user who asks for it, and large text. It builds the
+// less motion for a user who asks for it, and large text. And where the
+// layout puts the strip of the main navigation, with the bar and with one
+// destination, where it has no bar. It builds the
 // AppShell of the app around destinations of its own, as the router does,
 // and does not start the app, so it knows neither the router nor the
 // features. The labels of the destinations of the app, in each of its
 // languages, are checked in the running app by bottom_tabs_tap_test.dart
 // next to it.
+import 'dart:math' as math;
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/core/layout/app_shell.dart';
 import 'package:{{app_name}}/core/layout/destination.dart';
+import 'package:{{app_name}}/core/layout/shell_strip.dart';
 
 import 'bottom_tabs_bar.dart';
 
@@ -247,17 +252,23 @@ void main() {
         reason: 'The bar is at the bottom of the main navigation, and 64 '
             'high on a device without an inset there.',
       );
+      final stripRect = tester.getRect(find.byType(AppShellStrip));
       expect(
         tester.getRect(find.byKey(_screenKey)).bottom,
+        stripRect.top,
+        reason: 'The screen of the selected destination ends where the strip '
+            'of the main navigation starts.',
+      );
+      expect(
+        stripRect.bottom,
         barRect.top,
-        reason: 'The screen of the selected destination ends where the bar '
-            'starts.',
+        reason: 'The strip of the main navigation ends where the bar starts.',
       );
 
       await _pumpShell(tester, destinations: _destinations.sublist(0, 1));
       expect(
-        barWidget(tester),
-        isNull,
+        bar(tester),
+        findsNothing,
         reason: 'With one destination there is nothing to switch to, so the '
             'layout shows no bar.',
       );
@@ -266,11 +277,90 @@ void main() {
         everyElement(findsNothing),
         reason: 'Without a bar, the layout shows no tab.',
       );
+      final strip = tester.getRect(find.byType(AppShellStrip));
       expect(
-        tester.getSize(find.byKey(_screenKey)),
-        surface,
+        strip.bottom,
+        surface.height,
+        reason: 'Without a bar, the strip of the main navigation is at its '
+            'bottom.',
+      );
+      expect(
+        tester.getRect(find.byKey(_screenKey)),
+        Offset.zero & Size(surface.width, strip.top),
         reason: 'Without a bar, the screen of the destination fills the main '
-            'navigation.',
+            'navigation above the strip.',
+      );
+    },
+    timeout: timeout,
+  );
+
+  testWidgets(
+    'the strip of the main navigation shows above the inset of the device at '
+    'the bottom: above the bar, which takes the inset, and with one '
+    'destination at the bottom, where the screen keeps what the strip leaves '
+    'of the inset',
+    (tester) async {
+      // A phone with an inset at the bottom, as the home indicator of an
+      // iPhone takes it.
+      const ratio = 3.0;
+      const phone = Size(390, 844);
+      const inset = 34.0;
+      tester.view
+        ..devicePixelRatio = ratio
+        ..physicalSize = phone * ratio
+        ..padding = const FakeViewPadding(bottom: inset * ratio)
+        ..viewPadding = const FakeViewPadding(bottom: inset * ratio);
+      addTearDown(tester.view.reset);
+
+      /// The bottom padding of the MediaQuery of what [finder] finds.
+      double paddingOf(Finder finder) =>
+          MediaQuery.paddingOf(tester.element(finder)).bottom;
+
+      await _pumpShell(tester);
+      final barRect = tester.getRect(bar(tester));
+      var strip = tester.getRect(find.byType(AppShellStrip));
+      expect(
+        (barRect.bottom, barRect.height),
+        (phone.height, _barHeight + inset),
+        reason: 'The bar is at the bottom of the main navigation, and takes '
+            'the inset of the device below its tabs.',
+      );
+      expect(
+        (strip.bottom, paddingOf(find.byType(AppShellStrip))),
+        (barRect.top, 0.0),
+        reason: 'Above the bar, the strip gets none of the inset of the '
+            'device in its MediaQuery: the bar takes it.',
+      );
+      expect(
+        tester.getRect(find.byKey(_screenKey)).bottom,
+        strip.top,
+        reason: 'The screen of the selected destination ends where the strip '
+            'starts.',
+      );
+
+      await _pumpShell(tester, destinations: _destinations.sublist(0, 1));
+      strip = tester.getRect(find.byType(AppShellStrip));
+      expect(
+        bar(tester),
+        findsNothing,
+        reason: 'With one destination, the layout shows no bar.',
+      );
+      expect(
+        (strip.bottom, paddingOf(find.byType(AppShellStrip))),
+        (phone.height, inset),
+        reason: 'With one destination, the strip is at the bottom of the main '
+            'navigation, and gets the inset of the device in its MediaQuery, '
+            'so that what it shows keeps above the inset.',
+      );
+      expect(
+        (
+          tester.getRect(find.byKey(_screenKey)).bottom,
+          paddingOf(find.byKey(_screenKey)),
+        ),
+        (strip.top, math.max(0.0, inset - strip.height)),
+        reason: 'With one destination, the screen ends where the strip '
+            'starts, and keeps the part of the inset of the device that the '
+            'strip does not cover: all of it while the strip shows nothing.',
       );
     },
     timeout: timeout,
