@@ -351,12 +351,14 @@ With `go_router`:
 ## Layout
 
 - `AppShell` of `lib/core/layout/app_shell.dart` only shows the main navigation around the screen of the selected destination. The router creates it, with its `destinations`, `currentIndex`, `onSelect` and `body`, and keeps the stack of each destination, so keep these parameters. Without destinations, the router creates no `AppShell`.
+- `AppShellStrip` of `lib/core/layout/shell_strip.dart` shows what other parts of the app give the main navigation, such as a banner, between the screen of the selected destination and the bar. Keep `const AppShellStrip()` in `AppShell` on every destination, whatever the number of destinations. A widget of the strip keeps itself above the inset of the device at the bottom that its `MediaQuery` gives, so where a bar below the strip takes that inset, wrap the strip in `MediaQuery.removePadding` with `removeBottom: true`.
 - A destination is a `Destination` in `appDestinations` of `lib/core/layout/destination.dart`, an icon and a label, for a top-level route that needs no values. The routes below it stay in its stack, and every other top-level route shows over the main navigation.
 - The label of a `Destination` is a top-level function that takes a `BuildContext` and returns the text, so that `appDestinations` stays `const`. Show a label with `destination.label(context)` in the `build` of the widget that shows it, and do not keep what it returned: the text follows the language of the app.
 - To add a destination, add its `Destination` to `appDestinations` with a function for its label, and give the router a branch for it at the same index.
 - `go()` to a location in the main navigation selects its destination. From a page shown over the main navigation, `push()` and `replace()` of such a location throw a `StateError`: use `go()`.
 
 - `AppShell` draws the bar itself, as `_TabBar` with a `_Tab` for each destination, and hides it while the app has fewer than two destinations. Keep to five destinations, the most that fit the bar on a phone.
+- The shell shows `AppShellStrip` between the screen and the bar, in `_StripAboveBar`, which takes the inset at the bottom of the device out of its `MediaQuery`, since the bar below it keeps itself above that inset. With one destination, the strip is the whole `bottomNavigationBar` and keeps the inset, and `_AboveStrip` ends the screen where the strip starts.
 - The bar is not the navigation bar of Material, but it takes its colours where that bar does, from `NavigationBarTheme.of(context)`: `iconTheme` gives the colour of the icon and the label of the selected tab and of the others, and `backgroundColor` that of the bar. For a colour that the theme does not set, the bar reads the `colorScheme`: `primary` for the selected tab, `onSurfaceVariant` for the others and `surface` for the bar.
 - A `_Tab` is one node for a screen reader, with the label of its destination. What you add to a tab, such as a badge, is not read unless the `Semantics` of the tab says it.
 
@@ -6992,11 +6994,14 @@ class _WholeWords extends StatelessWidget {
   }
 }
 === lib/core/layout/app_shell.dart (bottom_tabs) ===
+import 'dart:math' as math;
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'destination.dart';
+import 'shell_strip.dart';
 
 /// The least height of the bar above the inset of the device. The bar grows
 /// when a label needs more.
@@ -7007,10 +7012,11 @@ const double _barHeight = 64;
 const double _maxLabelScale = 1.3;
 
 /// The main navigation of the app: the screen of the selected destination,
-/// and below it a bar with a tab for each destination.
+/// below it the strip of the main navigation, [AppShellStrip], and below
+/// that a bar with a tab for each destination.
 ///
 /// With one destination there is nothing to switch to, so the bar is
-/// hidden and the screen fills the app.
+/// hidden and the strip is at the bottom of the app.
 class AppShell extends StatelessWidget {
   /// Creates the main navigation with [destinations], the one at
   /// [currentIndex] selected with [body] as its screen; selecting a tab
@@ -7036,16 +7042,38 @@ class AppShell extends StatelessWidget {
   final Widget body;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: _BranchTransition(index: currentIndex, child: body),
-    bottomNavigationBar: destinations.length < 2
-        ? null
-        : _TabBar(
+  Widget build(BuildContext context) {
+    final screen = _BranchTransition(index: currentIndex, child: body);
+    if (destinations.length < 2) {
+      // The screen reaches behind the strip, which the Scaffold tells it the
+      // height of, so that it keeps the inset of the device while the strip
+      // shows nothing.
+      return Scaffold(
+        extendBody: true,
+        body: _AboveStrip(
+          padding: MediaQuery.paddingOf(context).bottom,
+          viewPadding: MediaQuery.viewPaddingOf(context).bottom,
+          child: screen,
+        ),
+        bottomNavigationBar: const AppShellStrip(),
+      );
+    }
+    return Scaffold(
+      body: screen,
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _StripAboveBar(),
+          _TabBar(
             destinations: destinations,
             currentIndex: currentIndex,
             onTap: _tapped,
           ),
-  );
+        ],
+      ),
+    );
+  }
 
   /// Selects the destination of the tab at [index], which the user tapped.
   /// The device gives a light tick when that tab is not the selected one.
@@ -7053,6 +7081,57 @@ class AppShell extends StatelessWidget {
     if (index != currentIndex) HapticFeedback.selectionClick();
     onSelect(index);
   }
+}
+
+/// Shows [child], the screen of the only destination, above the strip at
+/// the bottom of the main navigation. The Scaffold extends its body behind
+/// the strip and gives it the height of the strip as its bottom padding, so
+/// the screen ends where the strip starts, and keeps the part of the inset
+/// of the device at the bottom, [padding] and [viewPadding], that the strip
+/// does not cover: all of it while the strip shows nothing.
+class _AboveStrip extends StatelessWidget {
+  const _AboveStrip({
+    required this.padding,
+    required this.viewPadding,
+    required this.child,
+  });
+
+  final double padding;
+  final double viewPadding;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final strip = media.padding.bottom;
+    return Padding(
+      padding: EdgeInsets.only(bottom: strip),
+      child: MediaQuery(
+        data: media.copyWith(
+          padding: media.padding.copyWith(
+            bottom: math.max(0.0, padding - strip),
+          ),
+          viewPadding: media.viewPadding.copyWith(
+            bottom: math.max(0.0, viewPadding - strip),
+          ),
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// The strip of the main navigation above the bar. The bar takes the inset
+/// of the device at the bottom, so the strip gets none of it.
+class _StripAboveBar extends StatelessWidget {
+  const _StripAboveBar();
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.removePadding(
+    context: context,
+    removeBottom: true,
+    child: const AppShellStrip(),
+  );
 }
 
 /// The bar at the bottom: a tab for each destination, below a hairline.
@@ -7267,6 +7346,24 @@ String _homeHomeLabel(BuildContext context) => context.l10n.homeLabel;
 
 String _settingsSettingsLabel(BuildContext context) =>
     context.l10n.settingsTitle;
+=== lib/core/layout/shell_strip.dart (role:layout) ===
+import 'package:flutter/widgets.dart';
+
+/// What the main navigation shows on every destination, between the screen
+/// of the destination and the bar, as wide as the main navigation: the
+/// widgets that other parts of the app give it, such as a banner, one below
+/// the other. Without them it shows nothing and takes no room.
+///
+/// Each widget that shows something keeps itself above the inset of the
+/// device at the bottom that its MediaQuery gives it: the main navigation
+/// gives it that inset where nothing below the strip takes it.
+class AppShellStrip extends StatelessWidget {
+  /// Creates the strip of the main navigation.
+  const AppShellStrip({super.key});
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
 === lib/core/notifications/app_notifications.dart (role:notifications) ===
 import 'dart:async';
 

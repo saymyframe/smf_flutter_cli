@@ -573,6 +573,7 @@ void main() {
         'text_not_found_title',
         'text_not_found_action',
         'destinations',
+        'strips',
         'steps',
         'labels',
         'locales',

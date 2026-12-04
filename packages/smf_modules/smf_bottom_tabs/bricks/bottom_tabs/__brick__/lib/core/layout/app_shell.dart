@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'destination.dart';
+import 'shell_strip.dart';
 
 /// The least height of the bar above the inset of the device. The bar grows
 /// when a label needs more.
@@ -13,10 +16,11 @@ const double _barHeight = 64;
 const double _maxLabelScale = 1.3;
 
 /// The main navigation of the app: the screen of the selected destination,
-/// and below it a bar with a tab for each destination.
+/// below it the strip of the main navigation, [AppShellStrip], and below
+/// that a bar with a tab for each destination.
 ///
 /// With one destination there is nothing to switch to, so the bar is
-/// hidden and the screen fills the app.
+/// hidden and the strip is at the bottom of the app.
 class AppShell extends StatelessWidget {
   /// Creates the main navigation with [destinations], the one at
   /// [currentIndex] selected with [body] as its screen; selecting a tab
@@ -42,16 +46,38 @@ class AppShell extends StatelessWidget {
   final Widget body;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        body: _BranchTransition(index: currentIndex, child: body),
-        bottomNavigationBar: destinations.length < 2
-            ? null
-            : _TabBar(
-                destinations: destinations,
-                currentIndex: currentIndex,
-                onTap: _tapped,
-              ),
+  Widget build(BuildContext context) {
+    final screen = _BranchTransition(index: currentIndex, child: body);
+    if (destinations.length < 2) {
+      // The screen reaches behind the strip, which the Scaffold tells it the
+      // height of, so that it keeps the inset of the device while the strip
+      // shows nothing.
+      return Scaffold(
+        extendBody: true,
+        body: _AboveStrip(
+          padding: MediaQuery.paddingOf(context).bottom,
+          viewPadding: MediaQuery.viewPaddingOf(context).bottom,
+          child: screen,
+        ),
+        bottomNavigationBar: const AppShellStrip(),
       );
+    }
+    return Scaffold(
+      body: screen,
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _StripAboveBar(),
+          _TabBar(
+            destinations: destinations,
+            currentIndex: currentIndex,
+            onTap: _tapped,
+          ),
+        ],
+      ),
+    );
+  }
 
   /// Selects the destination of the tab at [index], which the user tapped.
   /// The device gives a light tick when that tab is not the selected one.
@@ -59,6 +85,57 @@ class AppShell extends StatelessWidget {
     if (index != currentIndex) HapticFeedback.selectionClick();
     onSelect(index);
   }
+}
+
+/// Shows [child], the screen of the only destination, above the strip at
+/// the bottom of the main navigation. The Scaffold extends its body behind
+/// the strip and gives it the height of the strip as its bottom padding, so
+/// the screen ends where the strip starts, and keeps the part of the inset
+/// of the device at the bottom, [padding] and [viewPadding], that the strip
+/// does not cover: all of it while the strip shows nothing.
+class _AboveStrip extends StatelessWidget {
+  const _AboveStrip({
+    required this.padding,
+    required this.viewPadding,
+    required this.child,
+  });
+
+  final double padding;
+  final double viewPadding;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final strip = media.padding.bottom;
+    return Padding(
+      padding: EdgeInsets.only(bottom: strip),
+      child: MediaQuery(
+        data: media.copyWith(
+          padding: media.padding.copyWith(
+            bottom: math.max(0.0, padding - strip),
+          ),
+          viewPadding: media.viewPadding.copyWith(
+            bottom: math.max(0.0, viewPadding - strip),
+          ),
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// The strip of the main navigation above the bar. The bar takes the inset
+/// of the device at the bottom, so the strip gets none of it.
+class _StripAboveBar extends StatelessWidget {
+  const _StripAboveBar();
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.removePadding(
+        context: context,
+        removeBottom: true,
+        child: const AppShellStrip(),
+      );
 }
 
 /// The bar at the bottom: a tab for each destination, below a hairline.

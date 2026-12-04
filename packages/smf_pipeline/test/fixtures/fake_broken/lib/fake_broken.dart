@@ -14,6 +14,7 @@ import 'dart:convert';
 
 import 'package:fake_broken/bundles/broken_layout_bundle.dart';
 import 'package:fake_broken/bundles/broken_layout_labels_bundle.dart';
+import 'package:fake_broken/bundles/broken_layout_strip_bundle.dart';
 import 'package:fake_broken/bundles/broken_onboarding_bundle.dart';
 import 'package:fake_broken/bundles/broken_settings_bundle.dart';
 import 'package:fake_broken/bundles/broken_settings_shows_hidden_bundle.dart';
@@ -1578,7 +1579,7 @@ final class BrokenLayoutModule extends SmfModule {
   const BrokenLayoutModule.givingFirstDestination()
       : id = const ModuleId('broken_layout_first_destination'),
         _description = 'Tabs at the bottom that hide a destination (fixture)',
-        _keepsLabels = false;
+        _bug = _LayoutBug.firstDestination;
 
   /// The layout whose `AppShell` reads the label of each destination when
   /// it is first built and keeps it, rather than reading it each time it
@@ -1588,15 +1589,25 @@ final class BrokenLayoutModule extends SmfModule {
       : id = const ModuleId('broken_layout_keeps_labels'),
         _description = 'Tabs at the bottom with the labels of the first '
             'build (fixture)',
-        _keepsLabels = true;
+        _bug = _LayoutBug.keptLabels;
+
+  /// The layout whose `AppShell` shows the strip of the main navigation,
+  /// `AppShellStrip`, only while the first destination is selected. Its
+  /// file still creates the strip, as the rule `layout.strip_shown` of the
+  /// role asks, so only a running app shows the bug.
+  const BrokenLayoutModule.stripOnFirstDestination()
+      : id = const ModuleId('broken_layout_strip_on_first'),
+        _description = 'Tabs at the bottom with the strip of the first '
+            'destination alone (fixture)',
+        _bug = _LayoutBug.stripOnFirst;
 
   /// The id of the module.
   final ModuleId id;
 
   final String _description;
 
-  /// Whether the bug is that of [BrokenLayoutModule.keepingLabels].
-  final bool _keepsLabels;
+  /// The bug of the layout.
+  final _LayoutBug _bug;
 
   @override
   ModuleDescriptor get descriptor => ModuleDescriptor(
@@ -1609,10 +1620,18 @@ final class BrokenLayoutModule extends SmfModule {
   @override
   List<Contribution> contribute(ModuleContext context) => [
         BrickContribution(
-          _keepsLabels ? brokenLayoutLabelsBundle : brokenLayoutBundle,
+          switch (_bug) {
+            _LayoutBug.firstDestination => brokenLayoutBundle,
+            _LayoutBug.keptLabels => brokenLayoutLabelsBundle,
+            _LayoutBug.stripOnFirst => brokenLayoutStripBundle,
+          },
         ),
       ];
 }
+
+/// The bugs of the layouts of [BrokenLayoutModule], one for each of its
+/// constructors.
+enum _LayoutBug { firstDestination, keptLabels, stripOnFirst }
 
 /// Provides the layout role, with any number of destinations.
 final class _BrokenLayoutProvider extends LayoutProvider {

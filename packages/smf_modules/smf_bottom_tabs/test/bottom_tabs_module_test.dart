@@ -349,16 +349,24 @@ void main() {
         () {
       expect(
         app.files.keys.toSet(),
-        {...without.files.keys, _shell, LayoutRole.destinationFile},
+        {
+          ...without.files.keys,
+          _shell,
+          LayoutRole.destinationFile,
+          LayoutRole.stripFile,
+        },
       );
       expect(
         app.files[_shell]!.owner,
         const ModuleOrigin(BottomTabsModule.id),
       );
-      expect(
-        app.files[LayoutRole.destinationFile]!.owner,
-        const RoleTemplateOrigin(layoutRole),
-      );
+      for (final path in [LayoutRole.destinationFile, LayoutRole.stripFile]) {
+        expect(
+          app.files[path]!.owner,
+          const RoleTemplateOrigin(layoutRole),
+          reason: path,
+        );
+      }
       // The pubspec too: the shell needs nothing but Flutter. The router
       // builds its main navigation around the shell.
       final router = _providersOf(result, routerRole);
@@ -425,9 +433,11 @@ void main() {
       expect(
         unit.directives.map((directive) => directive.toSource()),
         [
+          "import 'dart:math' as math;",
           "import 'package:flutter/material.dart';",
           "import 'package:flutter/services.dart';",
           "import 'destination.dart';",
+          "import 'shell_strip.dart';",
         ],
       );
       // The shell, which the role requires, and what it is made of, all
@@ -438,6 +448,8 @@ void main() {
             .map((declaration) => declaration.namePart.typeName.lexeme),
         [
           'AppShell',
+          '_AboveStrip',
+          '_StripAboveBar',
           '_TabBar',
           '_Tab',
           '_BranchTransition',
@@ -468,15 +480,22 @@ void main() {
         },
       );
       // The screen of the selected destination, which the shell lets fade
-      // in when the destination changes, above the bar.
+      // in when the destination changes, above the strip of the main
+      // navigation and the bar, or above the strip alone with fewer than
+      // two destinations.
       expect(
-        (_methodOf(shell, 'build').body as ExpressionFunctionBody)
-            .expression
-            .toSource(),
-        'Scaffold(body: _BranchTransition(index: currentIndex, child: body), '
-        'bottomNavigationBar: destinations.length < 2 ? null : '
+        _methodOf(shell, 'build').body.toSource(),
+        '{final screen = _BranchTransition(index: currentIndex, child: '
+        'body); if (destinations.length < 2) {return Scaffold(extendBody: '
+        'true, body: _AboveStrip(padding: '
+        'MediaQuery.paddingOf(context).bottom, viewPadding: '
+        'MediaQuery.viewPaddingOf(context).bottom, '
+        'child: screen), bottomNavigationBar: const AppShellStrip());} '
+        'return Scaffold(body: screen, bottomNavigationBar: '
+        'Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: '
+        'CrossAxisAlignment.stretch, children: [const _StripAboveBar(), '
         '_TabBar(destinations: destinations, currentIndex: currentIndex, '
-        'onTap: _tapped))',
+        'onTap: _tapped)]));}',
       );
       // A tab for each destination, in their order, which share the width
       // of the bar. The tab of the selected destination knows it.
@@ -486,6 +505,66 @@ void main() {
         'children: [for (final (index, destination) in destinations.indexed) '
         'Expanded(child: _Tab(destination: destination, selected: index == '
         'currentIndex, onTap: () => onTap(index)))]',
+      );
+    });
+
+    test(
+        'shows the strip of the layout role between the screen and the bar, '
+        'without the inset that the bar takes, or at the bottom with one '
+        'destination, where the screen keeps the inset that the strip does '
+        'not cover', () {
+      final unit = _parsed(app, _shell);
+      final index = DartFileIndexer.index(_shell, app.files[_shell]!.text);
+
+      // As the rule of the role sees it.
+      expect(
+        [
+          for (final invocation
+              in index.invocationsOf(LayoutRole.appShellStrip.name))
+            invocation.enclosingDeclaration,
+        ],
+        ['AppShell', '_StripAboveBar'],
+      );
+      expect(
+        (_methodOf(_classOf(unit, '_StripAboveBar'), 'build').body
+                as ExpressionFunctionBody)
+            .expression
+            .toSource(),
+        'MediaQuery.removePadding(context: context, removeBottom: true, '
+        'child: const AppShellStrip())',
+      );
+      // The Scaffold gives the body that it extends behind the strip the
+      // height of the strip as its bottom padding: the screen ends there,
+      // and keeps what the strip leaves of the inset of the device.
+      expect(
+        _methodOf(_classOf(unit, '_AboveStrip'), 'build').body.toSource(),
+        '{final media = MediaQuery.of(context); final strip = '
+        'media.padding.bottom; return Padding(padding: '
+        'EdgeInsets.only(bottom: strip), child: MediaQuery(data: '
+        'media.copyWith(padding: media.padding.copyWith(bottom: '
+        'math.max(0.0, padding - strip)), viewPadding: '
+        'media.viewPadding.copyWith(bottom: math.max(0.0, viewPadding - '
+        'strip))), child: child));}',
+      );
+      // The names that the note gives as code are names of the file, and
+      // of the role.
+      for (final name in ['_StripAboveBar', '_AboveStrip']) {
+        expect(agentNote, contains('`$name`'), reason: name);
+        expect(index.declaration(name), isNotNull, reason: name);
+      }
+      for (final name in [
+        LayoutRole.appShellStrip.name,
+        'MediaQuery',
+        'bottomNavigationBar',
+      ]) {
+        expect(agentNote, contains('`$name`'), reason: name);
+      }
+      expect(
+        DartFileIndexer.index(
+          LayoutRole.stripFile,
+          app.files[LayoutRole.stripFile]!.text,
+        ).declaration(LayoutRole.appShellStrip.name),
+        isNotNull,
       );
     });
 
