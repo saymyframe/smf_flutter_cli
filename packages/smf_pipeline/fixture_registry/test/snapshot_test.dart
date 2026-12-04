@@ -1,6 +1,7 @@
 @TestOn('vm')
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dart_style/dart_style.dart';
@@ -148,8 +149,9 @@ Version _languageVersionOf(RenderedApp app) {
 /// The files of [app] as one text: each under a header with its path and
 /// owner. Every file of the fixtures is shown, and the files of flutter_core
 /// that they change; see [_shownOfAppEntry]. Dart files are formatted as
-/// `dart format` formats the app, and the pubspec, the XML and plist files
-/// and the entitlements, which are a plist, must parse.
+/// `dart format` formats the app, and the pubspec, the XML and plist files,
+/// the entitlements, which are a plist, and the JSON files and the String
+/// Catalogs, which are JSON, must parse.
 String _snapshotOf(RenderedApp app) {
   final formatter = DartFormatter(languageVersion: _languageVersionOf(app));
   final buffer = StringBuffer();
@@ -171,6 +173,8 @@ String _snapshotOf(RenderedApp app) {
       XmlDocument.parse(text);
     } else if (path.endsWith('.yaml') || path.endsWith('.yml')) {
       loadYaml(text, sourceUrl: Uri.file(path));
+    } else if (path.endsWith('.json') || path.endsWith('.xcstrings')) {
+      jsonDecode(text);
     } else if (path == AppEntryRole.xcodeProjectFile) {
       text = [
         for (final line in text.split('\n'))
