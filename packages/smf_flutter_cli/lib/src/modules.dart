@@ -1,3 +1,4 @@
+import 'package:smf_admob/smf_admob.dart';
 import 'package:smf_apple_sign_in/smf_apple_sign_in.dart';
 import 'package:smf_bloc/smf_bloc.dart';
 import 'package:smf_bottom_tabs/smf_bottom_tabs.dart';
@@ -89,6 +90,7 @@ const List<SmfModule> smfModules = [
   DioModule(),
   RevenueCatModule(),
   PaywallModule(),
+  AdMobModule(),
   InAppReviewModule(),
   EmailFeedbackModule(),
   FirebaseRemoteConfigModule(),

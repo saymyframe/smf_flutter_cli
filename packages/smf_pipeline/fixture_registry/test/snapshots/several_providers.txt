@@ -30,6 +30,21 @@ PAYWALL_TERMS_URL=
 # The address of the privacy policy that the paywall links to
 PAYWALL_PRIVACY_URL=
 
+# The ID of the banner ad unit of the Android app in AdMob
+ADMOB_ANDROID_BANNER=
+
+# The ID of the banner ad unit of the iOS app in AdMob
+ADMOB_IOS_BANNER=
+
+# The ID of the interstitial ad unit of the Android app in AdMob
+ADMOB_ANDROID_INTERSTITIAL=
+
+# The ID of the interstitial ad unit of the iOS app in AdMob
+ADMOB_IOS_INTERSTITIAL=
+
+# Debug builds only: the ID of a test device of UMP, which shows the consent form of the EEA
+ADMOB_CONSENT_TEST_DEVICE=
+
 # The email address that "Write to us" mails go to, such as support@example.com
 EMAIL_FEEDBACK_ADDRESS=
 
@@ -70,6 +85,21 @@ PAYWALL_TERMS_URL=
 
 # The address of the privacy policy that the paywall links to
 PAYWALL_PRIVACY_URL=
+
+# The ID of the banner ad unit of the Android app in AdMob
+ADMOB_ANDROID_BANNER=
+
+# The ID of the banner ad unit of the iOS app in AdMob
+ADMOB_IOS_BANNER=
+
+# The ID of the interstitial ad unit of the Android app in AdMob
+ADMOB_ANDROID_INTERSTITIAL=
+
+# The ID of the interstitial ad unit of the iOS app in AdMob
+ADMOB_IOS_INTERSTITIAL=
+
+# Debug builds only: the ID of a test device of UMP, which shows the consent form of the EEA
+ADMOB_CONSENT_TEST_DEVICE=
 
 # The email address that "Write to us" mails go to, such as support@example.com
 EMAIL_FEEDBACK_ADDRESS=
@@ -313,6 +343,26 @@ With `--dart-define-from-file`:
 - A command reads `.env` only when it starts. After a change of `.env`, stop `flutter run` and start it again: hot reload and hot restart keep the values that the app was built with.
 - The getter of a new key in `lib/core/env/app_env.dart` reads `const String.fromEnvironment('MY_SERVICE_KEY')`, with the key in place of `MY_SERVICE_KEY`, and returns `null` for an empty value, as the other getters do.
 - `AppEnv.supplied` is `true` once `--dart-define-from-file=.env` declared one of the keys that it names, so a new key needs no change there. An app without keys has `true` there: with its first key, make it `bool.hasEnvironment('MY_SERVICE_KEY')` with that key.
+
+## Ads
+
+- `appAds` in `lib/core/ads/app_ads.dart` shows ads only once the consent framework of the provider allows them (`appAds.canRequestAds`), and none while `appAds.adFree` holds; `appAds.showsAds` tells whether it shows them. It asks for consent itself, once a launch, after the first frame and outside the flows of the guards of the routes.
+- The banner is `AppBannerAd` of `lib/core/ads/app_banner_ad.dart`. In an app with a main navigation, the layout shows it on every destination, in `AppShellStrip`. Elsewhere, put `const AppBannerAd()` at the bottom of a screen where a banner belongs, never on a screen without content of the app, such as a sign-in.
+- `await appAds.showInterstitialIfDue()` at a natural break, such as between two levels of a game, shows an interstitial ad when `AdsPolicy` says that one is due. Never call it when the app starts or the user leaves it.
+- While `appAds.privacyOptionsRequired` holds, the app offers a control that calls `appAds.showPrivacyOptions()`.
+- A new provider implements `AdsService` of `lib/core/ads/ads_service.dart`, and only the files of that implementation import it. The code of the app calls neither `initAds()`, `createAdsService()` nor `appAds.start()`.
+
+- `PrivacySetting` in `lib/core/ads/privacy_setting.dart`, an entry of the settings screen, opens the privacy options of the ads, and shows only while `appAds.privacyOptionsRequired` holds.
+
+With `google_mobile_ads`:
+
+- `AdMobAdsService` in `lib/core/ads/admob_ads_service.dart` implements `AdsService` of `lib/core/ads/ads_service.dart` on google_mobile_ads, with the consent of Google's User Messaging Platform (`ConsentInformation`, `ConsentForm`). In `lib/`, only that file imports the package: other code shows ads through `appAds` and `AppBannerAd`.
+- It calls `MobileAds.instance.initialize()` only once `ConsentInformation.instance.canRequestAds()` holds, and requests no ad before. Keep that order: Google asks for it.
+- Only a release build of the flavor `prod` takes the ad units of `.env` (`_liveAds`), and every other build takes Google's test units. Keep it so: clicks on the ads of the app from a build of a tester count as invalid traffic.
+- `com.google.android.gms.ads.APPLICATION_ID` in `android/app/src/main/AndroidManifest.xml` and `GADApplicationIdentifier` in `ios/Runner/Info.plist` hold Google's sample App IDs until the developer puts in those of the app. Never take them out: the SDK stops an app without an App ID at its start. A build of `prod` for a store stops while a sample App ID is there.
+- The banner is the large anchored adaptive banner: `_bannerSize` in `lib/core/ads/admob_ads_service.dart` picks the size.
+- Keep the keep rule of `android/app/proguard-rules.pro`: without it, a release build of Android stops at its start.
+- The package has no platform side for tests. A test that runs `bootstrap()` answers the method channels `plugins.flutter.io/google_mobile_ads` and `plugins.flutter.io/google_mobile_ads/ump` itself, with `setMockMethodCallHandler` of `TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger`.
 
 ## Analytics
 
@@ -667,23 +717,28 @@ Generated with [Say My Frame](https://doc.saymyframe.com).
 Once any commands of the sections below have run, the setup still needs these steps, which no command can do:
 
 1. In Xcode, sign the iOS app with your paid Apple Developer team
-2. Set up payments in App Store Connect and Google Play Console
-3. Create the products of your plans in App Store Connect and Google Play Console
-4. Copy the App Store ID of the app from App Store Connect into .env
-5. Put the email address for "Write to us" into .env
-6. Turn on Google Analytics in the Firebase project, unless it is on already
-7. Turn on Sign in with Apple in Firebase Authentication
-8. Give Firebase your Sign in with Apple key, so that deleting an account works
-9. Before releasing on Google Play, give Firebase the SHA of your release keys
-10. Give Firebase your Apple push key (APNs key)
-11. Create the parameters of the app in Firebase Remote Config
-12. Create a PostHog project and copy its token and host into .env
-13. Set up the entitlement premium and the default offering in RevenueCat
-14. Copy the API keys of your RevenueCat apps into .env
-15. Give RevenueCat your In-App Purchase key from App Store Connect
-16. Give RevenueCat access to Google Play with a service account
-17. Publish your terms of use and privacy policy and put their links into .env
-18. Create a Flutter project in Sentry and copy its DSN into .env
+2. Declare the ads of the app in Play Console and App Store Connect
+3. Publish app-ads.txt on the website of the app
+4. Set up payments in App Store Connect and Google Play Console
+5. Create the products of your plans in App Store Connect and Google Play Console
+6. Copy the App Store ID of the app from App Store Connect into .env
+7. Put the App IDs of your AdMob apps into AndroidManifest.xml and Info.plist
+8. Copy the IDs of your AdMob ad units into .env
+9. Publish the GDPR and IDFA messages in AdMob Privacy & messaging
+10. Put the email address for "Write to us" into .env
+11. Turn on Google Analytics in the Firebase project, unless it is on already
+12. Turn on Sign in with Apple in Firebase Authentication
+13. Give Firebase your Sign in with Apple key, so that deleting an account works
+14. Before releasing on Google Play, give Firebase the SHA of your release keys
+15. Give Firebase your Apple push key (APNs key)
+16. Create the parameters of the app in Firebase Remote Config
+17. Create a PostHog project and copy its token and host into .env
+18. Set up the entitlement premium and the default offering in RevenueCat
+19. Copy the API keys of your RevenueCat apps into .env
+20. Give RevenueCat your In-App Purchase key from App Store Connect
+21. Give RevenueCat access to Google Play with a service account
+22. Publish your terms of use and privacy policy and put their links into .env
+23. Create a Flutter project in Sentry and copy its DSN into .env
 
 Repeat a step for each flavor that needs it: a service knows each id as an app of its own.
 
@@ -1004,6 +1059,11 @@ The keys of the app:
 - `REVENUECAT_TEST_KEY`, read as `AppEnv.revenuecatTestKey`, from the module `revenuecat`: The public API key of the Test Store in RevenueCat, which starts with test_, for debug builds only
 - `PAYWALL_TERMS_URL`, read as `AppEnv.paywallTermsUrl`, from the module `paywall`: The address of the terms of use that the paywall links to
 - `PAYWALL_PRIVACY_URL`, read as `AppEnv.paywallPrivacyUrl`, from the module `paywall`: The address of the privacy policy that the paywall links to
+- `ADMOB_ANDROID_BANNER`, read as `AppEnv.admobAndroidBanner`, from the module `admob`: The ID of the banner ad unit of the Android app in AdMob
+- `ADMOB_IOS_BANNER`, read as `AppEnv.admobIosBanner`, from the module `admob`: The ID of the banner ad unit of the iOS app in AdMob
+- `ADMOB_ANDROID_INTERSTITIAL`, read as `AppEnv.admobAndroidInterstitial`, from the module `admob`: The ID of the interstitial ad unit of the Android app in AdMob
+- `ADMOB_IOS_INTERSTITIAL`, read as `AppEnv.admobIosInterstitial`, from the module `admob`: The ID of the interstitial ad unit of the iOS app in AdMob
+- `ADMOB_CONSENT_TEST_DEVICE`, read as `AppEnv.admobConsentTestDevice`, from the module `admob`: Debug builds only: the ID of a test device of UMP, which shows the consent form of the EEA
 - `EMAIL_FEEDBACK_ADDRESS`, read as `AppEnv.emailFeedbackAddress`, from the module `email_feedback`: The email address that "Write to us" mails go to, such as support@example.com
 - `REST_BASE_URL`, read as `AppEnv.restBaseUrl`, from the REST API role: The address of the REST API of the app, such as https://api.example.com/v1
 - `REVIEW_APP_STORE_ID`, read as `AppEnv.reviewAppStoreId`, from the store reviews role: The App Store ID of the app, its Apple ID in App Store Connect, such as 1234567890
@@ -1016,6 +1076,33 @@ Each flavor has a run configuration, which passes the flavor and the arguments t
 - In Android Studio, each is a file of its own, `.run/<flavor>.run.xml`. A test that you run there gets none of these arguments.
 
 A new or renamed flavor needs its configuration in both: an entry of `configurations` in `.vscode/launch.json`, and a file `.run/<flavor>.run.xml`, each with its name after `--flavor`.
+
+## AdMob
+
+The app shows ads with [Google AdMob](https://admob.google.com) and [google_mobile_ads](https://pub.dev/packages/google_mobile_ads): `lib/core/ads/admob_ads_service.dart` implements the ads of the app on it (see the section Ads). The consent of the user goes through the User Messaging Platform (UMP) of Google.
+
+The App IDs of the app in AdMob are in `android/app/src/main/AndroidManifest.xml` (`com.google.android.gms.ads.APPLICATION_ID`, for every flavor) and in `ios/Runner/Info.plist` (`GADApplicationIdentifier`). The app has Google's sample App IDs there, with which it shows test ads: without an App ID, the Google Mobile Ads SDK stops the app at its start. Put the App IDs of your Android app and of your iOS app in AdMob there. While a sample App ID is there, an app bundle of the flavor `prod` for Google Play, and an archive of `prod` that Xcode signs, stop with an error that says so. A release APK of `prod` still builds, with test ads, so an APK that you send to another store than Google Play is not stopped: check its App ID yourself.
+
+The IDs of the ad units of the app go into `.env`: `ADMOB_ANDROID_BANNER` and `ADMOB_IOS_BANNER` for the banner, and `ADMOB_ANDROID_INTERSTITIAL` and `ADMOB_IOS_INTERSTITIAL` for the interstitial ad. Only a release build of `prod` takes them. Every other build, a debug or profile build and a release build of another flavor, shows Google's test ads, since such a build goes to testers, whose clicks on the ads of the app would count as invalid traffic and may limit the ads of your account. A release build of `prod` whose ad unit has no value shows no ad, and prints which key to fill in. The ad unit IDs are no secret: anyone can read them in the app.
+
+The banner is the large anchored adaptive banner of Google, as wide as its room, as high as Google decides for that width: about 128 dp on a phone. For another size, change the line of `_bannerSize` in `lib/core/ads/admob_ads_service.dart`, such as to `AdSize.banner`, the standard banner of 320 by 50.
+
+UMP shows the consent form in the European Economic Area, the United Kingdom and Switzerland, once you published the European regulations message (GDPR) of the app in AdMob, under Privacy & messaging ([Create a European regulations message](https://support.google.com/admob/answer/10113207)). With Google's sample App ID, the form is that of Google's test publisher. To see the form of the European Economic Area in a debug build:
+
+1. On an Android emulator or device, run the app once and find in its log the line `Use new ConsentDebugSettings.Builder().addTestDeviceHashedId("...")`. Put the ID between the quotes into `ADMOB_CONSENT_TEST_DEVICE` in `.env`.
+2. On an iOS simulator, which is a test device of UMP itself, put any value into `ADMOB_CONSENT_TEST_DEVICE`.
+
+Only a debug build reads `ADMOB_CONSENT_TEST_DEVICE`. Once the user answered the form, the next start finds the answer: to see the form again, uninstall the app.
+
+On iOS, the consent form of UMP asks the question of App Tracking Transparency itself, once you published the IDFA explainer message of the app in AdMob, under Privacy & messaging ([About IDFA explainer messages](https://support.google.com/admob/answer/10115027)). iOS shows the purpose of `NSUserTrackingUsageDescription` of `ios/Runner/Info.plist` in that question, in each language of the app (see `ios/Runner/InfoPlist.xcstrings`). App Review looks for that question in an app with the key: publish the IDFA explainer message, or take the key out.
+
+The consent of UMP covers the ads of Google. It does not turn analytics or crash reporting off: in an app with analytics that needs the consent of the user, turn the collection of analytics on and off yourself, as the section of the analytics tells. The SDK delays its app measurement until it is initialized (`com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT` in the manifest and `GADDelayAppMeasurementInit` in `Info.plist`), and the app initializes it only once UMP allows ads.
+
+Publish `app-ads.txt` on the website of the app with the line `google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0`, where the number is the ID of your publisher in AdMob.
+
+`SKAdNetworkItems` in `ios/Runner/Info.plist` has the SKAdNetwork identifiers of Google and of the third-party buyers of its ads ([the list of Google](https://developers.google.com/admob/ios/3p-skadnetworks)), with which iOS lets them count the installs that their ads bring. Add a new identifier there.
+
+The Android app has a keep rule of R8 in `android/app/proguard-rules.pro`. Without it, a release build stops at its start: google_mobile_ads brings WorkManager, which creates its database by reflection, which R8 removes ([googleads-mobile-flutter#1532](https://github.com/googleads/googleads-mobile-flutter/issues/1532)). The app has no mediation of other ad networks.
 
 ## dio
 
@@ -1120,6 +1207,27 @@ For a release, add the App Store app and the Play Store app to the project in Re
 A debug build takes `REVENUECAT_TEST_KEY` when it is filled in, and the key of the store of the platform otherwise. A profile or release build never takes it: RevenueCat stops such a build that is configured with a key of the Test Store, on purpose. A profile or release build does not even carry `REVENUECAT_TEST_KEY`, since only a debug build reads it. So to try the sandbox of a store in a debug build, leave `REVENUECAT_TEST_KEY` empty and run `prod` with `--flavor prod` or its run configuration (see the section Values in .env): the apps in RevenueCat and the products in the stores have the ids of `prod`. A store knows each flavor as an app of its own, so in `dev`, which a command without `--flavor` builds, `appPurchases.plans()` fails with the reason `notConfigured` while only `prod` has your products (see the section Flavors).
 
 These keys are the public API keys of RevenueCat. A build carries each key that it reads, and anyone can find the key in it. Whoever has the key of the Test Store can grant the entitlements of the project from a debug build of their own, as long as the project lets test purchases grant them. RevenueCat calls that setting Sandbox Testing Access, and by default it allows anybody, so share the key of the Test Store only with the people who build the app. A secret API key of RevenueCat, which starts with `sk_`, never goes into `.env`: the app refuses one, but a build would still carry it. While the key that a build takes has no value, the app runs without purchases: it never calls RevenueCat, every call of `appPurchases` fails with the reason `notConfigured`, and a debug build prints which key to fill in.
+
+## Ads
+
+The app shows ads through `appAds` in `lib/core/ads/app_ads.dart`, once the consent framework of the provider of the ads allows them: before it does, the app requests no ad and does not initialize the SDK of the provider. At each start the app reads what the framework kept and asks it again, without holding the first frame. When the framework requires consent, as in the European Economic Area, the United Kingdom and Switzerland, the consent form shows once a launch, after the first frame, outside the flows of the guards of the routes, such as an onboarding or a sign-in: over the first screen after them. `appAds.canRequestAds` tells whether the framework allows ads, which tells nothing of what the user chose, and `appAds.showsAds` whether the app shows them.
+
+The banner is `AppBannerAd` of `lib/core/ads/app_banner_ad.dart`. In an app with a main navigation, the layout shows it on every destination, between the screen and the bar, in `AppShellStrip`. Elsewhere, put `const AppBannerAd()` at the bottom of a screen where a banner belongs, never on a screen without content of the app, such as a sign-in. While a banner loads, it keeps the room of the banner, so that the screen does not move under the finger of the user when the banner comes, and without an ad it takes no room.
+
+Interstitial ads show only where the code of the app calls `appAds.showInterstitialIfDue()`. Call it at a natural break, such as between two levels of a game:
+
+```dart
+await saveLevel(level);
+await appAds.showInterstitialIfDue();
+```
+
+An interstitial ad is due as `AdsPolicy` in that file says: not in the first minute after a launch (`AdsPolicy.quietAfterStart`), not within three minutes of the last one (`AdsPolicy.between`), and at one call of two at most (`AdsPolicy.callsPerInterstitial`), and never in the flow of a guard of the routes. Change the numbers there. Never call it when the app starts or when the user leaves it.
+
+While `appAds.privacyOptionsRequired` holds, the app must let the user change what the consent form asked, through `appAds.showPrivacyOptions()`: the entry `PrivacySetting` of the settings screen, in `lib/core/ads/privacy_setting.dart`, opens them, and the screen shows it only then.
+
+No banner, no interstitial ad and no consent form show while the user has premium access: `appAds.adFree` holds then.
+
+Which builds show test ads, and where the IDs of the ads of the app go, the section of the provider of the ads tells.
 
 ## Analytics
 
@@ -1477,7 +1585,17 @@ dependencies {
 // compiles, and says what to change. They run on no other build, such as a
 // release APK.
 if (gradle.startParameter.taskNames.any { it.substringAfterLast(':') == "bundleProdRelease" }) {
+    // AdMob: Google's sample App ID is still in the manifest of the app.
+    if (file("src/main/AndroidManifest.xml").readText().contains("ca-app-pub-3940256099942544~")) {
+        throw GradleException("The AdMob App ID in android/app/src/main/AndroidManifest.xml is Google's sample, which shows no ads of yours. Put the App ID of your Android app in AdMob there: see the section AdMob of README.md.")
+    }
 }
+=== android/app/proguard-rules.pro (role:app_entry) ===
+# Rules for R8, which shrinks a release build of the Android app.
+# The Flutter Gradle plugin adds this file to that build.
+
+# google_mobile_ads: WorkManager creates its database by reflection; googleads/googleads-mobile-flutter#1532
+-keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }
 === android/app/src/main/AndroidManifest.xml (flutter_core) ===
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
@@ -1513,6 +1631,8 @@ if (gradle.startParameter.taskNames.any { it.substringAfterLast(':') == "bundleP
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-3940256099942544~3347511713"/>
+        <meta-data android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT" android:value="true"/>
         <meta-data android:name="google_analytics_automatic_screen_reporting_enabled" android:value="false"/>
         <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="default"/>
         <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_notification"/>
@@ -1860,6 +1980,215 @@ import UIKit
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>GADApplicationIdentifier</key>
+	<string>ca-app-pub-3940256099942544~1458002511</string>
+	<key>GADDelayAppMeasurementInit</key>
+	<true/>
+	<key>SKAdNetworkItems</key>
+	<array>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>cstr6suwn9.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>4fzdc2evr5.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>2fnua5tdw4.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>ydx93a7ass.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>p78axxw29g.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>v72qych5uu.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>ludvb6z3bs.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>cp8zw746q7.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>3sh42y64q3.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>c6k4g5qg8m.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>s39g8k73mm.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>wg4vff78zm.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>3qy4746246.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>f38h382jlk.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>hs6bdukanm.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>mlmmfzh3r3.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>v4nxqhlyqp.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>wzmmz9fp6w.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>su67r6k2v3.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>yclnxrl5pm.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>t38b2kh725.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>7ug5zh24hu.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>gta9lk7p23.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>vutu7akeur.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>y5ghdn5j9k.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>v9wttpbfk9.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>n38lu8286q.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>47vhws6wlr.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>kbd757ywx3.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>9t245vhmpl.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>a2p9lx4jpn.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>22mmun2rn5.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>44jx6755aq.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>k674qkevps.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>4468km3ulz.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>2u9pt9hc89.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>8s468mfl3y.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>klf5c3l5u5.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>ppxm28t8ap.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>kbmxgpxpgc.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>uw77j35x4d.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>578prtvx9j.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>4dzt52r2t5.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>tl55sbb4fm.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>c3frkrj4fj.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>e5fvkxwrpn.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>8c4e2ghe7u.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>3rd42ekr43.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>97r2b46745.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>3qcr597p9d.skadnetwork</string>
+		</dict>
+	</array>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>This lets the app show you ads that suit you better.</string>
 	<key>FirebaseAutomaticScreenReportingEnabled</key>
 	<false/>
 	<key>com.posthog.posthog.AUTO_INIT</key>
@@ -1881,6 +2210,16 @@ import UIKit
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "NSUserTrackingUsageDescription" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Так застосунок зможе показувати вам рекламу, яка краще вам підходить."
+          }
+        }
+      }
+    }
   },
   "version" : "1.0"
 }
@@ -1905,8 +2244,16 @@ import UIKit
 # the Runner target, "Check a build for the App Store", runs this file.
 if [ "$CONFIGURATION" = "Release-prod" ] && [ "$ACTION" = install ] && [ "$CODE_SIGNING_ALLOWED" != NO ]; then
   :
+  # AdMob: Google's sample App ID is still in Info.plist.
+  case "$(/usr/libexec/PlistBuddy -c 'Print :GADApplicationIdentifier' "$SRCROOT/Runner/Info.plist" 2>/dev/null)" in
+    ca-app-pub-3940256099942544~*)
+      echo "error: The AdMob App ID in ios/Runner/Info.plist is Google's sample, which shows no ads of yours. Put the App ID of your iOS app in AdMob there: see the section AdMob of README.md."
+      exit 1
+      ;;
+  esac
 fi
 === lib/app.dart (flutter_core) ===
+import 'package:fixture_app/core/ads/ads_start.dart';
 import 'package:fixture_app/core/app/status_bar_icons.dart';
 import 'package:fixture_app/core/l10n/app_locale.dart';
 import 'package:fixture_app/core/l10n/l10n.dart';
@@ -1941,11 +2288,12 @@ class App extends StatelessWidget {
     ],
     supportedLocales: [...appLocales],
     routerConfig: appRouter.config,
-    builder: (context, child) => StatusBarIcons(child: child!),
+    builder: (context, child) => AdsStart(child: StatusBarIcons(child: child!)),
   );
 }
 === lib/bootstrap.dart (flutter_core) ===
 import 'package:firebase_core/firebase_core.dart';
+import 'package:fixture_app/core/ads/app_ads.dart';
 import 'package:fixture_app/core/analytics/analytics_service.dart';
 import 'package:fixture_app/core/auth/app_session.dart';
 import 'package:fixture_app/core/crash_reporting/crash_reporter.dart';
@@ -1981,8 +2329,1260 @@ Future<void> bootstrap() async {
   await initRemoteConfig();
   await registerDependencies();
   await startFixture();
+  await initAds();
   await initReview();
   await updateStatus.start();
+}
+=== lib/core/ads/admob_ads_service.dart (admob) ===
+import 'dart:async';
+
+import 'package:fixture_app/core/env/app_env.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
+
+import 'ads_service.dart';
+
+/// Whether this build shows the ads of the app, from its ad units in `.env`:
+/// only a release build of the flavor for a store, `prod`. Every other
+/// build, a debug or profile build and a release build of another flavor,
+/// shows Google's test ads, since such a build goes to testers, whose clicks
+/// on the ads of the app would count as invalid traffic.
+///
+/// `kReleaseMode` and `appFlavor` are constants, so a build has only the ad
+/// units that it takes.
+const bool _liveAds = kReleaseMode && appFlavor == 'prod';
+
+/// How long the app shows an interstitial ad after it loaded: AdMob lets an
+/// interstitial ad expire an hour after its load.
+const Duration _interstitialLife = Duration(minutes: 55);
+
+/// Returns the ads of the app on AdMob, created with the app. It asks the
+/// user nothing, and starts nothing.
+///
+/// A debug build shows the consent form of the European Economic Area on
+/// the device that `ADMOB_CONSENT_TEST_DEVICE` of `.env` names, which only a
+/// debug build reads.
+AdsService createAdMobAdsService() => AdMobAdsService(
+  consentTestDevice: kDebugMode ? AppEnv.admobConsentTestDevice : null,
+);
+
+/// What an ad unit shows.
+enum _Format { banner, interstitial }
+
+/// The ads of the app on Google AdMob, with google_mobile_ads, and the
+/// consent of the user through Google's User Messaging Platform (UMP).
+///
+/// It requests no ad, and does not initialize the Google Mobile Ads SDK,
+/// while UMP does not allow ads. On iOS, the consent form of UMP shows the
+/// question of App Tracking Transparency itself, once the IDFA message of
+/// the app is published in AdMob.
+///
+/// A banner is a large anchored adaptive banner, as wide as its room and as
+/// high as Google decides for that width: [_bannerSize] is the one line that
+/// picks the size.
+///
+/// No call throws but [showPrivacyOptions]: a failure answers as no ad or
+/// as what UMP kept, and a debug build prints it.
+final class AdMobAdsService implements AdsService {
+  /// Creates the ads, which take the ad units of the app in `.env` when
+  /// `live`, as only a release build of the flavor for a store does, and
+  /// Google's test units otherwise. `consentTestDevice` is the device on
+  /// which UMP shows the consent form of the European Economic Area, for a
+  /// debug build, and `now` the clock with which an interstitial ad
+  /// expires. A test creates one with values of its own.
+  AdMobAdsService({
+    this._live = _liveAds,
+    this._consentTestDevice,
+    this._now = DateTime.now,
+  });
+
+  final bool _live;
+  final String? _consentTestDevice;
+  final DateTime Function() _now;
+
+  /// The start of the SDK while it is on its way.
+  Future<void>? _starting;
+
+  /// Whether the SDK started.
+  bool _started = false;
+
+  /// The keys of `.env` without a value that a hint named already.
+  final Set<String> _toldKeys = {};
+
+  LoadAdError? _lastLoadError;
+
+  /// The error of the last load of an ad that failed, if any, which the
+  /// probe of the start check reads: a load answers only `null`. Its code is
+  /// that of the platform: on Android 2 is a failure of the network and 3 no
+  /// ad to fill, and on iOS 1 is no ad and 2 a failure of the network.
+  LoadAdError? get lastLoadError => _lastLoadError;
+
+  @override
+  Future<AdsConsent> consent() async {
+    try {
+      final information = ConsentInformation.instance;
+      final canRequestAds = await information.canRequestAds();
+      final privacyOptions = await information
+          .getPrivacyOptionsRequirementStatus();
+      return AdsConsent(
+        canRequestAds: canRequestAds,
+        privacyOptionsRequired:
+            privacyOptions == PrivacyOptionsRequirementStatus.required,
+      );
+    } on Object catch (error) {
+      _tell('The consent of the user could not be read from UMP: $error');
+      return const AdsConsent(
+        canRequestAds: false,
+        privacyOptionsRequired: false,
+      );
+    }
+  }
+
+  @override
+  Future<AdsConsent> updateConsent() async {
+    final device = _consentTestDevice;
+    final parameters = ConsentRequestParameters(
+      consentDebugSettings: device == null || device.isEmpty
+          ? null
+          : ConsentDebugSettings(
+              debugGeography: DebugGeography.debugGeographyEea,
+              testIdentifiers: [device],
+            ),
+    );
+    final answered = Completer<void>();
+    void done() {
+      if (!answered.isCompleted) answered.complete();
+    }
+
+    // The plugin asks UMP in a function that returns nothing, so an error
+    // that it does not pass to the listener reaches the zone that called it.
+    runZonedGuarded(
+      () => ConsentInformation.instance.requestConsentInfoUpdate(
+        parameters,
+        done,
+        (error) {
+          _tell(
+            'UMP did not tell whether the user needs to consent: '
+            '${error.message} (code ${error.errorCode})',
+          );
+          done();
+        },
+      ),
+      (error, _) {
+        _tell('UMP did not tell whether the user needs to consent: $error');
+        done();
+      },
+    );
+    await answered.future;
+    return consent();
+  }
+
+  @override
+  Future<AdsConsent> showConsentFormIfRequired() async {
+    try {
+      FormError? failure;
+      await ConsentForm.loadAndShowConsentFormIfRequired(
+        (error) => failure = error,
+      );
+      if (failure case final error?) {
+        _tell(
+          'The consent form of UMP did not show: ${error.message} '
+          '(code ${error.errorCode})',
+        );
+      }
+    } on Object catch (error) {
+      _tell('The consent form of UMP did not show: $error');
+    }
+    return consent();
+  }
+
+  @override
+  Future<AdsConsent> showPrivacyOptions() async {
+    FormError? failure;
+    await ConsentForm.showPrivacyOptionsForm((error) => failure = error);
+    if (failure case final error?) {
+      throw StateError(
+        'The privacy options of UMP did not show: ${error.message} '
+        '(code ${error.errorCode})',
+      );
+    }
+    return consent();
+  }
+
+  /// Initializes the Google Mobile Ads SDK, once UMP allows ads, as Google
+  /// asks; before that it does nothing.
+  @override
+  Future<void> start() {
+    if (_started) return Future.value();
+    return _starting ??= () async {
+      try {
+        if (!await _canRequestAds()) return;
+        await MobileAds.instance.initialize();
+        _started = true;
+      } on Object catch (error) {
+        _tell('The Google Mobile Ads SDK did not start: $error');
+      } finally {
+        _starting = null;
+      }
+    }();
+  }
+
+  @override
+  Future<double?> bannerHeight(int width) async =>
+      (await _bannerSizeFor(width))?.height.toDouble();
+
+  @override
+  Future<AdsBanner?> loadBanner(int width) async {
+    if (!_started || !await _canRequestAds()) return null;
+    final unit = _unitOf(_Format.banner);
+    final size = await _bannerSizeFor(width);
+    if (unit == null || size == null) return null;
+    final loaded = Completer<bool>();
+    final ad = BannerAd(
+      adUnitId: unit,
+      size: size,
+      request: const AdRequest(),
+      listener: BannerAdListener(
+        onAdLoaded: (_) {
+          if (!loaded.isCompleted) loaded.complete(true);
+        },
+        onAdFailedToLoad: (_, error) {
+          _failed('A banner', error);
+          if (!loaded.isCompleted) loaded.complete(false);
+        },
+      ),
+    );
+    try {
+      await ad.load();
+    } on Object catch (error) {
+      _tell('A banner of AdMob did not load: $error');
+      _quietly(ad.dispose());
+      return null;
+    }
+    if (!await loaded.future) {
+      _quietly(ad.dispose());
+      return null;
+    }
+    return _AdMobBanner(
+      ad,
+      Size(size.width.toDouble(), size.height.toDouble()),
+    );
+  }
+
+  @override
+  Future<AdsInterstitial?> loadInterstitial() async {
+    if (!_started || !await _canRequestAds()) return null;
+    final unit = _unitOf(_Format.interstitial);
+    if (unit == null) return null;
+    final loaded = Completer<InterstitialAd?>();
+    try {
+      await InterstitialAd.load(
+        adUnitId: unit,
+        request: const AdRequest(),
+        adLoadCallback: InterstitialAdLoadCallback(
+          onAdLoaded: (ad) {
+            if (!loaded.isCompleted) loaded.complete(ad);
+          },
+          onAdFailedToLoad: (error) {
+            _failed('An interstitial ad', error);
+            if (!loaded.isCompleted) loaded.complete(null);
+          },
+        ),
+      );
+    } on Object catch (error) {
+      _tell('An interstitial ad of AdMob did not load: $error');
+      return null;
+    }
+    final ad = await loaded.future;
+    return ad == null ? null : _AdMobInterstitial(ad, _now(), _now);
+  }
+
+  /// The size of a banner [width] logical pixels wide, which Google tells
+  /// without requesting an ad, or `null`.
+  Future<AdSize?> _bannerSizeFor(int width) async {
+    if (width <= 0) return null;
+    try {
+      return await _bannerSize(width);
+    } on Object catch (error) {
+      _tell('AdMob did not tell the size of a banner: $error');
+      return null;
+    }
+  }
+
+  /// The size of the banners of the app, [width] logical pixels wide: the
+  /// large anchored adaptive banner. For another size, change this line,
+  /// such as to `AdSize.banner`, the standard banner of 320 by 50.
+  Future<AdSize?> _bannerSize(int width) async =>
+      AdSize.getLargeAnchoredAdaptiveBannerAdSize(width);
+
+  /// Whether UMP allows ads, and `false` when it does not tell.
+  Future<bool> _canRequestAds() async {
+    try {
+      return await ConsentInformation.instance.canRequestAds();
+    } on Object catch (error) {
+      _tell('UMP did not tell whether the app may request ads: $error');
+      return false;
+    }
+  }
+
+  /// The ad unit of [format] on the platform that the app runs on: in a
+  /// build with live ads, that of the app in `.env`, or `null` while `.env`
+  /// has none; in any other build, Google's test unit.
+  String? _unitOf(_Format format) {
+    final iOS = defaultTargetPlatform == TargetPlatform.iOS;
+    if (!_live) {
+      return switch ((format, iOS)) {
+        (_Format.banner, false) => 'ca-app-pub-3940256099942544/9214589741',
+        (_Format.banner, true) => 'ca-app-pub-3940256099942544/2435281174',
+        (_Format.interstitial, false) =>
+          'ca-app-pub-3940256099942544/1033173712',
+        (_Format.interstitial, true) =>
+          'ca-app-pub-3940256099942544/4411468910',
+      };
+    }
+    final (key, unit) = switch ((format, iOS)) {
+      (_Format.banner, false) => (
+        'ADMOB_ANDROID_BANNER',
+        AppEnv.admobAndroidBanner,
+      ),
+      (_Format.banner, true) => ('ADMOB_IOS_BANNER', AppEnv.admobIosBanner),
+      (_Format.interstitial, false) => (
+        'ADMOB_ANDROID_INTERSTITIAL',
+        AppEnv.admobAndroidInterstitial,
+      ),
+      (_Format.interstitial, true) => (
+        'ADMOB_IOS_INTERSTITIAL',
+        AppEnv.admobIosInterstitial,
+      ),
+    };
+    if (unit == null && _toldKeys.add(key)) {
+      // A build with live ads is a release build, so this prints there too.
+      debugPrint(
+        'No ad of AdMob shows: $key in .env has no value. Copy the ID of the '
+        'ad unit of the app in AdMob there: see the section AdMob of '
+        'README.md.',
+      );
+    }
+    return unit;
+  }
+
+  /// Notes that [what] did not load, with [error].
+  void _failed(String what, LoadAdError error) {
+    _lastLoadError = error;
+    _tell(
+      '$what of AdMob did not load: ${error.message} '
+      '(code ${error.code})',
+    );
+  }
+}
+
+/// A banner of AdMob that loaded.
+final class _AdMobBanner implements AdsBanner {
+  _AdMobBanner(this._ad, this.size);
+
+  final BannerAd _ad;
+
+  @override
+  final Size size;
+
+  @override
+  Widget build(BuildContext context) => AdWidget(ad: _ad);
+
+  @override
+  void dispose() => _quietly(_ad.dispose());
+}
+
+/// An interstitial ad of AdMob that loaded at [_loadedAt], which shows once.
+final class _AdMobInterstitial implements AdsInterstitial {
+  _AdMobInterstitial(this._ad, this._loadedAt, this._now);
+
+  final InterstitialAd _ad;
+  final DateTime _loadedAt;
+  final DateTime Function() _now;
+  bool _shown = false;
+
+  @override
+  Future<bool> show() async {
+    if (_shown || !_now().isBefore(_loadedAt.add(_interstitialLife))) {
+      return false;
+    }
+    _shown = true;
+    final closed = Completer<bool>();
+    _ad.fullScreenContentCallback = FullScreenContentCallback(
+      onAdDismissedFullScreenContent: (_) {
+        if (!closed.isCompleted) closed.complete(true);
+      },
+      onAdFailedToShowFullScreenContent: (_, error) {
+        _tell(
+          'An interstitial ad of AdMob did not show: ${error.message} '
+          '(code ${error.code})',
+        );
+        if (!closed.isCompleted) closed.complete(false);
+      },
+    );
+    try {
+      await _ad.show();
+    } on Object catch (error) {
+      _tell('An interstitial ad of AdMob did not show: $error');
+      return false;
+    }
+    return closed.future;
+  }
+
+  @override
+  void dispose() => _quietly(_ad.dispose());
+}
+
+/// Lets [future] run on, and drops what it fails with, such as a call that
+/// frees an ad on a platform without the plugin.
+void _quietly(Future<void> future) =>
+    unawaited(future.catchError((Object _) {}));
+
+/// Prints [message] in debug mode, for the developer of the app.
+void _tell(String message) {
+  if (kDebugMode) debugPrint(message);
+}
+=== lib/core/ads/ads_service.dart (role:ads) ===
+import 'package:flutter/widgets.dart';
+
+/// What the consent framework of the provider of the ads says of this user:
+/// at a start of the app, and after each form that the user answered.
+@immutable
+final class AdsConsent {
+  /// Creates what the consent framework says.
+  const AdsConsent({
+    required this.canRequestAds,
+    required this.privacyOptionsRequired,
+  });
+
+  /// Whether the app may request ads: the user answered the consent form,
+  /// or needs none, as outside the regions that ask for one. It tells
+  /// nothing of what the user chose, who may have allowed limited ads only.
+  final bool canRequestAds;
+
+  /// Whether the app must offer the privacy options, through which the user
+  /// changes what the consent form asked.
+  final bool privacyOptionsRequired;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AdsConsent &&
+      other.canRequestAds == canRequestAds &&
+      other.privacyOptionsRequired == privacyOptionsRequired;
+
+  @override
+  int get hashCode => Object.hash(canRequestAds, privacyOptionsRequired);
+
+  @override
+  String toString() =>
+      'AdsConsent(canRequestAds: $canRequestAds, '
+      'privacyOptionsRequired: $privacyOptionsRequired)';
+}
+
+/// The ads of a provider: what the provider of the ads role implements.
+/// The code of the app uses `appAds` of `app_ads.dart`, which calls it.
+///
+/// No call requests an ad, nor starts the SDK of the provider, while the
+/// consent framework of the provider does not allow ads, and no call throws
+/// but [showPrivacyOptions].
+abstract interface class AdsService {
+  /// What the consent framework kept from an earlier start of the app,
+  /// read without the network: on a first launch, no ads.
+  Future<AdsConsent> consent();
+
+  /// Asks the consent framework whether this user needs to consent, as the
+  /// app does at each start. On a failure, such as without the network, it
+  /// answers as [consent].
+  Future<AdsConsent> updateConsent();
+
+  /// Shows the consent form when the consent framework requires one, with
+  /// whatever the provider shows with it, and completes once the user
+  /// closed it, or at once when the framework requires none.
+  Future<AdsConsent> showConsentFormIfRequired();
+
+  /// Shows the privacy options, through which the user changes what the
+  /// consent form asked, and completes once the user closed them. Throws
+  /// when they cannot show.
+  Future<AdsConsent> showPrivacyOptions();
+
+  /// Starts the SDK of the provider. `appAds` calls it once a start of the
+  /// app, once the consent framework allows ads.
+  Future<void> start();
+
+  /// The height of a banner that [loadBanner] loads for [width], told
+  /// without requesting an ad, so that the app keeps the room of the banner
+  /// while it loads, or `null` when the provider cannot tell.
+  Future<double?> bannerHeight(int width);
+
+  /// Loads a banner for a strip at the bottom of the screen, [width]
+  /// logical pixels wide, or returns `null`: no ad fills it, the load
+  /// failed, or the consent framework does not allow ads.
+  Future<AdsBanner?> loadBanner(int width);
+
+  /// Loads an interstitial ad, or returns `null`, as [loadBanner] does.
+  Future<AdsInterstitial?> loadInterstitial();
+}
+
+/// A banner that [AdsService.loadBanner] loaded.
+abstract interface class AdsBanner {
+  /// The size of the banner, in logical pixels.
+  Size get size;
+
+  /// The widget that shows the banner, in a box of its [size].
+  Widget build(BuildContext context);
+
+  /// Frees the banner, which shows no more.
+  void dispose();
+}
+
+/// An interstitial ad that [AdsService.loadInterstitial] loaded.
+abstract interface class AdsInterstitial {
+  /// Shows the ad over the app, and completes with `true` once the user
+  /// closed it, or with `false` when it could not show, such as an ad that
+  /// expired.
+  Future<bool> show();
+
+  /// Frees the ad.
+  void dispose();
+}
+=== lib/core/ads/ads_start.dart (role:ads) ===
+import 'package:flutter/widgets.dart';
+
+import 'app_ads.dart';
+
+/// Tells [appAds] of the first frame of the app, before which no consent
+/// form of the ads shows. The template of the ads role puts it around the
+/// content of the app, so the screen of a failed start, which is no content
+/// of the app, never shows the form.
+class AdsStart extends StatefulWidget {
+  /// Puts the widget around [child].
+  const AdsStart({super.key, required this.child});
+
+  /// The content of the app.
+  final Widget child;
+
+  @override
+  State<AdsStart> createState() => _AdsStartState();
+}
+
+class _AdsStartState extends State<AdsStart> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => appAds.noteFirstFrame(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+=== lib/core/ads/app_ads.dart (role:ads) ===
+import 'dart:async';
+
+import 'package:fixture_app/core/ads/admob_ads_service.dart' as impl0;
+import 'package:fixture_app/core/purchases/app_purchases.dart' as free0;
+import 'package:fixture_app/core/router/app_router.dart';
+import 'package:flutter/foundation.dart';
+
+import 'ads_service.dart';
+
+/// How often the app shows an interstitial ad: never when it starts, never
+/// after each action of the user, and only where the code of the app calls
+/// `appAds.showInterstitialIfDue()`, at a natural break, such as between two
+/// levels of a game. Change the numbers here.
+abstract final class AdsPolicy {
+  /// No interstitial ad in this time after the first frame of a launch of
+  /// the app.
+  static const Duration quietAfterStart = Duration(minutes: 1);
+
+  /// No interstitial ad in this time after the last one.
+  static const Duration between = Duration(minutes: 3);
+
+  /// Of this many calls of `appAds.showInterstitialIfDue()` while the app
+  /// shows ads, since the last interstitial ad, only the last may show one:
+  /// never one at each call.
+  static const int callsPerInterstitial = 2;
+}
+
+/// The ads of the app: whether it shows ads, the consent form and the
+/// privacy options of the provider, and the interstitial ads, which show
+/// only where the code of the app calls [AppAdsController.showInterstitialIfDue].
+final AppAdsController appAds = AppAdsController();
+
+/// Shows the ads of the provider of the ads once its consent framework
+/// allows them, and none while the app is ad-free. The app has one,
+/// [appAds].
+///
+/// At each start it reads what the consent framework kept, and asks it
+/// again without holding the first frame. The consent form shows once a
+/// launch, after the first frame, once the framework answered, and only
+/// outside the flows of the guards of the routes, such as an onboarding or a
+/// sign-in. No ad is requested, and the SDK of the provider does not start,
+/// before the framework allows ads. Nothing here throws.
+final class AppAdsController {
+  /// Creates the controller, which reads the time from [now]. A test creates
+  /// one with a clock of its own, and starts it with a service of its own.
+  AppAdsController({this._now = DateTime.now});
+
+  final DateTime Function() _now;
+
+  final ValueNotifier<bool> _canRequestAds = ValueNotifier(false);
+  final ValueNotifier<bool> _privacyOptionsRequired = ValueNotifier(false);
+  final ValueNotifier<bool> _adFree = ValueNotifier(false);
+  final ValueNotifier<bool> _showsAds = ValueNotifier(false);
+
+  /// The service of the provider, once the controller has started.
+  AdsService? _service;
+
+  /// What tells whether the app is ad-free, such as premium access.
+  List<ValueListenable<bool>> _adFreeSources = const [];
+
+  /// Counts the starts, so that what an earlier start asked for changes
+  /// nothing once it comes.
+  int _starts = 0;
+
+  /// Whether the consent framework answered at this start.
+  bool _updated = false;
+
+  /// The start of the SDK of the provider, once it began at this start.
+  Future<void>? _sdk;
+
+  /// Whether the SDK of the provider started at this start.
+  bool _sdkStarted = false;
+
+  /// The time of the first frame of the app, once it showed.
+  DateTime? _firstFrame;
+
+  /// Whether the consent form was asked for at this start, and whether it
+  /// shows now.
+  bool _formAsked = false;
+  bool _formShowing = false;
+
+  /// The next interstitial ad, loaded or on its way, if any.
+  Future<AdsInterstitial?>? _interstitial;
+
+  /// Whether a call of [showInterstitialIfDue] is on its way.
+  bool _interstitialCall = false;
+
+  /// The calls of [showInterstitialIfDue] while the app showed ads, since
+  /// the last interstitial ad.
+  int _calls = 0;
+
+  /// The time of the last interstitial ad, if one showed.
+  DateTime? _lastShown;
+
+  /// Whether the consent framework of the provider allows ads: the user
+  /// answered the consent form, or needs none. It tells nothing of what the
+  /// user chose, who may have allowed limited ads only.
+  ValueListenable<bool> get canRequestAds => _canRequestAds;
+
+  /// Whether the app must offer the privacy options, which
+  /// [showPrivacyOptions] opens: while it holds, a control of the app, such
+  /// as an entry of the settings screen, lets the user open them.
+  ValueListenable<bool> get privacyOptionsRequired => _privacyOptionsRequired;
+
+  /// Whether the app shows no ads to this user, while a source of the app
+  /// holds, such as premium access.
+  ValueListenable<bool> get adFree => _adFree;
+
+  /// Whether the app shows ads: the consent framework allows them, the SDK of
+  /// the provider started, and the app is not ad-free. `AppBannerAd` shows a
+  /// banner only while it holds.
+  ValueListenable<bool> get showsAds => _showsAds;
+
+  /// Shows an interstitial ad when one is due, and does nothing otherwise.
+  /// Call it at a natural break of the app, such as between two levels of a
+  /// game:
+  ///
+  /// ```dart
+  /// await saveLevel(level);
+  /// await appAds.showInterstitialIfDue();
+  /// ```
+  ///
+  /// Never call it when the app starts or the user leaves it. An ad is due
+  /// as [AdsPolicy] says: not in [AdsPolicy.quietAfterStart] after the first
+  /// frame of the launch, nor in [AdsPolicy.between] after the last one,
+  /// only at one call of [AdsPolicy.callsPerInterstitial], while the app
+  /// shows ads ([showsAds]) and no consent form, and never in the flow of a
+  /// guard of the routes, such as an onboarding or a sign-in.
+  ///
+  /// It completes with `true` once the user closed the ad, and with `false`
+  /// when no ad showed. A call while another is on its way completes with
+  /// `false`. It never throws. The first call loads the ad that a later
+  /// call shows.
+  Future<bool> showInterstitialIfDue() async {
+    if (_interstitialCall) return false;
+    _interstitialCall = true;
+    try {
+      return await _showIfDue();
+    } on Object catch (error) {
+      _tell('The interstitial ad did not show: $error');
+      return false;
+    } finally {
+      _interstitialCall = false;
+    }
+  }
+
+  /// Shows the privacy options of the consent framework, through which the
+  /// user changes what the consent form asked, and completes with `true`
+  /// once the user closed them, or with `false` when they could not open,
+  /// such as before the start. Never throws.
+  Future<bool> showPrivacyOptions() async {
+    final service = _service;
+    if (service == null) return false;
+    final start = _starts;
+    try {
+      _take(start, await service.showPrivacyOptions());
+      return true;
+    } on Object catch (error) {
+      _tell('The privacy options of the ads did not open: $error');
+      return false;
+    }
+  }
+
+  /// The height of a banner of [width] logical pixels, told without
+  /// requesting an ad, while the app shows ads, or `null`; for `AppBannerAd`.
+  Future<double?> bannerHeight(int width) async {
+    final service = _service;
+    if (service == null || !_showsAds.value) return null;
+    return _safely<double?>(
+      'tell the height of a banner',
+      () => service.bannerHeight(width),
+    );
+  }
+
+  /// Loads a banner of [width] logical pixels while the app shows ads, or
+  /// returns `null`; for `AppBannerAd`.
+  Future<AdsBanner?> loadBanner(int width) async {
+    final service = _service;
+    if (service == null || !_showsAds.value) return null;
+    final start = _starts;
+    final banner = await _safely(
+      'load a banner',
+      () => service.loadBanner(width),
+    );
+    if (start != _starts || !_showsAds.value) {
+      banner?.dispose();
+      return null;
+    }
+    return banner;
+  }
+
+  /// Starts with [service]: takes what its consent framework kept, follows
+  /// [adFree], whose sources make the app ad-free while any of them holds,
+  /// and asks the consent framework again without waiting for it.
+  ///
+  /// `initAds()` calls it in `bootstrap()`. It may be called again, with
+  /// the service that the app has from then on: `initAds()` does so in a
+  /// test of the next launch of the app, and a test gives it a service of
+  /// its own.
+  Future<void> start(
+    AdsService service, {
+    List<ValueListenable<bool>> adFree = const [],
+  }) async {
+    final start = ++_starts;
+    for (final source in _adFreeSources) {
+      source.removeListener(_followAdFree);
+    }
+    _service = service;
+    _adFreeSources = [...adFree];
+    for (final source in _adFreeSources) {
+      source.addListener(_followAdFree);
+    }
+    _updated = false;
+    _sdk = null;
+    _sdkStarted = false;
+    _formAsked = false;
+    _formShowing = false;
+    _dropInterstitial();
+    _calls = 0;
+    _lastShown = null;
+    _showsAds.value = false;
+    _adFree.value = _anyAdFree();
+    final kept = await _safely(
+      'read the consent that was kept',
+      service.consent,
+    );
+    _take(
+      start,
+      kept ??
+          const AdsConsent(canRequestAds: false, privacyOptionsRequired: false),
+    );
+    if (start == _starts) unawaited(_update(start, service));
+  }
+
+  /// Notes that the app showed its first frame, which `AdsStart` tells: no
+  /// consent form shows before it, and [AdsPolicy.quietAfterStart] runs
+  /// from it.
+  void noteFirstFrame() {
+    _firstFrame ??= _now();
+    _checkForm();
+  }
+
+  /// Asks the consent framework of [service] again, at [start].
+  Future<void> _update(int start, AdsService service) async {
+    final consent = await _safely(
+      'ask the consent framework',
+      service.updateConsent,
+    );
+    if (start != _starts) return;
+    _updated = true;
+    if (consent != null) {
+      _take(start, consent);
+    } else {
+      _checkForm();
+    }
+  }
+
+  /// Takes [consent], which the service gave at [start], unless the
+  /// controller started again since.
+  void _take(int start, AdsConsent consent) {
+    if (start != _starts) return;
+    _canRequestAds.value = consent.canRequestAds;
+    _privacyOptionsRequired.value = consent.privacyOptionsRequired;
+    _follow();
+  }
+
+  /// Follows the sources of [adFree].
+  void _followAdFree() {
+    _adFree.value = _anyAdFree();
+    _follow();
+  }
+
+  /// Whether a source of [adFree] holds.
+  bool _anyAdFree() => _adFreeSources.any((source) => source.value);
+
+  /// Starts the SDK once the consent framework allows ads and the app is not
+  /// ad-free, shows ads while both hold, drops the next interstitial ad while
+  /// the app is ad-free, and looks whether the consent form is due.
+  void _follow() {
+    final allowed = _canRequestAds.value && !_adFree.value;
+    if (allowed) _startSdk();
+    _showsAds.value = allowed && _sdkStarted;
+    if (_adFree.value) _dropInterstitial();
+    _checkForm();
+  }
+
+  /// Starts the SDK of the provider, once a start of the controller.
+  void _startSdk() {
+    if (_sdk != null) return;
+    final service = _service!;
+    final start = _starts;
+    _sdk = () async {
+      try {
+        await service.start();
+      } on Object catch (error) {
+        _tell('The SDK of the provider of the ads did not start: $error');
+        return;
+      }
+      if (start != _starts) return;
+      _sdkStarted = true;
+      _follow();
+    }();
+  }
+
+  /// Shows the consent form, once a start, when the first frame showed, the
+  /// consent framework answered, the app is not ad-free and the user is in
+  /// no flow of a guard of the routes. The router tells [appAds] of each
+  /// screen that the user sees, so it looks again then.
+  void _checkForm() {
+    final service = _service;
+    if (service == null ||
+        _formAsked ||
+        !_updated ||
+        _firstFrame == null ||
+        _adFree.value ||
+        _inAGuardFlow()) {
+      return;
+    }
+    _formAsked = true;
+    _formShowing = true;
+    final start = _starts;
+    unawaited(() async {
+      final consent = await _safely(
+        'show the consent form',
+        service.showConsentFormIfRequired,
+      );
+      if (start != _starts) return;
+      _formShowing = false;
+      if (consent != null) _take(start, consent);
+    }());
+  }
+
+  /// Shows the next interstitial ad if one is due; see
+  /// [showInterstitialIfDue].
+  Future<bool> _showIfDue() async {
+    final service = _service;
+    if (service == null || !_showsAds.value) return false;
+    _calls++;
+    final loading = _interstitial ??= _loadInterstitial(service);
+    if (!_isDue()) return false;
+    final interstitial = await loading;
+    if (!identical(_interstitial, loading)) return false;
+    if (interstitial == null) {
+      _interstitial = null;
+      return false;
+    }
+    if (!_isDue()) return false;
+    _interstitial = null;
+    final start = _starts;
+    final bool shown;
+    try {
+      shown = await interstitial.show();
+    } finally {
+      interstitial.dispose();
+    }
+    if (start != _starts) return shown;
+    if (shown) {
+      _calls = 0;
+      _lastShown = _now();
+    }
+    if (_showsAds.value) _interstitial ??= _loadInterstitial(service);
+    return shown;
+  }
+
+  /// Whether an interstitial ad is due now, as [AdsPolicy] says. A time of
+  /// the last ad that is to come, as after the clock of the device went
+  /// back, counts as recent.
+  bool _isDue() {
+    final firstFrame = _firstFrame;
+    final last = _lastShown;
+    final now = _now();
+    return _showsAds.value &&
+        !_formShowing &&
+        firstFrame != null &&
+        now.difference(firstFrame) >= AdsPolicy.quietAfterStart &&
+        (last == null || now.difference(last) >= AdsPolicy.between) &&
+        _calls >= AdsPolicy.callsPerInterstitial &&
+        !_inAGuardFlow();
+  }
+
+  /// Loads an interstitial ad through [service], or returns `null`.
+  Future<AdsInterstitial?> _loadInterstitial(AdsService service) async {
+    final start = _starts;
+    final interstitial = await _safely(
+      'load an interstitial ad',
+      service.loadInterstitial,
+    );
+    if (start != _starts || !_showsAds.value) {
+      interstitial?.dispose();
+      return null;
+    }
+    return interstitial;
+  }
+
+  /// Drops the next interstitial ad, and frees it once it loaded.
+  void _dropInterstitial() {
+    final dropped = _interstitial;
+    _interstitial = null;
+    unawaited(dropped?.then((interstitial) => interstitial?.dispose()));
+  }
+
+  /// What [call] of the service completes with, or `null` once it failed,
+  /// which [what] names in debug mode.
+  static Future<T?> _safely<T>(String what, Future<T> Function() call) async {
+    try {
+      return await call();
+    } on Object catch (error) {
+      _tell('The ads could not $what: $error');
+      return null;
+    }
+  }
+
+  /// Prints [message] in debug mode, for the developer of the app.
+  static void _tell(String message) {
+    if (kDebugMode) debugPrint(message);
+  }
+}
+
+/// Returns the service of the provider of the ads, which [initAds] created:
+/// `bootstrap()` awaits it, and there is none to return before that.
+///
+/// The code of the app does not call it: it uses [appAds].
+AdsService createAdsService() => _adsService;
+
+/// The full name of the route of the screen that the user sees, as the
+/// router last told [noteScreenForAds], or `null` before the first screen
+/// and for a screen that is no route of a module.
+String? _screen;
+
+/// A listener of the screen that the user sees, which the router calls:
+/// it notes the route of the screen, so that the app shows no consent form and no interstitial ad in
+/// the flow of a guard of the routes.
+void noteScreenForAds(String? route, String location) {
+  _screen = route;
+  scheduleMicrotask(appAds._checkForm);
+}
+
+/// Whether the user is in the flow of a guard of the routes, such as the
+/// onboarding or a sign-in: a gate that does not allow keeps the user in
+/// its flow, and the screen on top may be a route of the flow of a guard,
+/// such as one that a guard of a condition opened over a page.
+bool _inAGuardFlow() => routeGuards.any(
+  (guard) =>
+      (guard.routes == null && !guard.allows.value) ||
+      guard.flow.contains(_screen),
+);
+
+late AdsService _adsService;
+
+/// Creates the service of the provider of the ads and starts [appAds] with
+/// it; `bootstrap()` awaits it in its last phase, and nothing else in the
+/// app calls it. It waits for no network.
+///
+/// It may run again, as a test does to see what the next launch of the app
+/// finds: it creates the service anew, with what the consent framework
+/// kept, and starts [appAds] with it.
+Future<void> initAds() async {
+  _adsService = impl0.createAdMobAdsService();
+  await appAds.start(_adsService, adFree: [free0.premiumListenable()]);
+}
+=== lib/core/ads/app_banner_ad.dart (role:ads) ===
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import 'ads_service.dart';
+import 'app_ads.dart';
+
+/// A banner ad for the bottom of the screen. In an app with a main
+/// navigation, the layout shows one on every destination, between the
+/// screen and its bar. Elsewhere, put `const AppBannerAd()` at the bottom of
+/// a screen where a banner belongs, never on a screen without content of the
+/// app, such as a sign-in.
+///
+/// It shows a banner of the provider of the ads only while `appAds.showsAds`
+/// holds, as wide as the room that it has without the insets of the device
+/// at its sides, and keeps itself above the inset at the bottom. While a
+/// banner loads, it keeps the room of the banner, so that the screen above
+/// it does not move under the finger of the user when the banner comes.
+/// Without a banner, such as when no ad fills it, while the consent
+/// framework does not allow ads, or while the app is ad-free, it takes no
+/// room.
+class AppBannerAd extends StatefulWidget {
+  /// Creates the banner.
+  const AppBannerAd({super.key});
+
+  @override
+  State<AppBannerAd> createState() => _AppBannerAdState();
+}
+
+class _AppBannerAdState extends State<AppBannerAd> {
+  /// The width for which a banner loads or loaded, if any.
+  int? _width;
+
+  /// The height that the banner takes while it loads, if the provider told
+  /// it.
+  double? _reserved;
+
+  /// The banner that shows, once it loaded.
+  AdsBanner? _banner;
+
+  /// Counts the loads, so that a load that a later one replaced drops what
+  /// it gets.
+  int _loads = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    appAds.showsAds.addListener(_follow);
+  }
+
+  @override
+  void dispose() {
+    appAds.showsAds.removeListener(_follow);
+    _loads++;
+    _banner?.dispose();
+    super.dispose();
+  }
+
+  /// Follows whether the app shows ads: a banner loads once it does, and
+  /// goes once it stops.
+  void _follow() {
+    if (!appAds.showsAds.value) {
+      _loads++;
+      final banner = _banner;
+      _banner = null;
+      _reserved = null;
+      _width = null;
+      banner?.dispose();
+    }
+    setState(() {});
+  }
+
+  /// Loads a banner for [width], and keeps its room while it loads.
+  Future<void> _load(int width) async {
+    final load = ++_loads;
+    final height = await appAds.bannerHeight(width);
+    if (!mounted || load != _loads) return;
+    if (_banner == null && height != null && height > 0) {
+      setState(() => _reserved = height);
+    }
+    final banner = await appAds.loadBanner(width);
+    if (!mounted || load != _loads) {
+      banner?.dispose();
+      return;
+    }
+    final replaced = _banner;
+    setState(() {
+      _banner = banner;
+      _reserved = null;
+    });
+    replaced?.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!appAds.showsAds.value) return const SizedBox.shrink();
+    final insets = MediaQuery.paddingOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = (constraints.maxWidth - insets.left - insets.right)
+            .truncate();
+        if (width > 0 && width != _width) {
+          _width = width;
+          // After the frame, since a load changes the state of the widget.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _width == width) unawaited(_load(width));
+          });
+        }
+        final banner = _banner;
+        final Widget shown;
+        if (banner != null) {
+          // As high as the banner, wherever the screen puts the widget.
+          shown = Center(
+            heightFactor: 1,
+            child: SizedBox(
+              width: banner.size.width,
+              height: banner.size.height,
+              child: banner.build(context),
+            ),
+          );
+        } else if (_reserved case final height?) {
+          shown = SizedBox(height: height);
+        } else {
+          return const SizedBox.shrink();
+        }
+        return SafeArea(top: false, child: shown);
+      },
+    );
+  }
+}
+=== lib/core/ads/privacy_setting.dart (role:ads) ===
+import 'package:fixture_app/core/l10n/l10n.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+
+import 'app_ads.dart';
+
+/// The entry of the settings screen that opens the privacy options of the
+/// ads, through which the user changes what the consent form of the ads
+/// asked. The settings screen shows it only while the consent framework of
+/// the provider asks the app to offer them.
+///
+/// When the privacy options do not open, a snack bar says so.
+class PrivacySetting extends StatelessWidget {
+  /// Creates the setting.
+  const PrivacySetting({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return ListTile(
+      leading: const Icon(Icons.privacy_tip_outlined),
+      // At a large text size the title wraps in the row between its words.
+      title: _WholeWords(context.l10n.adsPrivacySettingTitle),
+      trailing: Icon(Icons.chevron_right, color: muted),
+      onTap: () async {
+        // Read before the await, while the entry is surely on the screen.
+        final failed = context.l10n.adsPrivacySettingFailed;
+        final messenger = ScaffoldMessenger.of(context);
+        if (await appAds.showPrivacyOptions()) return;
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(failed)));
+      },
+    );
+  }
+}
+
+/// Whether the settings screen shows [PrivacySetting]: only while the
+/// consent framework of the provider of the ads asks the app to offer the
+/// privacy options.
+bool adsPrivacySettingShows() => appAds.privacyOptionsRequired.value;
+
+/// A text that keeps its words whole: it breaks between its words and never
+/// inside one. A space, a tab or a line break parts two words, and a
+/// no-break space keeps the two words around it together as one.
+///
+/// It grows with the text size of the device. Where its longest word would
+/// still not fit the width that the text has, as on a narrow phone with a
+/// large text size, the text is as large as that word allows.
+class _WholeWords extends StatelessWidget {
+  const _WholeWords(this.text);
+
+  /// The text.
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    // The style in which a Text paints: that of the text around it, and
+    // bold for a user who asks for bold text.
+    var style = DefaultTextStyle.of(context).style;
+    if (MediaQuery.boldTextOf(context)) {
+      style = style.merge(const TextStyle(fontWeight: FontWeight.bold));
+    }
+    final scaler = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final room = constraints.maxWidth;
+        final painter = TextPainter(
+          textDirection: Directionality.of(context),
+          textScaler: scaler,
+          maxLines: 1,
+        );
+        // The words of the text, between its white spaces, where a line may
+        // break: every one but a no-break space, which keeps the words
+        // around it together.
+        final words = text.split(RegExp(r'[^\S\u00A0\u2007\u202F]+'));
+        // How wide the longest word is in a font of [size].
+        double widestAt(double size) {
+          var widest = 0.0;
+          for (final word in words) {
+            painter
+              ..text = TextSpan(
+                text: word,
+                style: style.copyWith(fontSize: size),
+              )
+              ..layout();
+            if (painter.width > widest) widest = painter.width;
+          }
+          return widest;
+        }
+
+        // The size of a text of Flutter whose style gives none.
+        var size = style.fontSize ?? 14;
+        var widest = widestAt(size);
+        // In a few steps: the text size of a device may grow a small font
+        // by more than a large one.
+        for (var step = 0; step < 4 && widest > room && room > 0; step++) {
+          // A little smaller than the width allows, so that the rounding of
+          // the layout breaks no word.
+          size *= room / widest * 0.98;
+          widest = widestAt(size);
+        }
+        painter.dispose();
+        return Text(
+          text,
+          style: style.copyWith(fontSize: size),
+          textScaler: scaler,
+        );
+      },
+    );
+  }
 }
 === lib/core/analytics/analytics_service.dart (role:analytics) ===
 import 'package:fixture_app/core/analytics/firebase_analytics_service.dart'
@@ -5221,6 +6821,11 @@ abstract final class AppEnv {
       bool.hasEnvironment('REVENUECAT_TEST_KEY') ||
       bool.hasEnvironment('PAYWALL_TERMS_URL') ||
       bool.hasEnvironment('PAYWALL_PRIVACY_URL') ||
+      bool.hasEnvironment('ADMOB_ANDROID_BANNER') ||
+      bool.hasEnvironment('ADMOB_IOS_BANNER') ||
+      bool.hasEnvironment('ADMOB_ANDROID_INTERSTITIAL') ||
+      bool.hasEnvironment('ADMOB_IOS_INTERSTITIAL') ||
+      bool.hasEnvironment('ADMOB_CONSENT_TEST_DEVICE') ||
       bool.hasEnvironment('EMAIL_FEEDBACK_ADDRESS') ||
       bool.hasEnvironment('REST_BASE_URL') ||
       bool.hasEnvironment('REVIEW_APP_STORE_ID');
@@ -5274,6 +6879,37 @@ abstract final class AppEnv {
   /// The address of the privacy policy that the paywall links to.
   static String? get paywallPrivacyUrl {
     const value = String.fromEnvironment('PAYWALL_PRIVACY_URL');
+    return value.isEmpty ? null : value;
+  }
+
+  /// The ID of the banner ad unit of the Android app in AdMob.
+  static String? get admobAndroidBanner {
+    const value = String.fromEnvironment('ADMOB_ANDROID_BANNER');
+    return value.isEmpty ? null : value;
+  }
+
+  /// The ID of the banner ad unit of the iOS app in AdMob.
+  static String? get admobIosBanner {
+    const value = String.fromEnvironment('ADMOB_IOS_BANNER');
+    return value.isEmpty ? null : value;
+  }
+
+  /// The ID of the interstitial ad unit of the Android app in AdMob.
+  static String? get admobAndroidInterstitial {
+    const value = String.fromEnvironment('ADMOB_ANDROID_INTERSTITIAL');
+    return value.isEmpty ? null : value;
+  }
+
+  /// The ID of the interstitial ad unit of the iOS app in AdMob.
+  static String? get admobIosInterstitial {
+    const value = String.fromEnvironment('ADMOB_IOS_INTERSTITIAL');
+    return value.isEmpty ? null : value;
+  }
+
+  /// Debug builds only: the ID of a test device of UMP, which shows the consent
+  /// form of the EEA.
+  static String? get admobConsentTestDevice {
+    const value = String.fromEnvironment('ADMOB_CONSENT_TEST_DEVICE');
     return value.isEmpty ? null : value;
   }
 
@@ -8181,6 +9817,18 @@ class FixtureTexts {
   String get purchasesRestoreFailed => switch (language) {
     'uk' => 'Не вдалося відновити покупки. Спробуйте ще раз.',
     _ => 'Couldn\'t restore purchases. Try again.',
+  };
+
+  /// The text privacySettingTitle of the template of the ads role.
+  String get adsPrivacySettingTitle => switch (language) {
+    'uk' => 'Конфіденційність',
+    _ => 'Privacy',
+  };
+
+  /// The text privacySettingFailed of the template of the ads role.
+  String get adsPrivacySettingFailed => switch (language) {
+    'uk' => 'Не вдалося відкрити налаштування конфіденційності.',
+    _ => 'Couldn\'t open the privacy choices.',
   };
 
   /// The text settingTitle of the template of the store reviews role.
@@ -14957,6 +16605,7 @@ final class GuardedNavigation<L> {
 === lib/core/router/app_router_factory.dart (go_router) ===
 import 'dart:async';
 
+import 'package:fixture_app/core/ads/app_ads.dart';
 import 'package:fixture_app/core/analytics/firebase_analytics_service.dart'
     show logFirebaseScreenView;
 import 'package:fixture_app/core/analytics/posthog_analytics_service.dart'
@@ -15633,6 +17282,7 @@ final List<void Function(String? route, String location)> _screenListeners = [
   noteFixtureScreenLog,
   logFirebaseScreenView,
   logPostHogScreen,
+  noteScreenForAds,
   noteScreenForReview,
 ];
 
@@ -21861,7 +23511,8 @@ class _Row extends StatelessWidget {
   }
 }
 === lib/features/settings/settings_screen.dart (settings) ===
-import 'package:fixture_app/core/feedback/feedback_setting.dart' as entry10;
+import 'package:fixture_app/core/ads/privacy_setting.dart' as entry9;
+import 'package:fixture_app/core/feedback/feedback_setting.dart' as entry11;
 import 'package:fixture_app/core/fixture_hiding_setting/fixture_hiding_setting.dart'
     as entry2;
 import 'package:fixture_app/core/fixture_screen_log/fixture_screen_log_setting.dart'
@@ -21872,7 +23523,7 @@ import 'package:fixture_app/core/notifications/notifications_setting.dart'
     as entry7;
 import 'package:fixture_app/core/purchases/restore_purchases_setting.dart'
     as entry8;
-import 'package:fixture_app/core/review/review_setting.dart' as entry9;
+import 'package:fixture_app/core/review/review_setting.dart' as entry10;
 import 'package:fixture_app/core/theme/theme_mode_setting.dart' as entry5;
 import 'package:fixture_app/features/fake_second/fixture_second_setting.dart'
     as entry0;
@@ -21934,9 +23585,11 @@ class SettingsScreen extends StatelessWidget {
                 const entry6.LanguageSetting(),
                 const entry7.NotificationsSetting(),
                 const entry8.RestorePurchasesSetting(),
-                if (entry9.reviewSettingShows()) const entry9.ReviewSetting(),
-                if (entry10.feedbackSettingShows())
-                  const entry10.FeedbackSetting(),
+                if (entry9.adsPrivacySettingShows())
+                  const entry9.PrivacySetting(),
+                if (entry10.reviewSettingShows()) const entry10.ReviewSetting(),
+                if (entry11.feedbackSettingShows())
+                  const entry11.FeedbackSetting(),
               ],
             ),
           ],
@@ -25414,6 +27067,7 @@ dependencies:
   flutter_local_notifications: "^22.3.2"
   get_it: "^9.3.0"
   go_router: "^17.5.0"
+  google_mobile_ads: "^9.2.0"
   google_sign_in: "^7.2.0"
   in_app_review: "^2.0.12"
   package_info_plus: "^10.2.0"

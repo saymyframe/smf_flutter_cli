@@ -280,9 +280,11 @@ void main() {
       // tests of the role and of the module look at the screen once more,
       // next to entries that always show; the entry of the review role,
       // which the screen shows on iOS only with the App Store ID of the app,
-      // which the tests of the apps leave empty; and the entry "Write to us"
-      // of the feedback role, which shows while the module has the address of
-      // .env, which the tests of the apps give it.
+      // which the tests of the apps leave empty; the entry "Privacy" of the
+      // ads role, which shows while the consent framework of the provider
+      // requires the privacy options; and the entry "Write to us" of the
+      // feedback role, which shows while the module has the address of .env,
+      // which the tests of the apps give it.
       expect(
         [
           for (final entry in entries)
@@ -291,6 +293,7 @@ void main() {
         ],
         [
           'FixtureHidingSetting if fixtureHidingSettingShows()',
+          'PrivacySetting if adsPrivacySettingShows()',
           'ReviewSetting if reviewSettingShows()',
           'FeedbackSetting if feedbackSettingShows()',
         ],

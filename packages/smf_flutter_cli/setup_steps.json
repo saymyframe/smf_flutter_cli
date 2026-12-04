@@ -12,6 +12,26 @@
       ]
     },
     {
+      "id": "ads.store_declarations",
+      "title": "Declare the ads of the app in Play Console and App Store Connect",
+      "owner": "ads",
+      "ownerKind": "role",
+      "ownerName": "Ads",
+      "neededBy": [
+        "admob"
+      ]
+    },
+    {
+      "id": "ads.app_ads_txt",
+      "title": "Publish app-ads.txt on the website of the app",
+      "owner": "ads",
+      "ownerKind": "role",
+      "ownerName": "Ads",
+      "neededBy": [
+        "admob"
+      ]
+    },
+    {
       "id": "purchases.store_agreements",
       "title": "Set up payments in App Store Connect and Google Play Console",
       "owner": "purchases",
@@ -39,6 +59,36 @@
       "ownerName": "Store reviews",
       "neededBy": [
         "in_app_review"
+      ]
+    },
+    {
+      "id": "admob.app_ids",
+      "title": "Put the App IDs of your AdMob apps into AndroidManifest.xml and Info.plist",
+      "owner": "admob",
+      "ownerKind": "module",
+      "ownerName": "admob",
+      "neededBy": [
+        "admob"
+      ]
+    },
+    {
+      "id": "admob.ad_units",
+      "title": "Copy the IDs of your AdMob ad units into .env",
+      "owner": "admob",
+      "ownerKind": "module",
+      "ownerName": "admob",
+      "neededBy": [
+        "admob"
+      ]
+    },
+    {
+      "id": "admob.privacy_messages",
+      "title": "Publish the GDPR and IDFA messages in AdMob Privacy & messaging",
+      "owner": "admob",
+      "ownerKind": "module",
+      "ownerName": "admob",
+      "neededBy": [
+        "admob"
       ]
     },
     {

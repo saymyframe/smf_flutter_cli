@@ -3,6 +3,7 @@
 /// providers of the fixture registry. No library of the binary imports it.
 library;
 
+import 'package:smf_admob/smf_admob.dart';
 import 'package:smf_apple_sign_in/smf_apple_sign_in.dart';
 import 'package:smf_contracts/smf_contracts.dart';
 import 'package:smf_dio/smf_dio.dart';
@@ -41,6 +42,7 @@ import 'package:smf_update_required/smf_update_required.dart';
 /// the roles whose contract those check, which the binary knows nothing of.
 Future<MatrixAppTests> smfAppTests() async {
   final cli = await appTestsDirectoryOf('smf_flutter_cli');
+  final admob = await appTestsDirectoryOf('smf_admob');
   final firebaseCore = await appTestsDirectoryOf('smf_firebase_core');
   final crashlytics = await appTestsDirectoryOf('smf_firebase_crashlytics');
   final analytics = await appTestsDirectoryOf('smf_firebase_analytics');
@@ -833,6 +835,57 @@ Future<MatrixAppTests> smfAppTests() async {
       // opens the way of the provider once, and the screen leaves it out
       // while the provider has not what it needs.
       await feedbackSettingAppTest(),
+      // The ads of the apps with the ads role, whichever module provides it:
+      // appAds over a scripted service, the service of the provider on a
+      // first launch in the European Economic Area, the next start, the
+      // banner, and the strip of the main navigation of an app that starts
+      // in one. Its probe reads on a device that appAds tells what the
+      // consent framework tells. It comes before the test of the REST role,
+      // whose probe may take the longest.
+      await adsRoleAppTest(),
+      // A user with premium access sees no ads, in the apps with the ads role
+      // and the purchases role, whichever modules provide them.
+      await adsPremiumAppTest(),
+      // The entry that opens the privacy options of the ads on the settings
+      // screen of the apps with the ads role and the settings screen role,
+      // whichever modules provide them: it shows while the privacy options
+      // are required, in the language of the app, a tap opens them, and a
+      // failure says so.
+      await adsSettingAppTest(),
+      // The ads of the module on google_mobile_ads: what each call of its
+      // service sends to the platform side of google_mobile_ads and of UMP,
+      // on Android and on iOS, such as the consent before the start of the
+      // SDK, no ad before UMP allows ads, the large anchored adaptive banner
+      // of its width, Google's test units unless the build has live ads, an
+      // interstitial ad that shows once, and failures that answer no ad; and
+      // what the module puts into the native files of the app, which only a
+      // build reads: the sample App IDs, the delay of the app measurement,
+      // the SKAdNetwork identifiers, the purpose of App Tracking
+      // Transparency in each language of the app (see _admobOfAppOf), the
+      // keep rule of R8 and the checks of a build for a store. The tests use
+      // the service of the module, and leave what every provider of the ads
+      // role does to the tests of the role, whose helpers they use. The mocks
+      // are AdMob, its consent framework and a device of the European
+      // Economic Area in memory, and the matrix sets them up for the tests of
+      // every module of the app, since the start-up of the app starts the
+      // ads, and the matrix writes ad units and a test device into .env (see
+      // _admobValuesOf). Its probe waits on a device for the consent
+      // framework to answer, and loads a test banner through the service of
+      // the module once the framework allows ads, also in the release start,
+      // where R8 shrank the app. It comes before that of the REST role,
+      // whose worst case takes longest.
+      MatrixAppTest(
+        '$admob/admob',
+        appliesTo: _has(AdMobModule.id),
+        devDependencies: const ['xml'],
+        envValues: _admobValuesOf,
+        generatedFiles: _admobOfAppOf,
+        mocks: const MatrixMocks('test/admob_mocks.dart', 'mockAdMob'),
+        startProbe: const MatrixStartProbe(
+          'integration_test/admob/probe.dart',
+          'probeAdMob',
+        ),
+      ),
       // The bridges of the state manager of the apps whose modules and
       // roles give the state management role values that their controllers
       // keep, whichever modules provide the roles: each bridge has the value
@@ -979,11 +1032,12 @@ Future<MatrixAppTests> smfAppTests() async {
     // provider of the DI role, of the events role, of the preferences
     // role, of the env role, of the auth role, of the notifications role,
     // of the push role, of the purchases role, of the review role, of the
-    // feedback role, of the REST role, of the remote config role, of the
-    // settings screen role, of the theme role, of the localization role, of
-    // the app icon role, of the splash role and of the state management role
-    // gets the tests of its role. Each provider of the app entry role gets
-    // the test of the theme role, which checks that its root rebuilds.
+    // feedback role, of the ads role, of the REST role, of the remote config
+    // role, of the settings screen role, of the theme role, of the
+    // localization role, of the app icon role, of the splash role and of the
+    // state management role gets the tests of its role. Each provider of the
+    // app entry role gets the test of the theme role, which checks that its
+    // root rebuilds.
     testedRoles: {
       routerRole,
       diRole,
@@ -996,6 +1050,7 @@ Future<MatrixAppTests> smfAppTests() async {
       purchasesRole,
       reviewRole,
       feedbackRole,
+      adsRole,
       restRole,
       remoteConfigRole,
       settingsScreenRole,
@@ -2604,6 +2659,208 @@ Future<MatrixAppTest> adsPremiumAppTest({
           (among?.call(app) ?? true),
       roles: {adsRole, purchasesRole},
     );
+
+/// The test of the entry "Privacy" on the settings screen, which the
+/// template of the ads role contributes, that the CLI keeps in its
+/// `app_tests/ads_setting`, for the apps with the ads role and the settings
+/// screen role, whichever modules provide them. Over a service of the ads of
+/// the test that scripts what a provider answers:
+/// - the settings screen shows the entry once, with its title in each
+///   language of the app, while the privacy options are required, and leaves
+///   it out otherwise;
+/// - a tap opens the privacy options once, and when they do not open, a
+///   snack bar says so in the language of the app;
+/// - on a small phone with a large text size, the title stays in the row of
+///   the entry, in full, and keeps its words whole.
+///
+/// The test knows only the two roles. The matrix writes the type of the
+/// widget of the entry for it into [adsSettingFile], from the entries of the
+/// settings screen role of the app, with the texts of the entry in each
+/// language of the app, from the localization role. It opens the settings
+/// screen with the helper of the tests of the settings screen role, and
+/// takes the service of the test from the files of the test of the ads role
+/// ([adsRoleAppTest]), which runs in every app that this test runs in. It has
+/// no probe for the start check: a tap would open the privacy options of the
+/// provider on a device, and the walk of the routes goes to the settings
+/// screen there.
+Future<MatrixAppTest> adsSettingAppTest() async => MatrixAppTest(
+      '${await appTestsDirectoryOf('smf_flutter_cli')}/ads_setting',
+      appliesTo: (app) => app.hook!.presentRoles
+          .containsAll(const [adsRole, settingsScreenRole]),
+      generatedFiles: _adsSettingOf,
+      roles: {adsRole},
+    );
+
+/// The path in an app of what the matrix writes for the test of the entry
+/// "Privacy" on the settings screen: `adsPrivacySetting`, the type of the
+/// widget of the entry that the template of the ads role gives the settings
+/// screen role, and `privacyTexts`, the texts of the entry in each language
+/// of the app, by the code of the language: its title
+/// ([AdsRole.privacySettingTitle]) and what it shows when the privacy options
+/// did not open ([AdsRole.privacySettingFailed]). The languages are those of
+/// the localization role of the app ([LocalizationRole.localesIn]), in its
+/// order, and English alone in an app without the role, whose entry has the
+/// English texts.
+const adsSettingFile = 'test/ads_setting/setting.dart';
+
+/// The file at [adsSettingFile] of [app], an app of the matrix with the ads
+/// role and the settings screen role, whose package is [packageName].
+///
+/// It imports the file of the entry with the prefix `entry`. A text without
+/// a translation into a language of the app is the English one there, as
+/// the localization role says of the texts of an app. Throws a
+/// [StateError] if the template of the ads role gives the settings screen
+/// no entry or more than one: the test taps one entry.
+Map<String, String> _adsSettingOf(MatrixApp app, String packageName) {
+  final hook = app.hook!;
+  final entries = [
+    for (final RoleData(:value, :origin)
+        in settingsScreenRole.hookInput(hook).data)
+      if (value is SettingsEntry && origin == const RoleTemplateOrigin(adsRole))
+        value,
+  ];
+  if (entries.length != 1) {
+    throw StateError(
+      'The template of the $adsRole gives the settings screen of ${app.name} '
+      '${entries.length} entries, rather than the entry that opens the '
+      'privacy options alone.',
+    );
+  }
+  final widget = entries.single.widget;
+  final languages = hook.presentRoles.contains(localizationRole)
+      ? localizationRole.localesIn(localizationRole.hookInput(hook))
+      : const ['en'];
+  final texts = StringBuffer();
+  for (final language in languages) {
+    texts.writeln('  ${SmfNames.dartString(language)}: (');
+    for (final (field, text) in const [
+      ('title', AdsRole.privacySettingTitle),
+      ('failed', AdsRole.privacySettingFailed),
+    ]) {
+      final value = SmfNames.dartString(text.textIn(language) ?? text.en);
+      texts.writeln('    $field: $value,');
+    }
+    texts.writeln('  ),');
+  }
+  return {
+    adsSettingFile: '''
+// The entry "Privacy" on the settings screen and its texts, which the matrix
+// of SMF writes from the data of the settings screen role and of the
+// localization role of the app for the test of the entry, in
+// test/ads_setting.
+import '${widget.import!.resolveUri(packageName)}' as entry;
+
+/// The type of the widget of the entry that opens the privacy options of the
+/// ads, an entry of the settings screen.
+const Type adsPrivacySetting = ${widget.codeWith('entry')};
+
+/// The texts of the entry in one language: its title, and what it shows when
+/// the privacy options did not open.
+typedef PrivacyTexts = ({String title, String failed});
+
+/// The texts of the entry by the code of each language of the app, the first
+/// of which the app uses when the device asks for none of them. An app
+/// without the localization role has the English texts alone.
+const Map<String, PrivacyTexts> privacyTexts = {
+$texts};
+''',
+  };
+}
+
+/// The values that the tests of the admob module give its keys in .env, the
+/// same in every app: an ad unit of each kind and platform but the
+/// interstitial ad of iOS, which stays empty, so that a test sees which unit
+/// a build with live ads takes and what it does without one, and a test
+/// device of the consent framework, which a debug build reads.
+Map<String, String?> _admobValuesOf(MatrixApp app) => {
+      AdMobModule.androidBannerKey.name:
+          'ca-app-pub-1234567890123456/1000000001',
+      AdMobModule.iosBannerKey.name: 'ca-app-pub-1234567890123456/1000000002',
+      AdMobModule.androidInterstitialKey.name:
+          'ca-app-pub-1234567890123456/1000000003',
+      AdMobModule.iosInterstitialKey.name: '',
+      AdMobModule.consentTestDeviceKey.name: '33BE2250B43518CCDA7DE426D04EE231',
+    };
+
+/// The path in an app of what the matrix writes for the tests of the admob
+/// module: what the module puts into the native files of the app, with the
+/// paths of those files from the app entry role, and `trackingPurposes`, the
+/// purpose of App Tracking Transparency ([AdMobModule.trackingPurpose]) in
+/// each language of the app, by the code of the language: its translation,
+/// or `null` where it has none, and its English text for English. The
+/// languages are those of the localization role of the app
+/// ([LocalizationRole.localesIn]), in its order, and English alone in an app
+/// without the role.
+const admobOfAppFile = 'test/admob/of_app.dart';
+
+/// The file at [admobOfAppFile] of [app], an app of the matrix with the
+/// admob module.
+Map<String, String> _admobOfAppOf(MatrixApp app, String packageName) {
+  final hook = app.hook!;
+  final languages = hook.presentRoles.contains(localizationRole)
+      ? localizationRole.localesIn(localizationRole.hookInput(hook))
+      : const ['en'];
+  const purpose = AdMobModule.trackingPurpose;
+  String text(String value) => SmfNames.dartString(value);
+  final purposes = StringBuffer();
+  for (final language in languages) {
+    final shown = language == 'en' ? purpose.en : purpose.textIn(language);
+    purposes.writeln(
+      '  ${text(language)}: ${shown == null ? 'null' : text(shown)},',
+    );
+  }
+  final networks = StringBuffer();
+  for (final network in AdMobModule.skAdNetworkIdentifiers) {
+    networks.writeln('  ${text(network)},');
+  }
+  return {
+    admobOfAppFile: '''
+// What the admob module puts into the native files of the app, which the
+// matrix of SMF writes from the module, the app entry role and the
+// localization role of the app for the tests of the module, in test/admob.
+
+/// The files of the app that the module puts lines into.
+const String androidManifestFile = ${text(AppEntryRole.androidManifestFile)};
+const String infoPlistFile = ${text(AppEntryRole.infoPlistFile)};
+const String infoPlistTextsFile = ${text(AppEntryRole.infoPlistTextsFile)};
+const String keepRulesFile = ${text(AppEntryRole.androidKeepRulesFile)};
+const String gradleAppFile = ${text(AppEntryRole.gradleAppFile)};
+const String iosStoreChecksFile = ${text(AppEntryRole.iosStoreChecksFile)};
+
+/// The task of a build of the Android app for Google Play, and the build
+/// configuration of an archive of the iOS app for the App Store, of the
+/// flavor for a release.
+const String androidStoreBuildTask = ${text(AppEntryRole.androidStoreBuildTask)};
+const String iosStoreBuildConfiguration =
+    ${text(AppEntryRole.iosStoreBuildConfiguration)};
+
+/// The keys of the App IDs, of the delay of the app measurement and of the
+/// purpose of App Tracking Transparency, and Google's sample App IDs.
+const String androidAppIdKey = ${text(AdMobModule.androidAppIdKey)};
+const String iosAppIdKey = ${text(AdMobModule.iosAppIdKey)};
+const String androidSampleAppId = ${text(AdMobModule.androidSampleAppId)};
+const String iosSampleAppId = ${text(AdMobModule.iosSampleAppId)};
+const String samplePublisher = ${text(AdMobModule.samplePublisher)};
+const String androidDelayMeasurementKey =
+    ${text(AdMobModule.androidDelayMeasurementKey)};
+const String iosDelayMeasurementKey = ${text(AdMobModule.iosDelayMeasurementKey)};
+const String trackingPurposeKey = ${text(AdMobModule.trackingPurposeKey)};
+
+/// The rule of R8 that keeps what WorkManager creates by reflection.
+const String keepRule = ${text(AdMobModule.keepRule.rule)};
+
+/// The SKAdNetwork identifiers of Info.plist, in their order.
+const List<String> skAdNetworks = [
+$networks];
+
+/// The purpose of App Tracking Transparency by the code of each language of
+/// the app: its translation, or null without one, and the English text for
+/// English. An app without the localization role has English alone.
+const Map<String, String?> trackingPurposes = {
+$purposes};
+''',
+  };
+}
 
 /// The test of the entry that restores purchases on the settings screen,
 /// which the template of the purchases role contributes, that the CLI keeps

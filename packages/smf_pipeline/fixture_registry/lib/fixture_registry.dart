@@ -23,6 +23,7 @@ import 'package:fake_infra/fake_infra.dart';
 import 'package:fake_roles/fake_roles.dart';
 import 'package:fake_router/fake_router.dart';
 import 'package:fake_state/fake_state.dart';
+import 'package:smf_admob/smf_admob.dart';
 import 'package:smf_apple_sign_in/smf_apple_sign_in.dart';
 import 'package:smf_bloc/smf_bloc.dart';
 import 'package:smf_bottom_tabs/smf_bottom_tabs.dart';
@@ -249,10 +250,15 @@ List<ModuleId> everyFixture({
 /// subscription the settings screen shows below the entries of the other
 /// features, and that of its step of the onboarding, which comes after the
 /// steps of the fixture steps and of the notifications role. After them
-/// comes in_app_review, the provider of the review role that the CLI has, for
-/// the app test that it keeps and for the tests of that role that the CLI
-/// keeps, of the role and of its entry of the settings screen, which reads
-/// the App Store ID from the values of .env and shows on iOS only with one.
+/// comes admob, the provider of the ads role that the CLI has, for the app
+/// test that it keeps and for the tests of that role that the CLI keeps, of
+/// the role, of its entry "Privacy" of the settings screen, and of the
+/// premium access, which the purchases of RevenueCat make ad-free there.
+/// Then comes in_app_review, the provider of the review role that the CLI
+/// has, for the app test that it keeps and for the tests of that role that
+/// the CLI keeps, of the role and of its entry of the settings screen, which
+/// reads the App Store ID from the values of .env and shows on iOS only with
+/// one.
 /// Then comes email_feedback, the provider of the feedback role that the CLI
 /// has, for the app test that it keeps and for the tests of that role that
 /// the CLI keeps, of the role and of its entry "Write to us" of the settings
@@ -314,6 +320,7 @@ List<SmfModule> severalProvidersModules() => const [
       DioModule(),
       RevenueCatModule(),
       PaywallModule(),
+      AdMobModule(),
       InAppReviewModule(),
       EmailFeedbackModule(),
       FirebaseRemoteConfigModule(),

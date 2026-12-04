@@ -160,9 +160,9 @@ void main() {
         contains("import 'package:start_app/main.dart' as app;"),
       );
       // The probes of the tests of the app, in the order of the tests, those
-      // of the preferences, of the purchases, of the onboarding and of the
-      // notifications among them: the apps without external steps have
-      // their modules too. They
+      // of the preferences, of the purchases, of the onboarding, of the
+      // notifications and of the ads among them: the apps without external
+      // steps have their modules too. They
       // lack Firebase, whose configuration needs an account, and so
       // Firebase Authentication and Firebase Cloud Messaging, which depend
       // on it, with their probes, Google sign-in, which requires the auth
@@ -200,6 +200,8 @@ void main() {
             ('localization_role', 'probeLanguages'),
             ('flavors', 'probeFlavor'),
             ('review_role', 'probeReview'),
+            ('ads_role', 'probeAds'),
+            ('admob', 'probeAdMob'),
             if (!withoutExternalSteps)
               ('firebase_remote_config', 'probeFirebaseRemoteConfig'),
             if (!withoutExternalSteps)
@@ -268,15 +270,16 @@ void main() {
         contains("import 'package:start_app/$implementation';"),
       );
       // The tests of shared_preferences, of Firebase Authentication, of
-      // Google sign-in, of email_feedback and of Firebase Remote Config,
-      // which come with their probes, each need a dev dependency, which the
-      // tool adds with flutter in the app.
+      // Google sign-in, of email_feedback, of admob and of Firebase Remote
+      // Config, which come with their probes, each need a dev dependency,
+      // which the tool adds with flutter in the app.
       final pubAdd = [
         'flutter pub add',
         if (!withoutExternalSteps) 'dev:firebase_auth_platform_interface',
         if (!withoutExternalSteps) 'dev:google_sign_in_platform_interface',
         'dev:shared_preferences_platform_interface',
         'dev:url_launcher_platform_interface',
+        'dev:xml',
         if (!withoutExternalSteps)
           'dev:firebase_remote_config_platform_interface',
         'in ',
