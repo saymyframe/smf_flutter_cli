@@ -91,6 +91,9 @@ const _filesAgentNote = 'The assets of the fixture are in `assets/fixture/`, '
 /// real module uses yet, and into the `flutter:` section of the pubspec,
 /// and gives the role keep rules of R8.
 ///
+/// Its checks of a build for a store stop that build while [shipFile] of
+/// the app does not say `ready`, which a test changes to see them stop it.
+///
 /// It gives the root of the app no theme and no theme mode: each takes one
 /// value, which the theme role gives in an app with a provider of it, so a
 /// module that set one could not be in such an app.
@@ -109,6 +112,16 @@ final class FakeSocketsModule extends SmfModule {
 
   /// The id of the module.
   static const id = ModuleId('fake_sockets');
+
+  /// The file of the app with which the checks of a build for a store of the
+  /// module stop it: the app is ready to ship while the file says `ready`,
+  /// as the brick of the module writes it.
+  static const shipFile = 'fixture/ship.txt';
+
+  /// What the checks of the module say when they stop a build for a store.
+  static const notReadyMessage =
+      '$shipFile does not say ready: the app of the fixture is not ready to '
+      'ship.';
 
   @override
   ModuleDescriptor get descriptor => const ModuleDescriptor(
@@ -265,6 +278,29 @@ final class FakeSocketsModule extends SmfModule {
           '1.9.1',
         ),
         AppEntryRole.androidCoreLibraryDesugaring.value('2.1.4'),
+        // A check of each build for a store, which passes while the file of
+        // the brick says ready.
+        const SocketContribution.code(
+          AppEntryRole.androidStoreChecks,
+          Fragment(
+            '    // The fixture: $shipFile says whether the app is ready to '
+            'ship.\n'
+            '    if (file("../../$shipFile").readText().trim() != "ready") {\n'
+            '        throw GradleException("$notReadyMessage")\n'
+            '    }',
+          ),
+        ),
+        const SocketContribution.code(
+          AppEntryRole.iosStoreChecks,
+          Fragment(
+            '  # The fixture: $shipFile says whether the app is ready to '
+            'ship.\n'
+            '  if [ "\$(cat "\$SRCROOT/../$shipFile")" != ready ]; then\n'
+            '    echo "error: $notReadyMessage"\n'
+            '    exit 1\n'
+            '  fi',
+          ),
+        ),
         // .gitignore has the patterns in their order, whatever the order of
         // their contributions.
         AppEntryRole.gitignore.entry(

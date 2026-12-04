@@ -337,7 +337,7 @@ void main() {
       final sockets = appEntryRole.sockets;
       final tags = [for (final socket in sockets) ...socket.tags];
 
-      expect(sockets, hasLength(24));
+      expect(sockets, hasLength(26));
       for (final socket in sockets) {
         expect(socket.role, same(appEntryRole), reason: '$socket');
         expect(socket.problems(), isEmpty, reason: '$socket');
@@ -354,6 +354,8 @@ void main() {
           'smf_app_entry__ios_app_delegate_launch',
           'smf_app_entry__ios_app_delegate_engine',
           'smf_app_entry__android_manifest_application_components',
+          'smf_app_entry__android_store_checks',
+          'smf_app_entry__ios_store_checks',
           'smf_app_entry__gitignore',
         ]),
       );
@@ -412,6 +414,7 @@ void main() {
           'app_entry.native_keys',
           'app_entry.ios_entitlements_signed',
           'app_entry.ios_app_id_step',
+          'app_entry.store_checks',
           'app_entry.flavors',
           'app_entry.agent_guide_paths',
           'app_entry.readme_generated_with',
@@ -1774,6 +1777,45 @@ void main() {
             contains('(from fake_sockets and fake_overlap)'),
           ),
         ),
+      );
+    });
+
+    test(
+        'the checks of a build for a store are Kotlin and shell without '
+        'imports, the checks of one contribution after those of another', () {
+      for (final (socket, name, first, second) in [
+        (
+          AppEntryRole.androidStoreChecks,
+          'android_store_checks',
+          '    check(file("a.txt").exists()) { "No a.txt" }',
+          '    check(file("b.txt").exists()) { "No b.txt" }',
+        ),
+        (
+          AppEntryRole.iosStoreChecks,
+          'ios_store_checks',
+          '  [ -f a.txt ] || { echo "error: No a.txt"; exit 1; }',
+          '  [ -f b.txt ] || { echo "error: No b.txt"; exit 1; }',
+        ),
+      ]) {
+        expect(socket.name, name);
+        expect(socket.kind.carriesImports, isFalse, reason: name);
+        expect(
+          socket.render([
+            SocketContribution.code(socket, Fragment(first)),
+            SocketContribution.code(socket, Fragment(second)),
+          ]),
+          {socket.tag: '$first\n$second'},
+        );
+        expect(socket.render(const []), {socket.tag: ''});
+      }
+      expect(AppEntryRole.iosStoreChecksFile, 'ios/Runner/store_checks.sh');
+      // The builds for a store are of the flavor for a release.
+      expect(AppEntryRole.releaseFlavor.name, 'prod');
+      expect(AppEntryRole.androidStoreBuildTask, 'bundleProdRelease');
+      expect(AppEntryRole.iosStoreBuildConfiguration, 'Release-prod');
+      expect(
+        AppEntryRole.releaseFlavor.xcodeConfigurations,
+        contains(AppEntryRole.iosStoreBuildConfiguration),
       );
     });
 
@@ -4670,7 +4712,12 @@ Future<void> main() async {
               'dependencies {\n'
               '{{{smf_app_entry__gradle_app_dependencies}}}\n'
               '{{{smf_app_entry__android_core_library_desugaring_library}}}\n'
+              '}\n\n'
+              'if (bundle) {\n'
+              '{{{smf_app_entry__android_store_checks}}}\n'
               '}\n',
+          AppEntryRole.iosStoreChecksFile: 'if [ install ]; then\n  :\n'
+              '{{{smf_app_entry__ios_store_checks}}}\nfi\n',
           AppEntryRole.readmeFile: '# {{app_name}}\n\nAn app.\n'
               '{{{smf_app_entry__readme_sections}}}\n',
           AppEntryRole.gitignoreFile:
@@ -5035,6 +5082,42 @@ Future<void> main() async {
       const notAlone = 'The tag $tag must stand alone at the start of a line '
           'of $path, because its contributions render as complete lines.';
       expect(problems('$tag /build/\n'), [notAlone]);
+    });
+
+    test(
+        'the tags of the checks of a build for a store stand alone on lines of '
+        'the Gradle file of the app and of the script of the store checks', () {
+      const android = '{{{smf_app_entry__android_store_checks}}}';
+      const ios = '{{{smf_app_entry__ios_store_checks}}}';
+      List<String> problems(Map<String, String> templates) => [
+            for (final issue in checkModule(templates)) issue.message,
+          ];
+
+      expect(
+        problems({
+          AppEntryRole.gradleAppFile: 'if (bundle) {\n$android\n}\n',
+          AppEntryRole.iosStoreChecksFile:
+              'if [ install ]; then\n  :\n$ios\nfi\n',
+        }),
+        isEmpty,
+      );
+      expect(
+        problems({
+          AppEntryRole.gradleAppFile: 'if (bundle) { $android }\n',
+          'ios/Runner/checks.sh': '$ios\n',
+        }),
+        [
+          equals(
+            'The tag $android must stand alone at the start of a line of '
+            'android/app/build.gradle.kts, because its contributions render '
+            'as complete lines.',
+          ),
+          equals(
+            'The tag $ios is in ios/Runner/checks.sh, but its lines belong in '
+            'ios/Runner/store_checks.sh.',
+          ),
+        ],
+      );
     });
 
     test(
@@ -5437,6 +5520,7 @@ $components
           check({
             project: texts[project]!,
             AppEntryRole.iosEntitlementsFile: _entitlements,
+            AppEntryRole.iosStoreChecksFile: _storeChecks,
           }),
           [
             equals(_noDefaultFlavor),
@@ -6072,6 +6156,140 @@ $components
       });
     });
 
+    group('the rule of the checks of a build for a store', () {
+      const gradle = AppEntryRole.gradleAppFile;
+      const project = AppEntryRole.xcodeProjectFile;
+      const script = AppEntryRole.iosStoreChecksFile;
+      const noTask = 'android/app/build.gradle.kts does not name '
+          'bundleProdRelease, the task of a build of the app for Google Play, '
+          'so the checks of the modules cannot stop that build.';
+      const noScript = 'The app has an Xcode project but no '
+          'ios/Runner/store_checks.sh, so the checks of the modules cannot '
+          'stop a build of the app for the App Store.';
+      const noConfiguration = 'ios/Runner/store_checks.sh does not name '
+          'Release-prod, the build configuration of an archive for the App '
+          'Store, so its checks cannot stop that build.';
+      const notRun = 'No shell script phase of the app target in '
+          'ios/Runner.xcodeproj/project.pbxproj runs Runner/store_checks.sh, so '
+          'the checks of the modules never stop a build of the app for the App '
+          'Store.';
+
+      /// The issues of the rule over the flavored app, once [change] replaced
+      /// the text of the file at [path], or removed the file when it returns
+      /// `null`.
+      List<SmfIssue> checkChanged(
+        String path,
+        String? Function(String) change,
+      ) {
+        final texts = _flavoredApp();
+        final changed = change(texts[path]!);
+        return checkWith(
+          appEntryRole,
+          {
+            for (final MapEntry(:key, :value) in texts.entries)
+              if (key != path) key: value,
+            if (changed != null) path: changed,
+          },
+          const [AppEntryRole.iosAppIdStep],
+        );
+      }
+
+      List<String> messagesChanged(
+        String path,
+        String? Function(String) change,
+      ) =>
+          messages(checkChanged(path, change));
+
+      test('accepts an app whose native projects run the checks', () {
+        expect(messagesChanged(gradle, (text) => text), isEmpty);
+      });
+
+      test('reports a Gradle file without the task of a build for Google Play',
+          () {
+        final issues = checkChanged(
+          gradle,
+          (text) => text.replaceFirst('bundleProdRelease', 'bundleDevRelease'),
+        );
+
+        expect(messages(issues), [noTask]);
+        expect(issues.single.path, gradle);
+        expect(
+          issues.single.origin,
+          const ModuleOrigin(ModuleId('flutter_core')),
+        );
+      });
+
+      test(
+          'reports an iOS project without the script, or one that names no '
+          'archive for the App Store', () {
+        final missing = checkChanged(script, (_) => null);
+        expect(messages(missing), [noScript]);
+        expect(missing.single.path, project);
+        expect(
+          messagesChanged(
+            script,
+            (text) => text.replaceFirst('Release-prod', 'Release-dev'),
+          ),
+          [noConfiguration],
+        );
+      });
+
+      test('reports an app target that does not run the script', () {
+        // The phase in the target of the tests alone.
+        expect(
+          messagesChanged(
+            project,
+            (text) => text
+                .replaceFirst(
+                  '\t\t\t\t$_storeCheckPhase /* Check a build for the App Store '
+                      '*/,\n',
+                  '',
+                )
+                .replaceFirst(
+                  'buildPhases = (\n\t\t\t);',
+                  'buildPhases = (\n\t\t\t\t$_storeCheckPhase,\n\t\t\t);',
+                ),
+          ),
+          [notRun],
+        );
+        // A phase that runs another script.
+        expect(
+          messagesChanged(
+            project,
+            (text) => text.replaceFirst(
+              'Runner/store_checks.sh',
+              'Runner/other_checks.sh',
+            ),
+          ),
+          [notRun],
+        );
+        // An app target without phases.
+        expect(
+          messagesChanged(
+            project,
+            (text) => text.replaceFirst(
+              RegExp(r'buildPhases = \(\n[^)]*\);\n\t\t\tname = Runner;'),
+              'name = Runner;',
+            ),
+          ),
+          [notRun],
+        );
+      });
+
+      test('looks at no project that the app does not have', () {
+        expect(
+          messages(
+            checkWith(
+              appEntryRole,
+              {script: _storeChecks},
+              const [AppEntryRole.iosAppIdStep],
+            ),
+          ),
+          isEmpty,
+        );
+      });
+    });
+
     group('the minimum iOS version in the templates of the Xcode project', () {
       const path = AppEntryRole.xcodeProjectFile;
       const tag = '{{{smf_app_entry__ios_deployment_target}}}';
@@ -6464,8 +6682,9 @@ const _xcodeProject = r'''
 }
 ''';
 
-/// The app entry role with every structural rule but that of the flavors, for
-/// tests that look at the other rules.
+/// The app entry role with every structural rule but those of the flavors
+/// and of the checks of a build for a store, which read a whole native
+/// project, for tests that look at the other rules.
 final class _AppEntryWithoutFlavorRule extends Role<AppEntryData> {
   const _AppEntryWithoutFlavorRule();
 
@@ -6484,7 +6703,9 @@ final class _AppEntryWithoutFlavorRule extends Role<AppEntryData> {
   @override
   List<StructuralRule<AppEntryData>> get structuralRules => [
         for (final rule in appEntryRole.structuralRules)
-          if (rule.id != 'app_entry.flavors') rule,
+          if (!const {'app_entry.flavors', 'app_entry.store_checks'}
+              .contains(rule.id))
+            rule,
       ];
 }
 
@@ -6501,16 +6722,21 @@ Map<String, String> _flavoredApp() => {
       AppEntryRole.gradleAppFile: _flavoredGradle,
       AppEntryRole.xcodeProjectFile: _flavoredProject,
       AppEntryRole.iosEntitlementsFile: _entitlements,
+      AppEntryRole.iosStoreChecksFile: _storeChecks,
       for (final flavor in AppEntryRole.flavors)
         flavor.xcodeSchemeFile: _schemeOf(flavor.name),
     };
 
-/// The build script of the app module without flavors.
+/// The build script of the app module without flavors, with the frame of
+/// the checks of a build for Google Play.
 const _plainGradle = '''
 android {
     defaultConfig {
         applicationId = "com.example.my_app"
     }
+}
+
+if (gradle.startParameter.taskNames.any { it.substringAfterLast(':') == "bundleProdRelease" }) {
 }
 ''';
 
@@ -6540,6 +6766,9 @@ android {
         }
     }
 }
+
+if (gradle.startParameter.taskNames.any { it.substringAfterLast(':') == "bundleProdRelease" }) {
+}
 ''';
 
 /// The base of the configurations of the debug mode in [_flavoredProject].
@@ -6566,9 +6795,22 @@ String _configurationId(String owner, String name) => [
 /// The id of the configuration list of [owner].
 String _listId(String owner) => '$owner${'F' * 23}';
 
+/// The id of the shell script phase of [_flavoredProject] that runs the
+/// checks of a build for the App Store.
+const _storeCheckPhase = '57C4EC5C0000000000000001';
+
+/// The checks of a build for the App Store without checks of modules,
+/// shortened from that of flutter_core.
+const _storeChecks = r'''
+if [ "$CONFIGURATION" = "Release-prod" ] && [ "$ACTION" = install ] && [ "$CODE_SIGNING_ALLOWED" != NO ]; then
+  :
+fi
+''';
+
 /// An Xcode project with the flavors of the role, shortened from that of
 /// `flutter create`: each configuration of the project and of its two targets
-/// has only what the rules read.
+/// has only what the rules read, and the app target runs the checks of a
+/// build for the App Store first.
 final String _flavoredProject = () {
   String quoted(String name) => name.contains('-') ? '"$name"' : name;
 
@@ -6621,6 +6863,42 @@ ${[
 			buildConfigurationList = ${_listId('A')} /* Build configuration list of A */;
 		};
 /* End PBXProject section */
+
+/* Begin PBXNativeTarget section */
+		97C146ED1CF9000F007C117D /* Runner */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ${_listId('B')} /* Build configuration list of B */;
+			buildPhases = (
+				$_storeCheckPhase /* Check a build for the App Store */,
+				9740EEB61CF901F6004384FC /* Run Script */,
+			);
+			name = Runner;
+			productType = "com.apple.product-type.application";
+		};
+		331C8080294A63A400263BE5 /* RunnerTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ${_listId('C')} /* Build configuration list of C */;
+			buildPhases = (
+			);
+			name = RunnerTests;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		$_storeCheckPhase /* Check a build for the App Store */ = {
+			isa = PBXShellScriptBuildPhase;
+			name = "Check a build for the App Store";
+			shellPath = /bin/sh;
+			shellScript = "/bin/sh \\"\$SRCROOT/Runner/store_checks.sh\\"\\n";
+		};
+		9740EEB61CF901F6004384FC /* Run Script */ = {
+			isa = PBXShellScriptBuildPhase;
+			name = "Run Script";
+			shellPath = /bin/sh;
+			shellScript = "/bin/sh \\"\$FLUTTER_ROOT/packages/flutter_tools/bin/xcode_backend.sh\\" build";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
 ${[

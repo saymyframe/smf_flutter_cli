@@ -355,6 +355,16 @@ dependencies {
 {{{smf_app_entry__gradle_app_dependencies}}}
 {{{smf_app_entry__android_core_library_desugaring_library}}}
 }
+
+if (gradle.startParameter.taskNames.any { it.substringAfterLast(':') == "bundleProdRelease" }) {
+{{{smf_app_entry__android_store_checks}}}
+}
+''',
+  AppEntryRole.iosStoreChecksFile: r'''
+if [ "$CONFIGURATION" = "Release-prod" ] && [ "$ACTION" = install ]; then
+  :
+{{{smf_app_entry__ios_store_checks}}}
+fi
 ''',
   'ios/Podfile':
       "platform :ios, '{{{smf_app_entry__ios_deployment_target}}}'\n",
