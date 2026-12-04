@@ -333,6 +333,9 @@ void main() {
     // The file of the values of the app, and the file of their keys, at
     // its root, where the tools that read such a file look for it.
     final valuesFile = RegExp(r'^\.env(?:\.example)?$');
+    // A resource of the iOS app that the template of a role writes, such as
+    // the String Catalog of the texts of Info.plist.
+    final iosResource = RegExp(r'^ios/Runner/[A-Za-z][A-Za-z0-9_]*\.[a-z]+$');
     // An image that a provider generates and the app does not bundle.
     final sourceImage = RegExp(r'^assets/branding/[a-z_]+\.png$');
     for (final role in _roles) {
@@ -349,6 +352,7 @@ void main() {
             matches(testSupportFile),
             matches(rootFile),
             matches(androidResource),
+            matches(iosResource),
             matches(valuesFile),
           ),
           reason: file,

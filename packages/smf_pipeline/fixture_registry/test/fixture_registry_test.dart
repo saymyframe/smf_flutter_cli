@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:mirrors';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
@@ -718,6 +719,43 @@ on request staging
       expect(
         guide,
         contains('the sockets got.\n\nThe assets of the fixture are in '),
+      );
+    });
+
+    test(
+        'has the text of Info.plist of the fixture in English in Info.plist, '
+        'and in Ukrainian in the String Catalog of an app in Ukrainian',
+        () async {
+      const key = FakeSocketsModule.infoPlistKey;
+      const text = FakeSocketsModule.infoPlistText;
+      Map<String, Object?> stringsOf(ContractResult result) => (jsonDecode(
+            result.app!.files[AppEntryRole.infoPlistTextsFile]!.text,
+          ) as Map<String, Object?>)['strings']! as Map<String, Object?>;
+
+      final every = await checked(everyFixture());
+      expect(
+        every.app!.files[AppEntryRole.infoPlistFile]!.text,
+        contains('\t<key>$key</key>\n\t<string>${text.en}</string>\n'),
+      );
+      expect(stringsOf(every), {
+        key: {
+          'localizations': {
+            'uk': {
+              'stringUnit': {
+                'state': 'translated',
+                'value': text.translations['uk'],
+              },
+            },
+          },
+        },
+      });
+
+      // Without the localization role, iOS shows the English text alone.
+      final alone = await checked(const [FakeSocketsModule.id]);
+      expect(stringsOf(alone), isEmpty);
+      expect(
+        alone.app!.files[AppEntryRole.infoPlistFile]!.text,
+        contains('<key>$key</key>'),
       );
     });
 

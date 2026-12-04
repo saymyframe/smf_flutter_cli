@@ -612,10 +612,12 @@ void f() {{{{smf_after__brace}}}
         ]),
         [
           // The test scaffold has no bricks, so the app entry misses all
-          // but the tag of the guide for coding agents, which the template
-          // of the role has. A role with a template is named by it.
+          // but the tags of the guide for coding agents and of the texts of
+          // Info.plist in other languages, which the template of the role
+          // has. A role with a template is named by it.
           for (final socket in appEntryRole.sockets)
-            if (socket != AppEntryRole.agentSections)
+            if (socket != AppEntryRole.agentSections &&
+                socket != AppEntryRole.infoPlistTexts)
               equals(
                 'role:app_entry: No template of the app entry role or of its '
                 'providers has the tag of the $socket '
