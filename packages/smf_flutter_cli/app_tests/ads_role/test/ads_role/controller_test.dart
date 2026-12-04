@@ -8,10 +8,16 @@
 // the interstitial ads and drops the next one; and a failure of the service
 // counts as no ads.
 //
-// It knows only the role, and starts nothing of the app. Each expectation
-// gives its reason.
+// It knows only the role. It runs the start-up of the app once, as main()
+// runs it, since a guard of the routes that the mocks of a module open for
+// the tests of the app, such as a sign-in whose mocks sign an account up,
+// allows only once the app started, and a controller shows no consent form
+// and no interstitial ad in the flow of a guard. Each expectation gives its
+// reason.
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:{{app_name}}/bootstrap.dart';
 import 'package:{{app_name}}/core/ads/app_ads.dart';
 
 import 'ads_role.dart';
@@ -24,6 +30,24 @@ Future<void> _settle() async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  // The handlers of errors that the start-up installs, such as those of
+  // crash reporting, and the builder of the widget of an error go back to
+  // those of the tests once it returns.
+  setUpAll(() async {
+    final onError = FlutterError.onError;
+    final onPlatformError = PlatformDispatcher.instance.onError;
+    final errorWidgetBuilder = ErrorWidget.builder;
+    try {
+      await bootstrap();
+    } finally {
+      FlutterError.onError = onError;
+      PlatformDispatcher.instance.onError = onPlatformError;
+      ErrorWidget.builder = errorWidgetBuilder;
+    }
+  });
+
   /// The time of the clock of the controllers of the tests.
   var clock = DateTime.utc(2026, 1, 1, 12);
 
