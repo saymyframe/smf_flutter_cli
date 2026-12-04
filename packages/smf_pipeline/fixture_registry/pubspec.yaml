@@ -18,6 +18,9 @@ dependencies:
   fake_roles: any
   fake_router: any
   fake_state: any
+  # The provider of the ads role in the registry of several providers, for
+  # the app test that it keeps and the tests of the role that the CLI keeps.
+  smf_admob: ^0.9.0
   # The way to sign in with Apple of the CLI, for its app test and the test
   # of the ways to sign in of the auth role in the app of several providers.
   smf_apple_sign_in: ^0.7.1
