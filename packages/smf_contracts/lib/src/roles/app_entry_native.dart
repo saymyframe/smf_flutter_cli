@@ -416,19 +416,31 @@ String _renderGitignore(List<MapEntry<String, String>> entries) =>
       return '\n${comments.join('\n')}\n${entry.key}';
     }).join('\n');
 
+/// The [AndroidKeepRule]s among [data], each with its contributor.
+Iterable<(AndroidKeepRule, ContributionOrigin?)> _keepRulesIn(
+  List<RoleData<AppEntryData>> data,
+) sync* {
+  for (final RoleData(:value, :origin) in data) {
+    switch (value) {
+      case final AndroidKeepRule rule:
+        yield (rule, origin);
+    }
+  }
+}
+
 /// The problems of the [AndroidKeepRule]s among [data]: a rule that is not
 /// one line of text without spaces around it that starts with `-`, and a
 /// comment that is not one line of text without spaces around it, each as
 /// a problem of the contributor of its rule.
 List<SmfIssue> _keepRuleIssues(List<RoleData<AppEntryData>> data) => [
-      for (final RoleData(:value, :origin) in data)
-        if (value case AndroidKeepRule(:final rule, :final comment))
-          if (_keepRuleProblem(rule, comment) case final problem?)
-            SmfIssue(problem, origin: origin),
+      for (final (keep, origin) in _keepRulesIn(data))
+        if (_keepRuleProblem(keep) case final problem?)
+          SmfIssue(problem, origin: origin),
     ];
 
-/// What is wrong with the keep rule [rule] under [comment], if anything.
-String? _keepRuleProblem(String rule, String comment) {
+/// What is wrong with [keep], if anything.
+String? _keepRuleProblem(AndroidKeepRule keep) {
+  final AndroidKeepRule(:rule, :comment) = keep;
   if (!_isOneLine(rule)) {
     return 'The keep rule "$rule" of R8 is not one line of text without '
         'spaces around it.';
@@ -450,10 +462,8 @@ String? _keepRuleProblem(String rule, String comment) {
 /// line and under its comments, each once and in their order.
 String? _renderKeepRules(List<RoleData<AppEntryData>> data) {
   final comments = <String, Set<String>>{};
-  for (final RoleData(:value) in data) {
-    if (value case AndroidKeepRule(:final rule, :final comment)) {
-      (comments[rule] ??= {}).add(comment);
-    }
+  for (final (keep, _) in _keepRulesIn(data)) {
+    (comments[keep.rule] ??= {}).add(keep.comment);
   }
   if (comments.isEmpty) return null;
   return [

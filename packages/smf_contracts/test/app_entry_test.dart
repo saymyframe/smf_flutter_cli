@@ -1700,6 +1700,14 @@ void main() {
           ]),
         ),
       );
+      expect(
+        ab,
+        isNot(
+          const PlistDictionaryArray([
+            {'a': '1', 'c': '2'},
+          ]),
+        ),
+      );
       expect(ab, isNot(const PlistStringArray(['1', '2'])));
       // An array of dictionaries and one of strings under one key conflict.
       expect(
