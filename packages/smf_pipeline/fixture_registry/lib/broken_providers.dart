@@ -2115,6 +2115,31 @@ List<BrokenProvider> brokenProviders() => const [
         ],
       ),
       BrokenProvider(
+        BrokenModule.adsBeforeConsent,
+        role: adsRole,
+        bug: 'Its consent framework takes the user to have consented on a '
+            'first launch, before the consent form, as a provider does that '
+            'takes a status of its framework that it does not know for '
+            'consent: it allows ads, and loads them, before the user answered, '
+            'so the app would request ads that the user never agreed to.',
+        // The role needs no other module: the fixture ads alone, with the
+        // app entry of the fixtures.
+        app: [],
+        failures: [
+          MatrixExpectedFailure(
+            'test/ads_role/provider_test.dart',
+            'a first launch allows no ad before the consent form',
+            'the provider allowed ads before the user answered the consent '
+                'form, on a first launch',
+          ),
+          MatrixExpectedFailure(
+            'test/ads_role/provider_test.dart',
+            'the provider loads no ad before the consent form',
+            'a banner loaded before consent',
+          ),
+        ],
+      ),
+      BrokenProvider(
         BrokenModule.purchasesKeptByService,
         role: purchasesRole,
         bug: 'Its service keeps the purchases in a field of its own, for '

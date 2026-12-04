@@ -1420,6 +1420,19 @@ final class BrokenModule extends SmfModule {
     ],
   );
 
+  /// The fixture ads whose consent framework takes the user to have
+  /// consented on a first launch, before the consent form, as a provider
+  /// does that takes a status of its framework that it does not know for
+  /// consent: it allows ads, and loads them, before the user answered, so the
+  /// app would request ads that the user never agreed to.
+  static const adsBeforeConsent = BrokenModule._(
+    FakeAdsModule(),
+    ModuleId('broken_ads_before_consent'),
+    'Ads that allow ads before the user consented (fixture)',
+    'lib/core/fixture_ads/fixture_ads.dart',
+    [('bool _consented = false;\n', 'bool _consented = true;\n')],
+  );
+
   /// The fixture Riverpod whose bridges read the value of their listenable
   /// once, when a widget first reads them, and do not follow it: a widget
   /// that reads the theme mode through its bridge keeps the mode of the
