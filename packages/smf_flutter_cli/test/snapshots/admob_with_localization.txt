@@ -1,0 +1,3196 @@
+=== .env (role:env) ===
+# The values that the app reads, each under a comment that says what goes
+# there. This file stays out of git; .env.example has the same keys without
+# values. Every value ends up in the app, where anyone can read it, so never
+# put a secret here. An empty value counts as missing.
+#
+# Write a value as it is, or in double quotes if it has a space, a # or a quote.
+
+# The ID of the banner ad unit of the Android app in AdMob
+ADMOB_ANDROID_BANNER=
+
+# The ID of the banner ad unit of the iOS app in AdMob
+ADMOB_IOS_BANNER=
+
+# The ID of the interstitial ad unit of the Android app in AdMob
+ADMOB_ANDROID_INTERSTITIAL=
+
+# The ID of the interstitial ad unit of the iOS app in AdMob
+ADMOB_IOS_INTERSTITIAL=
+
+# Debug builds only: the ID of a test device of UMP, which shows the consent form of the EEA
+ADMOB_CONSENT_TEST_DEVICE=
+=== .env.example (role:env) ===
+# This file lists the keys of the values that the app reads, each under a
+# comment that says what goes there. After a clone, copy it to .env and fill
+# in the values there; .env stays out of git. Every value ends up in the app,
+# where anyone can read it, so never put a secret into one. An empty value
+# counts as missing.
+#
+# Write a value as it is, or in double quotes if it has a space, a # or a quote.
+
+# The ID of the banner ad unit of the Android app in AdMob
+ADMOB_ANDROID_BANNER=
+
+# The ID of the banner ad unit of the iOS app in AdMob
+ADMOB_IOS_BANNER=
+
+# The ID of the interstitial ad unit of the Android app in AdMob
+ADMOB_ANDROID_INTERSTITIAL=
+
+# The ID of the interstitial ad unit of the iOS app in AdMob
+ADMOB_IOS_INTERSTITIAL=
+
+# Debug builds only: the ID of a test device of UMP, which shows the consent form of the EEA
+ADMOB_CONSENT_TEST_DEVICE=
+=== .gitignore (flutter_core) ===
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# The values of the app, which each developer fills in from .env.example
+.env
+=== .run/dev.run.xml (role:env) ===
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="my_app dev" type="FlutterRunConfigurationType" factoryName="Flutter">
+    <option name="additionalArgs" value="--flavor dev --dart-define-from-file=.env" />
+    <option name="filePath" value="$PROJECT_DIR$/lib/main.dart" />
+    <method v="2" />
+  </configuration>
+</component>
+=== .run/prod.run.xml (role:env) ===
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="my_app prod" type="FlutterRunConfigurationType" factoryName="Flutter">
+    <option name="additionalArgs" value="--flavor prod --dart-define-from-file=.env" />
+    <option name="filePath" value="$PROJECT_DIR$/lib/main.dart" />
+    <method v="2" />
+  </configuration>
+</component>
+=== .run/staging.run.xml (role:env) ===
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="my_app staging" type="FlutterRunConfigurationType" factoryName="Flutter">
+    <option name="additionalArgs" value="--flavor staging --dart-define-from-file=.env" />
+    <option name="filePath" value="$PROJECT_DIR$/lib/main.dart" />
+    <method v="2" />
+  </configuration>
+</component>
+=== .vscode/launch.json (role:env) ===
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "my_app dev",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "toolArgs": [
+        "--flavor",
+        "dev",
+        "--dart-define-from-file=.env"
+      ],
+      "templateFor": ""
+    },
+    {
+      "name": "my_app staging",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "toolArgs": [
+        "--flavor",
+        "staging",
+        "--dart-define-from-file=.env"
+      ]
+    },
+    {
+      "name": "my_app prod",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "toolArgs": [
+        "--flavor",
+        "prod",
+        "--dart-define-from-file=.env"
+      ]
+    }
+  ]
+}
+=== AGENTS.md (role:app_entry) ===
+# AGENTS.md
+
+This guide tells coding agents what the code of this Flutter app does not show. Setup that needs a person or an account is in [README.md](README.md). When you change what a section describes, change the section too.
+
+## App entry
+
+The app is plain Flutter code that nothing regenerates. Change it by hand, unless a section below says what writes a file.
+
+- `main()` in `lib/main.dart` initializes the binding, awaits `bootstrap()` and calls `runApp()`, in this order. When `bootstrap()` throws, `main()` calls `showFailedStart()` of `lib/core/app/failed_start.dart` and returns: the app shows `FailedStartApp`, with the error in a debug build, and the error reaches `FlutterError.onError`. Keep the `try` around `await bootstrap()` in `main()`. Start-up code goes into `bootstrap()`. Do not catch an error there just to let the app start: fix what the error names, such as a step of the setup that has not run.
+- `bootstrap()` in `lib/bootstrap.dart` runs before the first frame, in four phases: what must come before anything else, then the platform services, then the services of the app, then what needs them. Put a new statement into its phase, and import neither `package:flutter/material.dart` nor `package:flutter/cupertino.dart` there.
+- The root of the app is a `MaterialApp` of Flutter's own Material library, `package:flutter/material.dart`, and the screens are written for it. Flutter 3.50 deprecates that library, `package:flutter/cupertino.dart` and their localizations, `GlobalMaterialLocalizations` and `GlobalCupertinoLocalizations`, for `package:material_ui` and `package:cupertino_ui`, while the app also allows older Flutter. So each import of the two libraries, and each name of the two localizations, has `// ignore: deprecated_member_use` on the line above it: `flutter analyze` finds no issue on any Flutter that the app allows, and `dart fix` leaves the code as it is. Do the same in new code. Move no file to `package:material_ui` or `package:cupertino_ui`, also not through `dart fix`: their widgets find neither the theme nor the localizations of this root.
+- Put code that features share into `lib/core/<concern>/`, one directory for each concern. Put a feature, with its screens and their state, into `lib/features/<feature>/`.
+- The root of the app asks the system for the icons of the status bar that suit the theme, around every screen, with `StatusBarIcons` of `lib/core/app/status_bar_icons.dart`: dark icons on a light theme, light ones on a dark theme. A screen without an app bar needs no `AnnotatedRegion` for them. Add one only to a screen whose top has another brightness than the theme, such as a picture behind the status bar.
+- The app has the flavors `dev`, `staging` and `prod`. A `flutter` command without `--flavor` builds `dev`, in release mode too, so a build for a store takes `--flavor prod`. Code reads the flavor from `appFlavor` of `package:flutter/services.dart`. The app has one entry: add no `main_<flavor>.dart`. A new, renamed or removed flavor changes the native projects and each file that a section of this guide names for a new or renamed flavor, and `default-flavor` in `pubspec.yaml` names a flavor that stays.
+
+- The section "Finish the setup" of the README lists the steps of the setup that no command can do, such as a step in the web console of a service that the app uses. Only the developer of the app does them: when a task depends on one of them, point the developer to that section, and do not try to do the step yourself.
+
+After a change, run:
+
+```bash
+dart format lib test
+flutter analyze
+flutter test
+```
+
+Format only `lib/` and `test/`: `dart format .` also formats what Flutter writes into `build/`. The app as generated is formatted, `flutter analyze` finds no issue in it and `flutter test` passes.
+
+- `App` in `lib/app.dart` is the root widget of the app and creates its one `MaterialApp`. Every screen is below it, so create no other `MaterialApp` in `lib/`. The only other one is in `FailedStartApp`, which `main()` runs in its place when the start-up fails.
+- The `theme`, `darkTheme`, `themeMode`, `locale` and localizations of the app go into the arguments of that `MaterialApp`.
+- Tests mirror `lib/`: the test of `lib/<path>.dart` is `test/<path>_test.dart`.
+- The app has only an Android and an iOS project, in `android/` and `ios/`.
+- The entitlements of the iOS app, such as Push Notifications or Sign in with Apple, are in `ios/Runner/Runner.entitlements`. Every build configuration of the Runner target signs with this file, even while it is empty. The Signing & Capabilities tab of Xcode edits the same file.
+- A build for a store of `prod`, an app bundle or an archive that Xcode signs, first runs the checks that modules add to the block at the end of `android/app/build.gradle.kts` and to `ios/Runner/store_checks.sh`, which the first build phase of the Runner target runs. A check stops the build while the app is not ready to ship and says what to change: change that, and keep the check.
+- In the native projects, each flavor is in `productFlavors` of `android/app/build.gradle.kts`, and on iOS in `ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme` and in the build configurations `Debug-<flavor>`, `Profile-<flavor>` and `Release-<flavor>` of `ios/Runner.xcodeproj/project.pbxproj`. Change both places together. A new setting of the Runner target goes into each of its twelve build configurations.
+
+## Localization
+
+- Show the user no text but the name of the app from a string literal. Read each text as `context.l10n.<name>`, with `lib/core/l10n/l10n.dart` imported, where `context` is a `BuildContext` below the root of the app. Such an expression is no constant, so the widget around it cannot be `const`.
+- `lib/core/l10n/app_locale.dart` has `appLocales`, the languages of the app, and `appLocale`, the one that the user chose. Change the language only with `appLocale.choose(locale)`, which also saves the choice in the preferences, and write nothing under the key `localization.locale` yourself. The root `MaterialApp` gets its `locale` and its `supportedLocales` from that file: leave both as they are.
+- Every delegate among the `localizationsDelegates` of the root has to support each language of `appLocales`. A new language, one in which Flutter has the texts of its own widgets, goes into `appLocales`, into `CFBundleLocalizations` in the Info.plist of the iOS app, and into the texts of the app, those of the Info.plist too, in `ios/Runner/InfoPlist.xcstrings`.
+
+With `gen-l10n` of Flutter:
+
+- The texts of the app are in the ARB files of `lib/l10n`. `lib/l10n/app_en.arb` has every text in English, and `lib/l10n/app_<code>.arb` the translations into another language. A text that such a file lacks reads in English there.
+- To add a text, add it to `lib/l10n/app_en.arb` under a name in lowerCamelCase, and its translations under the same name to the other files.
+- After every change of the ARB files, a new file included, run `flutter gen-l10n`, which generates `context.l10n.<name>`. Do not edit `lib/l10n/app_localizations*.dart`: `gen-l10n` writes those files from the ARB files, as `l10n.yaml` says.
+- Write an apostrophe in a text once: `l10n.yaml` turns the escapes of `gen-l10n` off (`use-escaping: false`).
+
+## Values in .env
+
+- Read a value of `.env` only through a static getter of `AppEnv` in `lib/core/env/app_env.dart`. The getter is the key in lowerCamelCase: `AppEnv.myServiceKey` for the key `MY_SERVICE_KEY`. It returns a `String?` that is `null` while the value is empty or missing, so handle `null`. Never read `.env` or `.env.example` from code.
+- Every value ends up in the app, where anyone can read it. Never put a secret into `.env`, such as the secret key of a server, a password or a private key.
+- `.env` stays out of git. A new key goes into both `.env.example` and `.env`, in UPPER_SNAKE_CASE with a comment line above it, and `AppEnv` gets a getter for it.
+- A release build of an app with keys stops with an error unless its command gives the app the values of `.env`; the note of the provider names the arguments. Never remove or work around the check in `lib/core/env/env_check.dart`, which `bootstrap()` calls in its first phase: give the build the arguments. `AppEnv.supplied` tells whether a build has the values.
+- `.vscode/launch.json` and `.run/<flavor>.run.xml` are the run configurations of VS Code and Android Studio, one for each flavor. Each passes the flavor and the arguments that the values need. In VS Code, F5 starts the selected configuration, while the links above `main()` and above a test and the Testing view always use `dev`, whose configuration alone has `templateFor`. In Android Studio, a test gets none of these arguments.
+- A new or renamed flavor needs a configuration of its own in `.vscode/launch.json` and in `.run/<flavor>.run.xml`, with its name after `--flavor`.
+
+With `--dart-define-from-file`:
+
+- Every command of the `flutter` tool that builds, runs or tests the app takes `--dart-define-from-file=.env`, such as `flutter run --dart-define-from-file=.env`, `flutter test` and `flutter build`. Without it, every getter of `AppEnv` is `null`, and a release build stops with an error.
+- A command reads `.env` only when it starts. After a change of `.env`, stop `flutter run` and start it again: hot reload and hot restart keep the values that the app was built with.
+- The getter of a new key in `lib/core/env/app_env.dart` reads `const String.fromEnvironment('MY_SERVICE_KEY')`, with the key in place of `MY_SERVICE_KEY`, and returns `null` for an empty value, as the other getters do.
+- `AppEnv.supplied` is `true` once `--dart-define-from-file=.env` declared one of the keys that it names, so a new key needs no change there. An app without keys has `true` there: with its first key, make it `bool.hasEnvironment('MY_SERVICE_KEY')` with that key.
+
+## Ads
+
+- `appAds` in `lib/core/ads/app_ads.dart` shows ads only once the consent framework of the provider allows them (`appAds.canRequestAds`), and none while `appAds.adFree` holds; `appAds.showsAds` tells whether it shows them. It asks for consent itself, once a launch, after the first frame and outside the flows of the guards of the routes.
+- The banner is `AppBannerAd` of `lib/core/ads/app_banner_ad.dart`. In an app with a main navigation, the layout shows it on every destination, in `AppShellStrip`. Elsewhere, put `const AppBannerAd()` at the bottom of a screen where a banner belongs, never on a screen without content of the app, such as a sign-in.
+- `await appAds.showInterstitialIfDue()` at a natural break, such as between two levels of a game, shows an interstitial ad when `AdsPolicy` says that one is due. Never call it when the app starts or the user leaves it.
+- While `appAds.privacyOptionsRequired` holds, the app offers a control that calls `appAds.showPrivacyOptions()`.
+- A new provider implements `AdsService` of `lib/core/ads/ads_service.dart`, and only the files of that implementation import it. The code of the app calls neither `initAds()`, `createAdsService()` nor `appAds.start()`.
+
+With `google_mobile_ads`:
+
+- `AdMobAdsService` in `lib/core/ads/admob_ads_service.dart` implements `AdsService` of `lib/core/ads/ads_service.dart` on google_mobile_ads, with the consent of Google's User Messaging Platform (`ConsentInformation`, `ConsentForm`). In `lib/`, only that file imports the package: other code shows ads through `appAds` and `AppBannerAd`.
+- It calls `MobileAds.instance.initialize()` only once `ConsentInformation.instance.canRequestAds()` holds, and requests no ad before. Keep that order: Google asks for it.
+- Only a release build of the flavor `prod` takes the ad units of `.env` (`_liveAds`), and every other build takes Google's test units. Keep it so: clicks on the ads of the app from a build of a tester count as invalid traffic.
+- `com.google.android.gms.ads.APPLICATION_ID` in `android/app/src/main/AndroidManifest.xml` and `GADApplicationIdentifier` in `ios/Runner/Info.plist` hold Google's sample App IDs until the developer puts in those of the app. Never take them out: the SDK stops an app without an App ID at its start. A build of `prod` for a store stops while a sample App ID is there.
+- The banner is the large anchored adaptive banner: `_bannerSize` in `lib/core/ads/admob_ads_service.dart` picks the size.
+- Keep the keep rule of `android/app/proguard-rules.pro`: without it, a release build of Android stops at its start.
+- The package has no platform side for tests. A test that runs `bootstrap()` answers the method channels `plugins.flutter.io/google_mobile_ads` and `plugins.flutter.io/google_mobile_ads/ump` itself, with `setMockMethodCallHandler` of `TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger`.
+
+## Preferences
+
+- `AppPreferences` in `lib/core/preferences/app_preferences.dart` remembers the settings of the app between its launches, such as the theme mode. It is not encrypted: never save a token, a password, an API key or an encryption key in it.
+- To remember a setting, write a function that takes the `AppPreferences` and add it to `_restorers` in that file. In it, read the setting, put it into the state that the widgets listen to, and keep the preferences in that state for its writes. The function awaits nothing, and keeps the current value when nothing is saved.
+- Name a key `<owner id>.<setting>`, such as `theme.mode`, where the owner is the feature or the concern whose code keeps the setting.
+- In the code of the app, do not call `createAppPreferences()` or `initPreferences()`. `bootstrap()` opens the preferences, and code gets them as the argument of its function in `_restorers`, or, with a DI container in the app, from the container. Widgets use the state and do not touch the preferences. A test may call both: `initPreferences()` opens the preferences again, as the next launch of the app does, and `createAppPreferences()` returns them.
+
+With `shared_preferences`:
+
+- In `lib/`, only `lib/core/preferences/shared_app_preferences.dart` imports the package. Other code uses `AppPreferences`.
+- A number is read only as the type that it was saved as: `getDouble()` returns `null` for a key with an `int`, and `getInt()` for a key with a `double`.
+- In a test that runs `bootstrap()`, first set `SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty()`. Without it, opening the preferences throws. Both names are from the package `shared_preferences_platform_interface`: add it as a dev dependency.
+- `pubspec.yaml` keeps `shared_preferences_android` at 2.5.2 or later. With 2.5.0 and 2.5.1, a release build fails to open the preferences on Android, because R8 renames Kotlin classes that the package looks up by name. Before you change the constraint, check that a release build of the app starts on Android.
+=== CLAUDE.md (role:app_entry) ===
+@AGENTS.md
+=== README.md (flutter_core) ===
+# my_app
+
+A new Flutter project.
+
+Generated with [Say My Frame](https://doc.saymyframe.com).
+
+## Finish the setup
+
+Once any commands of the sections below have run, the setup still needs these steps, which no command can do. [The guide](https://doc.saymyframe.com/setup?steps=ads.store_declarations,ads.app_ads_txt,admob.app_ids,admob.ad_units,admob.privacy_messages) shows each one click by click:
+
+1. Declare the ads of the app in Play Console and App Store Connect
+2. Publish app-ads.txt on the website of the app
+3. Put the App IDs of your AdMob apps into AndroidManifest.xml and Info.plist
+4. Copy the IDs of your AdMob ad units into .env
+5. Publish the GDPR and IDFA messages in AdMob Privacy & messaging
+
+Repeat a step for each flavor that needs it: a service knows each id as an app of its own.
+
+## Flavors
+
+The app has three flavors, which install next to each other on a device, each under an id of its own:
+
+| Flavor | Android application id | iOS bundle id |
+| --- | --- | --- |
+| `dev` | `com.example.my_app.dev` | `com.example.my-app.dev` |
+| `staging` | `com.example.my_app.staging` | `com.example.my-app.staging` |
+| `prod` | `com.example.my_app` | `com.example.my-app` |
+
+A `flutter` command without `--flavor` builds `dev`, because `default-flavor` in `pubspec.yaml` says so. That holds in release mode too: `flutter build appbundle` and `flutter build ipa` build a release of `dev`, under its id. For a store, name the flavor:
+
+```bash
+flutter run --flavor staging
+flutter build appbundle --flavor prod
+flutter build ipa --flavor prod
+```
+
+Code reads the flavor from `appFlavor` of `package:flutter/services.dart`. A service that knows your app by its id, such as a store or a push provider, knows each flavor as an app of its own, so you repeat a step of its setup for each flavor that needs it.
+
+A new, renamed or removed flavor changes the native projects, and `default-flavor` names a flavor that stays. The section of a module that keeps something for each flavor, such as its options or a list of the flavors, tells what a new or renamed flavor changes there.
+
+## Flavors in the native projects
+
+In the native projects, each flavor is in two places, so change both when you rename, add or remove one:
+
+- Android: `productFlavors` in `android/app/build.gradle.kts`, with its id suffix and its name on the device.
+- iOS: `ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme`, and the build configurations `Debug-<flavor>`, `Profile-<flavor>` and `Release-<flavor>` in each configuration list of `ios/Runner.xcodeproj/project.pbxproj`. The name of a flavor has no hyphen, since Flutter splits the name of a configuration on it.
+
+A build for a store of `prod` first runs the checks that modules add, which stop it while the app is not ready to ship, and so names `prod` in two more places: `bundleProdRelease`, the app bundle for Google Play, at the end of `android/app/build.gradle.kts`, and `Release-prod`, the configuration of an archive for the App Store, in `ios/Runner/store_checks.sh`. A release APK and an archive that Xcode does not sign run no check.
+
+In Xcode, select the scheme of a flavor, not `Runner`. The scheme of a flavor builds that flavor, with its id, its name and its `appFlavor`. `Runner` builds the id and the name of `prod`, and takes `appFlavor` from `ios/Flutter/Generated.xcconfig`, which has one only after a `flutter` command that builds or runs the iOS app with a flavor. `flutter build ios --config-only --flavor <flavor>` gives that file a flavor.
+
+On Android, a release build is signed with the debug key until `android/app/build.gradle.kts` has a signing config of yours, and a store refuses such a build. [Sign the app](https://docs.flutter.dev/deployment/android#sign-the-app) tells how.
+
+## When the start-up fails
+
+`bootstrap()` in `lib/bootstrap.dart` runs before the first frame. When it throws, `main()` shows `FailedStartApp` of `lib/core/app/failed_start.dart` in place of the splash screen, which would otherwise stay. A debug build shows the error and its stack trace there and prints them to the console. Any other build only says that the app could not start.
+
+The error also reaches `FlutterError.onError`, so crash reporting that the start-up set up before the error reports it. An error before that reaches no crash reporter, so reproduce it in a debug build. The error usually says what to do, such as a command to run.
+
+The texts of the screen are in English, since the texts of the app need the start-up that failed. Change them in that file.
+
+## Run, test and build with .env
+
+`AppEnv` in `lib/core/env/app_env.dart` reads each value of `.env` with `String.fromEnvironment`. The `flutter` tool reads `.env` when a command that builds, runs or tests the app starts, given `--dart-define-from-file=.env`, and compiles each value into the app. Without the argument, a debug or profile build has every getter of `AppEnv` `null` and says so, and a release build stops with an error that names the argument, so give it to each such command:
+
+```bash
+flutter run --dart-define-from-file=.env
+flutter test --dart-define-from-file=.env
+flutter build apk --flavor prod --dart-define-from-file=.env
+flutter build appbundle --flavor prod --dart-define-from-file=.env
+flutter build ipa --flavor prod --dart-define-from-file=.env
+```
+
+A build without `--flavor` is a release of `dev`, under its id, so a build for a store names its flavor. The section "Flavors" tells more.
+
+Xcode takes the values from `ios/Flutter/Generated.xcconfig`. Only a `flutter` command that builds or runs the iOS app writes them there, and in a fresh app the file has no values. So before Product > Archive, run `flutter build ios --config-only --flavor prod --dart-define-from-file=.env`, or archive with `flutter build ipa` as above.
+
+A command reads the values only when it starts: after you change `.env`, stop `flutter run` and start it again. Hot reload and hot restart keep the values that the app was built with.
+
+`AppEnv.supplied` is `true` once the command declared one of the keys that it names, so a key of your own needs no change there. An app without keys has `true` there, since nothing can tell. With the first key of your own, make it `bool.hasEnvironment('MY_SERVICE_KEY')` with that key, so that a release build without the argument stops.
+
+To read a key of your own, give `AppEnv` a getter for it, as for the other keys:
+
+```dart
+static String? get myServiceKey {
+  const value = String.fromEnvironment('MY_SERVICE_KEY');
+  return value.isEmpty ? null : value;
+}
+```
+
+The section "Values in .env" tells what goes into `.env`, lists the keys of the app and names the run configurations that pass the argument.
+
+## Texts
+
+The texts of the app are in the ARB files of `lib/l10n`, one for each language. `lib/l10n/app_en.arb` has every text in English, and the file of another language, such as `app_uk.arb`, has the translations into it. [gen-l10n](https://docs.flutter.dev/ui/internationalization) of Flutter generates the `AppLocalizations` class from these files, as `l10n.yaml` says, and writes it into `app_localizations.dart` and a file for each language in the same directory. Run `flutter gen-l10n` after every change of the ARB files. In a fresh clone of the app, `flutter pub get` generates those files, so you can commit them or leave them out of the repository. Code reads a text as `context.l10n.<name>` with `lib/core/l10n/l10n.dart` imported, where `context` is a `BuildContext` below the root of the app.
+
+To add a text, add it to `lib/l10n/app_en.arb` under a name of its own, and its translations under the same name to the files of the other languages. Then run `flutter gen-l10n`. A text without a translation into a language reads in English there.
+
+The texts of a new language, such as German, go into a file of their own:
+
+1. Add `lib/l10n/app_de.arb` with `"@@locale": "de"` and the translations.
+2. Run `flutter gen-l10n`.
+
+The section "Languages" tells where else the new language goes.
+
+## Values in .env
+
+`.env` at the root of the app holds the values you fill in after generating the app, such as the public key of a service. Code reads each value as a static getter of `AppEnv` in `lib/core/env/app_env.dart`. The getter is `null` while the value is empty or missing, so the app builds and starts before you fill anything in.
+
+A release build needs `.env`: `flutter build` of a release, and an archive in Xcode, stop with an error unless the command has `--dart-define-from-file=.env` and `.env` has a line of a key of the app, also with an empty value. So a build for a store never goes out by mistake from a command that did not give it `.env`. A debug or profile build without it starts with every getter `null` and says so in the console. `lib/core/env/env_check.dart` holds the check, which `bootstrap()` calls in its first phase, and `AppEnv.supplied` tells whether a build has the values.
+
+`.gitignore` lists `.env`, so it stays out of git. `.env.example` is in git and has the same keys without values: after a clone, run `cp .env.example .env` and fill in `.env`. Every value ends up in the app, where anyone can read it, so never put a secret there, such as the secret key of a server, a password or a private key.
+
+`.env` is not tied to a flavor: a build of any flavor takes what `.env` has when its command runs. Keep one file and change its values by hand, or have CI write the file for its job.
+
+The keys of the app:
+
+- `ADMOB_ANDROID_BANNER`, read as `AppEnv.admobAndroidBanner`, from the module `admob`: The ID of the banner ad unit of the Android app in AdMob
+- `ADMOB_IOS_BANNER`, read as `AppEnv.admobIosBanner`, from the module `admob`: The ID of the banner ad unit of the iOS app in AdMob
+- `ADMOB_ANDROID_INTERSTITIAL`, read as `AppEnv.admobAndroidInterstitial`, from the module `admob`: The ID of the interstitial ad unit of the Android app in AdMob
+- `ADMOB_IOS_INTERSTITIAL`, read as `AppEnv.admobIosInterstitial`, from the module `admob`: The ID of the interstitial ad unit of the iOS app in AdMob
+- `ADMOB_CONSENT_TEST_DEVICE`, read as `AppEnv.admobConsentTestDevice`, from the module `admob`: Debug builds only: the ID of a test device of UMP, which shows the consent form of the EEA
+
+To add a key of your own, put it into `.env.example` and `.env` and give `AppEnv` a getter for it. The section of the module that provides the values tells how they get into the app.
+
+Each flavor has a run configuration, which passes the flavor and the arguments that the values need:
+
+- In VS Code, they are in `.vscode/launch.json`. Run and Debug (F5) starts the one that you select in the Run and Debug view. The Run and Debug links above `main()` and above a test, and the Testing view, always use the configuration of `dev`, the only one that is a template of those launches (`templateFor`).
+- In Android Studio, each is a file of its own, `.run/<flavor>.run.xml`. A test that you run there gets none of these arguments.
+
+A new or renamed flavor needs its configuration in both: an entry of `configurations` in `.vscode/launch.json`, and a file `.run/<flavor>.run.xml`, each with its name after `--flavor`.
+
+## AdMob
+
+The app shows ads with [Google AdMob](https://admob.google.com) and [google_mobile_ads](https://pub.dev/packages/google_mobile_ads): `lib/core/ads/admob_ads_service.dart` implements the ads of the app on it (see the section Ads). The consent of the user goes through the User Messaging Platform (UMP) of Google.
+
+The App IDs of the app in AdMob are in `android/app/src/main/AndroidManifest.xml` (`com.google.android.gms.ads.APPLICATION_ID`, for every flavor) and in `ios/Runner/Info.plist` (`GADApplicationIdentifier`). The app has Google's sample App IDs there, with which it shows test ads: without an App ID, the Google Mobile Ads SDK stops the app at its start. Put the App IDs of your Android app and of your iOS app in AdMob there. While a sample App ID is there, an app bundle of the flavor `prod` for Google Play, and an archive of `prod` that Xcode signs, stop with an error that says so. A release APK of `prod` still builds, with test ads, so an APK that you send to another store than Google Play is not stopped: check its App ID yourself.
+
+The IDs of the ad units of the app go into `.env`: `ADMOB_ANDROID_BANNER` and `ADMOB_IOS_BANNER` for the banner, and `ADMOB_ANDROID_INTERSTITIAL` and `ADMOB_IOS_INTERSTITIAL` for the interstitial ad. Only a release build of `prod` takes them. Every other build, a debug or profile build and a release build of another flavor, shows Google's test ads, since such a build goes to testers, whose clicks on the ads of the app would count as invalid traffic and may limit the ads of your account. A release build of `prod` whose ad unit has no value shows no ad, and prints which key to fill in. The ad unit IDs are no secret: anyone can read them in the app.
+
+The banner is the large anchored adaptive banner of Google, as wide as its room, as high as Google decides for that width: about 128 dp on a phone. For another size, change the line of `_bannerSize` in `lib/core/ads/admob_ads_service.dart`, such as to `AdSize.banner`, the standard banner of 320 by 50.
+
+UMP shows the consent form in the European Economic Area, the United Kingdom and Switzerland, once you published the European regulations message (GDPR) of the app in AdMob, under Privacy & messaging ([Create a European regulations message](https://support.google.com/admob/answer/10113207)). With Google's sample App ID, the form is that of Google's test publisher. To see the form of the European Economic Area in a debug build:
+
+1. On an Android emulator or device, run the app once and find in its log the line `Use new ConsentDebugSettings.Builder().addTestDeviceHashedId("...")`. Put the ID between the quotes into `ADMOB_CONSENT_TEST_DEVICE` in `.env`.
+2. On an iOS simulator, which is a test device of UMP itself, put any value into `ADMOB_CONSENT_TEST_DEVICE`.
+
+Only a debug build reads `ADMOB_CONSENT_TEST_DEVICE`. Once the user answered the form, the next start finds the answer: to see the form again, uninstall the app.
+
+On iOS, the consent form of UMP asks the question of App Tracking Transparency itself, once you published the IDFA explainer message of the app in AdMob, under Privacy & messaging ([About IDFA explainer messages](https://support.google.com/admob/answer/10115027)). iOS shows the purpose of `NSUserTrackingUsageDescription` of `ios/Runner/Info.plist` in that question, in each language of the app (see `ios/Runner/InfoPlist.xcstrings`). App Review looks for that question in an app with the key: publish the IDFA explainer message, or take the key out.
+
+The consent of UMP covers the ads of Google. It does not turn analytics or crash reporting off: in an app with analytics that needs the consent of the user, turn the collection of analytics on and off yourself, as the section of the analytics tells. The SDK delays its app measurement until it is initialized (`com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT` in the manifest and `GADDelayAppMeasurementInit` in `Info.plist`), and the app initializes it only once UMP allows ads.
+
+Publish `app-ads.txt` on the website of the app with the line `google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0`, where the number is the ID of your publisher in AdMob.
+
+`SKAdNetworkItems` in `ios/Runner/Info.plist` has the SKAdNetwork identifiers of Google and of the third-party buyers of its ads ([the list of Google](https://developers.google.com/admob/ios/3p-skadnetworks)), with which iOS lets them count the installs that their ads bring. Add a new identifier there.
+
+The Android app has a keep rule of R8 in `android/app/proguard-rules.pro`. Without it, a release build stops at its start: google_mobile_ads brings WorkManager, which creates its database by reflection, which R8 removes ([googleads-mobile-flutter#1532](https://github.com/googleads/googleads-mobile-flutter/issues/1532)). The app has no mediation of other ad networks.
+
+## Ads
+
+The app shows ads through `appAds` in `lib/core/ads/app_ads.dart`, once the consent framework of the provider of the ads allows them: before it does, the app requests no ad and does not initialize the SDK of the provider. At each start the app reads what the framework kept and asks it again, without holding the first frame. When the framework requires consent, as in the European Economic Area, the United Kingdom and Switzerland, the consent form shows once a launch, after the first frame. `appAds.canRequestAds` tells whether the framework allows ads, which tells nothing of what the user chose, and `appAds.showsAds` whether the app shows them.
+
+The banner is `AppBannerAd` of `lib/core/ads/app_banner_ad.dart`. In an app with a main navigation, the layout shows it on every destination, between the screen and the bar, in `AppShellStrip`. Elsewhere, put `const AppBannerAd()` at the bottom of a screen where a banner belongs, never on a screen without content of the app, such as a sign-in. While a banner loads, it keeps the room of the banner, so that the screen does not move under the finger of the user when the banner comes, and without an ad it takes no room.
+
+Interstitial ads show only where the code of the app calls `appAds.showInterstitialIfDue()`. Call it at a natural break, such as between two levels of a game:
+
+```dart
+await saveLevel(level);
+await appAds.showInterstitialIfDue();
+```
+
+An interstitial ad is due as `AdsPolicy` in that file says: not in the first minute after a launch (`AdsPolicy.quietAfterStart`), not within three minutes of the last one (`AdsPolicy.between`), and at one call of two at most (`AdsPolicy.callsPerInterstitial`). Change the numbers there. Never call it when the app starts or when the user leaves it.
+
+While `appAds.privacyOptionsRequired` holds, the app must let the user change what the consent form asked, through `appAds.showPrivacyOptions()`: this app has no settings screen, so show a control of your own, such as a button on a screen of the account, that calls `appAds.showPrivacyOptions()` while `appAds.privacyOptionsRequired` holds.
+
+Nothing in this app makes a user ad-free, so every user sees ads.
+
+Which builds show test ads, and where the IDs of the ads of the app go, the section of the provider of the ads tells.
+
+## Languages
+
+The app is in the languages of `appLocales` in `lib/core/l10n/app_locale.dart`. It shows its texts in the language that the device prefers among them, and in the first of the list when the device asks for none of them. `appLocale.choose()` puts the app into another of its languages, whatever the device prefers, and the app remembers that choice between its launches. `appLocale.choose(null)` follows the device again.
+
+To add a language in which Flutter has the texts of its own widgets, such as German, add the texts of the app in German, and then:
+
+1. Add `Locale('de')` to `appLocales`, one locale for each language, since the app tells its languages apart by their codes.
+2. Add `de` to `CFBundleLocalizations` in `ios/Runner/Info.plist`, which tells iOS the languages of the app.
+3. Add the texts of `ios/Runner/Info.plist` that iOS shows, such as the purpose of a permission, in German to `ios/Runner/InfoPlist.xcstrings`, a String Catalog. Without them, iOS shows the English text of `ios/Runner/Info.plist`.
+
+A build in the Xcode IDE may add to `ios/Runner/InfoPlist.xcstrings` the keys of `ios/Runner/Info.plist` that it finds. They are edits of yours: keep them or remove them, since nothing writes the file again.
+=== android/app/build.gradle.kts (flutter_core) ===
+plugins {
+    id("com.android.application")
+    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    id("dev.flutter.flutter-gradle-plugin")
+}
+
+android {
+    namespace = "com.example.my_app"
+    compileSdk = flutter.compileSdkVersion
+    ndkVersion = flutter.ndkVersion
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        applicationId = "com.example.my_app"
+        // You can update the following values to match your application needs.
+        // For more information, see: https://flutter.dev/to/review-gradle-config.
+        minSdk = flutter.minSdkVersion
+        targetSdk = flutter.targetSdkVersion
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
+    }
+
+    flavorDimensions += "default"
+    productFlavors {
+        create("dev") {
+            dimension = "default"
+            applicationIdSuffix = ".dev"
+            manifestPlaceholders["appName"] = "My App Dev"
+        }
+        create("staging") {
+            dimension = "default"
+            applicationIdSuffix = ".staging"
+            manifestPlaceholders["appName"] = "My App Staging"
+        }
+        create("prod") {
+            dimension = "default"
+            manifestPlaceholders["appName"] = "My App"
+        }
+    }
+
+    buildTypes {
+        release {
+            // TODO: Add your own signing config for the release build.
+            // Signing with the debug keys for now, so `flutter run --release` works.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
+flutter {
+    source = "../.."
+}
+
+dependencies {
+}
+
+// Checks of a build for Google Play, the app bundle of the flavor prod: each
+// stops the build while the app is not ready to ship, before anything
+// compiles, and says what to change. They run on no other build, such as a
+// release APK.
+if (gradle.startParameter.taskNames.any { it.substringAfterLast(':') == "bundleProdRelease" }) {
+    // AdMob: Google's sample App ID is still in the manifest of the app.
+    if (file("src/main/AndroidManifest.xml").readText().contains("ca-app-pub-3940256099942544~")) {
+        throw GradleException("The AdMob App ID in android/app/src/main/AndroidManifest.xml is Google's sample, which shows no ads of yours. Put the App ID of your Android app in AdMob there: see the section AdMob of README.md.")
+    }
+}
+=== android/app/proguard-rules.pro (role:app_entry) ===
+# Rules for R8, which shrinks a release build of the Android app.
+# The Flutter Gradle plugin adds this file to that build.
+
+# google_mobile_ads: WorkManager creates its database by reflection; googleads/googleads-mobile-flutter#1532
+-keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }
+=== android/app/src/main/AndroidManifest.xml (flutter_core) ===
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:label="${appName}"
+        android:name="${applicationName}"
+        android:icon="@mipmap/ic_launcher">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+            <!-- Specifies an Android theme to apply to this Activity as soon as
+                 the Android process has started. This theme is visible to the user
+                 while the Flutter UI initializes. After that, this theme continues
+                 to determine the Window background behind the Flutter UI. -->
+            <meta-data
+              android:name="io.flutter.embedding.android.NormalTheme"
+              android:resource="@style/NormalTheme"
+              />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <!-- Don't delete the meta-data below.
+             This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
+        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-3940256099942544~3347511713"/>
+        <meta-data android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT" android:value="true"/>
+    </application>
+    <!-- Required to query activities that can process text, see:
+         https://developer.android.com/training/package-visibility and
+         https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT.
+
+         In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT"/>
+            <data android:mimeType="text/plain"/>
+        </intent>
+    </queries>
+</manifest>
+=== android/settings.gradle.kts (flutter_core) ===
+pluginManagement {
+    val flutterSdkPath =
+        run {
+            val properties = java.util.Properties()
+            file("local.properties").inputStream().use { properties.load(it) }
+            val flutterSdkPath = properties.getProperty("flutter.sdk")
+            require(flutterSdkPath != null) { "flutter.sdk not set in local.properties" }
+            flutterSdkPath
+        }
+
+    includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
+
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+plugins {
+    id("dev.flutter.flutter-plugin-loader") version "1.0.0"
+    id("com.android.application") version "9.3.1" apply false
+    id("org.jetbrains.kotlin.android") version "2.4.20" apply false
+}
+
+include(":app")
+=== ios/Runner.xcodeproj/project.pbxproj (flutter_core) ===
+IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+=== ios/Runner/AppDelegate.swift (flutter_core) ===
+import Flutter
+import UIKit
+
+@main
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  override func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+  ) -> Bool {
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+  }
+}
+=== ios/Runner/Info.plist (flutter_core) ===
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>$(APP_DISPLAY_NAME)</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>MyApp</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(FLUTTER_BUILD_NAME)</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleVersion</key>
+	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneClassName</key>
+					<string>UIWindowScene</string>
+					<key>UISceneConfigurationName</key>
+					<string>flutter</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+					<key>UISceneStoryboardFile</key>
+					<string>Main</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UIMainStoryboardFile</key>
+	<string>Main</string>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>GADApplicationIdentifier</key>
+	<string>ca-app-pub-3940256099942544~1458002511</string>
+	<key>GADDelayAppMeasurementInit</key>
+	<true/>
+	<key>SKAdNetworkItems</key>
+	<array>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>cstr6suwn9.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>4fzdc2evr5.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>2fnua5tdw4.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>ydx93a7ass.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>p78axxw29g.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>v72qych5uu.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>ludvb6z3bs.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>cp8zw746q7.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>3sh42y64q3.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>c6k4g5qg8m.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>s39g8k73mm.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>wg4vff78zm.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>3qy4746246.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>f38h382jlk.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>hs6bdukanm.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>mlmmfzh3r3.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>v4nxqhlyqp.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>wzmmz9fp6w.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>su67r6k2v3.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>yclnxrl5pm.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>t38b2kh725.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>7ug5zh24hu.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>gta9lk7p23.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>vutu7akeur.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>y5ghdn5j9k.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>v9wttpbfk9.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>n38lu8286q.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>47vhws6wlr.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>kbd757ywx3.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>9t245vhmpl.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>a2p9lx4jpn.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>22mmun2rn5.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>44jx6755aq.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>k674qkevps.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>4468km3ulz.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>2u9pt9hc89.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>8s468mfl3y.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>klf5c3l5u5.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>ppxm28t8ap.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>kbmxgpxpgc.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>uw77j35x4d.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>578prtvx9j.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>4dzt52r2t5.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>tl55sbb4fm.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>c3frkrj4fj.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>e5fvkxwrpn.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>8c4e2ghe7u.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>3rd42ekr43.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>97r2b46745.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>3qcr597p9d.skadnetwork</string>
+		</dict>
+	</array>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>This lets the app show you ads that suit you better.</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>uk</string>
+	</array>
+</dict>
+</plist>
+=== ios/Runner/InfoPlist.xcstrings (role:app_entry) ===
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSUserTrackingUsageDescription" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Так застосунок зможе показувати вам рекламу, яка краще вам підходить."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
+=== ios/Runner/Runner.entitlements (flutter_core) ===
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+</dict>
+</plist>
+=== ios/Runner/store_checks.sh (flutter_core) ===
+# Checks of a build for the App Store, an archive of the flavor prod that
+# Xcode signs: each stops the build while the app is not ready to ship, with a
+# line "error: <what to change>". They run on no other build, such as one for
+# the simulator or flutter build ipa --no-codesign. The first build phase of
+# the Runner target, "Check a build for the App Store", runs this file.
+if [ "$CONFIGURATION" = "Release-prod" ] && [ "$ACTION" = install ] && [ "$CODE_SIGNING_ALLOWED" != NO ]; then
+  :
+  # AdMob: Google's sample App ID is still in Info.plist.
+  case "$(/usr/libexec/PlistBuddy -c 'Print :GADApplicationIdentifier' "$SRCROOT/Runner/Info.plist" 2>/dev/null)" in
+    ca-app-pub-3940256099942544~*)
+      echo "error: The AdMob App ID in ios/Runner/Info.plist is Google's sample, which shows no ads of yours. Put the App ID of your iOS app in AdMob there: see the section AdMob of README.md."
+      exit 1
+      ;;
+  esac
+fi
+=== l10n.yaml (gen_l10n) ===
+arb-dir: lib/l10n
+template-arb-file: app_en.arb
+output-localization-file: app_localizations.dart
+nullable-getter: false
+use-escaping: false
+# The code that gen-l10n of Flutter 3.50 writes still uses the localizations
+# of Material and Cupertino of flutter_localizations, which Flutter 3.50
+# deprecates for those of material_ui and cupertino_ui. The header keeps
+# flutter analyze from reporting them in the files that gen-l10n writes.
+header: '// ignore_for_file: deprecated_member_use'
+=== lib/app.dart (flutter_core) ===
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart'
+    as flutter_localizations;
+import 'package:my_app/core/ads/ads_start.dart';
+import 'package:my_app/core/app/status_bar_icons.dart';
+import 'package:my_app/core/l10n/app_locale.dart';
+import 'package:my_app/l10n/app_localizations.dart';
+
+import 'core/app/fallback_start_screen.dart';
+
+/// The root widget of the app.
+class App extends StatelessWidget {
+  /// Creates the root widget.
+  const App({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'My App',
+    locale: AppLocaleScope.of(context),
+    localizationsDelegates: [
+      AppLocalizations.delegate,
+      // ignore: deprecated_member_use
+      flutter_localizations.GlobalMaterialLocalizations.delegate,
+      flutter_localizations.GlobalWidgetsLocalizations.delegate,
+      // ignore: deprecated_member_use
+      flutter_localizations.GlobalCupertinoLocalizations.delegate,
+    ],
+    supportedLocales: [...appLocales],
+    home: const FallbackStartScreen(),
+    builder: (context, child) => AdsStart(child: StatusBarIcons(child: child!)),
+  );
+}
+=== lib/bootstrap.dart (flutter_core) ===
+import 'package:flutter/foundation.dart';
+import 'package:my_app/core/ads/app_ads.dart';
+import 'package:my_app/core/env/env_check.dart';
+import 'package:my_app/core/preferences/app_preferences.dart';
+
+/// Runs the start-up code of the app before its first frame: first what
+/// must come before anything else, then the platform services, then the
+/// services of the app, then what needs them.
+Future<void> bootstrap() async {
+  checkEnvValues(debugPrint);
+  await initPreferences();
+  await initAds();
+}
+=== lib/core/ads/admob_ads_service.dart (admob) ===
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:my_app/core/env/app_env.dart';
+
+import 'ads_service.dart';
+
+/// Whether this build shows the ads of the app, from its ad units in `.env`:
+/// only a release build of the flavor for a store, `prod`. Every other
+/// build, a debug or profile build and a release build of another flavor,
+/// shows Google's test ads, since such a build goes to testers, whose clicks
+/// on the ads of the app would count as invalid traffic.
+///
+/// `kReleaseMode` and `appFlavor` are constants, so a build has only the ad
+/// units that it takes.
+const bool _liveAds = kReleaseMode && appFlavor == 'prod';
+
+/// How long the app shows an interstitial ad after it loaded: AdMob lets an
+/// interstitial ad expire an hour after its load.
+const Duration _interstitialLife = Duration(minutes: 55);
+
+/// Returns the ads of the app on AdMob, created with the app. It asks the
+/// user nothing, and starts nothing.
+///
+/// A debug build shows the consent form of the European Economic Area on
+/// the device that `ADMOB_CONSENT_TEST_DEVICE` of `.env` names, which only a
+/// debug build reads.
+AdsService createAdMobAdsService() => AdMobAdsService(
+  consentTestDevice: kDebugMode ? AppEnv.admobConsentTestDevice : null,
+);
+
+/// What an ad unit shows.
+enum _Format { banner, interstitial }
+
+/// The ads of the app on Google AdMob, with google_mobile_ads, and the
+/// consent of the user through Google's User Messaging Platform (UMP).
+///
+/// It requests no ad, and does not initialize the Google Mobile Ads SDK,
+/// while UMP does not allow ads. On iOS, the consent form of UMP shows the
+/// question of App Tracking Transparency itself, once the IDFA message of
+/// the app is published in AdMob.
+///
+/// A banner is a large anchored adaptive banner, as wide as its room and as
+/// high as Google decides for that width: [_bannerSize] is the one line that
+/// picks the size.
+///
+/// No call throws but [showPrivacyOptions]: a failure answers as no ad or
+/// as what UMP kept, and a debug build prints it.
+final class AdMobAdsService implements AdsService {
+  /// Creates the ads, which take the ad units of the app in `.env` when
+  /// `live`, as only a release build of the flavor for a store does, and
+  /// Google's test units otherwise. `consentTestDevice` is the device on
+  /// which UMP shows the consent form of the European Economic Area, for a
+  /// debug build, and `now` the clock with which an interstitial ad
+  /// expires. A test creates one with values of its own.
+  AdMobAdsService({
+    this._live = _liveAds,
+    this._consentTestDevice,
+    this._now = DateTime.now,
+  });
+
+  final bool _live;
+  final String? _consentTestDevice;
+  final DateTime Function() _now;
+
+  /// The start of the SDK while it is on its way.
+  Future<void>? _starting;
+
+  /// Whether the SDK started.
+  bool _started = false;
+
+  /// The keys of `.env` without a value that a hint named already.
+  final Set<String> _toldKeys = {};
+
+  LoadAdError? _lastLoadError;
+
+  /// The error of the last load of an ad that failed, if any, which the
+  /// probe of the start check reads: a load answers only `null`. Its code is
+  /// that of the platform: on Android 2 is a failure of the network and 3 no
+  /// ad to fill, and on iOS 1 is no ad and 2 a failure of the network.
+  LoadAdError? get lastLoadError => _lastLoadError;
+
+  @override
+  Future<AdsConsent> consent() async {
+    try {
+      final information = ConsentInformation.instance;
+      final canRequestAds = await information.canRequestAds();
+      final privacyOptions = await information
+          .getPrivacyOptionsRequirementStatus();
+      return AdsConsent(
+        canRequestAds: canRequestAds,
+        privacyOptionsRequired:
+            privacyOptions == PrivacyOptionsRequirementStatus.required,
+      );
+    } on Object catch (error) {
+      _tell('The consent of the user could not be read from UMP: $error');
+      return const AdsConsent(
+        canRequestAds: false,
+        privacyOptionsRequired: false,
+      );
+    }
+  }
+
+  @override
+  Future<AdsConsent> updateConsent() async {
+    final device = _consentTestDevice;
+    final parameters = ConsentRequestParameters(
+      consentDebugSettings: device == null || device.isEmpty
+          ? null
+          : ConsentDebugSettings(
+              debugGeography: DebugGeography.debugGeographyEea,
+              testIdentifiers: [device],
+            ),
+    );
+    final answered = Completer<void>();
+    void done() {
+      if (!answered.isCompleted) answered.complete();
+    }
+
+    // The plugin asks UMP in a function that returns nothing, so an error
+    // that it does not pass to the listener reaches the zone that called it.
+    runZonedGuarded(
+      () => ConsentInformation.instance.requestConsentInfoUpdate(
+        parameters,
+        done,
+        (error) {
+          _tell(
+            'UMP did not tell whether the user needs to consent: '
+            '${error.message} (code ${error.errorCode})',
+          );
+          done();
+        },
+      ),
+      (error, _) {
+        _tell('UMP did not tell whether the user needs to consent: $error');
+        done();
+      },
+    );
+    await answered.future;
+    return consent();
+  }
+
+  @override
+  Future<AdsConsent> showConsentFormIfRequired() async {
+    try {
+      FormError? failure;
+      await ConsentForm.loadAndShowConsentFormIfRequired(
+        (error) => failure = error,
+      );
+      if (failure case final error?) {
+        _tell(
+          'The consent form of UMP did not show: ${error.message} '
+          '(code ${error.errorCode})',
+        );
+      }
+    } on Object catch (error) {
+      _tell('The consent form of UMP did not show: $error');
+    }
+    return consent();
+  }
+
+  @override
+  Future<AdsConsent> showPrivacyOptions() async {
+    FormError? failure;
+    await ConsentForm.showPrivacyOptionsForm((error) => failure = error);
+    if (failure case final error?) {
+      throw StateError(
+        'The privacy options of UMP did not show: ${error.message} '
+        '(code ${error.errorCode})',
+      );
+    }
+    return consent();
+  }
+
+  /// Initializes the Google Mobile Ads SDK, once UMP allows ads, as Google
+  /// asks; before that it does nothing.
+  @override
+  Future<void> start() {
+    if (_started) return Future.value();
+    return _starting ??= () async {
+      try {
+        if (!await _canRequestAds()) return;
+        await MobileAds.instance.initialize();
+        _started = true;
+      } on Object catch (error) {
+        _tell('The Google Mobile Ads SDK did not start: $error');
+      } finally {
+        _starting = null;
+      }
+    }();
+  }
+
+  @override
+  Future<double?> bannerHeight(int width) async =>
+      (await _bannerSizeFor(width))?.height.toDouble();
+
+  @override
+  Future<AdsBanner?> loadBanner(int width) async {
+    if (!_started || !await _canRequestAds()) return null;
+    final unit = _unitOf(_Format.banner);
+    final size = await _bannerSizeFor(width);
+    if (unit == null || size == null) return null;
+    final loaded = Completer<bool>();
+    final ad = BannerAd(
+      adUnitId: unit,
+      size: size,
+      request: const AdRequest(),
+      listener: BannerAdListener(
+        onAdLoaded: (_) {
+          if (!loaded.isCompleted) loaded.complete(true);
+        },
+        onAdFailedToLoad: (_, error) {
+          _failed('A banner', error);
+          if (!loaded.isCompleted) loaded.complete(false);
+        },
+      ),
+    );
+    try {
+      await ad.load();
+    } on Object catch (error) {
+      _tell('A banner of AdMob did not load: $error');
+      _quietly(ad.dispose());
+      return null;
+    }
+    if (!await loaded.future) {
+      _quietly(ad.dispose());
+      return null;
+    }
+    return _AdMobBanner(
+      ad,
+      Size(size.width.toDouble(), size.height.toDouble()),
+    );
+  }
+
+  @override
+  Future<AdsInterstitial?> loadInterstitial() async {
+    if (!_started || !await _canRequestAds()) return null;
+    final unit = _unitOf(_Format.interstitial);
+    if (unit == null) return null;
+    final loaded = Completer<InterstitialAd?>();
+    try {
+      await InterstitialAd.load(
+        adUnitId: unit,
+        request: const AdRequest(),
+        adLoadCallback: InterstitialAdLoadCallback(
+          onAdLoaded: (ad) {
+            if (!loaded.isCompleted) loaded.complete(ad);
+          },
+          onAdFailedToLoad: (error) {
+            _failed('An interstitial ad', error);
+            if (!loaded.isCompleted) loaded.complete(null);
+          },
+        ),
+      );
+    } on Object catch (error) {
+      _tell('An interstitial ad of AdMob did not load: $error');
+      return null;
+    }
+    final ad = await loaded.future;
+    return ad == null ? null : _AdMobInterstitial(ad, _now(), _now);
+  }
+
+  /// The size of a banner [width] logical pixels wide, which Google tells
+  /// without requesting an ad, or `null`.
+  Future<AdSize?> _bannerSizeFor(int width) async {
+    if (width <= 0) return null;
+    try {
+      return await _bannerSize(width);
+    } on Object catch (error) {
+      _tell('AdMob did not tell the size of a banner: $error');
+      return null;
+    }
+  }
+
+  /// The size of the banners of the app, [width] logical pixels wide: the
+  /// large anchored adaptive banner. For another size, change this line,
+  /// such as to `AdSize.banner`, the standard banner of 320 by 50.
+  Future<AdSize?> _bannerSize(int width) async =>
+      AdSize.getLargeAnchoredAdaptiveBannerAdSize(width);
+
+  /// Whether UMP allows ads, and `false` when it does not tell.
+  Future<bool> _canRequestAds() async {
+    try {
+      return await ConsentInformation.instance.canRequestAds();
+    } on Object catch (error) {
+      _tell('UMP did not tell whether the app may request ads: $error');
+      return false;
+    }
+  }
+
+  /// The ad unit of [format] on the platform that the app runs on: in a
+  /// build with live ads, that of the app in `.env`, or `null` while `.env`
+  /// has none; in any other build, Google's test unit.
+  String? _unitOf(_Format format) {
+    final iOS = defaultTargetPlatform == TargetPlatform.iOS;
+    if (!_live) {
+      return switch ((format, iOS)) {
+        (_Format.banner, false) => 'ca-app-pub-3940256099942544/9214589741',
+        (_Format.banner, true) => 'ca-app-pub-3940256099942544/2435281174',
+        (_Format.interstitial, false) =>
+          'ca-app-pub-3940256099942544/1033173712',
+        (_Format.interstitial, true) =>
+          'ca-app-pub-3940256099942544/4411468910',
+      };
+    }
+    final (key, unit) = switch ((format, iOS)) {
+      (_Format.banner, false) => (
+        'ADMOB_ANDROID_BANNER',
+        AppEnv.admobAndroidBanner,
+      ),
+      (_Format.banner, true) => ('ADMOB_IOS_BANNER', AppEnv.admobIosBanner),
+      (_Format.interstitial, false) => (
+        'ADMOB_ANDROID_INTERSTITIAL',
+        AppEnv.admobAndroidInterstitial,
+      ),
+      (_Format.interstitial, true) => (
+        'ADMOB_IOS_INTERSTITIAL',
+        AppEnv.admobIosInterstitial,
+      ),
+    };
+    if (unit == null && _toldKeys.add(key)) {
+      // A build with live ads is a release build, so this prints there too.
+      debugPrint(
+        'No ad of AdMob shows: $key in .env has no value. Copy the ID of the '
+        'ad unit of the app in AdMob there: see the section AdMob of '
+        'README.md.',
+      );
+    }
+    return unit;
+  }
+
+  /// Notes that [what] did not load, with [error].
+  void _failed(String what, LoadAdError error) {
+    _lastLoadError = error;
+    _tell(
+      '$what of AdMob did not load: ${error.message} '
+      '(code ${error.code})',
+    );
+  }
+}
+
+/// A banner of AdMob that loaded.
+final class _AdMobBanner implements AdsBanner {
+  _AdMobBanner(this._ad, this.size);
+
+  final BannerAd _ad;
+
+  @override
+  final Size size;
+
+  @override
+  Widget build(BuildContext context) => AdWidget(ad: _ad);
+
+  @override
+  void dispose() => _quietly(_ad.dispose());
+}
+
+/// An interstitial ad of AdMob that loaded at [_loadedAt], which shows once.
+final class _AdMobInterstitial implements AdsInterstitial {
+  _AdMobInterstitial(this._ad, this._loadedAt, this._now);
+
+  final InterstitialAd _ad;
+  final DateTime _loadedAt;
+  final DateTime Function() _now;
+  bool _shown = false;
+
+  @override
+  Future<bool> show() async {
+    if (_shown || !_now().isBefore(_loadedAt.add(_interstitialLife))) {
+      return false;
+    }
+    _shown = true;
+    final closed = Completer<bool>();
+    _ad.fullScreenContentCallback = FullScreenContentCallback(
+      onAdDismissedFullScreenContent: (_) {
+        if (!closed.isCompleted) closed.complete(true);
+      },
+      onAdFailedToShowFullScreenContent: (_, error) {
+        _tell(
+          'An interstitial ad of AdMob did not show: ${error.message} '
+          '(code ${error.code})',
+        );
+        if (!closed.isCompleted) closed.complete(false);
+      },
+    );
+    try {
+      await _ad.show();
+    } on Object catch (error) {
+      _tell('An interstitial ad of AdMob did not show: $error');
+      return false;
+    }
+    return closed.future;
+  }
+
+  @override
+  void dispose() => _quietly(_ad.dispose());
+}
+
+/// Lets [future] run on, and drops what it fails with, such as a call that
+/// frees an ad on a platform without the plugin.
+void _quietly(Future<void> future) =>
+    unawaited(future.catchError((Object _) {}));
+
+/// Prints [message] in debug mode, for the developer of the app.
+void _tell(String message) {
+  if (kDebugMode) debugPrint(message);
+}
+=== lib/core/ads/ads_service.dart (role:ads) ===
+import 'package:flutter/widgets.dart';
+
+/// What the consent framework of the provider of the ads says of this user:
+/// at a start of the app, and after each form that the user answered.
+@immutable
+final class AdsConsent {
+  /// Creates what the consent framework says.
+  const AdsConsent({
+    required this.canRequestAds,
+    required this.privacyOptionsRequired,
+  });
+
+  /// Whether the app may request ads: the user answered the consent form,
+  /// or needs none, as outside the regions that ask for one. It tells
+  /// nothing of what the user chose, who may have allowed limited ads only.
+  final bool canRequestAds;
+
+  /// Whether the app must offer the privacy options, through which the user
+  /// changes what the consent form asked.
+  final bool privacyOptionsRequired;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AdsConsent &&
+      other.canRequestAds == canRequestAds &&
+      other.privacyOptionsRequired == privacyOptionsRequired;
+
+  @override
+  int get hashCode => Object.hash(canRequestAds, privacyOptionsRequired);
+
+  @override
+  String toString() =>
+      'AdsConsent(canRequestAds: $canRequestAds, '
+      'privacyOptionsRequired: $privacyOptionsRequired)';
+}
+
+/// The ads of a provider: what the provider of the ads role implements.
+/// The code of the app uses `appAds` of `app_ads.dart`, which calls it.
+///
+/// No call requests an ad, nor starts the SDK of the provider, while the
+/// consent framework of the provider does not allow ads, and no call throws
+/// but [showPrivacyOptions].
+abstract interface class AdsService {
+  /// What the consent framework kept from an earlier start of the app,
+  /// read without the network: on a first launch, no ads.
+  Future<AdsConsent> consent();
+
+  /// Asks the consent framework whether this user needs to consent, as the
+  /// app does at each start. On a failure, such as without the network, it
+  /// answers as [consent].
+  Future<AdsConsent> updateConsent();
+
+  /// Shows the consent form when the consent framework requires one, with
+  /// whatever the provider shows with it, and completes once the user
+  /// closed it, or at once when the framework requires none.
+  Future<AdsConsent> showConsentFormIfRequired();
+
+  /// Shows the privacy options, through which the user changes what the
+  /// consent form asked, and completes once the user closed them. Throws
+  /// when they cannot show.
+  Future<AdsConsent> showPrivacyOptions();
+
+  /// Starts the SDK of the provider. `appAds` calls it once a start of the
+  /// app, once the consent framework allows ads.
+  Future<void> start();
+
+  /// The height of a banner that [loadBanner] loads for [width], told
+  /// without requesting an ad, so that the app keeps the room of the banner
+  /// while it loads, or `null` when the provider cannot tell.
+  Future<double?> bannerHeight(int width);
+
+  /// Loads a banner for a strip at the bottom of the screen, [width]
+  /// logical pixels wide, or returns `null`: no ad fills it, the load
+  /// failed, or the consent framework does not allow ads.
+  Future<AdsBanner?> loadBanner(int width);
+
+  /// Loads an interstitial ad, or returns `null`, as [loadBanner] does.
+  Future<AdsInterstitial?> loadInterstitial();
+}
+
+/// A banner that [AdsService.loadBanner] loaded.
+abstract interface class AdsBanner {
+  /// The size of the banner, in logical pixels.
+  Size get size;
+
+  /// The widget that shows the banner, in a box of its [size].
+  Widget build(BuildContext context);
+
+  /// Frees the banner, which shows no more.
+  void dispose();
+}
+
+/// An interstitial ad that [AdsService.loadInterstitial] loaded.
+abstract interface class AdsInterstitial {
+  /// Shows the ad over the app, and completes with `true` once the user
+  /// closed it, or with `false` when it could not show, such as an ad that
+  /// expired.
+  Future<bool> show();
+
+  /// Frees the ad.
+  void dispose();
+}
+=== lib/core/ads/ads_start.dart (role:ads) ===
+import 'package:flutter/widgets.dart';
+
+import 'app_ads.dart';
+
+/// Tells [appAds] of the first frame of the app, before which no consent
+/// form of the ads shows. The template of the ads role puts it around the
+/// content of the app, so the screen of a failed start, which is no content
+/// of the app, never shows the form.
+class AdsStart extends StatefulWidget {
+  /// Puts the widget around [child].
+  const AdsStart({super.key, required this.child});
+
+  /// The content of the app.
+  final Widget child;
+
+  @override
+  State<AdsStart> createState() => _AdsStartState();
+}
+
+class _AdsStartState extends State<AdsStart> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => appAds.noteFirstFrame(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+=== lib/core/ads/app_ads.dart (role:ads) ===
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:my_app/core/ads/admob_ads_service.dart' as impl0;
+
+import 'ads_service.dart';
+
+/// How often the app shows an interstitial ad: never when it starts, never
+/// after each action of the user, and only where the code of the app calls
+/// `appAds.showInterstitialIfDue()`, at a natural break, such as between two
+/// levels of a game. Change the numbers here.
+abstract final class AdsPolicy {
+  /// No interstitial ad in this time after the first frame of a launch of
+  /// the app.
+  static const Duration quietAfterStart = Duration(minutes: 1);
+
+  /// No interstitial ad in this time after the last one.
+  static const Duration between = Duration(minutes: 3);
+
+  /// Of this many calls of `appAds.showInterstitialIfDue()` while the app
+  /// shows ads, since the last interstitial ad, only the last may show one:
+  /// never one at each call.
+  static const int callsPerInterstitial = 2;
+}
+
+/// The ads of the app: whether it shows ads, the consent form and the
+/// privacy options of the provider, and the interstitial ads, which show
+/// only where the code of the app calls [AppAdsController.showInterstitialIfDue].
+final AppAdsController appAds = AppAdsController();
+
+/// Shows the ads of the provider of the ads once its consent framework
+/// allows them, and none while the app is ad-free. The app has one,
+/// [appAds].
+///
+/// At each start it reads what the consent framework kept, and asks it
+/// again without holding the first frame. The consent form shows once a
+/// launch, after the first frame, once the framework answered, and only
+/// outside the flows of the guards of the routes, such as an onboarding or a
+/// sign-in. No ad is requested, and the SDK of the provider does not start,
+/// before the framework allows ads. Nothing here throws.
+final class AppAdsController {
+  /// Creates the controller, which reads the time from [now]. A test creates
+  /// one with a clock of its own, and starts it with a service of its own.
+  AppAdsController({this._now = DateTime.now});
+
+  final DateTime Function() _now;
+
+  final ValueNotifier<bool> _canRequestAds = ValueNotifier(false);
+  final ValueNotifier<bool> _privacyOptionsRequired = ValueNotifier(false);
+  final ValueNotifier<bool> _adFree = ValueNotifier(false);
+  final ValueNotifier<bool> _showsAds = ValueNotifier(false);
+
+  /// The service of the provider, once the controller has started.
+  AdsService? _service;
+
+  /// What tells whether the app is ad-free, such as premium access.
+  List<ValueListenable<bool>> _adFreeSources = const [];
+
+  /// Counts the starts, so that what an earlier start asked for changes
+  /// nothing once it comes.
+  int _starts = 0;
+
+  /// Whether the consent framework answered at this start.
+  bool _updated = false;
+
+  /// The start of the SDK of the provider, once it began at this start.
+  Future<void>? _sdk;
+
+  /// Whether the SDK of the provider started at this start.
+  bool _sdkStarted = false;
+
+  /// The time of the first frame of the app, once it showed.
+  DateTime? _firstFrame;
+
+  /// Whether the consent form was asked for at this start, and whether it
+  /// shows now.
+  bool _formAsked = false;
+  bool _formShowing = false;
+
+  /// The next interstitial ad, loaded or on its way, if any.
+  Future<AdsInterstitial?>? _interstitial;
+
+  /// Whether a call of [showInterstitialIfDue] is on its way.
+  bool _interstitialCall = false;
+
+  /// The calls of [showInterstitialIfDue] while the app showed ads, since
+  /// the last interstitial ad.
+  int _calls = 0;
+
+  /// The time of the last interstitial ad, if one showed.
+  DateTime? _lastShown;
+
+  /// Whether the consent framework of the provider allows ads: the user
+  /// answered the consent form, or needs none. It tells nothing of what the
+  /// user chose, who may have allowed limited ads only.
+  ValueListenable<bool> get canRequestAds => _canRequestAds;
+
+  /// Whether the app must offer the privacy options, which
+  /// [showPrivacyOptions] opens: while it holds, a control of the app, such
+  /// as an entry of the settings screen, lets the user open them.
+  ValueListenable<bool> get privacyOptionsRequired => _privacyOptionsRequired;
+
+  /// Whether the app shows no ads to this user, while a source of the app
+  /// holds, such as premium access.
+  ValueListenable<bool> get adFree => _adFree;
+
+  /// Whether the app shows ads: the consent framework allows them, the SDK of
+  /// the provider started, and the app is not ad-free. `AppBannerAd` shows a
+  /// banner only while it holds.
+  ValueListenable<bool> get showsAds => _showsAds;
+
+  /// Shows an interstitial ad when one is due, and does nothing otherwise.
+  /// Call it at a natural break of the app, such as between two levels of a
+  /// game:
+  ///
+  /// ```dart
+  /// await saveLevel(level);
+  /// await appAds.showInterstitialIfDue();
+  /// ```
+  ///
+  /// Never call it when the app starts or the user leaves it. An ad is due
+  /// as [AdsPolicy] says: not in [AdsPolicy.quietAfterStart] after the first
+  /// frame of the launch, nor in [AdsPolicy.between] after the last one,
+  /// only at one call of [AdsPolicy.callsPerInterstitial], while the app
+  /// shows ads ([showsAds]) and no consent form, and never in the flow of a
+  /// guard of the routes, such as an onboarding or a sign-in.
+  ///
+  /// It completes with `true` once the user closed the ad, and with `false`
+  /// when no ad showed. A call while another is on its way completes with
+  /// `false`. It never throws. The first call loads the ad that a later
+  /// call shows.
+  Future<bool> showInterstitialIfDue() async {
+    if (_interstitialCall) return false;
+    _interstitialCall = true;
+    try {
+      return await _showIfDue();
+    } on Object catch (error) {
+      _tell('The interstitial ad did not show: $error');
+      return false;
+    } finally {
+      _interstitialCall = false;
+    }
+  }
+
+  /// Shows the privacy options of the consent framework, through which the
+  /// user changes what the consent form asked, and completes with `true`
+  /// once the user closed them, or with `false` when they could not open,
+  /// such as before the start. Never throws.
+  Future<bool> showPrivacyOptions() async {
+    final service = _service;
+    if (service == null) return false;
+    final start = _starts;
+    try {
+      _take(start, await service.showPrivacyOptions());
+      return true;
+    } on Object catch (error) {
+      _tell('The privacy options of the ads did not open: $error');
+      return false;
+    }
+  }
+
+  /// The height of a banner of [width] logical pixels, told without
+  /// requesting an ad, while the app shows ads, or `null`; for `AppBannerAd`.
+  Future<double?> bannerHeight(int width) async {
+    final service = _service;
+    if (service == null || !_showsAds.value) return null;
+    return _safely<double?>(
+      'tell the height of a banner',
+      () => service.bannerHeight(width),
+    );
+  }
+
+  /// Loads a banner of [width] logical pixels while the app shows ads, or
+  /// returns `null`; for `AppBannerAd`.
+  Future<AdsBanner?> loadBanner(int width) async {
+    final service = _service;
+    if (service == null || !_showsAds.value) return null;
+    final start = _starts;
+    final banner = await _safely(
+      'load a banner',
+      () => service.loadBanner(width),
+    );
+    if (start != _starts || !_showsAds.value) {
+      banner?.dispose();
+      return null;
+    }
+    return banner;
+  }
+
+  /// Starts with [service]: takes what its consent framework kept, follows
+  /// [adFree], whose sources make the app ad-free while any of them holds,
+  /// and asks the consent framework again without waiting for it.
+  ///
+  /// `initAds()` calls it in `bootstrap()`. It may be called again, with
+  /// the service that the app has from then on: `initAds()` does so in a
+  /// test of the next launch of the app, and a test gives it a service of
+  /// its own.
+  Future<void> start(
+    AdsService service, {
+    List<ValueListenable<bool>> adFree = const [],
+  }) async {
+    final start = ++_starts;
+    for (final source in _adFreeSources) {
+      source.removeListener(_followAdFree);
+    }
+    _service = service;
+    _adFreeSources = [...adFree];
+    for (final source in _adFreeSources) {
+      source.addListener(_followAdFree);
+    }
+    _updated = false;
+    _sdk = null;
+    _sdkStarted = false;
+    _formAsked = false;
+    _formShowing = false;
+    _dropInterstitial();
+    _calls = 0;
+    _lastShown = null;
+    _showsAds.value = false;
+    _adFree.value = _anyAdFree();
+    final kept = await _safely(
+      'read the consent that was kept',
+      service.consent,
+    );
+    _take(
+      start,
+      kept ??
+          const AdsConsent(canRequestAds: false, privacyOptionsRequired: false),
+    );
+    if (start == _starts) unawaited(_update(start, service));
+  }
+
+  /// Notes that the app showed its first frame, which `AdsStart` tells: no
+  /// consent form shows before it, and [AdsPolicy.quietAfterStart] runs
+  /// from it.
+  void noteFirstFrame() {
+    _firstFrame ??= _now();
+    _checkForm();
+  }
+
+  /// Asks the consent framework of [service] again, at [start].
+  Future<void> _update(int start, AdsService service) async {
+    final consent = await _safely(
+      'ask the consent framework',
+      service.updateConsent,
+    );
+    if (start != _starts) return;
+    _updated = true;
+    if (consent != null) {
+      _take(start, consent);
+    } else {
+      _checkForm();
+    }
+  }
+
+  /// Takes [consent], which the service gave at [start], unless the
+  /// controller started again since.
+  void _take(int start, AdsConsent consent) {
+    if (start != _starts) return;
+    _canRequestAds.value = consent.canRequestAds;
+    _privacyOptionsRequired.value = consent.privacyOptionsRequired;
+    _follow();
+  }
+
+  /// Follows the sources of [adFree].
+  void _followAdFree() {
+    _adFree.value = _anyAdFree();
+    _follow();
+  }
+
+  /// Whether a source of [adFree] holds.
+  bool _anyAdFree() => _adFreeSources.any((source) => source.value);
+
+  /// Starts the SDK once the consent framework allows ads and the app is not
+  /// ad-free, shows ads while both hold, drops the next interstitial ad while
+  /// the app is ad-free, and looks whether the consent form is due.
+  void _follow() {
+    final allowed = _canRequestAds.value && !_adFree.value;
+    if (allowed) _startSdk();
+    _showsAds.value = allowed && _sdkStarted;
+    if (_adFree.value) _dropInterstitial();
+    _checkForm();
+  }
+
+  /// Starts the SDK of the provider, once a start of the controller.
+  void _startSdk() {
+    if (_sdk != null) return;
+    final service = _service!;
+    final start = _starts;
+    _sdk = () async {
+      try {
+        await service.start();
+      } on Object catch (error) {
+        _tell('The SDK of the provider of the ads did not start: $error');
+        return;
+      }
+      if (start != _starts) return;
+      _sdkStarted = true;
+      _follow();
+    }();
+  }
+
+  /// Shows the consent form, once a start, when the first frame showed, the
+  /// consent framework answered, the app is not ad-free and the user is in
+  /// no flow of a guard of the routes. The router tells [appAds] of each
+  /// screen that the user sees, so it looks again then.
+  void _checkForm() {
+    final service = _service;
+    if (service == null ||
+        _formAsked ||
+        !_updated ||
+        _firstFrame == null ||
+        _adFree.value ||
+        _inAGuardFlow()) {
+      return;
+    }
+    _formAsked = true;
+    _formShowing = true;
+    final start = _starts;
+    unawaited(() async {
+      final consent = await _safely(
+        'show the consent form',
+        service.showConsentFormIfRequired,
+      );
+      if (start != _starts) return;
+      _formShowing = false;
+      if (consent != null) _take(start, consent);
+    }());
+  }
+
+  /// Shows the next interstitial ad if one is due; see
+  /// [showInterstitialIfDue].
+  Future<bool> _showIfDue() async {
+    final service = _service;
+    if (service == null || !_showsAds.value) return false;
+    _calls++;
+    final loading = _interstitial ??= _loadInterstitial(service);
+    if (!_isDue()) return false;
+    final interstitial = await loading;
+    if (!identical(_interstitial, loading)) return false;
+    if (interstitial == null) {
+      _interstitial = null;
+      return false;
+    }
+    if (!_isDue()) return false;
+    _interstitial = null;
+    final start = _starts;
+    final bool shown;
+    try {
+      shown = await interstitial.show();
+    } finally {
+      interstitial.dispose();
+    }
+    if (start != _starts) return shown;
+    if (shown) {
+      _calls = 0;
+      _lastShown = _now();
+    }
+    if (_showsAds.value) _interstitial ??= _loadInterstitial(service);
+    return shown;
+  }
+
+  /// Whether an interstitial ad is due now, as [AdsPolicy] says. A time of
+  /// the last ad that is to come, as after the clock of the device went
+  /// back, counts as recent.
+  bool _isDue() {
+    final firstFrame = _firstFrame;
+    final last = _lastShown;
+    final now = _now();
+    return _showsAds.value &&
+        !_formShowing &&
+        firstFrame != null &&
+        now.difference(firstFrame) >= AdsPolicy.quietAfterStart &&
+        (last == null || now.difference(last) >= AdsPolicy.between) &&
+        _calls >= AdsPolicy.callsPerInterstitial &&
+        !_inAGuardFlow();
+  }
+
+  /// Loads an interstitial ad through [service], or returns `null`.
+  Future<AdsInterstitial?> _loadInterstitial(AdsService service) async {
+    final start = _starts;
+    final interstitial = await _safely(
+      'load an interstitial ad',
+      service.loadInterstitial,
+    );
+    if (start != _starts || !_showsAds.value) {
+      interstitial?.dispose();
+      return null;
+    }
+    return interstitial;
+  }
+
+  /// Drops the next interstitial ad, and frees it once it loaded.
+  void _dropInterstitial() {
+    final dropped = _interstitial;
+    _interstitial = null;
+    unawaited(dropped?.then((interstitial) => interstitial?.dispose()));
+  }
+
+  /// What [call] of the service completes with, or `null` once it failed,
+  /// which [what] names in debug mode.
+  static Future<T?> _safely<T>(String what, Future<T> Function() call) async {
+    try {
+      return await call();
+    } on Object catch (error) {
+      _tell('The ads could not $what: $error');
+      return null;
+    }
+  }
+
+  /// Prints [message] in debug mode, for the developer of the app.
+  static void _tell(String message) {
+    if (kDebugMode) debugPrint(message);
+  }
+}
+
+/// Returns the service of the provider of the ads, which [initAds] created:
+/// `bootstrap()` awaits it, and there is none to return before that.
+///
+/// The code of the app does not call it: it uses [appAds].
+AdsService createAdsService() => _adsService;
+
+/// Whether the user is in the flow of a guard of the routes: never, since
+/// the app has no guards.
+bool _inAGuardFlow() => false;
+
+late AdsService _adsService;
+
+/// Creates the service of the provider of the ads and starts [appAds] with
+/// it; `bootstrap()` awaits it in its last phase, and nothing else in the
+/// app calls it. It waits for no network.
+///
+/// It may run again, as a test does to see what the next launch of the app
+/// finds: it creates the service anew, with what the consent framework
+/// kept, and starts [appAds] with it.
+Future<void> initAds() async {
+  _adsService = impl0.createAdMobAdsService();
+  await appAds.start(_adsService);
+}
+=== lib/core/ads/app_banner_ad.dart (role:ads) ===
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import 'ads_service.dart';
+import 'app_ads.dart';
+
+/// A banner ad for the bottom of the screen. In an app with a main
+/// navigation, the layout shows one on every destination, between the
+/// screen and its bar. Elsewhere, put `const AppBannerAd()` at the bottom of
+/// a screen where a banner belongs, never on a screen without content of the
+/// app, such as a sign-in.
+///
+/// It shows a banner of the provider of the ads only while `appAds.showsAds`
+/// holds, as wide as the room that it has without the insets of the device
+/// at its sides, and keeps itself above the inset at the bottom. While a
+/// banner loads, it keeps the room of the banner, so that the screen above
+/// it does not move under the finger of the user when the banner comes.
+/// Without a banner, such as when no ad fills it, while the consent
+/// framework does not allow ads, or while the app is ad-free, it takes no
+/// room.
+class AppBannerAd extends StatefulWidget {
+  /// Creates the banner.
+  const AppBannerAd({super.key});
+
+  @override
+  State<AppBannerAd> createState() => _AppBannerAdState();
+}
+
+class _AppBannerAdState extends State<AppBannerAd> {
+  /// The width for which a banner loads or loaded, if any.
+  int? _width;
+
+  /// The height that the banner takes while it loads, if the provider told
+  /// it.
+  double? _reserved;
+
+  /// The banner that shows, once it loaded.
+  AdsBanner? _banner;
+
+  /// Counts the loads, so that a load that a later one replaced drops what
+  /// it gets.
+  int _loads = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    appAds.showsAds.addListener(_follow);
+  }
+
+  @override
+  void dispose() {
+    appAds.showsAds.removeListener(_follow);
+    _loads++;
+    _banner?.dispose();
+    super.dispose();
+  }
+
+  /// Follows whether the app shows ads: a banner loads once it does, and
+  /// goes once it stops.
+  void _follow() {
+    if (!appAds.showsAds.value) {
+      _loads++;
+      final banner = _banner;
+      _banner = null;
+      _reserved = null;
+      _width = null;
+      banner?.dispose();
+    }
+    setState(() {});
+  }
+
+  /// Loads a banner for [width], and keeps its room while it loads.
+  Future<void> _load(int width) async {
+    final load = ++_loads;
+    final height = await appAds.bannerHeight(width);
+    if (!mounted || load != _loads) return;
+    if (_banner == null && height != null && height > 0) {
+      setState(() => _reserved = height);
+    }
+    final banner = await appAds.loadBanner(width);
+    if (!mounted || load != _loads) {
+      banner?.dispose();
+      return;
+    }
+    final replaced = _banner;
+    setState(() {
+      _banner = banner;
+      _reserved = null;
+    });
+    replaced?.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!appAds.showsAds.value) return const SizedBox.shrink();
+    final insets = MediaQuery.paddingOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = (constraints.maxWidth - insets.left - insets.right)
+            .truncate();
+        if (width > 0 && width != _width) {
+          _width = width;
+          // After the frame, since a load changes the state of the widget.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _width == width) unawaited(_load(width));
+          });
+        }
+        final banner = _banner;
+        final Widget shown;
+        if (banner != null) {
+          // As high as the banner, wherever the screen puts the widget.
+          shown = Center(
+            heightFactor: 1,
+            child: SizedBox(
+              width: banner.size.width,
+              height: banner.size.height,
+              child: banner.build(context),
+            ),
+          );
+        } else if (_reserved case final height?) {
+          shown = SizedBox(height: height);
+        } else {
+          return const SizedBox.shrink();
+        }
+        return SafeArea(top: false, child: shown);
+      },
+    );
+  }
+}
+=== lib/core/app/failed_start.dart (role:app_entry) ===
+import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+
+import 'status_bar_icons.dart';
+
+/// Shows why the app could not start, in place of the splash screen of the
+/// system, which would otherwise stay, and reports [error] with its
+/// [stackTrace] to the handler of the errors of Flutter.
+///
+/// `main()` calls it when `bootstrap()` throws, and then returns: the app
+/// does not start. The screen comes first, so a handler that throws cannot
+/// keep it away. The handlers that the start-up set up before it failed,
+/// such as those of crash reporting, hear of the error, and so does a test
+/// that runs `main()`.
+void showFailedStart(Object error, StackTrace stackTrace) {
+  runApp(FailedStartApp(error: error, stackTrace: stackTrace));
+  FlutterError.reportError(
+    FlutterErrorDetails(
+      exception: error,
+      stack: stackTrace,
+      library: 'the start-up of the app',
+      context: ErrorDescription('while main() awaited bootstrap()'),
+    ),
+  );
+}
+
+/// The app that runs when the start-up failed: a screen that says so, with
+/// [error] and [stackTrace] in a debug build.
+///
+/// It needs nothing of the start-up: it has neither the theme nor the texts
+/// nor the root wrappers of the app, which the start-up sets up, and so its
+/// texts are in English. Change them here.
+class FailedStartApp extends StatelessWidget {
+  /// Creates the app of a start-up that failed with [error] at
+  /// [stackTrace].
+  const FailedStartApp({
+    required this.error,
+    required this.stackTrace,
+    this.showsError = kDebugMode,
+    super.key,
+  });
+
+  /// What `bootstrap()` threw.
+  final Object error;
+
+  /// Where `bootstrap()` threw [error].
+  final StackTrace stackTrace;
+
+  /// Whether the screen shows [error] and [stackTrace]: only in a debug
+  /// build, since the message of an error may hold data of the user and
+  /// means nothing to a user.
+  final bool showsError;
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(),
+    darkTheme: ThemeData(brightness: Brightness.dark),
+    builder: (context, child) => StatusBarIcons(child: child!),
+    home: _FailedStartScreen(
+      error: error,
+      stackTrace: stackTrace,
+      showsError: showsError,
+    ),
+  );
+}
+
+class _FailedStartScreen extends StatelessWidget {
+  const _FailedStartScreen({
+    required this.error,
+    required this.stackTrace,
+    required this.showsError,
+  });
+
+  final Object error;
+
+  final StackTrace stackTrace;
+
+  final bool showsError;
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = Theme.of(context).textTheme;
+    final code = texts.bodySmall?.copyWith(
+      fontFamily: 'monospace',
+      fontFamilyFallback: const ['Menlo', 'Courier'],
+    );
+    return Scaffold(
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                'The app could not start',
+                style: texts.headlineSmall,
+              ),
+            ),
+            const SizedBox(height: 16),
+            if (showsError) ...[
+              Text(
+                'bootstrap() in lib/bootstrap.dart threw:',
+                style: texts.bodyLarge,
+              ),
+              const SizedBox(height: 8),
+              SelectableText('$error', style: code),
+              const SizedBox(height: 16),
+              SelectableText('$stackTrace', style: code),
+            ] else
+              Text('Close the app and open it again.', style: texts.bodyLarge),
+          ],
+        ),
+      ),
+    );
+  }
+}
+=== lib/core/app/fallback_start_screen.dart (flutter_core) ===
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:my_app/core/l10n/l10n.dart';
+
+/// The path of this file, which the screen names.
+const _file = 'lib/core/app/fallback_start_screen.dart';
+
+/// The monospaced font of the device, for a path and a number.
+const _mono = TextStyle(
+  fontFamily: 'monospace',
+  fontFamilyFallback: ['Menlo', 'Courier'],
+);
+
+/// The screen the app starts on when no route of the app can start it: the
+/// [FallbackStartView] with its texts.
+class FallbackStartScreen extends StatelessWidget {
+  /// Creates the screen.
+  const FallbackStartScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => FallbackStartView(
+    hint: context.l10n.flutterCoreFallbackHint,
+    copied: context.l10n.flutterCoreFallbackCopied,
+  );
+}
+
+/// What the [FallbackStartScreen] shows: the name of the app, and where its
+/// developer puts its first screen.
+///
+/// It takes its texts, so a test shows it with texts of its own.
+class FallbackStartView extends StatelessWidget {
+  /// Creates the view with its texts.
+  const FallbackStartView({
+    required this.hint,
+    required this.copied,
+    super.key,
+  });
+
+  /// Tells the developer of the app that it has no start screen yet.
+  final String hint;
+
+  /// What the view says before the path of this file once a tap copied it.
+  final String copied;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Scaffold(
+      body: SafeArea(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          // An app that asks for less motion shows the screen at once.
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : Durations.long2,
+          curve: Easing.emphasizedDecelerate,
+          builder: (context, shown, child) => Opacity(
+            opacity: shown,
+            child: Transform.translate(
+              offset: Offset(0, (1 - shown) * 16),
+              child: child,
+            ),
+          ),
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // A picture, which a screen reader passes over.
+                  ExcludeSemantics(
+                    child: SizedBox(
+                      width: 196,
+                      height: 156,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          // Smaller cells around the cell of the app.
+                          for (final (alignment, size, color, outlined) in [
+                            (
+                              const Alignment(-1, -0.7),
+                              40.0,
+                              colors.secondaryContainer,
+                              false,
+                            ),
+                            (
+                              const Alignment(1, -1),
+                              28.0,
+                              colors.outline,
+                              true,
+                            ),
+                            (
+                              const Alignment(0.9, 0.9),
+                              34.0,
+                              colors.tertiaryContainer,
+                              false,
+                            ),
+                          ])
+                            Align(
+                              alignment: alignment,
+                              child: Container(
+                                width: size,
+                                height: size,
+                                decoration: BoxDecoration(
+                                  color: outlined ? null : color,
+                                  border: outlined
+                                      ? Border.all(color: color)
+                                      : null,
+                                ),
+                              ),
+                            ),
+                          // The letters are part of the picture, so
+                          // they keep their size with a larger text.
+                          MediaQuery.withNoTextScaling(
+                            child: Container(
+                              width: 116,
+                              height: 116,
+                              decoration: BoxDecoration(
+                                color: colors.surfaceContainerLowest,
+                                border: Border.all(
+                                  color: colors.onSurface,
+                                  width: 1.5,
+                                ),
+                              ),
+                              child: Stack(
+                                children: [
+                                  Positioned(
+                                    top: 7,
+                                    right: 10,
+                                    child: Text(
+                                      '5',
+                                      style: _mono.copyWith(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                        color: colors.onSurface,
+                                      ),
+                                    ),
+                                  ),
+                                  Center(
+                                    child: Text(
+                                      'Ma',
+                                      style: theme.textTheme.displayMedium
+                                          ?.copyWith(
+                                            fontSize: 54,
+                                            fontWeight: FontWeight.w500,
+                                            letterSpacing: -2,
+                                            color: colors.onSurface,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      'My App',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.headlineSmall,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 300),
+                    child: Text(
+                      hint,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Semantics(
+                    button: true,
+                    child: Material(
+                      color: colors.surfaceContainer,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        side: BorderSide(color: colors.outlineVariant),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () async {
+                          final messenger = ScaffoldMessenger.of(context);
+                          await Clipboard.setData(
+                            const ClipboardData(text: _file),
+                          );
+                          messenger
+                            ..hideCurrentSnackBar()
+                            ..showSnackBar(
+                              SnackBar(content: Text('$copied: $_file')),
+                            );
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 9,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                // A path grows less than other text, so
+                                // that it breaks at its slashes.
+                                child: MediaQuery.withClampedTextScaling(
+                                  maxScaleFactor: 1.5,
+                                  child: Text(
+                                    _file,
+                                    style: _mono.copyWith(
+                                      fontSize: 12,
+                                      color: colors.onSurface,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Icon(
+                                Icons.copy_rounded,
+                                size: 15,
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+=== lib/core/app/status_bar_icons.dart (role:app_entry) ===
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+/// Asks the system for the icons of the status bar that suit the theme,
+/// around [child]: dark icons on a light theme, light ones on a dark theme.
+///
+/// The root of the app puts it around the content of every route, below
+/// the `MaterialApp` whose theme it reads. It leaves the navigation bar of
+/// the system as the platform has it. A screen with an `AppBar` gets the
+/// icons that suit its bar, since the bar tells them for the top of the
+/// screen itself.
+class StatusBarIcons extends StatelessWidget {
+  /// Creates the widget around [child].
+  const StatusBarIcons({required this.child, super.key});
+
+  /// What the icons suit: the content of a route.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      // iOS takes the brightness of the bar, and Android that of its icons.
+      value: SystemUiOverlayStyle(
+        statusBarBrightness: brightness,
+        statusBarIconBrightness: brightness == Brightness.dark
+            ? Brightness.light
+            : Brightness.dark,
+      ),
+      child: child,
+    );
+  }
+}
+=== lib/core/env/app_env.dart (dart_define) ===
+/// The values of `.env`, each through a static getter that returns the
+/// value, or `null` while it is empty or missing.
+///
+/// A command of the `flutter` tool that builds, runs or tests the app reads
+/// `.env` when it starts, given `--dart-define-from-file=.env`, and compiles
+/// each value into the app, where `String.fromEnvironment` reads it as a
+/// constant. Without that argument every value is empty, so every getter
+/// is `null`, and a release build of an app with keys stops, since
+/// [supplied] is `false` then.
+abstract final class AppEnv {
+  /// Whether the command that built the app gave it the values of `.env`:
+  /// `--dart-define-from-file=.env` declares each key that `.env` has a line
+  /// of, also with an empty value, and this is `true` once it declared one
+  /// of the keys below. A key of your own needs no change here.
+  static const bool supplied =
+      bool.hasEnvironment('ADMOB_ANDROID_BANNER') ||
+      bool.hasEnvironment('ADMOB_IOS_BANNER') ||
+      bool.hasEnvironment('ADMOB_ANDROID_INTERSTITIAL') ||
+      bool.hasEnvironment('ADMOB_IOS_INTERSTITIAL') ||
+      bool.hasEnvironment('ADMOB_CONSENT_TEST_DEVICE');
+
+  /// The ID of the banner ad unit of the Android app in AdMob.
+  static String? get admobAndroidBanner {
+    const value = String.fromEnvironment('ADMOB_ANDROID_BANNER');
+    return value.isEmpty ? null : value;
+  }
+
+  /// The ID of the banner ad unit of the iOS app in AdMob.
+  static String? get admobIosBanner {
+    const value = String.fromEnvironment('ADMOB_IOS_BANNER');
+    return value.isEmpty ? null : value;
+  }
+
+  /// The ID of the interstitial ad unit of the Android app in AdMob.
+  static String? get admobAndroidInterstitial {
+    const value = String.fromEnvironment('ADMOB_ANDROID_INTERSTITIAL');
+    return value.isEmpty ? null : value;
+  }
+
+  /// The ID of the interstitial ad unit of the iOS app in AdMob.
+  static String? get admobIosInterstitial {
+    const value = String.fromEnvironment('ADMOB_IOS_INTERSTITIAL');
+    return value.isEmpty ? null : value;
+  }
+
+  /// Debug builds only: the ID of a test device of UMP, which shows the consent
+  /// form of the EEA.
+  static String? get admobConsentTestDevice {
+    const value = String.fromEnvironment('ADMOB_CONSENT_TEST_DEVICE');
+    return value.isEmpty ? null : value;
+  }
+}
+=== lib/core/env/env_check.dart (role:env) ===
+// The check that the command that built the app gave it .env, which
+// bootstrap() calls in its first phase. It does not look at whether the values
+// are filled in. It is plain Dart, so that a test compiles it with the Dart
+// SDK alone.
+import 'app_env.dart';
+
+/// Whether this is a release build, which the compiler of a release build
+/// declares.
+const _release = bool.fromEnvironment('dart.vm.product');
+
+/// Whether the command that built the app gave it the values of `.env`, as
+/// [AppEnv.supplied] says. A release build without them cannot evaluate
+/// this constant, so it stops here, and the compiler quotes the text.
+const bool _supplied = AppEnv.supplied || !_release
+    ? AppEnv.supplied
+    : ('A release build of this app needs the values of .env: build it '
+              'with --dart-define-from-file=.env, from a .env with the keys of '
+              '.env.example.'
+          as bool);
+
+/// Tells a debug or profile build that has none of the values of `.env`,
+/// through [report], that every getter of [AppEnv] is `null`, and how to
+/// give the values; `bootstrap()` calls it in its first phase, with
+/// `debugPrint`.
+void checkEnvValues(void Function(String message) report) {
+  if (_supplied) return;
+  report(
+    'This build has none of the values of .env, so every getter of AppEnv is '
+    'null. Run it with --dart-define-from-file=.env, from a .env with the '
+    'keys of .env.example, as the run configurations in .vscode/launch.json '
+    'and .run/ do.',
+  );
+}
+=== lib/core/l10n/app_locale.dart (role:localization) ===
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+
+import '../preferences/app_preferences.dart';
+
+/// The languages of the app. The app shows its texts in the language that
+/// the device prefers among them, and in the first of the list when the
+/// device asks for none of them.
+///
+/// A language has one locale here. The app tells its languages apart by
+/// their codes alone, so of two locales of one language, such as
+/// `Locale('pt', 'BR')` and `Locale('pt', 'PT')`, `appLocale.choose()`
+/// takes the first, whichever of them it is given.
+const appLocales = <Locale>[Locale('en'), Locale('uk')];
+
+/// The key of the preferences of the app under which the app saves the
+/// language that the user chose, as the code of the language, such as `uk`.
+/// Nothing is saved under it while the app follows the languages of the
+/// device.
+const _key = 'localization.locale';
+
+/// The language that the user chose for the app, which the app remembers
+/// between its launches.
+///
+/// The root of the app reads it through [AppLocaleScope], and rebuilds in
+/// the new language when the choice changes.
+final appLocale = AppLocaleController._();
+
+/// Keeps the language that the user chose for the app, and saves each
+/// choice in the preferences of the app.
+final class AppLocaleController extends ChangeNotifier
+    implements ValueListenable<Locale?> {
+  AppLocaleController._();
+
+  Locale? _locale;
+
+  /// The preferences of the app, once it opened them.
+  AppPreferences? _preferences;
+
+  /// The language that the user chose, one of [appLocales], or `null` while
+  /// the app follows the languages of the device.
+  @override
+  Locale? get value => _locale;
+
+  /// Chooses the language of [locale] as the language of the app, or with
+  /// `null` lets the app follow the languages of the device again.
+  ///
+  /// The choice is the one of [appLocales] with the language of [locale],
+  /// so `Locale('uk', 'UA')` chooses `Locale('uk')`. A locale of a language
+  /// that the app is not in is refused: the future completes with an
+  /// [ArgumentError], and nothing changes.
+  ///
+  /// The language of the app changes at once, and the choice is then saved
+  /// in the preferences once the app opened them: before that, it changes
+  /// only memory. When saving fails, the future completes with the error of
+  /// the preferences. The app stays in the new language while it runs, and
+  /// its next launch starts with what was saved before; choosing the
+  /// language again saves it again.
+  Future<void> choose(Locale? locale) async {
+    final chosen = locale == null ? null : _ofApp(locale.languageCode);
+    if (locale != null && chosen == null) {
+      throw ArgumentError.value(
+        '$locale',
+        'locale',
+        'The app is not in the language of this locale',
+      );
+    }
+    _set(chosen);
+    final preferences = _preferences;
+    if (preferences == null) return;
+    if (chosen == null) {
+      await preferences.remove(_key);
+    } else {
+      await preferences.setString(_key, chosen.languageCode);
+    }
+  }
+
+  void _set(Locale? locale) {
+    if (locale == _locale) return;
+    _locale = locale;
+    notifyListeners();
+  }
+}
+
+/// The one of [appLocales] with the language of the code [code], or `null`.
+Locale? _ofApp(String? code) {
+  for (final locale in appLocales) {
+    if (locale.languageCode == code) return locale;
+  }
+  return null;
+}
+
+/// The language that the user chose, as a [ValueListenable] for the state
+/// manager of the app: [appLocale], which changes it only through
+/// [AppLocaleController.choose].
+ValueListenable<Locale?> localizationLocaleListenable() => appLocale;
+
+/// Restores the language that the user chose from [preferences], which the
+/// app opened, and keeps them for the choices to come: a restorer of the
+/// preferences, which the app calls before its first frame.
+///
+/// When nothing is saved, or what is saved is not the code of one of
+/// [appLocales], the choice stays as it is.
+void restoreAppLocale(AppPreferences preferences) {
+  appLocale._preferences = preferences;
+  final saved = _ofApp(preferences.getString(_key));
+  if (saved != null) appLocale._set(saved);
+}
+
+/// Gives the root of the app the language that the user chose, and rebuilds
+/// the root when the choice changes.
+class AppLocaleScope extends InheritedNotifier<AppLocaleController> {
+  /// Creates the scope of [notifier] around [child].
+  const AppLocaleScope({
+    required AppLocaleController super.notifier,
+    required super.child,
+    super.key,
+  });
+
+  /// The language that the user chose, or `null` to follow the device; the
+  /// widget of [context] rebuilds when the choice changes.
+  static Locale? of(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<AppLocaleScope>()!
+      .notifier!
+      .value;
+}
+=== lib/core/l10n/l10n.dart (gen_l10n) ===
+import 'package:flutter/widgets.dart';
+
+import '../../l10n/app_localizations.dart';
+
+/// The texts of the app in the language of a context: `context.l10n`.
+extension AppTexts on BuildContext {
+  /// The texts of the app in the language of this context, which is below
+  /// the root of the app.
+  ///
+  /// gen-l10n of Flutter generates [AppLocalizations] from the ARB files in
+  /// `lib/l10n`: run `flutter gen-l10n` after every change of those files.
+  AppLocalizations get l10n => AppLocalizations.of(this);
+}
+=== lib/core/preferences/app_preferences.dart (role:preferences) ===
+import 'package:flutter/foundation.dart';
+import 'package:my_app/core/l10n/app_locale.dart';
+import 'package:my_app/core/preferences/shared_app_preferences.dart' as impl0;
+
+/// The settings of the app that are no secret, which it remembers between
+/// its launches: the theme mode, the language, whether the user has seen
+/// the onboarding.
+///
+/// Nothing here is encrypted, and a backup of the device carries it: never
+/// store a token, a password, an API key or an encryption key in the
+/// preferences.
+///
+/// A key is `<owner id>.<setting>`, such as `theme.mode`, where the owner
+/// is the module or the role whose code keeps the setting. A key has one
+/// value: a write replaces what the key had, a value of another type too.
+///
+/// A read is synchronous, from memory, and never throws: it returns `null`
+/// when the key has no value of the type it asks for. Whether a number
+/// saved as an `int` is read as a `double`, or the other way round, is up
+/// to the provider of the preferences. Once the future of a write
+/// completes, reads return what it saved, in this run of the app and after
+/// its next launch.
+abstract interface class AppPreferences {
+  /// The text saved under [key], or `null` if it has none.
+  String? getString(String key);
+
+  /// The flag saved under [key], or `null` if it has none.
+  bool? getBool(String key);
+
+  /// The whole number saved under [key], or `null` if it has none.
+  int? getInt(String key);
+
+  /// The number saved under [key], or `null` if it has none.
+  double? getDouble(String key);
+
+  /// A copy of the list of texts saved under [key], or `null` if it has
+  /// none: a change of the list changes nothing that is saved.
+  List<String>? getStringList(String key);
+
+  /// Saves the text [value] under [key].
+  Future<void> setString(String key, String value);
+
+  /// Saves the flag [value] under [key].
+  Future<void> setBool(String key, bool value);
+
+  /// Saves the whole number [value] under [key].
+  Future<void> setInt(String key, int value);
+
+  /// Saves the number [value] under [key].
+  Future<void> setDouble(String key, double value);
+
+  /// Saves a copy of the list of texts [value] under [key]: a later change
+  /// of [value] changes nothing that is saved.
+  Future<void> setStringList(String key, List<String> value);
+
+  /// Removes what is saved under [key], which puts its setting back to its
+  /// default: the reads of [key] return `null` again.
+  Future<void> remove(String key);
+}
+
+/// Returns the preferences of the app, which [initPreferences] opened:
+/// `bootstrap()` awaits it before the first frame, and there are none to
+/// return before that.
+AppPreferences createAppPreferences() => _appPreferences;
+
+late AppPreferences _appPreferences;
+
+/// Opens the preferences of the app and gives them to the restorers of its
+/// parts; `bootstrap()` awaits it before the first frame, and nothing else
+/// in the app calls it.
+///
+/// It may run again, as a test does to see what the next launch of the app
+/// reads: it opens the preferences anew, with what is saved, and calls the
+/// restorers again.
+Future<void> initPreferences() async {
+  _appPreferences = await impl0.openSharedAppPreferences();
+  _restore(_appPreferences);
+}
+
+/// The functions of the parts of the app that restore what they keep in the
+/// preferences, such as the theme mode. [initPreferences] calls each with
+/// the preferences once they are open, so that every part has its settings
+/// before the first frame.
+///
+/// A restorer reads its settings, and keeps the preferences for the writes
+/// of its part. It is synchronous and awaits nothing: nothing waits for an
+/// asynchronous one, and what such a one throws is not caught. It may run
+/// again, with preferences that were opened anew.
+final List<void Function(AppPreferences preferences)> _restorers = [
+  restoreAppLocale,
+];
+
+/// Calls each of [_restorers] with [preferences] on its own: what one
+/// throws, an error or an exception, keeps no other from restoring and does
+/// not stop the start-up of the app, which goes on with the defaults of
+/// that part. In debug mode it is printed, so that a restorer that fails
+/// shows in the console.
+void _restore(AppPreferences preferences) {
+  for (final restore in _restorers) {
+    try {
+      restore(preferences);
+    } on Object catch (error) {
+      if (kDebugMode) {
+        debugPrint('A restorer of the preferences failed: $error');
+      }
+    }
+  }
+}
+=== lib/core/preferences/shared_app_preferences.dart (shared_preferences) ===
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'app_preferences.dart';
+
+/// Opens the preferences of the app with the shared_preferences package: it
+/// reads what is saved into memory, which the reads then answer from.
+///
+/// The app has one object of its preferences, which
+/// `createAppPreferences()` returns once `initPreferences()` opened them.
+Future<AppPreferences> openSharedAppPreferences() async => SharedAppPreferences(
+  await SharedPreferencesWithCache.create(
+    cacheOptions: const SharedPreferencesWithCacheOptions(),
+  ),
+);
+
+/// The settings of the app that are no secret, with the shared_preferences
+/// package, which keeps them in DataStore on Android and in `UserDefaults`
+/// on iOS.
+///
+/// Neither is encrypted, and a backup of the device carries them: never
+/// store a token, a password, an API key or an encryption key in the
+/// preferences.
+///
+/// A number is read only as the type that it was saved as: `getDouble`
+/// returns `null` for a key with an `int`, and `getInt` for a key with a
+/// `double`, a whole number too.
+///
+/// A write puts its value into memory before it saves it. If the platform
+/// refuses the save, as Android does for a text that starts with the prefix
+/// that shared_preferences marks a list with, the write fails, and the
+/// reads of this run return the value all the same. The next launch reads
+/// what was saved before the write, or nothing if the key had no value.
+final class SharedAppPreferences implements AppPreferences {
+  /// Creates the preferences on [SharedPreferencesWithCache], which has
+  /// read what is saved.
+  SharedAppPreferences(this._preferences);
+
+  final SharedPreferencesWithCache _preferences;
+
+  @override
+  String? getString(String key) => _read<String>(key);
+
+  @override
+  bool? getBool(String key) => _read<bool>(key);
+
+  @override
+  int? getInt(String key) => _read<int>(key);
+
+  @override
+  double? getDouble(String key) => _read<double>(key);
+
+  @override
+  List<String>? getStringList(String key) => switch (_preferences.get(key)) {
+    final List<Object?> list => _textsOf(list),
+    _ => null,
+  };
+
+  @override
+  Future<void> setString(String key, String value) =>
+      _preferences.setString(key, value);
+
+  @override
+  Future<void> setBool(String key, bool value) =>
+      _preferences.setBool(key, value);
+
+  @override
+  Future<void> setInt(String key, int value) => _preferences.setInt(key, value);
+
+  @override
+  Future<void> setDouble(String key, double value) =>
+      _preferences.setDouble(key, value);
+
+  /// shared_preferences keeps the list that it is given, so it gets a copy.
+  @override
+  Future<void> setStringList(String key, List<String> value) =>
+      _preferences.setStringList(key, List.of(value));
+
+  @override
+  Future<void> remove(String key) => _preferences.remove(key);
+
+  /// The value of [key] if it is a [T], or `null`. The reads of
+  /// shared_preferences cast the value instead, and throw on a value of
+  /// another type.
+  T? _read<T>(String key) => switch (_preferences.get(key)) {
+    final T value => value,
+    _ => null,
+  };
+
+  /// A copy of [list] as a list of texts, or `null` if an item of it is no
+  /// text.
+  ///
+  /// When the preferences are opened, the platform returns a list in a form
+  /// of its own: a list of objects on iOS, and on Android a list that casts
+  /// each item to a text as it is read, and so throws on an item that is
+  /// none. Cast to objects, either gives its items as they are.
+  static List<String>? _textsOf(List<Object?> list) {
+    final items = list.cast<Object?>();
+    return items.every((item) => item is String)
+        ? List<String>.from(items)
+        : null;
+  }
+}
+=== lib/l10n/app_en.arb (gen_l10n) ===
+{
+  "@@locale": "en",
+  "flutterCoreFallbackHint": "No start screen yet. Add a feature with a route, or replace this screen.",
+  "flutterCoreFallbackCopied": "Copied"
+}
+=== lib/l10n/app_uk.arb (gen_l10n) ===
+{
+  "@@locale": "uk",
+  "flutterCoreFallbackHint": "Стартового екрана ще немає. Додайте фічу з маршрутом або замініть цей екран.",
+  "flutterCoreFallbackCopied": "Скопійовано"
+}
+=== lib/main.dart (flutter_core) ===
+import 'package:flutter/widgets.dart';
+import 'package:my_app/core/l10n/app_locale.dart';
+
+import 'app.dart';
+import 'bootstrap.dart';
+import 'core/app/failed_start.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await bootstrap();
+  } on Object catch (error, stackTrace) {
+    // The app shows why it could not start, in place of a splash screen
+    // that would stay.
+    showFailedStart(error, stackTrace);
+    return;
+  }
+  runApp(AppLocaleScope(notifier: appLocale, child: const App()));
+}
+=== pubspec.yaml (flutter_core) ===
+name: my_app
+description: "A new Flutter project."
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: "^3.12.0"
+  flutter: ">=3.44.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  google_mobile_ads: "^9.2.0"
+  intl: "any"
+  shared_preferences: "^2.5.5"
+  shared_preferences_android: "^2.5.2"
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: "^6.0.0"
+
+flutter:
+  default-flavor: "dev"
+  uses-material-design: true
+  generate: true
+=== test/core/app/fallback_start_screen_test.dart (flutter_core) ===
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:my_app/core/app/fallback_start_screen.dart';
+
+/// The path that the screen names.
+const _file = 'lib/core/app/fallback_start_screen.dart';
+
+/// Shows the view of the fallback start screen with texts of the test.
+Future<void> _show(WidgetTester tester) => tester.pumpWidget(
+  const MaterialApp(
+    home: FallbackStartView(hint: 'A hint', copied: 'Copied'),
+  ),
+);
+
+/// How much of the view is shown while it comes in, from 0 to 1.
+double _shown(WidgetTester tester) => tester
+    .widget<Opacity>(
+      find.ancestor(of: find.text(_file), matching: find.byType(Opacity)),
+    )
+    .opacity;
+
+void main() {
+  testWidgets('names the app, and tells where its first screen goes', (
+    tester,
+  ) async {
+    await _show(tester);
+    // It comes in with a short fade.
+    expect(_shown(tester), 0);
+    await tester.pumpAndSettle();
+    expect(_shown(tester), 1);
+
+    // The cell of the app is a picture, which a screen reader passes over,
+    // so only the name of the app has this label.
+    expect(find.bySemanticsLabel('5'), findsNothing);
+    final name = find.bySemanticsLabel('My App');
+    expect(tester.getSemantics(name), isSemantics(isHeader: true));
+    expect(find.text('A hint'), findsOneWidget);
+    expect(
+      tester.getSemantics(find.text(_file)),
+      isSemantics(isButton: true, hasTapAction: true),
+    );
+  });
+
+  testWidgets('copies the path of its file on a tap, and says so', (
+    tester,
+  ) async {
+    final copied = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') copied.add(call.arguments);
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await _show(tester);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text(_file));
+    await tester.pumpAndSettle();
+
+    expect(copied, [
+      {'text': _file},
+    ]);
+    expect(find.text('Copied: $_file'), findsOneWidget);
+  });
+
+  testWidgets('fits a small phone with the largest text, and comes in at '
+      'once when the device asks for less motion', (tester) async {
+    tester.view
+      ..physicalSize = const Size(320, 480)
+      ..devicePixelRatio = 1;
+    tester.platformDispatcher
+      ..textScaleFactorTestValue = 3
+      ..accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+        disableAnimations: true,
+      );
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+
+    // A widget that does not fit fails the test.
+    await _show(tester);
+
+    expect(_shown(tester), 1);
+    TextScaler scalerOf(Finder text) =>
+        MediaQuery.textScalerOf(tester.element(text));
+    // The letters of the cell are a part of the picture and keep their
+    // size, and the path grows less than the other texts.
+    expect(scalerOf(find.text('Ma').first), TextScaler.noScaling);
+    expect(scalerOf(find.text(_file)).scale(10), 15);
+    expect(scalerOf(find.text('A hint')).scale(10), 30);
+  });
+}
+=== test/core/app/status_bar_icons_test.dart (role:app_entry) ===
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:my_app/core/app/status_bar_icons.dart';
+
+/// What the widget asks the system for on a screen in [theme].
+Future<SystemUiOverlayStyle> _styleIn(
+  WidgetTester tester,
+  ThemeData theme,
+) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: theme,
+      home: const StatusBarIcons(child: Text('A screen')),
+    ),
+  );
+  return tester
+      .widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+        find.descendant(
+          of: find.byType(StatusBarIcons),
+          matching: find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
+        ),
+      )
+      .value;
+}
+
+void main() {
+  testWidgets('asks for dark icons on a light theme', (tester) async {
+    final style = await _styleIn(tester, ThemeData());
+
+    expect(style.statusBarIconBrightness, Brightness.dark);
+    expect(style.statusBarBrightness, Brightness.light);
+    expect(find.text('A screen'), findsOneWidget);
+  });
+
+  testWidgets('asks for light icons on a dark theme', (tester) async {
+    final style = await _styleIn(
+      tester,
+      ThemeData(brightness: Brightness.dark),
+    );
+
+    expect(style.statusBarIconBrightness, Brightness.light);
+    expect(style.statusBarBrightness, Brightness.dark);
+  });
+
+  testWidgets('leaves the navigation bar of the system as it is', (
+    tester,
+  ) async {
+    final style = await _styleIn(tester, ThemeData());
+
+    expect(style.systemNavigationBarColor, isNull);
+    expect(style.systemNavigationBarIconBrightness, isNull);
+  });
+}
