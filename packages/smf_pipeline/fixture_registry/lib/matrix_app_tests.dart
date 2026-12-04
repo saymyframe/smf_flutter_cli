@@ -279,11 +279,12 @@ Future<MatrixAppTests> fixtureAppTests() async {
       // What only bottom_tabs does: its bar shows a tab with the label of
       // each destination, in the language of the app, a tap on a tab
       // selects the destination, and the strip of the main navigation is
-      // above the bar, or at the bottom with one destination. It checks no role, so it names its module,
-      // as `tools/app_tests_test.dart` lets it. The apps it applies to have
-      // the tests of router_screens, whose helpers it uses, those of
-      // layout_screens, whose labels of the destinations it reads, and both
-      // fixture features, whose destinations it taps.
+      // above the bar, or at the bottom with one destination. It checks no
+      // role, so it names its module, as `tools/app_tests_test.dart` lets
+      // it. The apps it applies to have the tests of router_screens, whose
+      // helpers it uses, those of layout_screens, whose labels of the
+      // destinations it reads, and both fixture features, whose
+      // destinations it taps and whose strip it measures.
       MatrixAppTest(
         '$appTests/bottom_tabs_screens',
         appliesTo: (app) =>
