@@ -51,6 +51,7 @@ bool _shownOfAppEntry(String path) =>
       AppEntryRole.androidManifestFile,
       AppEntryRole.infoPlistFile,
       AppEntryRole.iosEntitlementsFile,
+      AppEntryRole.iosStoreChecksFile,
       AppEntryRole.appDelegateFile,
       AppEntryRole.gradleSettingsFile,
       AppEntryRole.gradleAppFile,

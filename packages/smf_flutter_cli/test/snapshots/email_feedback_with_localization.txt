@@ -165,6 +165,7 @@ Format only `lib/` and `test/`: `dart format .` also formats what Flutter writes
 - Tests mirror `lib/`: the test of `lib/<path>.dart` is `test/<path>_test.dart`.
 - The app has only an Android and an iOS project, in `android/` and `ios/`.
 - The entitlements of the iOS app, such as Push Notifications or Sign in with Apple, are in `ios/Runner/Runner.entitlements`. Every build configuration of the Runner target signs with this file, even while it is empty. The Signing & Capabilities tab of Xcode edits the same file.
+- A build for a store of `prod`, an app bundle or an archive that Xcode signs, first runs the checks that modules add to the block at the end of `android/app/build.gradle.kts` and to `ios/Runner/store_checks.sh`, which the first build phase of the Runner target runs. A check stops the build while the app is not ready to ship and says what to change: change that, and keep the check.
 - In the native projects, each flavor is in `productFlavors` of `android/app/build.gradle.kts`, and on iOS in `ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme` and in the build configurations `Debug-<flavor>`, `Profile-<flavor>` and `Release-<flavor>` of `ios/Runner.xcodeproj/project.pbxproj`. Change both places together. A new setting of the Runner target goes into each of its twelve build configurations.
 
 ## Localization
@@ -269,6 +270,8 @@ In the native projects, each flavor is in two places, so change both when you re
 
 - Android: `productFlavors` in `android/app/build.gradle.kts`, with its id suffix and its name on the device.
 - iOS: `ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme`, and the build configurations `Debug-<flavor>`, `Profile-<flavor>` and `Release-<flavor>` in each configuration list of `ios/Runner.xcodeproj/project.pbxproj`. The name of a flavor has no hyphen, since Flutter splits the name of a configuration on it.
+
+A build for a store of `prod` first runs the checks that modules add, which stop it while the app is not ready to ship, and so names `prod` in two more places: `bundleProdRelease`, the app bundle for Google Play, at the end of `android/app/build.gradle.kts`, and `Release-prod`, the configuration of an archive for the App Store, in `ios/Runner/store_checks.sh`. A release APK and an archive that Xcode does not sign run no check.
 
 In Xcode, select the scheme of a flavor, not `Runner`. The scheme of a flavor builds that flavor, with its id, its name and its `appFlavor`. `Runner` builds the id and the name of `prod`, and takes `appFlavor` from `ios/Flutter/Generated.xcconfig`, which has one only after a `flutter` command that builds or runs the iOS app with a flavor. `flutter build ios --config-only --flavor <flavor>` gives that file a flavor.
 
@@ -463,6 +466,13 @@ flutter {
 
 dependencies {
 }
+
+// Checks of a build for Google Play, the app bundle of the flavor prod: each
+// stops the build while the app is not ready to ship, before anything
+// compiles, and says what to change. They run on no other build, such as a
+// release APK.
+if (gradle.startParameter.taskNames.any { it.substringAfterLast(':') == "bundleProdRelease" }) {
+}
 === android/app/src/main/AndroidManifest.xml (flutter_core) ===
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
@@ -649,6 +659,15 @@ import UIKit
 <dict>
 </dict>
 </plist>
+=== ios/Runner/store_checks.sh (flutter_core) ===
+# Checks of a build for the App Store, an archive of the flavor prod that
+# Xcode signs: each stops the build while the app is not ready to ship, with a
+# line "error: <what to change>". They run on no other build, such as one for
+# the simulator or flutter build ipa --no-codesign. The first build phase of
+# the Runner target, "Check a build for the App Store", runs this file.
+if [ "$CONFIGURATION" = "Release-prod" ] && [ "$ACTION" = install ] && [ "$CODE_SIGNING_ALLOWED" != NO ]; then
+  :
+fi
 === l10n.yaml (gen_l10n) ===
 arb-dir: lib/l10n
 template-arb-file: app_en.arb
