@@ -4,16 +4,21 @@
 // (firebase_remote_config_mocks.dart): the probe of the module
 // (integration_test/firebase_remote_config/probe.dart), which the start
 // check runs on a device, finds nothing while a fetch of the service of the
-// app ends, and tells of a fetch that fails, with the error of Firebase, and
-// of one that does not end in time. The test asks problemsOfFetch, whose
-// problems the probe returns, since the probe also starts the check of a
-// value of remote config once in a run of the app, which delivery_test.dart
-// checks.
+// app ends, and tells of a fetch that Firebase fails, with the error of
+// Firebase, such as that of a project without the Firebase Remote Config
+// API. A fetch that does not reach the backend tells nothing of the project,
+// as on a device of CI whose network is not up yet: the probe fetches again
+// after a fetch that Firebase fails for the network, and finds nothing when
+// no fetch reached the backend in its time, failed for the network or
+// unanswered. The test asks problemsOfFetch, whose problems the probe
+// returns, since the probe also starts the check of a value of remote config
+// once in a run of the app, which delivery_test.dart checks.
 //
 // The probe fetches through the service of the app, so the start-up of the
 // app runs first, as on a device, with the mocks of the platform side of
 // every module of the app, which the matrix sets up before the tests of
 // each test file (flutter_test_config.dart), and on a device of the test.
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../integration_test/firebase_remote_config/probe.dart';
@@ -26,14 +31,44 @@ void main() {
 
   setUpAll(() => device = mockFirebaseRemoteConfig());
 
+  // A widget test fails after ten minutes by default; a test that hangs
+  // fails sooner.
+  const timeout = Timeout(Duration(minutes: 2));
+
+  const needs = 'The Firebase project of the build needs the Firebase '
+      'Remote Config API (firebaseremoteconfig.googleapis.com), and the API '
+      'key of the app must allow it.';
+
+  /// Runs [action] in real time, and returns the lines that the probe
+  /// printed meanwhile. A widget test ends with debugPrint as it began.
+  Future<List<String>> probing(
+    WidgetTester tester,
+    Future<void> Function() action,
+  ) async {
+    final printed = <String>[];
+    final previous = debugPrint;
+    debugPrint = (message, {wrapWidth}) {
+      if (message case final line?
+          when line.startsWith('The probe of firebase_remote_config')) {
+        printed.add(line);
+      }
+    };
+    try {
+      await inRealTime(tester, 'probing', action);
+    } finally {
+      debugPrint = previous;
+    }
+    return printed;
+  }
+
   testWidgets(
     'the probe finds nothing while a fetch ends, and tells of a fetch that '
-    'fails or does not end in time',
+    'Firebase fails, such as that of a project without the API',
     (tester) async {
       await startUp(tester);
       late List<String> fetching;
       late List<String> failing;
-      late List<String> hanging;
+      late List<String> forbidden;
       late List<String> methods;
 
       await inRealTime(tester, 'probing', () async {
@@ -46,11 +81,16 @@ void main() {
           message: 'Failed to get installations token.',
         );
         failing = await problemsOfFetch();
-        final hold = device.holdNext('fetch');
-        hanging = await problemsOfFetch(
-          timeout: const Duration(milliseconds: 200),
+        // What the plugin on iOS sends for a project whose Firebase Remote
+        // Config API is not enabled, which the backend answers with 403.
+        device.failNext(
+          'fetch',
+          code: 'forbidden',
+          message: 'Internal Error. Status code: 403. You may have to enable '
+              'the Remote Config API on Google Cloud Platform for your '
+              'Firebase project.',
         );
-        hold.complete();
+        forbidden = await problemsOfFetch();
       });
 
       expect(fetching, isEmpty);
@@ -65,26 +105,115 @@ void main() {
         isNot(contains('activate')),
         reason: 'The probe leaves the values of the app as they are.',
       );
-      const needs = 'The Firebase project of the build needs the Firebase '
-          'Remote Config API (firebaseremoteconfig.googleapis.com), and the '
-          'API key of the app must allow it.';
       expect(failing, [
         'A fetch of Firebase Remote Config failed: '
             '[firebase_remote_config/internal] Failed to get installations '
             'token. $needs',
       ]);
+      expect(forbidden, [
+        'A fetch of Firebase Remote Config failed: '
+            '[firebase_remote_config/forbidden] Internal Error. Status code: '
+            '403. You may have to enable the Remote Config API on Google '
+            'Cloud Platform for your Firebase project. $needs',
+      ]);
+    },
+    timeout: timeout,
+  );
+
+  testWidgets(
+    'the probe fetches again after a fetch that Firebase fails for the '
+    'network, as on a device of CI whose network is not up yet, and finds '
+    'nothing when no fetch reached the backend in its time',
+    (tester) async {
+      await startUp(tester);
+      late List<String> afterNetwork;
+      late List<String> fetches;
+      late List<String> offline;
+      late List<String> unanswered;
+
+      final printedLate = await probing(tester, () async {
+        device.calls.clear();
+        // What the plugin on iOS sends for a fetch whose request timed out,
+        // which the plugin turns into the code network-error.
+        device.failNext(
+          'fetch',
+          code: 'internal',
+          message: 'The request timed out.',
+        );
+        afterNetwork = await problemsOfFetch(
+          interval: const Duration(milliseconds: 50),
+        );
+        fetches = [
+          for (final method in device.methods)
+            if (method == 'fetch') method,
+        ];
+      });
+      final printedOffline = await probing(tester, () async {
+        device.failNext(
+          'fetch',
+          code: 'internal',
+          message: 'The request timed out.',
+        );
+        offline = await problemsOfFetch(
+          timeout: const Duration(milliseconds: 300),
+          interval: const Duration(seconds: 1),
+        );
+      });
+      final printedUnanswered = await probing(tester, () async {
+        final hold = device.holdNext('fetch');
+        unanswered = await problemsOfFetch(
+          timeout: const Duration(milliseconds: 200),
+        );
+        hold.complete();
+      });
+
       expect(
-        hanging,
+        afterNetwork,
+        isEmpty,
+        reason: 'Once the network is up, the next fetch ends.',
+      );
+      expect(
+        fetches,
+        ['fetch', 'fetch'],
+        reason: 'The probe fetches again after a fetch that Firebase failed '
+            'for the network.',
+      );
+      expect(printedLate, [
+        'The probe of firebase_remote_config fetches again in 50 ms, since '
+            'Firebase failed its last fetch for the network with '
+            '[firebase_remote_config/network-error] The request timed out.',
+      ]);
+      expect(
+        offline,
+        isEmpty,
+        reason: 'A fetch that does not reach the backend tells nothing of '
+            'the project.',
+      );
+      expect(printedOffline, [
+        'The probe of firebase_remote_config finds nothing of the Firebase '
+            'project: no fetch reached Firebase Remote Config in 300 ms, as '
+            'on a device whose network is not up yet, since Firebase failed '
+            'its last fetch for the network with '
+            '[firebase_remote_config/network-error] The request timed out.',
+      ]);
+      expect(
+        unanswered,
+        isEmpty,
+        reason: 'A fetch that Firebase leaves unanswered tells nothing of '
+            'the project either.',
+      );
+      expect(
+        printedUnanswered,
         [
-          'A fetch of Firebase Remote Config did not end within 200 ms. '
-              '$needs',
+          'The probe of firebase_remote_config finds nothing of the Firebase '
+              'project: no fetch reached Firebase Remote Config in 200 ms, '
+              'as on a device whose network is not up yet, since Firebase '
+              'left its last fetch unanswered.',
         ],
         reason: 'The probes of the start check share a minute, so the probe '
             'waits for a fetch only as long as it says.',
       );
     },
-    // A widget test fails after ten minutes by default; a test that hangs
-    // fails sooner.
-    timeout: const Timeout(Duration(minutes: 2)),
+    timeout: timeout,
   );
 }
