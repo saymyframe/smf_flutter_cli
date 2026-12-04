@@ -611,6 +611,8 @@ const _lineSockets = <(SocketRef, String)>[
   (AppEntryRole.gradleAppPlugins, AppEntryRole.gradleAppFile),
   (AppEntryRole.gradleAppDependencies, AppEntryRole.gradleAppFile),
   (AppEntryRole.androidCoreLibraryDesugaring, AppEntryRole.gradleAppFile),
+  (AppEntryRole.androidStoreChecks, AppEntryRole.gradleAppFile),
+  (AppEntryRole.iosStoreChecks, AppEntryRole.iosStoreChecksFile),
   (AppEntryRole.gitignore, AppEntryRole.gitignoreFile),
   (AppEntryRole.readmeSections, AppEntryRole.readmeFile),
 ];
@@ -677,6 +679,123 @@ Iterable<SmfIssue> _tagLineIssues(
       );
     }
   }
+}
+
+/// The problems of the templates of a provider: the template of the Gradle
+/// file of the app without the tag of [AppEntryRole.androidStoreChecks],
+/// and an Xcode project without a template of
+/// [AppEntryRole.iosStoreChecksFile] with the tag of
+/// [AppEntryRole.iosStoreChecks].
+List<SmfIssue> _checkStoreCheckTags(ModuleRuleInput<AppEntryData> input) {
+  final origin = ModuleOrigin(input.module.id);
+  final templates = _templatesOf(input.contributions);
+  bool lacks(String path, SocketRef socket) =>
+      !(templates[path] ?? '').contains('{{{${socket.tag}}}}');
+  const gradle = AppEntryRole.gradleAppFile;
+  const script = AppEntryRole.iosStoreChecksFile;
+  return [
+    if (templates.containsKey(gradle) &&
+        lacks(gradle, AppEntryRole.androidStoreChecks))
+      SmfIssue(
+        'The template of $gradle has no tag '
+        '{{{${AppEntryRole.androidStoreChecks.tag}}}}, so the checks of the '
+        'modules cannot stop a build of the app for Google Play.',
+        origin: origin,
+        path: gradle,
+      ),
+    if (templates.containsKey(AppEntryRole.xcodeProjectFile) &&
+        lacks(script, AppEntryRole.iosStoreChecks))
+      SmfIssue(
+        'The provider has an Xcode project but no template of $script with '
+        'the tag {{{${AppEntryRole.iosStoreChecks.tag}}}}, so the checks of '
+        'the modules cannot stop a build of the app for the App Store.',
+        origin: origin,
+        path: script,
+      ),
+  ];
+}
+
+/// The problems of the native projects of the app of [input] with the
+/// checks of a build for a store: a Gradle file of the app that does not
+/// name [AppEntryRole.androidStoreBuildTask], and an Xcode project without
+/// [AppEntryRole.iosStoreChecksFile], with one that does not name
+/// [AppEntryRole.iosStoreBuildConfiguration], or whose app target runs it
+/// from no shell script phase.
+List<SmfIssue> _checkStoreChecks(StructuralRuleInput<AppEntryData> input) {
+  const gradle = AppEntryRole.gradleAppFile;
+  const project = AppEntryRole.xcodeProjectFile;
+  const file = AppEntryRole.iosStoreChecksFile;
+  final texts = input.texts;
+  final task = AppEntryRole.androidStoreBuildTask;
+  final configuration = AppEntryRole.iosStoreBuildConfiguration;
+  final projectText = texts[project];
+  final script = texts[file];
+  return [
+    if (texts[gradle] case final text? when !text.contains(task))
+      SmfIssue(
+        '$gradle does not name $task, the task of a build of the app for '
+        'Google Play, so the checks of the modules cannot stop that build.',
+        origin: input.owners[gradle],
+        path: gradle,
+      ),
+    if (projectText != null && script == null)
+      SmfIssue(
+        'The app has an Xcode project but no $file, so the checks of the '
+        'modules cannot stop a build of the app for the App Store.',
+        origin: input.owners[project],
+        path: project,
+      ),
+    if (script != null && !script.contains(configuration))
+      SmfIssue(
+        '$file does not name $configuration, the build configuration of an '
+        'archive for the App Store, so its checks cannot stop that build.',
+        origin: input.owners[file],
+        path: file,
+      ),
+    if (projectText != null && !_appTargetRuns(projectText, file))
+      SmfIssue(
+        'No shell script phase of the app target in $project runs '
+        '${_inIosProject(file)}, so the checks of the modules never stop a '
+        'build of the app for the App Store.',
+        hint: 'Put a Run Script phase first among the build phases of the '
+            'app target, with the script '
+            '/bin/sh "\$SRCROOT/${_inIosProject(file)}".',
+        origin: input.owners[project],
+        path: project,
+      ),
+  ];
+}
+
+/// The type of the product of the app target of an Xcode project.
+final _appProductType = RegExp(
+  r'productType\s*=\s*"?com\.apple\.product-type\.application"?\s*;',
+);
+
+/// The ids of the build phases in the body of a target of an Xcode project.
+Iterable<String> _phasesOf(String body) => RegExp(r'\w+')
+    .allMatches(
+      RegExp(r'buildPhases\s*=\s*\(([^)]*)\)').firstMatch(body)?[1] ?? '',
+    )
+    .map((id) => id[0]!);
+
+/// Whether a shell script phase of the app target of the Xcode project
+/// [text] runs the file at [path] of the app, which the phase names from
+/// the directory of the project.
+bool _appTargetRuns(String text, String path) {
+  final objects = _projectObjects(_withoutProjectComments(text));
+  final script = _inIosProject(path);
+  final runs = {
+    for (final phase in objects)
+      if (phase.isa == 'PBXShellScriptBuildPhase' &&
+          phase.body.contains(script))
+        phase.id,
+  };
+  return objects.any(
+    (target) =>
+        target.isa == 'PBXNativeTarget' &&
+        _appProductType.hasMatch(target.body) &&
+        _phasesOf(target.body).any(runs.contains),
+  );
 }
 
 /// The sockets of the Android manifest, each with the element whose
