@@ -8237,4 +8237,174 @@ void main() {
       {true, false},
     );
   });
+  test(
+      'the test of the ads role applies to the apps with the role, whichever '
+      'module provides it, has a probe, and gets the strip of the main '
+      'navigation of an app that starts in one', () async {
+    const home = ImportRef.app('features/home/home_screen.dart');
+    RoleData<Object> routes({required bool destination}) => routerRole
+        .data(
+          RoutesData([
+            Route(
+              '/home',
+              name: 'home',
+              screen: const ScreenRef('HomeScreen', import: home),
+              startCandidate: true,
+              destination: destination
+                  ? const Destination(
+                      label: LocalizedText('homeLabel', en: 'Home'),
+                      icon: Fragment('Icons.home'),
+                    )
+                  : null,
+            ),
+          ]),
+        )
+        .withOrigin(const ModuleOrigin(ModuleId('home')));
+    MatrixApp appWith(
+      Set<Role> roles, {
+      List<ModuleId>? everyModuleWith,
+      bool destination = true,
+      // The full path of the route, after the id of its module.
+      String? start = '/home/home',
+    }) =>
+        MatrixApp(
+          'ads',
+          const [ModuleId('ads')],
+          everyModuleWith: everyModuleWith,
+          hook: RoleHookRequest(
+            data: [routes(destination: destination)],
+            presentRoles: roles,
+            context: ContractHarness.defaultContext,
+            choices: {routerRole: RouterChoice(startPath: start)},
+          ),
+        );
+    final test = await adsRoleAppTest();
+
+    expect(p.basename(test.directory), 'ads_role');
+    expect(Directory(test.directory).existsSync(), isTrue);
+    expect(test.roles, {adsRole});
+    expect(test.appliesTo(appWith({adsRole})), isTrue);
+    expect(test.appliesTo(appWith({layoutRole, routerRole})), isFalse);
+    expect(test.envValues, isNull);
+    expect(test.values, isNull);
+    expect(test.mocks, isNull);
+    expect(test.startProbe!.path, 'integration_test/ads_role/probe.dart');
+    expect(test.startProbe!.function, 'probeAds');
+    expect(test.startProbe!.answer, isNull);
+    // Each file of the test that starts the app starts it once.
+    expect(
+      {
+        for (final file
+            in Directory(p.join(test.directory, 'test', 'ads_role')).listSync())
+          p.basename(file.path),
+      },
+      {
+        'ads_role.dart',
+        'controller_test.dart',
+        'provider_test.dart',
+        'next_start_test.dart',
+        'banner_test.dart',
+        'strip_banner_test.dart',
+        'probe_test.dart',
+      },
+    );
+
+    String fileOf(MatrixApp app) =>
+        test.generatedFiles!(app, 'my_app')[adsOfAppFile]!;
+    final inMainNavigation = fileOf(
+      appWith({adsRole, layoutRole, routerRole}),
+    );
+    expect(
+      inMainNavigation,
+      allOf(
+        contains(
+          "import 'package:my_app/core/layout/shell_strip.dart';",
+        ),
+        contains('Finder? get shellStrip => find.byType(AppShellStrip);'),
+      ),
+    );
+    expect(
+      DartFileIndexer.parse(adsOfAppFile, inMainNavigation).errors,
+      isEmpty,
+    );
+    for (final (name, app) in [
+      ('without a layout', appWith({adsRole, routerRole})),
+      (
+        'with a layout that it does not start in',
+        appWith({adsRole, layoutRole, routerRole}, destination: false),
+      ),
+      (
+        'with a layout and no start route',
+        appWith({adsRole, layoutRole, routerRole}, start: null),
+      ),
+    ]) {
+      final file = fileOf(app);
+      expect(
+        file,
+        allOf(
+          contains('Finder? get shellStrip => null;'),
+          isNot(contains('shell_strip.dart')),
+        ),
+        reason: name,
+      );
+      expect(DartFileIndexer.parse(adsOfAppFile, file).errors, isEmpty);
+    }
+
+    // As the fixtures take it, only in the apps with every module. No
+    // module of the CLI provides the role yet.
+    final everyModule = await adsRoleAppTest(
+      among: (app) => app.everyModuleWith != null,
+    );
+    expect(everyModule.appliesTo(appWith({adsRole})), isFalse);
+    expect(
+      everyModule.appliesTo(appWith({adsRole}, everyModuleWith: const [])),
+      isTrue,
+    );
+    expect(
+      [for (final app in apps) app.hook!.presentRoles.contains(adsRole)],
+      everyElement(isFalse),
+    );
+  });
+
+  test(
+      'the test of the premium access of the ads applies to the apps with the '
+      'ads role and the purchases role, whichever modules provide them',
+      () async {
+    MatrixApp appWith(Set<Role> roles, {List<ModuleId>? everyModuleWith}) =>
+        MatrixApp(
+          'ads',
+          const [ModuleId('ads')],
+          everyModuleWith: everyModuleWith,
+          hook: RoleHookRequest(
+            data: const [],
+            presentRoles: roles,
+            context: ContractHarness.defaultContext,
+          ),
+        );
+    final test = await adsPremiumAppTest();
+
+    expect(p.basename(test.directory), 'ads_premium');
+    expect(Directory(test.directory).existsSync(), isTrue);
+    expect(test.roles, {adsRole, purchasesRole});
+    expect(test.appliesTo(appWith({adsRole, purchasesRole})), isTrue);
+    expect(test.appliesTo(appWith({adsRole})), isFalse);
+    expect(test.appliesTo(appWith({purchasesRole})), isFalse);
+    expect(test.generatedFiles, isNull);
+    expect(test.startProbe, isNull);
+    // It takes its helpers from the test of the ads role, so it applies only
+    // where that test does.
+    final everyModule = await adsPremiumAppTest(
+      among: (app) => app.everyModuleWith != null,
+    );
+    expect(
+      everyModule.appliesTo(appWith({adsRole, purchasesRole})),
+      isFalse,
+    );
+    expect(
+      everyModule.appliesTo(
+        appWith({adsRole, purchasesRole}, everyModuleWith: const []),
+      ),
+      isTrue,
+    );
+  });
 }

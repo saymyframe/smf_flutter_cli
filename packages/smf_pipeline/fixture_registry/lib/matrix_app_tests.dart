@@ -19,9 +19,9 @@ import 'package:smf_flutter_cli/matrix_app_tests.dart';
 /// and shows the screen of a failed start, the auth role,
 /// the onboarding screen role, the notifications role, the push role, the
 /// purchases role, the env role, the REST role, the remote config role, the
-/// review role, the feedback role, the analytics role, whose providers keep
-/// the setting of collection, and the state management role, whose
-/// providers follow the values that the controllers of the app keep.
+/// review role, the feedback role, the ads role, the analytics role, whose
+/// providers keep the setting of collection, and the state management role,
+/// whose providers follow the values that the controllers of the app keep.
 ///
 /// They select the apps with a provider of a role by the roles of the app,
 /// whichever module provides it, and name the fixture modules whose files
@@ -511,6 +511,38 @@ Future<MatrixAppTests> fixtureAppTests() async {
             app.modules.contains(const ModuleId('fake_second')),
         roles: {reviewRole, routerRole},
       ),
+      // The ads of the apps with the ads role, whichever module provides
+      // it, the test that the CLI keeps: only in the apps with every module,
+      // which run flutter test for other tests already. There the fixture
+      // ads provide the role on a device of the European Economic Area, and
+      // the main navigation, which the apps start in, shows their banner in
+      // its strip.
+      await adsRoleAppTest(among: (app) => app.everyModuleWith != null),
+      // A user with premium access sees no ads, whichever modules provide
+      // the ads and the purchases, the test that the CLI keeps: in the apps
+      // with every module, where the fixture purchases sell a plan.
+      await adsPremiumAppTest(among: (app) => app.everyModuleWith != null),
+      // Neither the consent form of the ads nor an interstitial ad shows
+      // while the user is in the flow of a guard of the routes, whichever
+      // modules provide the router and the ads role: while a gate of the
+      // fixture gates does not allow, and while the target of the guard of
+      // the badge, which stands for a condition, is open over a page, the
+      // router telling the listener of the screen that the template of the
+      // ads role gives it; and both show out of every flow. So the test is
+      // one of the router role too. Only in the apps with every module that
+      // have the gates, which run flutter test for other tests already, and
+      // whose tests of the ads role, of router_screens, of router_guards and
+      // of router_conditions it uses the helpers of.
+      MatrixAppTest(
+        '$appTests/ads_flows',
+        appliesTo: (app) =>
+            app.everyModuleWith != null &&
+            app.hook!.presentRoles.contains(adsRole) &&
+            _hearsScreens(app) &&
+            _hasGates(app) &&
+            app.modules.contains(const ModuleId('fake_second')),
+        roles: {adsRole, routerRole},
+      ),
       // The values of .env in the apps with the env role whose modules give
       // the role keys, whichever module provides it, the test that the CLI
       // keeps: only in the apps with every module, which run flutter test
@@ -630,6 +662,7 @@ Future<MatrixAppTests> fixtureAppTests() async {
       remoteConfigRole,
       reviewRole,
       feedbackRole,
+      adsRole,
       analyticsRole,
       stateManagementRole,
     },
