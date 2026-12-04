@@ -252,6 +252,11 @@ void main() {
         reason: 'The bar is at the bottom of the main navigation, and 64 '
             'high on a device without an inset there.',
       );
+      expect(
+        find.byType(AppShellStrip),
+        findsOneWidget,
+        reason: 'The layout shows the strip of the main navigation once.',
+      );
       final stripRect = tester.getRect(find.byType(AppShellStrip));
       expect(
         tester.getRect(find.byKey(_screenKey)).bottom,
@@ -276,6 +281,12 @@ void main() {
         [find.text('Inbox'), find.byIcon(Icons.inbox)],
         everyElement(findsNothing),
         reason: 'Without a bar, the layout shows no tab.',
+      );
+      expect(
+        find.byType(AppShellStrip),
+        findsOneWidget,
+        reason: 'With one destination, the layout shows the strip of the main '
+            'navigation once.',
       );
       final strip = tester.getRect(find.byType(AppShellStrip));
       expect(
@@ -317,6 +328,11 @@ void main() {
           MediaQuery.paddingOf(tester.element(finder)).bottom;
 
       await _pumpShell(tester);
+      expect(
+        find.byType(AppShellStrip),
+        findsOneWidget,
+        reason: 'The layout shows the strip of the main navigation once.',
+      );
       final barRect = tester.getRect(bar(tester));
       var strip = tester.getRect(find.byType(AppShellStrip));
       expect(
@@ -339,6 +355,12 @@ void main() {
       );
 
       await _pumpShell(tester, destinations: _destinations.sublist(0, 1));
+      expect(
+        find.byType(AppShellStrip),
+        findsOneWidget,
+        reason: 'With one destination, the layout shows the strip of the main '
+            'navigation once.',
+      );
       strip = tester.getRect(find.byType(AppShellStrip));
       expect(
         bar(tester),
@@ -584,16 +606,7 @@ void main() {
             'the theme gives the icon of a destination, selected or not.',
       );
       expect(
-        tester
-            .widget<Material>(
-              find
-                  .descendant(
-                    of: bar(tester),
-                    matching: find.byType(Material),
-                  )
-                  .first,
-            )
-            .color,
+        tester.widget<Material>(bar(tester)).color,
         background,
         reason: 'The bar is in the colour that the theme gives a navigation '
             'bar.',
@@ -602,16 +615,7 @@ void main() {
       await _pumpShell(tester);
       await tester.pumpAndSettle();
       expect(
-        tester
-            .widget<Material>(
-              find
-                  .descendant(
-                    of: bar(tester),
-                    matching: find.byType(Material),
-                  )
-                  .first,
-            )
-            .color,
+        tester.widget<Material>(bar(tester)).color,
         _colors(tester).surface,
       );
     },
