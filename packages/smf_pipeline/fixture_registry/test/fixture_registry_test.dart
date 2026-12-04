@@ -606,6 +606,30 @@ on request staging
       expect(plist, contains('<string>fetch</string>'));
       expect(plist, contains('<string>remote-notification</string>'));
       expect('<key>FixtureName</key>'.allMatches(plist), hasLength(1));
+      // The dictionary that both modules give is in the array once, in the
+      // place where fake_overlap, which contributes first, gives it.
+      expect(
+        plist,
+        contains(
+          [
+            '\t<key>SKAdNetworkItems</key>',
+            '\t<array>',
+            '\t\t<dict>',
+            '\t\t\t<key>SKAdNetworkIdentifier</key>',
+            '\t\t\t<string>fixture-overlap.skadnetwork</string>',
+            '\t\t</dict>',
+            '\t\t<dict>',
+            '\t\t\t<key>SKAdNetworkIdentifier</key>',
+            '\t\t\t<string>fixture.skadnetwork</string>',
+            '\t\t</dict>',
+            '\t\t<dict>',
+            '\t\t\t<key>SKAdNetworkIdentifier</key>',
+            '\t\t\t<string>fixture-sockets.skadnetwork</string>',
+            '\t\t</dict>',
+            '\t</array>',
+          ].join('\n'),
+        ),
+      );
       // fake_overlap contributes first, by its id.
       expect(
         rendered(result, AppEntryRole.iosEntitlements).values.single,
@@ -659,6 +683,20 @@ on request staging
         '\n# The values of the fixture that each developer keeps\n'
         '# What the fixture keeps on one machine\n'
         '/fixture.local',
+      );
+      // The rules that R8 keeps in their order: the one that both modules
+      // give in other words under both comments.
+      expect(
+        result.app!.files[AppEntryRole.androidKeepRulesFile]?.text,
+        '# Rules for R8, which shrinks a release build of the Android app.\n'
+        '# The Flutter Gradle plugin adds this file to that build.\n'
+        '\n'
+        '# Classes that the fixture names only in its manifest\n'
+        '-dontwarn com.example.fixture.**\n'
+        '\n'
+        '# The receiver of the fixture, which Android creates by its name\n'
+        '# What Android creates of the fixture by reflection\n'
+        '-keep class com.example.fixture.FixtureReceiver { <init>(); }\n',
       );
       // fake_overlap asks for 2.1.3: the highest version of the library
       // wins, and the switch comes with it.

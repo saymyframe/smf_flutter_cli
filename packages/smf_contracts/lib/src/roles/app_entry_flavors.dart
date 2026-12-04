@@ -88,7 +88,7 @@ A new, renamed or removed flavor changes the native projects, and `default-flavo
 String get _roleFlavorNames =>
     AppEntryRole.flavors.map((flavor) => flavor.name).join(', ');
 
-List<SmfIssue> _checkFlavors(StructuralRuleInput<NoDsl> input) {
+List<SmfIssue> _checkFlavors(StructuralRuleInput<AppEntryData> input) {
   final gradle = input.texts[AppEntryRole.gradleAppFile];
   final project = input.texts[AppEntryRole.xcodeProjectFile];
   if (gradle == null && project == null) return const [];
@@ -108,7 +108,7 @@ List<SmfIssue> _checkFlavors(StructuralRuleInput<NoDsl> input) {
 /// app, since only a run of the `flutter` tool shows what a plain command
 /// builds.
 Iterable<SmfIssue> _defaultFlavorIssues(
-  StructuralRuleInput<NoDsl> input,
+  StructuralRuleInput<AppEntryData> input,
 ) sync* {
   const path = 'pubspec.yaml';
   final flavor = _defaultFlavorIn(input.texts[path] ?? '');
@@ -162,7 +162,7 @@ String? _defaultFlavorIn(String text) {
 /// [input]: its product flavors are those of the role, each with a dimension
 /// and with the application id of the flavor.
 Iterable<SmfIssue> _gradleFlavorIssues(
-  StructuralRuleInput<NoDsl> input,
+  StructuralRuleInput<AppEntryData> input,
   String text,
 ) sync* {
   const path = AppEntryRole.gradleAppFile;
@@ -242,7 +242,7 @@ final _bundleIdSetting = RegExp(
 /// the name in its object, and those of the app target have the id of their
 /// flavor and a base, the same for the flavors of a mode.
 Iterable<SmfIssue> _xcodeFlavorIssues(
-  StructuralRuleInput<NoDsl> input,
+  StructuralRuleInput<AppEntryData> input,
   String text,
 ) sync* {
   SmfIssue issue(String message, {String? hint}) => SmfIssue(
@@ -385,7 +385,7 @@ const _schemeActionModes = {
 /// exists, its actions take the build configurations of the flavor, and its
 /// build has the pre-action of Flutter's template.
 Iterable<SmfIssue> _xcodeSchemeIssues(
-  StructuralRuleInput<NoDsl> input,
+  StructuralRuleInput<AppEntryData> input,
   AppFlavor flavor,
 ) sync* {
   final path = flavor.xcodeSchemeFile;
@@ -458,7 +458,9 @@ final _deploymentTargetSetting = RegExp(
 /// that only the template shows it. Each build configuration of the project
 /// has the tag of [AppEntryRole.iosDeploymentTarget], and one of a target has
 /// that tag or leaves the version to the project.
-List<SmfIssue> _checkIosDeploymentTargetTag(ModuleRuleInput<NoDsl> input) {
+List<SmfIssue> _checkIosDeploymentTargetTag(
+  ModuleRuleInput<AppEntryData> input,
+) {
   const path = AppEntryRole.xcodeProjectFile;
   final tag = '{{{${AppEntryRole.iosDeploymentTarget.tag}}}}';
   final template = _templatesOf(input.contributions)[path] ?? '';

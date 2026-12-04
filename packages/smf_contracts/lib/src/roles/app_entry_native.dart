@@ -35,6 +35,56 @@ final class AndroidMetaData {
   String toString() => attribute;
 }
 
+/// What the [AppEntryRole] takes from the app as data: an [AndroidKeepRule]
+/// of a module or of the template of a role.
+///
+/// Every module may give the role data, as it may use its sockets (see
+/// [Role.openToAllModules]).
+@immutable
+sealed class AppEntryData {
+  const AppEntryData();
+}
+
+/// A rule that R8 keeps when it shrinks a release build of the Android app,
+/// such as a class that a library creates by its name, which R8 would
+/// otherwise remove or rename:
+///
+/// ```dart
+/// appEntryRole.data(
+///   const AndroidKeepRule(
+///     '-keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }',
+///     comment: 'WorkManager creates its database by reflection',
+///   ),
+/// )
+/// ```
+///
+/// The template of the role writes the rules into
+/// [AppEntryRole.androidKeepRulesFile], which Flutter's Gradle plugin adds
+/// to a release build: each rule once, in the order of the rules, after an
+/// empty line and under its comments, each on a line `# <comment>` of its
+/// own. Modules that do not know each other may keep the same class, each
+/// in its own words, so a rule with different comments has each of them
+/// once, in their order. An app without rules has no such file.
+///
+/// A rule is one line of text without spaces around it that starts with
+/// `-`, as each option of R8 does, and its comment is one line of text
+/// without spaces around it. The template of the role reports a rule that
+/// is not, as a problem of its contributor.
+final class AndroidKeepRule extends AppEntryData {
+  /// Creates the rule [rule], which [comment] explains.
+  const AndroidKeepRule(this.rule, {required this.comment});
+
+  /// The rule, such as `-keep class com.example.Ads { <init>(); }`.
+  final String rule;
+
+  /// Why the app keeps what the rule keeps, such as the library that needs
+  /// it, in one line.
+  final String comment;
+
+  @override
+  String toString() => rule;
+}
+
 /// A value of a key of a property list: of `Info.plist` in
 /// [AppEntryRole.infoPlist], or of the entitlements of the iOS app in
 /// [AppEntryRole.iosEntitlements].
@@ -148,8 +198,86 @@ final class PlistStringArray extends PlistValue {
   String toString() => '$values';
 }
 
+/// An `<array>` of dictionaries whose values are strings, such as the
+/// items of `SKAdNetworkItems`, each a dictionary with the key
+/// `SKAdNetworkIdentifier`.
+///
+/// Two dictionaries with the same keys and values are the same dictionary,
+/// whatever the order of their keys.
+final class PlistDictionaryArray extends PlistValue {
+  /// Creates the array of [dictionaries].
+  const PlistDictionaryArray(this.dictionaries);
+
+  /// The dictionaries, in order, each with its keys in their order.
+  final List<Map<String, String>> dictionaries;
+
+  /// Renders each dictionary once, in the order of first appearance, with
+  /// its keys in their order.
+  @override
+  String toXml(String indent) => [
+        '$indent<array>',
+        for (final dictionary in _distinct(dictionaries)) ...[
+          '$indent\t<dict>',
+          for (final MapEntry(:key, :value) in dictionary.entries) ...[
+            '$indent\t\t<key>${_escapeXml(key)}</key>',
+            '$indent\t\t<string>${_escapeXml(value)}</string>',
+          ],
+          '$indent\t</dict>',
+        ],
+        '$indent</array>',
+      ].join('\n');
+
+  @override
+  bool operator ==(Object other) {
+    if (other is! PlistDictionaryArray ||
+        other.dictionaries.length != dictionaries.length) {
+      return false;
+    }
+    for (var i = 0; i < dictionaries.length; i++) {
+      if (!_sameDictionary(other.dictionaries[i], dictionaries[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hashAll(
+        dictionaries.map(
+          (dictionary) => Object.hashAllUnordered(
+            dictionary.entries
+                .map((entry) => Object.hash(entry.key, entry.value)),
+          ),
+        ),
+      );
+
+  @override
+  String toString() => '$dictionaries';
+
+  /// [dictionaries] without a dictionary that one before it is the same as.
+  static List<Map<String, String>> _distinct(
+    Iterable<Map<String, String>> dictionaries,
+  ) {
+    final distinct = <Map<String, String>>[];
+    for (final dictionary in dictionaries) {
+      if (!distinct.any((seen) => _sameDictionary(seen, dictionary))) {
+        distinct.add(dictionary);
+      }
+    }
+    return distinct;
+  }
+
+  /// Whether [a] and [b] have the same keys with the same values.
+  static bool _sameDictionary(Map<String, String> a, Map<String, String> b) =>
+      a.length == b.length &&
+      a.entries.every(
+        (entry) => b.containsKey(entry.key) && b[entry.key] == entry.value,
+      );
+}
+
 /// Merges the values of a key of a property list, such as `Info.plist`:
-/// string arrays are united, other values must be equal.
+/// string arrays are united, and so are arrays of dictionaries, each
+/// dictionary once; other values must be equal.
 final class PlistMergePolicy extends MergePolicy<PlistValue> {
   /// Creates the policy.
   const PlistMergePolicy();
@@ -160,6 +288,14 @@ final class PlistMergePolicy extends MergePolicy<PlistValue> {
       return PlistStringArray(
         const UnionPolicy<String>()
             .merge(key, existing.values, incoming.values),
+      );
+    }
+    if (existing is PlistDictionaryArray && incoming is PlistDictionaryArray) {
+      return PlistDictionaryArray(
+        PlistDictionaryArray._distinct([
+          ...existing.dictionaries,
+          ...incoming.dictionaries,
+        ]),
       );
     }
     return const ConflictPolicy<PlistValue>().merge(key, existing, incoming);
@@ -280,6 +416,68 @@ String _renderGitignore(List<MapEntry<String, String>> entries) =>
       return '\n${comments.join('\n')}\n${entry.key}';
     }).join('\n');
 
+/// The [AndroidKeepRule]s among [data], each with its contributor.
+Iterable<(AndroidKeepRule, ContributionOrigin?)> _keepRulesIn(
+  List<RoleData<AppEntryData>> data,
+) sync* {
+  for (final RoleData(:value, :origin) in data) {
+    switch (value) {
+      case final AndroidKeepRule rule:
+        yield (rule, origin);
+    }
+  }
+}
+
+/// The problems of the [AndroidKeepRule]s among [data]: a rule that is not
+/// one line of text without spaces around it that starts with `-`, and a
+/// comment that is not one line of text without spaces around it, each as
+/// a problem of the contributor of its rule.
+List<SmfIssue> _keepRuleIssues(List<RoleData<AppEntryData>> data) => [
+      for (final (keep, origin) in _keepRulesIn(data))
+        if (_keepRuleProblem(keep) case final problem?)
+          SmfIssue(problem, origin: origin),
+    ];
+
+/// What is wrong with [keep], if anything.
+String? _keepRuleProblem(AndroidKeepRule keep) {
+  final AndroidKeepRule(:rule, :comment) = keep;
+  if (!_isOneLine(rule)) {
+    return 'The keep rule "$rule" of R8 is not one line of text without '
+        'spaces around it.';
+  }
+  if (!rule.startsWith('-')) {
+    return 'The keep rule "$rule" of R8 does not start with "-", as each '
+        'option of R8 does, such as -keep.';
+  }
+  if (!_isOneLine(comment)) {
+    return 'The comment "$comment" of the keep rule "$rule" of R8 is not one '
+        'line of text without spaces around it.';
+  }
+  return null;
+}
+
+/// The text of [AppEntryRole.androidKeepRulesFile] with the
+/// [AndroidKeepRule]s among [data], or `null` when there are none: a
+/// header, then each rule once, in the order of the rules, after an empty
+/// line and under its comments, each once and in their order.
+String? _renderKeepRules(List<RoleData<AppEntryData>> data) {
+  final comments = <String, Set<String>>{};
+  for (final (keep, _) in _keepRulesIn(data)) {
+    (comments[keep.rule] ??= {}).add(keep.comment);
+  }
+  if (comments.isEmpty) return null;
+  return [
+    '# Rules for R8, which shrinks a release build of the Android app.',
+    '# The Flutter Gradle plugin adds this file to that build.',
+    for (final rule in comments.keys.toList()..sort()) ...[
+      '',
+      for (final comment in comments[rule]!.toList()..sort()) '# $comment',
+      rule,
+    ],
+    '',
+  ].join('\n');
+}
+
 String _renderString(String value) => value;
 
 /// Each section under its heading, after an empty line: the section of the
@@ -298,7 +496,9 @@ String _renderReadmeSections(List<MapEntry<String, String>> entries) {
   ].map((entry) => '\n## ${entry.key}\n\n${entry.value.trim()}').join('\n');
 }
 
-List<SmfIssue> _checkReadmeGeneratedWith(StructuralRuleInput<NoDsl> input) {
+List<SmfIssue> _checkReadmeGeneratedWith(
+  StructuralRuleInput<AppEntryData> input,
+) {
   const path = AppEntryRole.readmeFile;
   final text = input.texts[path];
   if (text == null) return const [];
@@ -415,7 +615,7 @@ const _lineSockets = <(SocketRef, String)>[
   (AppEntryRole.readmeSections, AppEntryRole.readmeFile),
 ];
 
-List<SmfIssue> _checkTagLines(ModuleRuleInput<NoDsl> input) {
+List<SmfIssue> _checkTagLines(ModuleRuleInput<AppEntryData> input) {
   final origin = ModuleOrigin(input.module.id);
   final templates = _templatesOf(input.contributions);
   return [
@@ -488,7 +688,7 @@ const _manifestSockets = <(SocketRef, String)>[
   (AppEntryRole.mainActivityIntentFilters, 'activity'),
 ];
 
-List<SmfIssue> _checkManifestTagPlaces(ModuleRuleInput<NoDsl> input) {
+List<SmfIssue> _checkManifestTagPlaces(ModuleRuleInput<AppEntryData> input) {
   const path = AppEntryRole.androidManifestFile;
   final template = _templatesOf(input.contributions)[path] ?? '';
   // The comments, blanked so that the offsets of the rest stay.
@@ -523,7 +723,7 @@ String? _elementAt(String text, int offset) {
   return open.lastOrNull;
 }
 
-List<SmfIssue> _checkNativeKeys(StructuralRuleInput<NoDsl> input) {
+List<SmfIssue> _checkNativeKeys(StructuralRuleInput<AppEntryData> input) {
   final texts = input.texts;
   return [
     for (final path in const [
@@ -548,7 +748,7 @@ List<SmfIssue> _checkNativeKeys(StructuralRuleInput<NoDsl> input) {
 /// declares more than once, a component by its name as Android resolves it
 /// against the namespace of the app.
 List<SmfIssue> _repeatedInManifest(
-  StructuralRuleInput<NoDsl> input,
+  StructuralRuleInput<AppEntryData> input,
   String manifest,
 ) {
   const path = AppEntryRole.androidManifestFile;
@@ -586,7 +786,7 @@ List<SmfIssue> _repeatedInManifest(
 /// that the file at [path] of the app of [input] has, in their order: each
 /// key that it has more than once, reported once, with [hint].
 List<SmfIssue> _repeatedIssues(
-  StructuralRuleInput<NoDsl> input,
+  StructuralRuleInput<AppEntryData> input,
   String path,
   String what,
   List<String> keys, {
@@ -786,7 +986,9 @@ final _entitlementsSetting = RegExp(
 /// project, such as `Runner/Info.plist`.
 String _inIosProject(String path) => path.substring(path.indexOf('/') + 1);
 
-List<SmfIssue> _checkIosEntitlementsSigned(StructuralRuleInput<NoDsl> input) {
+List<SmfIssue> _checkIosEntitlementsSigned(
+  StructuralRuleInput<AppEntryData> input,
+) {
   const path = AppEntryRole.xcodeProjectFile;
   const file = AppEntryRole.iosEntitlementsFile;
   final text = input.texts[path];
@@ -916,7 +1118,7 @@ _SigningConfiguration _signingConfigurationOf(
 /// [AppEntryRole.paidTeamEntitlements] without [AppEntryRole.iosAppIdStep]
 /// among its steps by hand, as the owner of the entitlements; nothing in
 /// an app without the file, such as one that the harness did not render.
-List<SmfIssue> _checkIosAppIdStep(StructuralRuleInput<NoDsl> input) {
+List<SmfIssue> _checkIosAppIdStep(StructuralRuleInput<AppEntryData> input) {
   const path = AppEntryRole.iosEntitlementsFile;
   final text = input.texts[path];
   if (text == null) return const [];
