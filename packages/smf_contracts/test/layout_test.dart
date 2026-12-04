@@ -1223,6 +1223,14 @@ void main() {
         ),
         isEmpty,
       );
+      // A file that no contributor owns is checked all the same.
+      expect(
+        _structureIssues(
+          [dataOf(layoutRole, _notice, module: 'news')],
+          files: [_widgetFile(_noticePath, 'Notice', isConst: false)],
+        ).single.message,
+        contains('must have a const unnamed constructor'),
+      );
     });
 
     test(
@@ -1351,6 +1359,39 @@ void main() {
     });
 
     test('reports a provider whose files do not create the strip', () {
+      // Files of another module and of the template of the role that create
+      // the strip, which the provider does not show.
+      const creates = [IndexedInvocation('AppShellStrip')];
+      const imports = [IndexedImport('shell_strip.dart')];
+      final others = _structureIssues(
+        const [],
+        files: const [
+          DartFileIndex(path: LayoutRole.appShellFile),
+          DartFileIndex(
+            path: 'lib/features/news/news.dart',
+            imports: [IndexedImport('../../core/layout/shell_strip.dart')],
+            invocations: creates,
+          ),
+          DartFileIndex(
+            path: 'lib/core/layout/strip_host.dart',
+            imports: imports,
+            invocations: creates,
+          ),
+        ],
+        owners: {
+          LayoutRole.appShellFile: tabs,
+          'lib/features/news/news.dart': const ModuleOrigin(ModuleId('news')),
+          'lib/core/layout/strip_host.dart': const RoleTemplateOrigin(
+            layoutRole,
+          ),
+        },
+        modules: const [_layout, _feeder],
+      );
+      expect(
+        [for (final issue in others) issue.message],
+        [contains('does not show the strip')],
+      );
+
       final issue = check([
         // A class of its own with the name of the strip.
         const DartFileIndex(
