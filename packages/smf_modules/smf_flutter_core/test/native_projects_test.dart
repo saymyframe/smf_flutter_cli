@@ -366,6 +366,59 @@ void main() {
       );
     });
 
+    test(
+        'build the String Catalog of the texts of Info.plist in the Resources '
+        'phase of Runner, from a reference in the group of Runner', () {
+      final project = alone[pbxproj]!;
+      final runner = RegExp(
+        r'/\* Runner \*/ = \{\n\t\t\tisa = PBXNativeTarget;.*?\n\t\t\};',
+        dotAll: true,
+      ).firstMatch(project)![0]!;
+      final resources = RegExp(
+        r'\t\t(\w+) /\* Resources \*/ = \{\n\t\t\tisa = PBXResourcesBuildPhase;'
+        r'.*?\n\t\t\};',
+        dotAll: true,
+      ).allMatches(project).firstWhere(
+            (phase) => runner.contains('${phase[1]} /* Resources */'),
+          )[0]!;
+      final group = RegExp(
+        r'/\* Runner \*/ = \{\n\t\t\tisa = PBXGroup;.*?\n\t\t\};',
+        dotAll: true,
+      ).firstMatch(project)![0]!;
+
+      expect(
+        project,
+        contains(
+          '\t\tC47A10C00000000000000002 /* InfoPlist.xcstrings */ = {isa = '
+          'PBXFileReference; lastKnownFileType = text.json.xcstrings; path = '
+          'InfoPlist.xcstrings; sourceTree = "<group>"; };\n',
+        ),
+      );
+      expect(
+        project,
+        contains(
+          '\t\tC47A10C00000000000000001 /* InfoPlist.xcstrings in Resources */ '
+          '= {isa = PBXBuildFile; fileRef = C47A10C00000000000000002 /* '
+          'InfoPlist.xcstrings */; };\n',
+        ),
+      );
+      expect(
+        group,
+        contains('C47A10C00000000000000002 /* InfoPlist.xcstrings */,'),
+      );
+      expect(
+        resources,
+        contains(
+          'C47A10C00000000000000001 /* InfoPlist.xcstrings in Resources */,',
+        ),
+      );
+      // The template of the role writes the catalog in every app.
+      expect(
+        alone[AppEntryRole.infoPlistTextsFile],
+        contains('"strings" : {'),
+      );
+    });
+
     test('have the bundle id and the highest minimum iOS version', () {
       String versions(String pbxproj) => RegExp(
             r'IPHONEOS_DEPLOYMENT_TARGET = ([\d.]+);',
