@@ -1964,6 +1964,51 @@ void main() {
         'main navigation shows the banner of its strip.';
 
     test(
+        'let each provider contribute one implementation, and no module put '
+        'code into the socket of the implementation', () {
+      List<SmfIssue> issuesOf(
+        ModuleDescriptor module, {
+        List<AdsImplementation> implementations = const [],
+        List<Contribution> contributions = const [],
+      }) =>
+          adsRole.checkModule(
+            ModuleRuleRequest(
+              hook: RoleHookRequest(
+                data: [
+                  for (final implementation in implementations)
+                    adsRole
+                        .data(implementation)
+                        .withOrigin(ModuleOrigin(module.id)),
+                ],
+                presentRoles: {adsRole},
+                context: testContext,
+              ),
+              module: module,
+              contributions: contributions,
+            ),
+          );
+
+      expect(issuesOf(_provider, implementations: [_implementation]), isEmpty);
+      expect(issuesOf(_feature), isEmpty);
+      final issue = issuesOf(
+        _provider,
+        implementations: [_implementation],
+        contributions: const [
+          SocketContribution.code(
+            AdsRole.implementations,
+            Fragment('late AdsService _adsService;'),
+          ),
+        ],
+      ).single;
+      expect(issue.message, contains('socket ads.implementations'));
+      expect(
+        issue.hint,
+        'Contribute the implementation as data of the role, '
+        'AdsImplementation, instead.',
+      );
+    });
+
+    test(
         'ads.ad_free: a source of a module whose function the bricks of the '
         'module generate passes, and one with problems or in another file is '
         'reported', () {
