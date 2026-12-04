@@ -2725,11 +2725,11 @@ void main() {
     // state manager and the events; what the app talks to, the
     // authentication, the REST API, the purchases, the ads and the feedback;
     // the store reviews and the remote config, which update_required
-    // requires, need no question; what tells how it runs, the crash reporting and the
-    // analytics, which come before the values of .env that sentry and
-    // posthog require; and last what gets it released, its icon, its splash
-    // screen and CI. The choices of the roles come once the modules are
-    // known, and
+    // requires, need no question; what tells how it runs, the crash
+    // reporting and the analytics, which come before the values of .env that
+    // sentry and posthog require; and last what gets it released, its icon,
+    // its splash screen and CI. The choices of the roles come once the
+    // modules are known, and
     // the question about a step that the user may leave for later once the
     // app is rendered.
     expect(run.asked.map((question) => question.message), [
