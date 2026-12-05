@@ -615,6 +615,13 @@ jobs:
       # The directory of the AVD is set for avdmanager and the emulator
       # alike: avdmanager puts it under XDG_CONFIG_HOME, which the runners
       # set, while the emulator looks in ~/.android/avd.
+      # The emulator gives Android two DNS servers, which it asks itself,
+      # in place of the one that forwards to the resolver of the runner.
+      # The resolver of Android stops asking a server after too many errors
+      # ("too many resolution errors, ignoring server" in the log of the
+      # device), and with that one server left out the device resolved no
+      # host for minutes, so that the app found neither RevenueCat nor
+      # Firebase Cloud Messaging.
       - &start_emulator
         name: Start an Android emulator
         env:
@@ -645,7 +652,7 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -list-avds
           nohup "$ANDROID_HOME/emulator/emulator" -avd smf -port 5554 -no-window \
             -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
-            -memory 3072 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+            -memory 3072 -dns-server 8.8.8.8,1.1.1.1 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/emulator.pid"
 
       # The values of CI for .env, such as the key of the Test Store of the
@@ -1535,12 +1542,13 @@ jobs:
     needs: [plan, firebase-key]
     if: inputs.macos_and_windows && needs.firebase-key.outputs.key == 'true'
     runs-on: macos-26
-    # About 18 minutes: the app, its configuration, its sign-in methods, the
-    # simulator, the build of the app, which takes up to 10 minutes on a
+    # About 25 minutes: the app, its configuration, its sign-in methods, the
+    # simulator, the build of the app, which takes up to 15 minutes on a
     # busy runner, its install, which start_app.sh gives the simulator up
     # to 8 minutes for, and its start, which the script gives 240 s once
-    # the simulator has the app.
-    timeout-minutes: 35
+    # the simulator has the app. On a busy runner the steps before the start
+    # take up to 13 minutes, and the job leaves the start its own 24.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
