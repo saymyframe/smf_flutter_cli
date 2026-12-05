@@ -1190,6 +1190,290 @@ void main() {
     });
   });
 
+  group('the texts of Info.plist', () {
+    const camera = 'NSCameraUsageDescription';
+    const purpose = LocalizedText(
+      'cameraPurpose',
+      en: 'Scan codes',
+      translations: {'uk': 'Сканувати коди', 'de': 'Codes scannen'},
+    );
+    const englishOnly = LocalizedText('bluetooth', en: 'Find devices');
+
+    /// The texts of Info.plist [infoPlist] that the module [module] gives
+    /// the localization role.
+    RoleData<Object> plistOf(
+      String module,
+      Map<String, LocalizedText> infoPlist,
+    ) =>
+        dataOf(
+          localizationRole,
+          TextsData(const [], infoPlist: infoPlist),
+          module: module,
+        );
+
+    /// The translations of the texts of Info.plist that the render hook of
+    /// the template gives the app with [data] in [locales].
+    Map<String, PlistTranslations> rendered(
+      List<RoleData<Object>> data,
+      List<String> locales,
+    ) =>
+        {
+          for (final fragment in localizationRole.template
+              .render(
+                inputOf(
+                  localizationRole,
+                  data: data,
+                  choice: LocalizationChoice(locales),
+                ),
+              )
+              .fragments)
+            if (fragment.socket == AppEntryRole.infoPlistTexts)
+              fragment.entryKey!: fragment.entryValue! as PlistTranslations,
+        };
+
+    test(
+        'are data apart from the texts of the code, in the order of their '
+        'owners', () {
+      expect(const TextsData([_title]).infoPlist, isEmpty);
+      final input = inputOf(
+        localizationRole,
+        data: [
+          plistOf('camera', const {camera: purpose}),
+          localizationRole
+              .data(
+                const TextsData(
+                  [],
+                  infoPlist: {'NSBluetoothAlwaysUsageDescription': englishOnly},
+                ),
+              )
+              .withOrigin(RoleTemplateOrigin(_themeRole)),
+          _of('home', const [LocalizedText('title', en: 'Title')]),
+        ],
+      );
+
+      expect(
+        [
+          for (final text in localizationRole.infoPlistTextsIn(input))
+            (text.owner, text.key, text.text),
+        ],
+        [
+          (const ModuleOrigin(ModuleId('camera')), camera, purpose),
+          (
+            RoleTemplateOrigin(_themeRole),
+            'NSBluetoothAlwaysUsageDescription',
+            englishOnly,
+          ),
+        ],
+      );
+      expect(
+        '${localizationRole.infoPlistTextsIn(input).first}',
+        'the text of NSCameraUsageDescription in Info.plist of the module '
+            'camera',
+      );
+      // Neither a getter of the app nor a language of the app.
+      expect(
+        [for (final text in localizationRole.textsIn(input)) text.getter],
+        ['homeTitle'],
+      );
+      expect(localizationRole.localesIn(input), ['en']);
+    });
+
+    test(
+        'are given with their English text in Info.plist, under the same '
+        'roles', () {
+      final contributions = LocalizationRole.infoPlistText(
+        camera,
+        purpose,
+        when: {settingsScreenRole},
+      );
+
+      expect(contributions, hasLength(2));
+      final english = contributions.first as SocketContribution;
+      expect(english.socket, AppEntryRole.infoPlist);
+      expect(english.entryKey, camera);
+      expect(english.entryValue, const PlistString('Scan codes'));
+      expect(english.when, {settingsScreenRole});
+      final data = contributions.last as RoleData<Object>;
+      expect(data.role, same(localizationRole));
+      expect(data.when, {settingsScreenRole});
+      final value = data.value as TextsData;
+      expect(value.texts, isEmpty);
+      expect(value.infoPlist, {camera: purpose});
+      expect(
+        LocalizationRole.infoPlistText(camera, purpose).first.when,
+        isEmpty,
+      );
+    });
+
+    test(
+        'are translated into each language of the app but English, where '
+        'they have a translation', () {
+      final data = [
+        plistOf('camera', const {camera: purpose}),
+        plistOf('radio', const {
+          'NSBluetoothAlwaysUsageDescription': englishOnly,
+        }),
+      ];
+
+      expect(rendered(data, ['en', 'uk']), {
+        camera: const PlistTranslations({'uk': 'Сканувати коди'}),
+      });
+      expect(rendered(data, ['uk', 'en', 'de']), {
+        camera: const PlistTranslations({
+          'uk': 'Сканувати коди',
+          'de': 'Codes scannen',
+        }),
+      });
+      expect(rendered(data, ['en']), isEmpty);
+      // The same text of one key from two owners is one entry.
+      expect(
+        rendered(
+          [
+            ...data,
+            plistOf('scanner', const {camera: purpose}),
+          ],
+          ['en', 'uk'],
+        ),
+        hasLength(1),
+      );
+    });
+
+    test('of one key from two owners are the same text', () {
+      final issues = localizationRole.template.validate(
+        inputOf(
+          localizationRole,
+          data: [
+            plistOf('camera', const {camera: purpose}),
+            plistOf('scanner', const {camera: purpose}),
+            plistOf('photos', const {
+              camera: LocalizedText('photos', en: 'Take photos'),
+            }),
+          ],
+        ),
+      );
+
+      expect(_messages(issues), [
+        equals(
+          'The module camera and the module photos give the key '
+          'NSCameraUsageDescription of Info.plist texts that differ.',
+        ),
+      ]);
+      expect(issues.single.origin, const ModuleOrigin(ModuleId('photos')));
+    });
+  });
+
+  group('the rule localization.texts, for the texts of Info.plist', () {
+    const camera = 'NSCameraUsageDescription';
+    const purpose = LocalizedText(
+      'cameraPurpose',
+      en: 'Scan codes',
+      translations: {'uk': 'Сканувати коди'},
+    );
+
+    /// The problems of the module [module], a module that feeds the role
+    /// when [feeds] and uses it otherwise, with [contributions].
+    List<String> check(
+      List<Contribution> contributions, {
+      bool feeds = false,
+      String module = 'camera',
+    }) =>
+        _messages(
+          localizationRole.checkModule(
+            ModuleRuleRequest(
+              hook: RoleHookRequest(
+                data: [
+                  for (final data
+                      in contributions.whereType<RoleData<Object>>())
+                    data.withOrigin(ModuleOrigin(ModuleId(module))),
+                ],
+                presentRoles: {localizationRole},
+                context: testContext,
+              ),
+              module: ModuleDescriptor(
+                id: ModuleId(module),
+                description: module,
+                kind: plainKind,
+                uses: feeds ? const {} : const {localizationRole},
+                feeds: feeds ? const {localizationRole} : const {},
+              ),
+              contributions: contributions,
+            ),
+          ),
+        );
+
+    test('passes the texts that the helper gives, also of a feeder', () {
+      expect(check(LocalizationRole.infoPlistText(camera, purpose)), isEmpty);
+      expect(
+        check(LocalizationRole.infoPlistText(camera, purpose), feeds: true),
+        isEmpty,
+      );
+    });
+
+    test('reports a key that is no key of Info.plist, and a text with problems',
+        () {
+      expect(
+        check(
+          LocalizationRole.infoPlistText(
+            '1 camera',
+            const LocalizedText('cameraPurpose', en: ''),
+          ),
+        ),
+        [
+          equals(
+            'The key "1 camera" of a text of Info.plist is not a key of '
+            'Info.plist: a letter, then letters, digits, "_", "." or "-".',
+          ),
+          'The text "cameraPurpose" has no English text.',
+        ],
+      );
+    });
+
+    test('reports a text of Info.plist without its English text there', () {
+      final data = localizationRole.data(
+        const TextsData([], infoPlist: {camera: purpose}),
+      );
+      const without = 'The module gives the localization role the text of '
+          'the key NSCameraUsageDescription of Info.plist, but not Info.plist '
+          'that key with the English text of the text, which iOS shows in '
+          'every language without a translation.';
+
+      expect(check([data]), [without]);
+      expect(
+        check([
+          data,
+          AppEntryRole.infoPlist.entry(camera, const PlistString('Other')),
+        ]),
+        [without],
+      );
+      expect(
+        check([
+          data,
+          AppEntryRole.infoPlist.entry(camera, const PlistBoolean(true)),
+        ]),
+        [without],
+      );
+    });
+
+    test('reports a feeder that gives a text for code', () {
+      expect(
+        check(
+          [
+            localizationRole.data(const TextsData([_title])),
+            ...LocalizationRole.infoPlistText(camera, purpose),
+          ],
+          feeds: true,
+        ),
+        [
+          equals(
+            'The module only feeds the localization role, so no brick of it '
+            'reads a text of the app, such as "title": give the role texts of '
+            'Info.plist alone, or add the role to the uses of the module.',
+          ),
+        ],
+      );
+    });
+  });
+
   group('the rule localization.texts, for the variables of the bricks', () {
     const home = ModuleId('home');
     const texts = TextsData([_title, _openDetails]);
@@ -2799,9 +3083,9 @@ class $name {
       // they declare, and the arguments of the root. It names nothing of a
       // provider, such as its tool or the files of its texts, nothing of
       // the setting of the language, which only an app with a settings
-      // screen has, and no path of the Info.plist: the interface of the app
-      // entry role, which the paths of a note of a role are checked
-      // against, has no native file.
+      // screen has, and no path of the Info.plist: of the native files, the
+      // interface of the app entry role, which the paths of a note of a role
+      // are checked against, has only the String Catalog of its texts.
       expect(codeSpansOf(note.text).toSet(), {
         'context.l10n.<name>',
         LocalizationRole.textsFile,
@@ -2818,7 +3102,12 @@ class $name {
         'supportedLocales',
         'localizationsDelegates',
         'CFBundleLocalizations',
+        AppEntryRole.infoPlistTextsFile,
       });
+      expect(
+        appEntryRole.interface.files,
+        contains(AppEntryRole.infoPlistTextsFile),
+      );
       // What it names of the file of the languages, that file declares.
       expectNamesOfCode(
         note,
@@ -3030,7 +3319,26 @@ class $name {
         ]) {
           expect(section, contains('`$named`'), reason: named);
         }
-        expect(stepsOf(section), ['1', '2']);
+        expect(stepsOf(section), ['1', '2', '3']);
+        // The texts of Info.plist in German go into the String Catalog of
+        // the app entry role, which a build in the Xcode IDE may change.
+        expect(
+          section,
+          contains(
+            '3. Add the texts of `${AppEntryRole.infoPlistFile}` that iOS '
+            'shows, such as the purpose of a permission, in German to '
+            '`${AppEntryRole.infoPlistTextsFile}`, a String Catalog.',
+          ),
+        );
+        expect(
+          section,
+          contains(
+            'A build in the Xcode IDE may add to '
+            '`${AppEntryRole.infoPlistTextsFile}` the keys of '
+            '`${AppEntryRole.infoPlistFile}` that it finds. They are edits of '
+            'yours',
+          ),
+        );
         // A language has one locale there, as the file of the languages
         // says where it declares them.
         const oneLocale =
@@ -3065,7 +3373,7 @@ class $name {
 
       test(
           'names the setting of the language too in an app with a settings '
-          'screen, where a new language has a third place, for its name',
+          'screen, where a new language has a fourth place, for its name',
           () async {
         final (:files, :entries, :app, :section) =
             await placesOf(setting: true);
@@ -3095,9 +3403,9 @@ class $name {
           declarationsOf(setting),
           containsAll(['_names', 'LanguageSetting']),
         );
-        expect(stepsOf(section), ['1', '2', '3']);
+        expect(stepsOf(section), ['1', '2', '3', '4']);
         // It is the section of an app without the setting, with the entry
-        // and the third step.
+        // and the fourth step.
         final lines = section.split('\n');
         final added = [
           for (final line in lines)
@@ -3109,7 +3417,7 @@ class $name {
           added.first,
           contains('`LanguageSetting` of the settings screen'),
         );
-        expect(added.last, startsWith('3. Add '));
+        expect(added.last, startsWith('4. Add '));
       });
     });
 

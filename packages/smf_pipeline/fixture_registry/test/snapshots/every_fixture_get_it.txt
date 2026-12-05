@@ -199,6 +199,7 @@ Format only `lib/` and `test/`: `dart format .` also formats what Flutter writes
 - Tests mirror `lib/`: the test of `lib/<path>.dart` is `test/<path>_test.dart`.
 - The app has only an Android and an iOS project, in `android/` and `ios/`.
 - The entitlements of the iOS app, such as Push Notifications or Sign in with Apple, are in `ios/Runner/Runner.entitlements`. Every build configuration of the Runner target signs with this file, even while it is empty. The Signing & Capabilities tab of Xcode edits the same file.
+- A build for a store of `prod`, an app bundle or an archive that Xcode signs, first runs the checks that modules add to the block at the end of `android/app/build.gradle.kts` and to `ios/Runner/store_checks.sh`, which the first build phase of the Runner target runs. A check stops the build while the app is not ready to ship and says what to change: change that, and keep the check.
 - In the native projects, each flavor is in `productFlavors` of `android/app/build.gradle.kts`, and on iOS in `ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme` and in the build configurations `Debug-<flavor>`, `Profile-<flavor>` and `Release-<flavor>` of `ios/Runner.xcodeproj/project.pbxproj`. Change both places together. A new setting of the Runner target goes into each of its twelve build configurations.
 
 ## Router
@@ -239,7 +240,7 @@ With `get_it`:
 
 - Show the user no text but the name of the app from a string literal. Read each text as `context.l10n.<name>`, with `lib/core/l10n/l10n.dart` imported, where `context` is a `BuildContext` below the root of the app. Such an expression is no constant, so the widget around it cannot be `const`.
 - `lib/core/l10n/app_locale.dart` has `appLocales`, the languages of the app, and `appLocale`, the one that the user chose. Change the language only with `appLocale.choose(locale)`, which also saves the choice in the preferences, and write nothing under the key `localization.locale` yourself. The root `MaterialApp` gets its `locale` and its `supportedLocales` from that file: leave both as they are.
-- Every delegate among the `localizationsDelegates` of the root has to support each language of `appLocales`. A new language, one in which Flutter has the texts of its own widgets, goes into `appLocales`, into `CFBundleLocalizations` in the Info.plist of the iOS app, and into the texts of the app.
+- Every delegate among the `localizationsDelegates` of the root has to support each language of `appLocales`. A new language, one in which Flutter has the texts of its own widgets, goes into `appLocales`, into `CFBundleLocalizations` in the Info.plist of the iOS app, and into the texts of the app, those of the Info.plist too, in `ios/Runner/InfoPlist.xcstrings`.
 
 ## Theme
 
@@ -255,6 +256,14 @@ With `get_it`:
 - A release build of an app with keys stops with an error unless its command gives the app the values of `.env`; the note of the provider names the arguments. Never remove or work around the check in `lib/core/env/env_check.dart`, which `bootstrap()` calls in its first phase: give the build the arguments. `AppEnv.supplied` tells whether a build has the values.
 - `.vscode/launch.json` and `.run/<flavor>.run.xml` are the run configurations of VS Code and Android Studio, one for each flavor. Each passes the flavor and the arguments that the values need. In VS Code, F5 starts the selected configuration, while the links above `main()` and above a test and the Testing view always use `dev`, whose configuration alone has `templateFor`. In Android Studio, a test gets none of these arguments.
 - A new or renamed flavor needs a configuration of its own in `.vscode/launch.json` and in `.run/<flavor>.run.xml`, with its name after `--flavor`.
+
+## Ads
+
+- `appAds` in `lib/core/ads/app_ads.dart` shows ads only once the consent framework of the provider allows them (`appAds.canRequestAds`), and none while `appAds.adFree` holds; `appAds.showsAds` tells whether it shows them. It asks for consent itself, once a launch, after the first frame and outside the flows of the guards of the routes.
+- The banner is `AppBannerAd` of `lib/core/ads/app_banner_ad.dart`. In an app with a main navigation, the layout shows it on every destination, in `AppShellStrip`. Elsewhere, put `const AppBannerAd()` at the bottom of a screen where a banner belongs, never on a screen without content of the app, such as a sign-in.
+- `await appAds.showInterstitialIfDue()` at a natural break, such as between two levels of a game, shows an interstitial ad when `AdsPolicy` says that one is due. Never call it when the app starts or the user leaves it.
+- While `appAds.privacyOptionsRequired` holds, the app offers a control that calls `appAds.showPrivacyOptions()`.
+- A new provider implements `AdsService` of `lib/core/ads/ads_service.dart`, and only the files of that implementation import it. The code of the app calls neither `initAds()`, `createAdsService()` nor `appAds.start()`.
 
 ## Analytics
 
@@ -354,6 +363,8 @@ The assets of the fixture are in `assets/fixture/`, such as `assets/fixture/read
 - A message with data and no title or body reaches the app only while it is in the foreground.
 - A new provider implements `PushService` of `lib/core/push/push_service.dart`, and only the files of that implementation import it. The code of the app imports `lib/core/push/app_push.dart`, which exports `PushMessage`, and calls neither `initPush()` nor `createPushService()` nor `appPush.start()`.
 
+- In this app the address follows the user of `appSession`: when another user, or nobody, takes the place of a user who may have sent the address to the backend, the app gives the device a new one, and `appPush.address` is `null` until it comes. Send the new address with the token of the new user. Scheduled notifications of `appNotifications` stay after a sign-out, so cancel those of the user there.
+
 ## REST API
 
 - `appRest` in `lib/core/rest/app_rest.dart` makes the requests of the app: `appRest.get('notes')`, `post`, `put`, `patch`, `delete`, `head`. A path is relative to `REST_BASE_URL` in `.env`, with or without a leading slash, and one that climbs out of it with `..` fails with `rejected`. A full address goes where it says. Call it from the state of a screen or from a repository, never from a widget, and create no other `AppRestClient` in the code of the app.
@@ -398,9 +409,11 @@ Generated with [Say My Frame](https://doc.saymyframe.com).
 Once any commands of the sections below have run, the setup still needs these steps, which no command can do:
 
 1. In Xcode, sign the iOS app with your paid Apple Developer team
-2. Set up payments in App Store Connect and Google Play Console
-3. Create the products of your plans in App Store Connect and Google Play Console
-4. Copy the App Store ID of the app from App Store Connect into .env
+2. Declare the ads of the app in Play Console and App Store Connect
+3. Publish app-ads.txt on the website of the app
+4. Set up payments in App Store Connect and Google Play Console
+5. Create the products of your plans in App Store Connect and Google Play Console
+6. Copy the App Store ID of the app from App Store Connect into .env
 
 Repeat a step for each flavor that needs it: a service knows each id as an app of its own.
 
@@ -433,6 +446,8 @@ In the native projects, each flavor is in two places, so change both when you re
 - Android: `productFlavors` in `android/app/build.gradle.kts`, with its id suffix and its name on the device.
 - iOS: `ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme`, and the build configurations `Debug-<flavor>`, `Profile-<flavor>` and `Release-<flavor>` in each configuration list of `ios/Runner.xcodeproj/project.pbxproj`. The name of a flavor has no hyphen, since Flutter splits the name of a configuration on it.
 
+A build for a store of `prod` first runs the checks that modules add, which stop it while the app is not ready to ship, and so names `prod` in two more places: `bundleProdRelease`, the app bundle for Google Play, at the end of `android/app/build.gradle.kts`, and `Release-prod`, the configuration of an archive for the App Store, in `ios/Runner/store_checks.sh`. A release APK and an archive that Xcode does not sign run no check.
+
 In Xcode, select the scheme of a flavor, not `Runner`. The scheme of a flavor builds that flavor, with its id, its name and its `appFlavor`. `Runner` builds the id and the name of `prod`, and takes `appFlavor` from `ios/Flutter/Generated.xcconfig`, which has one only after a `flutter` command that builds or runs the iOS app with a flavor. `flutter build ios --config-only --flavor <flavor>` gives that file a flavor.
 
 On Android, a release build is signed with the debug key until `android/app/build.gradle.kts` has a signing config of yours, and a store refuses such a build. [Sign the app](https://docs.flutter.dev/deployment/android#sign-the-app) tells how.
@@ -448,6 +463,27 @@ The texts of the screen are in English, since the texts of the app need the star
 ## Fixture
 
 The app has something in every socket of its entry, with `code` and a [link](https://example.com).
+
+## Ads
+
+The app shows ads through `appAds` in `lib/core/ads/app_ads.dart`, once the consent framework of the provider of the ads allows them: before it does, the app requests no ad and does not initialize the SDK of the provider. At each start the app reads what the framework kept and asks it again, without holding the first frame. When the framework requires consent, as in the European Economic Area, the United Kingdom and Switzerland, the consent form shows once a launch, after the first frame, outside the flows of the guards of the routes, such as an onboarding or a sign-in: over the first screen after them. `appAds.canRequestAds` tells whether the framework allows ads, which tells nothing of what the user chose, and `appAds.showsAds` whether the app shows them.
+
+The banner is `AppBannerAd` of `lib/core/ads/app_banner_ad.dart`. In an app with a main navigation, the layout shows it on every destination, between the screen and the bar, in `AppShellStrip`. Elsewhere, put `const AppBannerAd()` at the bottom of a screen where a banner belongs, never on a screen without content of the app, such as a sign-in. While a banner loads, it keeps the room of the banner, so that the screen does not move under the finger of the user when the banner comes, and without an ad it takes no room.
+
+Interstitial ads show only where the code of the app calls `appAds.showInterstitialIfDue()`. Call it at a natural break, such as between two levels of a game:
+
+```dart
+await saveLevel(level);
+await appAds.showInterstitialIfDue();
+```
+
+An interstitial ad is due as `AdsPolicy` in that file says: not in the first minute after a launch (`AdsPolicy.quietAfterStart`), not within three minutes of the last one (`AdsPolicy.between`), and at one call of two at most (`AdsPolicy.callsPerInterstitial`), and never in the flow of a guard of the routes. Change the numbers there. Never call it when the app starts or when the user leaves it.
+
+While `appAds.privacyOptionsRequired` holds, the app must let the user change what the consent form asked, through `appAds.showPrivacyOptions()`: this app has no settings screen, so show a control of your own, such as a button on a screen of the account, that calls `appAds.showPrivacyOptions()` while `appAds.privacyOptionsRequired` holds.
+
+No banner, no interstitial ad and no consent form show while the user has premium access: `appAds.adFree` holds then.
+
+Which builds show test ads, and where the IDs of the ads of the app go, the section of the provider of the ads tells.
 
 ## Analytics
 
@@ -577,6 +613,9 @@ To add a language in which Flutter has the texts of its own widgets, such as Ger
 
 1. Add `Locale('de')` to `appLocales`, one locale for each language, since the app tells its languages apart by their codes.
 2. Add `de` to `CFBundleLocalizations` in `ios/Runner/Info.plist`, which tells iOS the languages of the app.
+3. Add the texts of `ios/Runner/Info.plist` that iOS shows, such as the purpose of a permission, in German to `ios/Runner/InfoPlist.xcstrings`, a String Catalog. Without them, iOS shows the English text of `ios/Runner/Info.plist`.
+
+A build in the Xcode IDE may add to `ios/Runner/InfoPlist.xcstrings` the keys of `ios/Runner/Info.plist` that it finds. They are edits of yours: keep them or remove them, since nothing writes the file again.
 
 ## Notifications
 
@@ -612,6 +651,8 @@ Until the provider of purchases has what it needs, such as its keys, the app run
 The app receives push messages through `appPush` in `lib/core/push/app_push.dart`.
 
 `appPush.address` is the address of this device. The backend of the app sends its messages there. It is `null` until the platform gives one, and the app works without it. Send each new address to the backend: it may come late, and it may change. In debug mode the app prints it, so you can send this device a message by hand.
+
+The address follows the user of `appSession`. When another user, or nobody, takes the place of a user who may have sent the address to the backend, the app resets it: the device gets a new address, and what the backend sends to the former one no longer arrives. `appPush.address` is `null` until the new one comes, so send it to the backend again, with the token of the new user. A user who signs in after nobody keeps the address. Without the network the reset waits, and the app has no address until it happens, while what the backend sends to the former address still arrives. The notifications that the system shows already stay, and so do the ones that the app scheduled with `appNotifications`: cancel those of the user on a sign-out.
 
 On iOS the address needs a token of the Apple Push Notification service (APNs). iOS gives one only to a build signed with the entitlement `aps-environment`, which `ios/Runner/Runner.entitlements` has. The iOS simulator on a Mac gets a token. One on a macOS virtual machine, such as a hosted CI runner, never does. On an iPhone, signing with the entitlement needs a team of the paid Apple Developer Program. With a free personal team, Xcode cannot sign the app: to run it on an iPhone, remove the key `aps-environment` from `ios/Runner/Runner.entitlements`, and the app runs there without an address. The simulator needs no change. The value `development` suits the builds that you run from Xcode. When Xcode exports the app for distribution, it takes the value of the provisioning profile (production for a distribution profile).
 
@@ -755,6 +796,27 @@ dependencies {
     implementation("androidx.annotation:annotation:1.9.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
+
+// Checks of a build for Google Play, the app bundle of the flavor prod: each
+// stops the build while the app is not ready to ship, before anything
+// compiles, and says what to change. They run on no other build, such as a
+// release APK.
+if (gradle.startParameter.taskNames.any { it.substringAfterLast(':') == "bundleProdRelease" }) {
+    // The fixture: fixture/ship.txt says whether the app is ready to ship.
+    if (file("../../fixture/ship.txt").readText().trim() != "ready") {
+        throw GradleException("fixture/ship.txt does not say ready: the app of the fixture is not ready to ship.")
+    }
+}
+=== android/app/proguard-rules.pro (role:app_entry) ===
+# Rules for R8, which shrinks a release build of the Android app.
+# The Flutter Gradle plugin adds this file to that build.
+
+# Classes that the fixture names only in its manifest
+-dontwarn com.example.fixture.**
+
+# The receiver of the fixture, which Android creates by its name
+# What Android creates of the fixture by reflection
+-keep class com.example.fixture.FixtureReceiver { <init>(); }
 === android/app/src/main/AndroidManifest.xml (flutter_core) ===
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
@@ -909,6 +971,8 @@ on request prod
   run Get the packages = flutter pub get
   run Build the Android app = flutter build apk --release --flavor prod --dart-define-from-file .env
   keep build/app/outputs/flutter-apk/app-prod-release.apk
+=== fixture/ship.txt (fake_sockets) ===
+ready
 === fonts/FixtureSans.ttf (fake_sockets) ===
 <58 bytes>
 === ios/Runner.xcodeproj/project.pbxproj (flutter_core) ===
@@ -1018,10 +1082,27 @@ import UIKit
 		<string>remote-notification</string>
 		<string>fetch</string>
 	</array>
+	<key>SKAdNetworkItems</key>
+	<array>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>fixture-overlap.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>fixture.skadnetwork</string>
+		</dict>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>fixture-sockets.skadnetwork</string>
+		</dict>
+	</array>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>fixture</string>
 	</array>
+	<key>FixtureUsageDescription</key>
+	<string>A text of the fixture in Info.plist</string>
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>en</string>
@@ -1029,6 +1110,23 @@ import UIKit
 	</array>
 </dict>
 </plist>
+=== ios/Runner/InfoPlist.xcstrings (role:app_entry) ===
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "FixtureUsageDescription" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текст фікстури в Info.plist"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
 === ios/Runner/Runner.entitlements (flutter_core) ===
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -1043,7 +1141,22 @@ import UIKit
 	</array>
 </dict>
 </plist>
+=== ios/Runner/store_checks.sh (flutter_core) ===
+# Checks of a build for the App Store, an archive of the flavor prod that
+# Xcode signs: each stops the build while the app is not ready to ship, with a
+# line "error: <what to change>". They run on no other build, such as one for
+# the simulator or flutter build ipa --no-codesign. The first build phase of
+# the Runner target, "Check a build for the App Store", runs this file.
+if [ "$CONFIGURATION" = "Release-prod" ] && [ "$ACTION" = install ] && [ "$CODE_SIGNING_ALLOWED" != NO ]; then
+  :
+  # The fixture: fixture/ship.txt says whether the app is ready to ship.
+  if [ "$(cat "$SRCROOT/../fixture/ship.txt")" != ready ]; then
+    echo "error: fixture/ship.txt does not say ready: the app of the fixture is not ready to ship."
+    exit 1
+  fi
+fi
 === lib/app.dart (flutter_core) ===
+import 'package:fixture_app/core/ads/ads_start.dart';
 import 'package:fixture_app/core/app/status_bar_icons.dart';
 import 'package:fixture_app/core/l10n/app_locale.dart';
 import 'package:fixture_app/core/l10n/l10n.dart';
@@ -1078,11 +1191,13 @@ class App extends StatelessWidget {
     ],
     supportedLocales: [...appLocales],
     routerConfig: appRouter.config,
-    builder: (context, child) =>
-        MediaQuery.withNoTextScaling(child: StatusBarIcons(child: child!)),
+    builder: (context, child) => MediaQuery.withNoTextScaling(
+      child: AdsStart(child: StatusBarIcons(child: child!)),
+    ),
   );
 }
 === lib/bootstrap.dart (flutter_core) ===
+import 'package:fixture_app/core/ads/app_ads.dart';
 import 'package:fixture_app/core/analytics/analytics_service.dart';
 import 'package:fixture_app/core/auth/app_session.dart';
 import 'package:fixture_app/core/badge/badge_factory.dart';
@@ -1126,7 +1241,735 @@ Future<void> bootstrap() async {
   setUpFixtureParent();
   debugPrint('late');
   await startFixtureOrFail();
+  await initAds();
   await initReview();
+}
+=== lib/core/ads/ads_service.dart (role:ads) ===
+import 'package:flutter/widgets.dart';
+
+/// What the consent framework of the provider of the ads says of this user:
+/// at a start of the app, and after each form that the user answered.
+@immutable
+final class AdsConsent {
+  /// Creates what the consent framework says.
+  const AdsConsent({
+    required this.canRequestAds,
+    required this.privacyOptionsRequired,
+  });
+
+  /// Whether the app may request ads: the user answered the consent form,
+  /// or needs none, as outside the regions that ask for one. It tells
+  /// nothing of what the user chose, who may have allowed limited ads only.
+  final bool canRequestAds;
+
+  /// Whether the app must offer the privacy options, through which the user
+  /// changes what the consent form asked.
+  final bool privacyOptionsRequired;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AdsConsent &&
+      other.canRequestAds == canRequestAds &&
+      other.privacyOptionsRequired == privacyOptionsRequired;
+
+  @override
+  int get hashCode => Object.hash(canRequestAds, privacyOptionsRequired);
+
+  @override
+  String toString() =>
+      'AdsConsent(canRequestAds: $canRequestAds, '
+      'privacyOptionsRequired: $privacyOptionsRequired)';
+}
+
+/// The ads of a provider: what the provider of the ads role implements.
+/// The code of the app uses `appAds` of `app_ads.dart`, which calls it.
+///
+/// No call requests an ad, nor starts the SDK of the provider, while the
+/// consent framework of the provider does not allow ads, and no call throws
+/// but [showPrivacyOptions].
+abstract interface class AdsService {
+  /// What the consent framework kept from an earlier start of the app,
+  /// read without the network: on a first launch, no ads.
+  Future<AdsConsent> consent();
+
+  /// Asks the consent framework whether this user needs to consent, as the
+  /// app does at each start. On a failure, such as without the network, it
+  /// answers as [consent].
+  Future<AdsConsent> updateConsent();
+
+  /// Shows the consent form when the consent framework requires one, with
+  /// whatever the provider shows with it, and completes once the user
+  /// closed it, or at once when the framework requires none.
+  Future<AdsConsent> showConsentFormIfRequired();
+
+  /// Shows the privacy options, through which the user changes what the
+  /// consent form asked, and completes once the user closed them. Throws
+  /// when they cannot show.
+  Future<AdsConsent> showPrivacyOptions();
+
+  /// Starts the SDK of the provider. `appAds` calls it once a start of the
+  /// app, once the consent framework allows ads.
+  Future<void> start();
+
+  /// The height of a banner that [loadBanner] loads for [width], told
+  /// without requesting an ad, so that the app keeps the room of the banner
+  /// while it loads, or `null` when the provider cannot tell.
+  Future<double?> bannerHeight(int width);
+
+  /// Loads a banner for a strip at the bottom of the screen, [width]
+  /// logical pixels wide, or returns `null`: no ad fills it, the load
+  /// failed, or the consent framework does not allow ads.
+  Future<AdsBanner?> loadBanner(int width);
+
+  /// Loads an interstitial ad, or returns `null`, as [loadBanner] does.
+  Future<AdsInterstitial?> loadInterstitial();
+}
+
+/// A banner that [AdsService.loadBanner] loaded.
+abstract interface class AdsBanner {
+  /// The size of the banner, in logical pixels.
+  Size get size;
+
+  /// The widget that shows the banner, in a box of its [size].
+  Widget build(BuildContext context);
+
+  /// Frees the banner, which shows no more.
+  void dispose();
+}
+
+/// An interstitial ad that [AdsService.loadInterstitial] loaded.
+abstract interface class AdsInterstitial {
+  /// Shows the ad over the app, and completes with `true` once the user
+  /// closed it, or with `false` when it could not show, such as an ad that
+  /// expired.
+  Future<bool> show();
+
+  /// Frees the ad.
+  void dispose();
+}
+=== lib/core/ads/ads_start.dart (role:ads) ===
+import 'package:flutter/widgets.dart';
+
+import 'app_ads.dart';
+
+/// Tells [appAds] of the first frame of the app, before which no consent
+/// form of the ads shows. The template of the ads role puts it around the
+/// content of the app, so the screen of a failed start, which is no content
+/// of the app, never shows the form.
+class AdsStart extends StatefulWidget {
+  /// Puts the widget around [child].
+  const AdsStart({super.key, required this.child});
+
+  /// The content of the app.
+  final Widget child;
+
+  @override
+  State<AdsStart> createState() => _AdsStartState();
+}
+
+class _AdsStartState extends State<AdsStart> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => appAds.noteFirstFrame(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+=== lib/core/ads/app_ads.dart (role:ads) ===
+import 'dart:async';
+
+import 'package:fixture_app/core/fixture_ads/fixture_ads.dart' as impl0;
+import 'package:fixture_app/core/purchases/app_purchases.dart' as free0;
+import 'package:fixture_app/core/router/app_router.dart';
+import 'package:flutter/foundation.dart';
+
+import 'ads_service.dart';
+
+/// How often the app shows an interstitial ad: never when it starts, never
+/// after each action of the user, and only where the code of the app calls
+/// `appAds.showInterstitialIfDue()`, at a natural break, such as between two
+/// levels of a game. Change the numbers here.
+abstract final class AdsPolicy {
+  /// No interstitial ad in this time after the first frame of a launch of
+  /// the app.
+  static const Duration quietAfterStart = Duration(minutes: 1);
+
+  /// No interstitial ad in this time after the last one.
+  static const Duration between = Duration(minutes: 3);
+
+  /// Of this many calls of `appAds.showInterstitialIfDue()` while the app
+  /// shows ads, since the last interstitial ad, only the last may show one:
+  /// never one at each call.
+  static const int callsPerInterstitial = 2;
+}
+
+/// The ads of the app: whether it shows ads, the consent form and the
+/// privacy options of the provider, and the interstitial ads, which show
+/// only where the code of the app calls [AppAdsController.showInterstitialIfDue].
+final AppAdsController appAds = AppAdsController();
+
+/// Shows the ads of the provider of the ads once its consent framework
+/// allows them, and none while the app is ad-free. The app has one,
+/// [appAds].
+///
+/// At each start it reads what the consent framework kept, and asks it
+/// again without holding the first frame. The consent form shows once a
+/// launch, after the first frame, once the framework answered, and only
+/// outside the flows of the guards of the routes, such as an onboarding or a
+/// sign-in. No ad is requested, and the SDK of the provider does not start,
+/// before the framework allows ads. Nothing here throws.
+final class AppAdsController {
+  /// Creates the controller, which reads the time from [now]. A test creates
+  /// one with a clock of its own, and starts it with a service of its own.
+  AppAdsController({this._now = DateTime.now});
+
+  final DateTime Function() _now;
+
+  final ValueNotifier<bool> _canRequestAds = ValueNotifier(false);
+  final ValueNotifier<bool> _privacyOptionsRequired = ValueNotifier(false);
+  final ValueNotifier<bool> _adFree = ValueNotifier(false);
+  final ValueNotifier<bool> _showsAds = ValueNotifier(false);
+
+  /// The service of the provider, once the controller has started.
+  AdsService? _service;
+
+  /// What tells whether the app is ad-free, such as premium access.
+  List<ValueListenable<bool>> _adFreeSources = const [];
+
+  /// Counts the starts, so that what an earlier start asked for changes
+  /// nothing once it comes.
+  int _starts = 0;
+
+  /// Whether the consent framework answered at this start.
+  bool _updated = false;
+
+  /// The start of the SDK of the provider, once it began at this start.
+  Future<void>? _sdk;
+
+  /// Whether the SDK of the provider started at this start.
+  bool _sdkStarted = false;
+
+  /// The time of the first frame of the app, once it showed.
+  DateTime? _firstFrame;
+
+  /// Whether the consent form was asked for at this start, and whether it
+  /// shows now.
+  bool _formAsked = false;
+  bool _formShowing = false;
+
+  /// The next interstitial ad, loaded or on its way, if any.
+  Future<AdsInterstitial?>? _interstitial;
+
+  /// Whether a call of [showInterstitialIfDue] is on its way.
+  bool _interstitialCall = false;
+
+  /// The calls of [showInterstitialIfDue] while the app showed ads, since
+  /// the last interstitial ad.
+  int _calls = 0;
+
+  /// The time of the last interstitial ad, if one showed.
+  DateTime? _lastShown;
+
+  /// Whether the consent framework of the provider allows ads: the user
+  /// answered the consent form, or needs none. It tells nothing of what the
+  /// user chose, who may have allowed limited ads only.
+  ValueListenable<bool> get canRequestAds => _canRequestAds;
+
+  /// Whether the app must offer the privacy options, which
+  /// [showPrivacyOptions] opens: while it holds, a control of the app, such
+  /// as an entry of the settings screen, lets the user open them.
+  ValueListenable<bool> get privacyOptionsRequired => _privacyOptionsRequired;
+
+  /// Whether the app shows no ads to this user, while a source of the app
+  /// holds, such as premium access.
+  ValueListenable<bool> get adFree => _adFree;
+
+  /// Whether the app shows ads: the consent framework allows them, the SDK of
+  /// the provider started, and the app is not ad-free. `AppBannerAd` shows a
+  /// banner only while it holds.
+  ValueListenable<bool> get showsAds => _showsAds;
+
+  /// Shows an interstitial ad when one is due, and does nothing otherwise.
+  /// Call it at a natural break of the app, such as between two levels of a
+  /// game:
+  ///
+  /// ```dart
+  /// await saveLevel(level);
+  /// await appAds.showInterstitialIfDue();
+  /// ```
+  ///
+  /// Never call it when the app starts or the user leaves it. An ad is due
+  /// as [AdsPolicy] says: not in [AdsPolicy.quietAfterStart] after the first
+  /// frame of the launch, nor in [AdsPolicy.between] after the last one,
+  /// only at one call of [AdsPolicy.callsPerInterstitial], while the app
+  /// shows ads ([showsAds]) and no consent form, and never in the flow of a
+  /// guard of the routes, such as an onboarding or a sign-in.
+  ///
+  /// It completes with `true` once the user closed the ad, and with `false`
+  /// when no ad showed. A call while another is on its way completes with
+  /// `false`. It never throws. The first call loads the ad that a later
+  /// call shows.
+  Future<bool> showInterstitialIfDue() async {
+    if (_interstitialCall) return false;
+    _interstitialCall = true;
+    try {
+      return await _showIfDue();
+    } on Object catch (error) {
+      _tell('The interstitial ad did not show: $error');
+      return false;
+    } finally {
+      _interstitialCall = false;
+    }
+  }
+
+  /// Shows the privacy options of the consent framework, through which the
+  /// user changes what the consent form asked, and completes with `true`
+  /// once the user closed them, or with `false` when they could not open,
+  /// such as before the start. Never throws.
+  Future<bool> showPrivacyOptions() async {
+    final service = _service;
+    if (service == null) return false;
+    final start = _starts;
+    try {
+      _take(start, await service.showPrivacyOptions());
+      return true;
+    } on Object catch (error) {
+      _tell('The privacy options of the ads did not open: $error');
+      return false;
+    }
+  }
+
+  /// The height of a banner of [width] logical pixels, told without
+  /// requesting an ad, while the app shows ads, or `null`; for `AppBannerAd`.
+  Future<double?> bannerHeight(int width) async {
+    final service = _service;
+    if (service == null || !_showsAds.value) return null;
+    return _safely<double?>(
+      'tell the height of a banner',
+      () => service.bannerHeight(width),
+    );
+  }
+
+  /// Loads a banner of [width] logical pixels while the app shows ads, or
+  /// returns `null`; for `AppBannerAd`.
+  Future<AdsBanner?> loadBanner(int width) async {
+    final service = _service;
+    if (service == null || !_showsAds.value) return null;
+    final start = _starts;
+    final banner = await _safely(
+      'load a banner',
+      () => service.loadBanner(width),
+    );
+    if (start != _starts || !_showsAds.value) {
+      banner?.dispose();
+      return null;
+    }
+    return banner;
+  }
+
+  /// Starts with [service]: takes what its consent framework kept, follows
+  /// [adFree], whose sources make the app ad-free while any of them holds,
+  /// and asks the consent framework again without waiting for it.
+  ///
+  /// `initAds()` calls it in `bootstrap()`. It may be called again, with
+  /// the service that the app has from then on: `initAds()` does so in a
+  /// test of the next launch of the app, and a test gives it a service of
+  /// its own.
+  Future<void> start(
+    AdsService service, {
+    List<ValueListenable<bool>> adFree = const [],
+  }) async {
+    final start = ++_starts;
+    for (final source in _adFreeSources) {
+      source.removeListener(_followAdFree);
+    }
+    _service = service;
+    _adFreeSources = [...adFree];
+    for (final source in _adFreeSources) {
+      source.addListener(_followAdFree);
+    }
+    _updated = false;
+    _sdk = null;
+    _sdkStarted = false;
+    _formAsked = false;
+    _formShowing = false;
+    _dropInterstitial();
+    _calls = 0;
+    _lastShown = null;
+    _showsAds.value = false;
+    _adFree.value = _anyAdFree();
+    final kept = await _safely(
+      'read the consent that was kept',
+      service.consent,
+    );
+    _take(
+      start,
+      kept ??
+          const AdsConsent(canRequestAds: false, privacyOptionsRequired: false),
+    );
+    if (start == _starts) unawaited(_update(start, service));
+  }
+
+  /// Notes that the app showed its first frame, which `AdsStart` tells: no
+  /// consent form shows before it, and [AdsPolicy.quietAfterStart] runs
+  /// from it.
+  void noteFirstFrame() {
+    _firstFrame ??= _now();
+    _checkForm();
+  }
+
+  /// Asks the consent framework of [service] again, at [start].
+  Future<void> _update(int start, AdsService service) async {
+    final consent = await _safely(
+      'ask the consent framework',
+      service.updateConsent,
+    );
+    if (start != _starts) return;
+    _updated = true;
+    if (consent != null) {
+      _take(start, consent);
+    } else {
+      _checkForm();
+    }
+  }
+
+  /// Takes [consent], which the service gave at [start], unless the
+  /// controller started again since.
+  void _take(int start, AdsConsent consent) {
+    if (start != _starts) return;
+    _canRequestAds.value = consent.canRequestAds;
+    _privacyOptionsRequired.value = consent.privacyOptionsRequired;
+    _follow();
+  }
+
+  /// Follows the sources of [adFree].
+  void _followAdFree() {
+    _adFree.value = _anyAdFree();
+    _follow();
+  }
+
+  /// Whether a source of [adFree] holds.
+  bool _anyAdFree() => _adFreeSources.any((source) => source.value);
+
+  /// Starts the SDK once the consent framework allows ads and the app is not
+  /// ad-free, shows ads while both hold, drops the next interstitial ad while
+  /// the app is ad-free, and looks whether the consent form is due.
+  void _follow() {
+    final allowed = _canRequestAds.value && !_adFree.value;
+    if (allowed) _startSdk();
+    _showsAds.value = allowed && _sdkStarted;
+    if (_adFree.value) _dropInterstitial();
+    _checkForm();
+  }
+
+  /// Starts the SDK of the provider, once a start of the controller.
+  void _startSdk() {
+    if (_sdk != null) return;
+    final service = _service!;
+    final start = _starts;
+    _sdk = () async {
+      try {
+        await service.start();
+      } on Object catch (error) {
+        _tell('The SDK of the provider of the ads did not start: $error');
+        return;
+      }
+      if (start != _starts) return;
+      _sdkStarted = true;
+      _follow();
+    }();
+  }
+
+  /// Shows the consent form, once a start, when the first frame showed, the
+  /// consent framework answered, the app is not ad-free and the user is in
+  /// no flow of a guard of the routes. The router tells [appAds] of each
+  /// screen that the user sees, so it looks again then.
+  void _checkForm() {
+    final service = _service;
+    if (service == null ||
+        _formAsked ||
+        !_updated ||
+        _firstFrame == null ||
+        _adFree.value ||
+        _inAGuardFlow()) {
+      return;
+    }
+    _formAsked = true;
+    _formShowing = true;
+    final start = _starts;
+    unawaited(() async {
+      final consent = await _safely(
+        'show the consent form',
+        service.showConsentFormIfRequired,
+      );
+      if (start != _starts) return;
+      _formShowing = false;
+      if (consent != null) _take(start, consent);
+    }());
+  }
+
+  /// Shows the next interstitial ad if one is due; see
+  /// [showInterstitialIfDue].
+  Future<bool> _showIfDue() async {
+    final service = _service;
+    if (service == null || !_showsAds.value) return false;
+    _calls++;
+    final loading = _interstitial ??= _loadInterstitial(service);
+    if (!_isDue()) return false;
+    final interstitial = await loading;
+    if (!identical(_interstitial, loading)) return false;
+    if (interstitial == null) {
+      _interstitial = null;
+      return false;
+    }
+    if (!_isDue()) return false;
+    _interstitial = null;
+    final start = _starts;
+    final bool shown;
+    try {
+      shown = await interstitial.show();
+    } finally {
+      interstitial.dispose();
+    }
+    if (start != _starts) return shown;
+    if (shown) {
+      _calls = 0;
+      _lastShown = _now();
+    }
+    if (_showsAds.value) _interstitial ??= _loadInterstitial(service);
+    return shown;
+  }
+
+  /// Whether an interstitial ad is due now, as [AdsPolicy] says. A time of
+  /// the last ad that is to come, as after the clock of the device went
+  /// back, counts as recent.
+  bool _isDue() {
+    final firstFrame = _firstFrame;
+    final last = _lastShown;
+    final now = _now();
+    return _showsAds.value &&
+        !_formShowing &&
+        firstFrame != null &&
+        now.difference(firstFrame) >= AdsPolicy.quietAfterStart &&
+        (last == null || now.difference(last) >= AdsPolicy.between) &&
+        _calls >= AdsPolicy.callsPerInterstitial &&
+        !_inAGuardFlow();
+  }
+
+  /// Loads an interstitial ad through [service], or returns `null`.
+  Future<AdsInterstitial?> _loadInterstitial(AdsService service) async {
+    final start = _starts;
+    final interstitial = await _safely(
+      'load an interstitial ad',
+      service.loadInterstitial,
+    );
+    if (start != _starts || !_showsAds.value) {
+      interstitial?.dispose();
+      return null;
+    }
+    return interstitial;
+  }
+
+  /// Drops the next interstitial ad, and frees it once it loaded.
+  void _dropInterstitial() {
+    final dropped = _interstitial;
+    _interstitial = null;
+    unawaited(dropped?.then((interstitial) => interstitial?.dispose()));
+  }
+
+  /// What [call] of the service completes with, or `null` once it failed,
+  /// which [what] names in debug mode.
+  static Future<T?> _safely<T>(String what, Future<T> Function() call) async {
+    try {
+      return await call();
+    } on Object catch (error) {
+      _tell('The ads could not $what: $error');
+      return null;
+    }
+  }
+
+  /// Prints [message] in debug mode, for the developer of the app.
+  static void _tell(String message) {
+    if (kDebugMode) debugPrint(message);
+  }
+}
+
+/// Returns the service of the provider of the ads, which [initAds] created:
+/// `bootstrap()` awaits it, and there is none to return before that.
+///
+/// The code of the app does not call it: it uses [appAds].
+AdsService createAdsService() => _adsService;
+
+/// The full name of the route of the screen that the user sees, as the
+/// router last told [noteScreenForAds], or `null` before the first screen
+/// and for a screen that is no route of a module.
+String? _screen;
+
+/// A listener of the screen that the user sees, which the router calls:
+/// it notes the route of the screen, so that the app shows no consent form and no interstitial ad in
+/// the flow of a guard of the routes.
+void noteScreenForAds(String? route, String location) {
+  _screen = route;
+  scheduleMicrotask(appAds._checkForm);
+}
+
+/// Whether the user is in the flow of a guard of the routes, such as the
+/// onboarding or a sign-in: a gate that does not allow keeps the user in
+/// its flow, and the screen on top may be a route of the flow of a guard,
+/// such as one that a guard of a condition opened over a page.
+bool _inAGuardFlow() => routeGuards.any(
+  (guard) =>
+      (guard.routes == null && !guard.allows.value) ||
+      guard.flow.contains(_screen),
+);
+
+late AdsService _adsService;
+
+/// Creates the service of the provider of the ads and starts [appAds] with
+/// it; `bootstrap()` awaits it in its last phase, and nothing else in the
+/// app calls it. It waits for no network.
+///
+/// It may run again, as a test does to see what the next launch of the app
+/// finds: it creates the service anew, with what the consent framework
+/// kept, and starts [appAds] with it.
+Future<void> initAds() async {
+  _adsService = impl0.createFixtureAds();
+  await appAds.start(_adsService, adFree: [free0.premiumListenable()]);
+}
+=== lib/core/ads/app_banner_ad.dart (role:ads) ===
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import 'ads_service.dart';
+import 'app_ads.dart';
+
+/// A banner ad for the bottom of the screen. In an app with a main
+/// navigation, the layout shows one on every destination, between the
+/// screen and its bar. Elsewhere, put `const AppBannerAd()` at the bottom of
+/// a screen where a banner belongs, never on a screen without content of the
+/// app, such as a sign-in.
+///
+/// It shows a banner of the provider of the ads only while `appAds.showsAds`
+/// holds, as wide as the room that it has without the insets of the device
+/// at its sides, and keeps itself above the inset at the bottom. While a
+/// banner loads, it keeps the room of the banner, so that the screen above
+/// it does not move under the finger of the user when the banner comes.
+/// Without a banner, such as when no ad fills it, while the consent
+/// framework does not allow ads, or while the app is ad-free, it takes no
+/// room.
+class AppBannerAd extends StatefulWidget {
+  /// Creates the banner.
+  const AppBannerAd({super.key});
+
+  @override
+  State<AppBannerAd> createState() => _AppBannerAdState();
+}
+
+class _AppBannerAdState extends State<AppBannerAd> {
+  /// The width for which a banner loads or loaded, if any.
+  int? _width;
+
+  /// The height that the banner takes while it loads, if the provider told
+  /// it.
+  double? _reserved;
+
+  /// The banner that shows, once it loaded.
+  AdsBanner? _banner;
+
+  /// Counts the loads, so that a load that a later one replaced drops what
+  /// it gets.
+  int _loads = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    appAds.showsAds.addListener(_follow);
+  }
+
+  @override
+  void dispose() {
+    appAds.showsAds.removeListener(_follow);
+    _loads++;
+    _banner?.dispose();
+    super.dispose();
+  }
+
+  /// Follows whether the app shows ads: a banner loads once it does, and
+  /// goes once it stops.
+  void _follow() {
+    if (!appAds.showsAds.value) {
+      _loads++;
+      final banner = _banner;
+      _banner = null;
+      _reserved = null;
+      _width = null;
+      banner?.dispose();
+    }
+    setState(() {});
+  }
+
+  /// Loads a banner for [width], and keeps its room while it loads.
+  Future<void> _load(int width) async {
+    final load = ++_loads;
+    final height = await appAds.bannerHeight(width);
+    if (!mounted || load != _loads) return;
+    if (_banner == null && height != null && height > 0) {
+      setState(() => _reserved = height);
+    }
+    final banner = await appAds.loadBanner(width);
+    if (!mounted || load != _loads) {
+      banner?.dispose();
+      return;
+    }
+    final replaced = _banner;
+    setState(() {
+      _banner = banner;
+      _reserved = null;
+    });
+    replaced?.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!appAds.showsAds.value) return const SizedBox.shrink();
+    final insets = MediaQuery.paddingOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = (constraints.maxWidth - insets.left - insets.right)
+            .truncate();
+        if (width > 0 && width != _width) {
+          _width = width;
+          // After the frame, since a load changes the state of the widget.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _width == width) unawaited(_load(width));
+          });
+        }
+        final banner = _banner;
+        final Widget shown;
+        if (banner != null) {
+          // As high as the banner, wherever the screen puts the widget.
+          shown = Center(
+            heightFactor: 1,
+            child: SizedBox(
+              width: banner.size.width,
+              height: banner.size.height,
+              child: banner.build(context),
+            ),
+          );
+        } else if (_reserved case final height?) {
+          shown = SizedBox(height: height);
+        } else {
+          return const SizedBox.shrink();
+        }
+        return SafeArea(top: false, child: shown);
+      },
+    );
+  }
 }
 === lib/core/analytics/analytics_service.dart (role:analytics) ===
 import 'package:fixture_app/core/fixture_analytics/fixture_analytics.dart'
@@ -3212,6 +4055,129 @@ abstract interface class FeedbackService {
   /// provider, which the test of its module checks. Never throws.
   Future<bool> open(BuildContext context);
 }
+=== lib/core/fixture_ads/fixture_ads.dart (fake_ads) ===
+import 'package:flutter/widgets.dart';
+
+import '../ads/ads_service.dart';
+
+/// Waits for the answer of the device, which takes a moment, as with a
+/// provider that asks it: a turn of the event loop. So a test makes the
+/// calls of the ads in real time, as it runs the start-up of the app.
+Future<void> _answer() => Future<void>.delayed(Duration.zero);
+
+/// Whether the user consented to ads, which the device keeps from one start
+/// of the app to the next.
+bool _consented = false;
+
+/// The height of a banner of the fixture, in logical pixels.
+const double _bannerHeight = 50;
+
+/// Creates the ads of the fixture, with the app. It asks the user nothing.
+AdsService createFixtureAds() => const FixtureAds._();
+
+/// The ads of a device of the European Economic Area, as the mocks of the
+/// platform side of every provider of the role have it: a first launch
+/// finds that the user needs to consent, so no ads are allowed and the
+/// privacy options are required. The consent form shows when it is asked
+/// for, the user consents, and ads are allowed, which the next start of the
+/// app keeps. A banner of any width loads with that width and a height of
+/// 50, which the fixture tells before the load. An interstitial ad loads and
+/// shows, and the user closes it a moment later. The privacy options open,
+/// and the user closes them.
+///
+/// No call loads an ad while the user has not consented.
+final class FixtureAds implements AdsService {
+  const FixtureAds._();
+
+  /// What the consent framework of the device says.
+  AdsConsent get _consent =>
+      AdsConsent(canRequestAds: _consented, privacyOptionsRequired: true);
+
+  @override
+  Future<AdsConsent> consent() async {
+    await _answer();
+    return _consent;
+  }
+
+  @override
+  Future<AdsConsent> updateConsent() async {
+    await _answer();
+    return _consent;
+  }
+
+  /// Shows the consent form while the user has not consented, which the
+  /// user answers with a yes a moment later.
+  @override
+  Future<AdsConsent> showConsentFormIfRequired() async {
+    await _answer();
+    _consented = true;
+    return _consent;
+  }
+
+  @override
+  Future<AdsConsent> showPrivacyOptions() async {
+    await _answer();
+    return _consent;
+  }
+
+  @override
+  Future<void> start() => _answer();
+
+  @override
+  Future<double?> bannerHeight(int width) async {
+    await _answer();
+    return _bannerHeight;
+  }
+
+  @override
+  Future<AdsBanner?> loadBanner(int width) async {
+    await _answer();
+    if (!_consented) return null;
+    return _FixtureBanner(width);
+  }
+
+  @override
+  Future<AdsInterstitial?> loadInterstitial() async {
+    await _answer();
+    if (!_consented) return null;
+    return const _FixtureInterstitial();
+  }
+}
+
+/// A banner of the fixture: a grey box that a screen reader calls "Test ad".
+final class _FixtureBanner implements AdsBanner {
+  _FixtureBanner(this._width);
+
+  final int _width;
+
+  @override
+  Size get size => Size(_width.toDouble(), _bannerHeight);
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Test ad',
+    container: true,
+    child: const ColoredBox(color: Color(0xFFE0E0E0)),
+  );
+
+  @override
+  void dispose() {}
+}
+
+/// An interstitial ad of the fixture, which the user closes a moment after
+/// it showed.
+final class _FixtureInterstitial implements AdsInterstitial {
+  const _FixtureInterstitial();
+
+  @override
+  Future<bool> show() async {
+    await _answer();
+    return true;
+  }
+
+  @override
+  void dispose() {}
+}
 === lib/core/fixture_analytics/fixture_analytics.dart (fake_analytics) ===
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -4556,9 +5522,11 @@ Future<void> _register() async {
 }
 
 /// Push messages in memory, on a device that shows nothing itself, so the
-/// app shows a message that arrives in the foreground. No server sends it a
-/// message, and it has no user who taps one, so the service tells of
-/// neither, and the app was not launched by a tap on a message.
+/// app shows a message that arrives in the foreground. A reset drops the
+/// address of the device, which registers anew and gets another address a
+/// while later. No server sends it a message, and it has no user who taps
+/// one, so the service tells of neither, and the app was not launched by a
+/// tap on a message.
 final class FixturePush implements PushService {
   FixturePush._();
 
@@ -4573,6 +5541,13 @@ final class FixturePush implements PushService {
 
   @override
   Stream<String> get addressChanges => _addresses.stream;
+
+  @override
+  Future<void> resetAddress() async {
+    await _answer();
+    _address = null;
+    _registration ??= _register();
+  }
 
   @override
   Stream<PushMessage> get messages => const Stream.empty();
@@ -6094,6 +7069,7 @@ import 'package:fixture_app/core/fixture_preferences/fixture_preferences.dart'
 import 'package:fixture_app/core/fixture_setting/fixture_setting.dart';
 import 'package:fixture_app/core/l10n/app_locale.dart';
 import 'package:fixture_app/core/notifications/app_notifications.dart';
+import 'package:fixture_app/core/push/app_push.dart';
 import 'package:fixture_app/core/review/app_review.dart';
 import 'package:fixture_app/core/theme/theme_mode.dart';
 import 'package:flutter/foundation.dart';
@@ -6187,6 +7163,7 @@ final List<void Function(AppPreferences preferences)> _restorers = [
   restoreFixtureSetting,
   restoreAppLocale,
   restoreNotifications,
+  restorePush,
   restoreReview,
   restoreAppThemeMode,
 ];
@@ -6232,6 +7209,11 @@ final appPurchases = AppPurchasesController();
 /// manager of the app: [appPurchases], which changes it only through its
 /// calls.
 ValueListenable<AppAccess> purchasesAccessListenable() => appPurchases;
+
+/// Whether the user has premium access, as a [ValueListenable] for the ads
+/// of an app with them, which show none while it holds:
+/// [AppPurchasesController.hasPremium] of [appPurchases].
+ValueListenable<bool> premiumListenable() => appPurchases.hasPremium;
 
 /// Keeps the access of the user up to date with the service of the provider
 /// of purchases, and buys and restores through that service. The app has
@@ -7012,11 +7994,13 @@ abstract interface class PurchasesService {
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fixture_app/core/auth/app_session.dart';
 import 'package:fixture_app/core/fixture_push/fixture_push.dart' as impl0;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../notifications/app_notifications.dart';
+import '../preferences/app_preferences.dart';
 import 'push_service.dart';
 
 export 'push_service.dart' show PushMessage;
@@ -7028,7 +8012,8 @@ final appPush = AppPushController._();
 
 /// The address of the device for push messages, as a [ValueListenable] for
 /// the state manager of the app: [AppPushController.address] of [appPush],
-/// `null` while the platform gives none.
+/// `null` while the device has none, such as from a change of the user that
+/// resets the address until the device has the new one.
 ValueListenable<String?> pushAddressListenable() => appPush.address;
 
 /// Receives the push messages of the app through the service of the
@@ -7039,6 +8024,11 @@ ValueListenable<String?> pushAddressListenable() => appPush.address;
 /// [appNotifications], where the platform does not show it itself. Such a
 /// notification has [appPush] as its owner, so a tap on it reaches [taps]
 /// and not [NotificationsController.taps].
+///
+/// When it follows the user of the app (see [start]), it gives the device a
+/// new address each time another user, or nobody, takes the place of a user
+/// who may have had the address, so that what the backend sends to that
+/// user no longer reaches this device.
 ///
 /// An error of the service on its streams, of a notification that the
 /// controller shows, of an address that it asks for, or of the message that
@@ -7054,6 +8044,10 @@ final class AppPushController {
   /// The key under which such a notification keeps its message in its data.
   static const _messageKey = 'push.message';
 
+  /// The key under which the preferences keep that the address of the
+  /// device is still to be reset, so that the next launch resets it first.
+  static const _resetKey = 'push.reset';
+
   PushService? _service;
   StreamSubscription<PushMessage>? _serviceMessages;
   StreamSubscription<PushMessage>? _serviceTaps;
@@ -7061,8 +8055,37 @@ final class AppPushController {
   StreamSubscription<NotificationTap>? _notificationTaps;
   PushMessage? _launchMessage;
 
-  /// The service whose address the controller is asking for, if any.
+  /// The service whose address the controller is asking for, if any, and
+  /// the reset after which it asked.
   PushService? _asking;
+  int _askedAfter = 0;
+
+  /// How many resets of the address the controller began: an answer to a
+  /// question asked before the last one is the former address.
+  int _resets = 0;
+
+  /// Returns the id of the user of the app, or `null` for nobody, and tells
+  /// when that may have changed; see [start].
+  String? Function()? _userId;
+  Listenable? _userChanges;
+
+  /// The user of the app who may have the address of the device: the user
+  /// when the controller started or got the address, or a user who came
+  /// after nobody. `null` for nobody.
+  String? _holder;
+
+  /// Whether the address of the device is still to be reset; the
+  /// preferences keep it under [_resetKey].
+  bool _resetDue = false;
+
+  /// The service whose reset of the address is on its way, if any.
+  PushService? _resetting;
+
+  /// The address that the controller reset, which it never takes again.
+  String? _formerAddress;
+
+  /// The preferences of the app, which [restorePush] gave the controller.
+  AppPreferences? _preferences;
 
   /// Tells when the user comes back to the app.
   _ResumeObserver? _observer;
@@ -7081,7 +8104,9 @@ final class AppPushController {
   /// change. A widget follows it with a `ValueListenableBuilder`.
   ///
   /// The controller asks for it when it starts, without waiting for it, and
-  /// again each time the user comes back to the app while it has none.
+  /// again each time the user comes back to the app while it has none. When
+  /// it follows the user of the app, it is `null` from a change of the user
+  /// that resets it until the device has the new one.
   ValueListenable<String?> get address => _address;
 
   /// The message whose tap launched the app, or `null` if the app was
@@ -7102,6 +8127,16 @@ final class AppPushController {
   /// asks for the address without waiting for it, and takes the message
   /// whose tap launched the app.
   ///
+  /// [userId] returns the id of the user of the app, or `null` for nobody,
+  /// and [userChanges] tells when it may have changed, such as the session
+  /// of an app with sign-in. When another user, or nobody, takes the place
+  /// of a user who may have had the address, the controller resets the
+  /// address with the service, and [address] is `null` until the device has
+  /// the new one. A reset that fails, such as without the network, is tried
+  /// again each time the user comes back to the app, when the service tells
+  /// of an address, and at the next start, and meanwhile the app has no
+  /// address. Without them, the address belongs to the device alone.
+  ///
   /// `initPush()` calls it in `bootstrap()`, after the notifications of the
   /// app started, so [launchMessage] is known before the first frame. It may
   /// be called again, with the service that the app has from then on:
@@ -7113,26 +8148,34 @@ final class AppPushController {
   /// app still starts: the error reaches the handlers of the uncaught errors
   /// of the app, and [launchMessage] is the message of a notification that
   /// the app showed, if its tap launched the app, or `null`.
-  Future<void> start(PushService service) async {
+  Future<void> start(
+    PushService service, {
+    String? Function()? userId,
+    Listenable? userChanges,
+  }) async {
     unawaited(_serviceMessages?.cancel());
     unawaited(_serviceTaps?.cancel());
     unawaited(_serviceAddresses?.cancel());
+    _userChanges?.removeListener(_onUserChange);
     _service = service;
     _launchMessage = null;
     _address.value = null;
+    _userId = userId;
+    _userChanges = userChanges?..addListener(_onUserChange);
+    _holder = userId?.call();
     // An error of these streams has no caller: it reaches the handlers of
     // the uncaught errors of the app, and the streams go on.
     _serviceMessages = service.messages.listen(_onMessage);
     _serviceTaps = service.taps.listen(_taps.add);
-    _serviceAddresses = service.addressChanges.listen(_setAddress);
+    _serviceAddresses = service.addressChanges.listen(_onAddress);
     _notificationTaps ??= appNotifications
         .tapsOf(_owner)
         .listen((tap) => _taps.add(_messageIn(tap.data)));
     if (_observer == null) {
-      final observer = _observer = _ResumeObserver(_askForAddress);
+      final observer = _observer = _ResumeObserver(_resetOrAsk);
       WidgetsBinding.instance.addObserver(observer);
     }
-    _askForAddress();
+    _resetOrAsk();
     PushMessage? launched;
     try {
       launched = await service.launchMessage();
@@ -7145,36 +8188,111 @@ final class AppPushController {
     _launchMessage = launched ?? (tap == null ? null : _messageIn(tap.data));
   }
 
-  /// Asks the service for the address while the controller has none, unless
-  /// it is asking already.
+  /// Resets the address while that is due, or else asks for it while the
+  /// controller has none.
+  void _resetOrAsk() => _resetDue ? _reset() : _askForAddress();
+
+  /// Asks the service for the address while the controller has none and no
+  /// reset is due, unless it is asking already.
   void _askForAddress() {
     final service = _service!;
-    if (_address.value != null || identical(_asking, service)) return;
+    if (_resetDue ||
+        _address.value != null ||
+        (identical(_asking, service) && _askedAfter == _resets)) {
+      return;
+    }
     _asking = service;
-    unawaited(_answer(service));
+    _askedAfter = _resets;
+    unawaited(_answer(service, _resets));
   }
 
-  Future<void> _answer(PushService service) async {
+  Future<void> _answer(PushService service, int resets) async {
     try {
       final address = await service.address();
-      // An answer of a service that the controller no longer has, or one
-      // after the service told of an address, changes nothing.
+      // An answer of a service that the controller no longer has, one to a
+      // question asked before a reset, or one after the service told of an
+      // address, changes nothing.
       if (address != null &&
           identical(service, _service) &&
+          resets == _resets &&
           _address.value == null) {
         _setAddress(address);
       }
     } finally {
-      if (identical(_asking, service)) _asking = null;
+      if (identical(_asking, service) && _askedAfter == resets) _asking = null;
     }
   }
 
+  /// Takes [address], which the service told of, unless a reset is due: an
+  /// address that comes then may be the former one, such as on iOS once the
+  /// token of APNs came, so the controller resets it first.
+  void _onAddress(String address) =>
+      _resetDue ? _reset() : _setAddress(address);
+
   void _setAddress(String address) {
-    if (address == _address.value) return;
+    if (address == _address.value || address == _formerAddress) return;
     _address.value = address;
+    _holder = _userId?.call();
     if (kDebugMode) {
       debugPrint('The address of this device for push messages: $address');
     }
+  }
+
+  /// The user of the app may have changed. When another user, or nobody,
+  /// takes the place of a user who may have had the address, the address is
+  /// reset. A user who comes after nobody takes the address as it is, and a
+  /// reset that is due already covers the change.
+  void _onUserChange() {
+    final user = _userId?.call();
+    if (user == _holder) return;
+    final former = _holder;
+    _holder = user;
+    if (former == null || _resetDue) return;
+    _resetDue = true;
+    _resets++;
+    _formerAddress = _address.value ?? _formerAddress;
+    _address.value = null;
+    // A reset that the next launch finds due happens before it takes an
+    // address.
+    unawaited(_preferences?.setBool(_resetKey, true));
+    _reset();
+  }
+
+  /// Resets the address with the service, unless that is on its way.
+  void _reset() {
+    final service = _service!;
+    if (identical(_resetting, service)) return;
+    _resetting = service;
+    unawaited(_resetWith(service));
+  }
+
+  Future<void> _resetWith(PushService service) async {
+    try {
+      await service.resetAddress();
+      if (!identical(service, _service) || !_resetDue) return;
+      _resetDue = false;
+      unawaited(_preferences?.remove(_resetKey));
+      _askForAddress();
+    } on Object catch (error) {
+      // No caller sees it, and a device without the network fails here: the
+      // controller tries again, and the app has no address meanwhile.
+      if (kDebugMode) {
+        debugPrint(
+          'The address of this device for push messages is still '
+          'to be reset: $error',
+        );
+      }
+    } finally {
+      if (identical(_resetting, service)) _resetting = null;
+    }
+  }
+
+  /// Takes from [preferences] whether a reset of the address is due, and
+  /// keeps it as it is when they have nothing saved. It keeps [preferences]
+  /// for the next reset.
+  void _restore(AppPreferences preferences) {
+    _preferences = preferences;
+    _resetDue = preferences.getBool(_resetKey) ?? _resetDue;
   }
 
   /// Tells of [message], and shows it as a notification of the app if the
@@ -7268,6 +8386,11 @@ final class _ResumeObserver with WidgetsBindingObserver {
   }
 }
 
+/// Restores from [preferences] whether the address of the device is still
+/// to be reset, and keeps them for the next reset: a restorer of the
+/// preferences, which the app calls before its first frame.
+void restorePush(AppPreferences preferences) => appPush._restore(preferences);
+
 /// Returns the service of the provider of push messages, which [initPush]
 /// created: `bootstrap()` awaits it before the first frame, and there is
 /// none to return before that.
@@ -7287,7 +8410,11 @@ late PushService _pushService;
 /// starts [appPush] with it.
 Future<void> initPush() async {
   _pushService = await impl0.openFixturePush();
-  await appPush.start(_pushService);
+  await appPush.start(
+    _pushService,
+    userId: () => appSession.value.uid,
+    userChanges: appSession,
+  );
 }
 === lib/core/push/push_service.dart (role:push) ===
 /// A push message: a message that a server sends to this device through the
@@ -7337,6 +8464,13 @@ final class PushMessage {
 /// - [addressChanges] tells of each new address, and of the first address
 ///   that the device gets after [address] completed with `null`, such as
 ///   one that comes late on iOS.
+/// - [resetAddress] takes the address away from the device, so that a
+///   message that a server sends to it no longer arrives, and completes
+///   once it did. [address] then gives another address, or `null` until the
+///   platform gives one, and [addressChanges] tells of that one as of the
+///   first address. It asks the user nothing and needs no permission. It
+///   throws when it could not take the address away, such as without the
+///   network, and the device then keeps the address.
 /// - [messages] tells of each message that arrives while the app is in the
 ///   foreground, once.
 /// - A value of the data of a message that the platform gives as something
@@ -7364,6 +8498,12 @@ abstract interface class PushService {
   /// Tells of each new address of the device, and of the first one after
   /// [address] gave none: a broadcast stream.
   Stream<String> get addressChanges;
+
+  /// Takes the address of the device away from it, so that a server no
+  /// longer reaches the device there: the app calls it when another user,
+  /// or nobody, takes the place of the user to whom the backend may have
+  /// given the address. [address] gives another one afterwards.
+  Future<void> resetAddress();
 
   /// Tells of each message that arrives while the app is in the foreground:
   /// a broadcast stream.
@@ -9937,6 +11077,7 @@ final class GuardedNavigation<L> {
 === lib/core/router/app_router_factory.dart (fake_router) ===
 import 'dart:async';
 
+import 'package:fixture_app/core/ads/app_ads.dart';
 import 'package:fixture_app/core/fixture_analytics/fixture_analytics.dart';
 import 'package:fixture_app/core/fixture_screen_log/fixture_screen_log.dart';
 import 'package:fixture_app/core/review/app_review.dart';
@@ -10032,6 +11173,7 @@ final class _FixtureDelegate extends RouterDelegate<Object>
   final _screenListeners = <void Function(String? route, String location)>[
     noteFixtureScreen,
     noteFixtureScreenLog,
+    noteScreenForAds,
     noteScreenForReview,
   ];
 
@@ -11323,7 +12465,7 @@ final class NotificationsPermissionBridge
 }
 
 /// The address of the device that `appPush.address` keeps, `null` while the
-/// platform gives none.
+/// device has none.
 final class PushAddressBridge extends FixtureListenableCubit<String?> {
   /// Creates the cubit (fixture).
   PushAddressBridge() : super(state6.pushAddressListenable());
@@ -11999,6 +13141,33 @@ class FixtureSecondScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Scaffold(body: Center(child: Text(context.l10n.fakeSecondTitle)));
+}
+=== lib/features/fake_second/fixture_strip.dart (fake_second) ===
+import 'package:flutter/widgets.dart';
+
+/// What the second fixture feature gives the main navigation to show on
+/// every destination, between the screen of the destination and the bar: a
+/// band 24 high, which keeps itself above the inset of the device at the
+/// bottom that its MediaQuery gives it, as every widget of the strip does.
+class FixtureStrip extends StatelessWidget {
+  /// Creates the band.
+  const FixtureStrip({super.key});
+
+  /// The key of the band, without the inset below it.
+  static const bandKey = ValueKey('fake_second.strip');
+
+  /// The height of the band.
+  static const height = 24.0;
+
+  @override
+  Widget build(BuildContext context) => const SafeArea(
+    top: false,
+    child: SizedBox(
+      key: bandKey,
+      height: height,
+      child: ColoredBox(color: Color(0xFF2E7D32)),
+    ),
+  );
 }
 === lib/main.dart (flutter_core) ===
 import 'package:fixture_app/core/l10n/app_locale.dart';

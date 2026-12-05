@@ -2,11 +2,13 @@
 import 'package:flutter/material.dart';
 
 import 'destination.dart';
+import 'shell_strip.dart';
 
 /// The main navigation of the app, with a known bug (fixture): a bar at the
 /// bottom with a tab for each destination, below the screen of the selected
-/// one, but each tab keeps the label that its destination had when the bar
-/// was first built, whatever language the app is in later.
+/// one and the strip of the main navigation, but each tab keeps the label
+/// that its destination had when the bar was first built, whatever language
+/// the app is in later.
 class AppShell extends StatefulWidget {
   /// Creates the main navigation with [destinations], the one at
   /// [currentIndex] selected with [body] as its screen; selecting a tab
@@ -48,16 +50,29 @@ class _AppShellState extends State<AppShell> {
     return Scaffold(
       body: widget.body,
       bottomNavigationBar: widget.destinations.length < 2
-          ? null
-          : NavigationBar(
-              selectedIndex: widget.currentIndex,
-              onDestinationSelected: widget.onSelect,
-              destinations: [
-                for (final (index, destination) in widget.destinations.indexed)
-                  NavigationDestination(
-                    icon: Icon(destination.icon),
-                    label: labels[index],
-                  ),
+          ? const AppShellStrip()
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // The bar takes the inset of the device at the bottom.
+                MediaQuery.removePadding(
+                  context: context,
+                  removeBottom: true,
+                  child: const AppShellStrip(),
+                ),
+                NavigationBar(
+                  selectedIndex: widget.currentIndex,
+                  onDestinationSelected: widget.onSelect,
+                  destinations: [
+                    for (final (index, destination)
+                        in widget.destinations.indexed)
+                      NavigationDestination(
+                        icon: Icon(destination.icon),
+                        label: labels[index],
+                      ),
+                  ],
+                ),
               ],
             ),
     );

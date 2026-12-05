@@ -46,10 +46,12 @@ class FirebaseException implements Exception {
 /// A stand-in for the part of firebase_messaging that the module uses, with
 /// the signatures of firebase_messaging 16.7 and what its plugin does where
 /// the service relies on it or works around it:
-/// - `getToken()` on iOS fails with the code `apns-token-not-set` while the
-///   device has no token of the Apple Push Notification service, before it
-///   asks the platform, and `getAPNSToken()` reads that token, which is
-///   `null` on Android;
+/// - `getToken()` and `deleteToken()` on iOS fail with the code
+///   `apns-token-not-set` while the device has no token of the Apple Push
+///   Notification service, before they ask the platform, and
+///   `getAPNSToken()` reads that token, which is `null` on Android;
+/// - after `deleteToken()`, the next `getToken()` gives a new token, as the
+///   Firebase SDK does, and the stream of the new tokens tells of none;
 /// - the stream of the new tokens tells of none when the device gets the
 ///   token of the Apple Push Notification service, as the iOS plugin does;
 /// - `setForegroundNotificationPresentationOptions()` reaches the platform
@@ -80,6 +82,9 @@ RemoteMessage? initialMessage;
 
 /// The error that the next call of a method fails with, by the method.
 final Map<String, Object> failNext = {};
+
+/// How many times the app deleted the registration token of the device.
+int deletions = 0;
 
 /// The calls that reached the platform, each with its arguments.
 final List<String> firebaseCalls = [];
@@ -153,6 +158,20 @@ class FirebaseMessaging {
     }
     _called('getToken');
     return token;
+  }
+
+  Future<void> deleteToken() async {
+    await null;
+    if (defaultTargetPlatform == TargetPlatform.iOS &&
+        await getAPNSToken() == null) {
+      throw FirebaseException(
+        plugin: 'firebase_messaging',
+        code: 'apns-token-not-set',
+        message: 'APNS token has not been received on the device yet.',
+      );
+    }
+    _called('deleteToken');
+    token = 'token after deletion ${++deletions}';
   }
 
   Future<String?> getAPNSToken() async {

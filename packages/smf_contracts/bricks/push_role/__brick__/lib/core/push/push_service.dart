@@ -45,6 +45,13 @@ final class PushMessage {
 /// - [addressChanges] tells of each new address, and of the first address
 ///   that the device gets after [address] completed with `null`, such as
 ///   one that comes late on iOS.
+/// - [resetAddress] takes the address away from the device, so that a
+///   message that a server sends to it no longer arrives, and completes
+///   once it did. [address] then gives another address, or `null` until the
+///   platform gives one, and [addressChanges] tells of that one as of the
+///   first address. It asks the user nothing and needs no permission. It
+///   throws when it could not take the address away, such as without the
+///   network, and the device then keeps the address.
 /// - [messages] tells of each message that arrives while the app is in the
 ///   foreground, once.
 /// - A value of the data of a message that the platform gives as something
@@ -72,6 +79,12 @@ abstract interface class PushService {
   /// Tells of each new address of the device, and of the first one after
   /// [address] gave none: a broadcast stream.
   Stream<String> get addressChanges;
+
+  /// Takes the address of the device away from it, so that a server no
+  /// longer reaches the device there: the app calls it when another user,
+  /// or nobody, takes the place of the user to whom the backend may have
+  /// given the address. [address] gives another one afterwards.
+  Future<void> resetAddress();
 
   /// Tells of each message that arrives while the app is in the foreground:
   /// a broadcast stream.

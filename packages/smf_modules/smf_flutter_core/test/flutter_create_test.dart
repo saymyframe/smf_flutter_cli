@@ -22,7 +22,9 @@ const _createdApp = 'SMF_FLUTTER_CREATE_APP';
 /// `flutter pub get` wrote, which belongs to one machine. The guide for
 /// coding agents, which the app entry role adds to every app, is no file of
 /// `flutter create` either, and neither are the entitlements of the iOS
-/// app, which the brick adds, or the schemes of the flavors, which
+/// app and its checks of a build for the App Store, which the brick adds,
+/// the String Catalog of the texts of Info.plist, which the template of the
+/// app entry role adds, or the schemes of the flavors, which
 /// `test/native_projects_test.dart` compares with the `Runner` scheme.
 bool _leftOut(String path) =>
     {
@@ -32,6 +34,8 @@ bool _leftOut(String path) =>
       AppEntryRole.agentsFile,
       AppEntryRole.claudeFile,
       AppEntryRole.iosEntitlementsFile,
+      AppEntryRole.iosStoreChecksFile,
+      AppEntryRole.infoPlistTextsFile,
       'analysis_options.yaml',
       '.flutter-plugins-dependencies',
       'android/gradlew',
@@ -115,28 +119,65 @@ final _flavorListItem = RegExp(r'\t\t\t\tF1A5[0-9A-F]{20} /\* [\w-]+ \*/,\n');
 /// configuration of the app target.
 final _displayNameSetting = RegExp(r'\t\t\t\tAPP_DISPLAY_NAME = "[^"]+";\n');
 
+/// The shell script phase of the Xcode project that runs the checks of a
+/// build for the App Store, which `flutter create` does not write.
+final _storeCheckPhase = RegExp(
+  r'\t\t57C4EC5C0000000000000001 /\* [^*]+ \*/ = \{\n.*?\n\t\t\};\n',
+  dotAll: true,
+);
+
+/// The item of the build phases of the app target that refers to
+/// [_storeCheckPhase].
+final _storeCheckPhaseItem =
+    RegExp(r'\t\t\t\t57C4EC5C0000000000000001 /\* [^*]+ \*/,\n');
+
+/// A line of the Xcode project that builds the String Catalog of the texts
+/// of Info.plist, which `flutter create` does not write: the build file, the
+/// file reference, the child of the group of Runner and the item of its
+/// Resources phase.
+final _infoPlistTextsLine = RegExp(
+  r'^\t+C47A10C0[0-9A-F]{16} /\* [^\n]*\n',
+  multiLine: true,
+);
+
+/// The checks of a build for Google Play at the end of the Gradle file of
+/// the app, with the empty line before them.
+final _storeChecksBlock = RegExp(
+  r'\n// Checks of a build for Google Play,.*?\n\}\n$',
+  dotAll: true,
+);
+
 /// The flavors in the Gradle file of the app, up to the next block.
 final _productFlavors = RegExp(
   r'    flavorDimensions \+= "default"\n    productFlavors \{\n.*?\n    \}\n\n',
   dotAll: true,
 );
 
-/// What the brick adds for its flavors to the file of `flutter create` at
+/// What the brick adds for its flavors, for the checks of a build for a
+/// store of the flavor for a release, and for the texts of Info.plist in
+/// other languages, to the file of `flutter create` at
 /// [path], as the list of what comes out of it and how many times.
 List<(RegExp, int)> _flavorsIn(String path) => switch (path) {
       AppEntryRole.xcodeProjectFile => [
           (_flavorConfiguration, 27),
           (_flavorListItem, 27),
           (_displayNameSetting, 3),
+          (_storeCheckPhase, 1),
+          (_storeCheckPhaseItem, 1),
+          (_infoPlistTextsLine, 4),
         ],
-      AppEntryRole.gradleAppFile => [(_productFlavors, 1)],
+      AppEntryRole.gradleAppFile => [
+          (_productFlavors, 1),
+          (_storeChecksBlock, 1),
+        ],
       _ => const [],
     };
 
 /// [text] of the file at [path] of the brick without what the brick adds for
-/// its flavors. Each pattern takes as much as it is known to, so a pattern
-/// that takes too much or too little fails here, and not as a difference
-/// from `flutter create` that says nothing of the cause.
+/// its flavors and for the checks of a build for a store. Each pattern takes
+/// as much as it is known to, so a pattern that takes too much or too little
+/// fails here, and not as a difference from `flutter create` that says
+/// nothing of the cause.
 String _withoutFlavors(String path, String text) {
   var stripped = text;
   for (final (pattern, count) in _flavorsIn(path)) {
@@ -210,8 +251,8 @@ void main() {
   final created = Platform.environment[_createdApp];
 
   test(
-      'takes the flavors out of the brick, and only those, without the app of '
-      'flutter create', () async {
+      'takes the flavors and the checks of a build for a store out of the '
+      'brick, and only those, without the app of flutter create', () async {
     final result = await ContractHarness(
       ModuleRegistry(const [FlutterCoreModule()]),
     ).check(

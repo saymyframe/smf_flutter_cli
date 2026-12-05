@@ -11,6 +11,7 @@ final fakeSocketsBundle = MasonBundle.fromJson(<String, dynamic>{
           "QW4gYXNzZXQgb2YgdGhlIGZpeHR1cmUgdGhhdCB1c2VzIGV2ZXJ5IHNvY2tldC4K",
       "type": "text"
     },
+    {"path": "fixture/ship.txt", "data": "cmVhZHkK", "type": "text"},
     {
       "path": "fonts/FixtureSans.ttf",
       "data":

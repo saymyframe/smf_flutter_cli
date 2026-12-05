@@ -123,6 +123,14 @@ const localizationRole = LocalizationRole._();
 /// of its own, which would have to know the languages of the app, and adds
 /// no language to the root.
 ///
+/// A module or the template of a role may give the role texts of keys of
+/// `Info.plist` too, which iOS shows, such as the purpose of a permission,
+/// with [infoPlistText]: `Info.plist` gets the English text, and the
+/// template writes the text in each other language of the app that it has
+/// a translation into, into the String Catalog of the app entry role (see
+/// [AppEntryRole.infoPlistTexts]). No code reads such a text, so it has no
+/// getter and adds no language to the app.
+///
 /// A module that only uses the role reads a text through a variable of
 /// [varsOf], and the template of a role through a fragment of
 /// [expressionOf]: either is `context.l10n.<getter>` in an app with the
@@ -302,7 +310,10 @@ final class LocalizationRole extends Role<TextsData> {
               'that reads a text of the app reads one that the app has, and '
               'is its English text in an app without the role. A text that '
               'the module gives another role in its data, such as the label '
-              'of a destination, is one of the texts that it gives the role.',
+              'of a destination, is one of the texts that it gives the role. '
+              'A text of Info.plist has a key of Info.plist, and the module '
+              'gives Info.plist that key with its English text. A module that '
+              'only feeds the role gives it texts of Info.plist alone.',
           check: _checkTexts,
         ),
       ];
@@ -340,6 +351,37 @@ final class LocalizationRole extends Role<TextsData> {
   /// the modules, in the order the modules were selected, and then those of
   /// the templates of roles. The texts of one owner keep its order.
   List<AppText> textsIn(RoleHookInput<Object> input) => _textsOf(dataIn(input));
+
+  /// The texts of keys of `Info.plist` of the app in [input], the input of a
+  /// hook of this role or of its provider, in the order of their owners, as
+  /// [textsIn] has the texts.
+  List<InfoPlistText> infoPlistTextsIn(RoleHookInput<TextsData> input) =>
+      _infoPlistTextsOf(dataIn(input));
+
+  /// What a module, or the template of a role, gives for the text [text] of
+  /// the key [key] of `Info.plist`, which iOS shows, such as the purpose of
+  /// a permission, under the roles of [when]: `Info.plist` the English text
+  /// of [text], in every app, and this role the text, which its template
+  /// writes into the other languages of the app (see
+  /// [AppEntryRole.infoPlistTexts]) and which applies only where this role
+  /// is.
+  ///
+  /// A module that gives no other text feeds this role (see
+  /// [ModuleDescriptor.feeds]), since it renders the same files with the
+  /// role and without it. The rule `localization.texts` checks the key and
+  /// the text, and that the module gives both.
+  static List<Contribution> infoPlistText(
+    String key,
+    LocalizedText text, {
+    Set<Role> when = const {},
+  }) =>
+      [
+        AppEntryRole.infoPlist.entry(key, PlistString(text.en), when: when),
+        localizationRole.data(
+          TextsData(const [], infoPlist: {key: text}),
+          when: when,
+        ),
+      ];
 
   /// The codes of the languages of the app in [input], the input of a hook
   /// of this role or of its provider, such as `en` and `uk`: the languages

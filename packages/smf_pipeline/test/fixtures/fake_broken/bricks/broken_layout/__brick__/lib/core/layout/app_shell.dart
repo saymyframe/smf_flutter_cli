@@ -2,10 +2,12 @@
 import 'package:flutter/material.dart';
 
 import 'destination.dart';
+import 'shell_strip.dart';
 
 /// The main navigation of the app, with a known bug (fixture): a bar at the
 /// bottom with a tab for each destination, below the screen of the selected
-/// one, but [destinations] give only the first destination.
+/// one and the strip of the main navigation, but [destinations] give only
+/// the first destination.
 class AppShell extends StatelessWidget {
   /// Creates the main navigation with [destinations], the one at
   /// [currentIndex] selected with [body] as its screen; selecting a tab
@@ -38,16 +40,28 @@ class AppShell extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         body: body,
         bottomNavigationBar: _tabs.length < 2
-            ? null
-            : NavigationBar(
-                selectedIndex: currentIndex,
-                onDestinationSelected: onSelect,
-                destinations: [
-                  for (final destination in _tabs)
-                    NavigationDestination(
-                      icon: Icon(destination.icon),
-                      label: destination.label(context),
-                    ),
+            ? const AppShellStrip()
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // The bar takes the inset of the device at the bottom.
+                  MediaQuery.removePadding(
+                    context: context,
+                    removeBottom: true,
+                    child: const AppShellStrip(),
+                  ),
+                  NavigationBar(
+                    selectedIndex: currentIndex,
+                    onDestinationSelected: onSelect,
+                    destinations: [
+                      for (final destination in _tabs)
+                        NavigationDestination(
+                          icon: Icon(destination.icon),
+                          label: destination.label(context),
+                        ),
+                    ],
+                  ),
                 ],
               ),
       );

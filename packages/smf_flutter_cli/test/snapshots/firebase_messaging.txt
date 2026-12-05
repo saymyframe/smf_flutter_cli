@@ -77,6 +77,7 @@ Format only `lib/` and `test/`: `dart format .` also formats what Flutter writes
 - Tests mirror `lib/`: the test of `lib/<path>.dart` is `test/<path>_test.dart`.
 - The app has only an Android and an iOS project, in `android/` and `ios/`.
 - The entitlements of the iOS app, such as Push Notifications or Sign in with Apple, are in `ios/Runner/Runner.entitlements`. Every build configuration of the Runner target signs with this file, even while it is empty. The Signing & Capabilities tab of Xcode edits the same file.
+- A build for a store of `prod`, an app bundle or an archive that Xcode signs, first runs the checks that modules add to the block at the end of `android/app/build.gradle.kts` and to `ios/Runner/store_checks.sh`, which the first build phase of the Runner target runs. A check stops the build while the app is not ready to ship and says what to change: change that, and keep the check.
 - In the native projects, each flavor is in `productFlavors` of `android/app/build.gradle.kts`, and on iOS in `ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme` and in the build configurations `Debug-<flavor>`, `Profile-<flavor>` and `Release-<flavor>` of `ios/Runner.xcodeproj/project.pbxproj`. Change both places together. A new setting of the Runner target goes into each of its twelve build configurations.
 
 ## Firebase
@@ -131,6 +132,7 @@ With `firebase_messaging`:
 
 - `FirebasePushService` in `lib/core/push/firebase_push_service.dart` implements `PushService` on `FirebaseMessaging`. In `lib/`, only that file imports the package: other code receives push messages through `appPush`.
 - The address of the device is its registration token of Firebase Cloud Messaging, from `getToken()`, and a new token comes on `onTokenRefresh`. On iOS there is none until the token of the Apple Push Notification service comes, and the package tells the app nothing when it comes. So while something listens to `addressChanges`, the service reads that token with `getAPNSToken()` now and then, for at most two minutes, and then tells of the registration token. Keep that wait.
+- `resetAddress()` deletes the registration token with `deleteToken()`, after which `getToken()` gives a new one. The app calls it in an app with sign-in, when another user, or nobody, takes the place of the user who had the address. On iOS it fails until the token of the Apple Push Notification service came, and the service then starts the same wait, so that the app resets the address once the token comes. Firebase answers a message to a deleted token with `UNREGISTERED`, so the backend drops that token.
 - On iOS, `createFirebasePushService()` calls `setForegroundNotificationPresentationOptions()` with an alert, a badge and a sound. Keep it: the package answers iOS for every notification in the foreground, those of `appNotifications` too, and without these options iOS shows none of them.
 - Never call `requestPermission()` of the package: the permission to show notifications belongs to `appNotifications.request()`.
 - `android/app/src/main/AndroidManifest.xml` names the channel and the icon with which Android shows a message that arrives in the background, those of the notifications of the app. Change them together.
@@ -182,6 +184,8 @@ In the native projects, each flavor is in two places, so change both when you re
 
 - Android: `productFlavors` in `android/app/build.gradle.kts`, with its id suffix and its name on the device.
 - iOS: `ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme`, and the build configurations `Debug-<flavor>`, `Profile-<flavor>` and `Release-<flavor>` in each configuration list of `ios/Runner.xcodeproj/project.pbxproj`. The name of a flavor has no hyphen, since Flutter splits the name of a configuration on it.
+
+A build for a store of `prod` first runs the checks that modules add, which stop it while the app is not ready to ship, and so names `prod` in two more places: `bundleProdRelease`, the app bundle for Google Play, at the end of `android/app/build.gradle.kts`, and `Release-prod`, the configuration of an archive for the App Store, in `ios/Runner/store_checks.sh`. A release APK and an archive that Xcode does not sign run no check.
 
 In Xcode, select the scheme of a flavor, not `Runner`. The scheme of a flavor builds that flavor, with its id, its name and its `appFlavor`. `Runner` builds the id and the name of `prod`, and takes `appFlavor` from `ios/Flutter/Generated.xcconfig`, which has one only after a `flutter` command that builds or runs the iOS app with a flavor. `flutter build ios --config-only --flavor <flavor>` gives that file a flavor.
 
@@ -253,6 +257,8 @@ The Firebase console has this configuration under each Apple app of the project,
 A key sends only to the apps of its team, so register the bundle id of each flavor that you send to as an App ID in that team, with Push Notifications. The key matters only for sending: the iOS app gets its address without it, but Firebase cannot send to that address. The section Finish the setup lists the upload among the steps that you do by hand.
 
 To send this device a test message, run the app in debug mode and copy the address that it prints. In the Firebase console, open Messaging, create a notification campaign, choose Send test message and paste the address. A server sends a message with the HTTP v1 API of Firebase Cloud Messaging: `POST https://fcm.googleapis.com/v1/projects/<project-id>/messages:send`, with an OAuth token of a service account of the project and the address as the `token` of the message. A server sends to an address through the Firebase project of the flavor that the build has.
+
+In an app with sign-in, the app resets the address when another user, or nobody, takes the place of the user who had it (see the section Push messages). The service then deletes the registration token with `deleteToken()`, and the device gets a new token. Firebase answers a message to the deleted token with the error `UNREGISTERED` (HTTP 404), so drop that token on the backend.
 
 `android/app/src/main/AndroidManifest.xml` names the channel `default` of the notifications of the app (`com.google.firebase.messaging.default_notification_channel_id`) and their small icon `@drawable/ic_notification` (`com.google.firebase.messaging.default_notification_icon`). Android shows a message that arrives in the background with them.
 
@@ -341,6 +347,13 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+}
+
+// Checks of a build for Google Play, the app bundle of the flavor prod: each
+// stops the build while the app is not ready to ship, before anything
+// compiles, and says what to change. They run on no other build, such as a
+// release APK.
+if (gradle.startParameter.taskNames.any { it.substringAfterLast(':') == "bundleProdRelease" }) {
 }
 === android/app/src/main/AndroidManifest.xml (flutter_core) ===
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -564,6 +577,13 @@ import UIKit
 	</array>
 </dict>
 </plist>
+=== ios/Runner/InfoPlist.xcstrings (role:app_entry) ===
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+  },
+  "version" : "1.0"
+}
 === ios/Runner/Runner.entitlements (flutter_core) ===
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -573,6 +593,15 @@ import UIKit
 	<string>development</string>
 </dict>
 </plist>
+=== ios/Runner/store_checks.sh (flutter_core) ===
+# Checks of a build for the App Store, an archive of the flavor prod that
+# Xcode signs: each stops the build while the app is not ready to ship, with a
+# line "error: <what to change>". They run on no other build, such as one for
+# the simulator or flutter build ipa --no-codesign. The first build phase of
+# the Runner target, "Check a build for the App Store", runs this file.
+if [ "$CONFIGURATION" = "Release-prod" ] && [ "$ACTION" = install ] && [ "$CODE_SIGNING_ALLOWED" != NO ]; then
+  :
+fi
 === lib/app.dart (flutter_core) ===
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -1760,6 +1789,7 @@ abstract interface class NotificationsService {
 import 'package:flutter/foundation.dart';
 import 'package:my_app/core/notifications/app_notifications.dart';
 import 'package:my_app/core/preferences/shared_app_preferences.dart' as impl0;
+import 'package:my_app/core/push/app_push.dart';
 
 /// The settings of the app that are no secret, which it remembers between
 /// its launches: the theme mode, the language, whether the user has seen
@@ -1847,6 +1877,7 @@ Future<void> initPreferences() async {
 /// again, with preferences that were opened anew.
 final List<void Function(AppPreferences preferences)> _restorers = [
   restoreNotifications,
+  restorePush,
 ];
 
 /// Calls each of [_restorers] with [preferences] on its own: what one
@@ -1977,6 +2008,7 @@ import 'package:flutter/widgets.dart';
 import 'package:my_app/core/push/firebase_push_service.dart' as impl0;
 
 import '../notifications/app_notifications.dart';
+import '../preferences/app_preferences.dart';
 import 'push_service.dart';
 
 export 'push_service.dart' show PushMessage;
@@ -1988,7 +2020,8 @@ final appPush = AppPushController._();
 
 /// The address of the device for push messages, as a [ValueListenable] for
 /// the state manager of the app: [AppPushController.address] of [appPush],
-/// `null` while the platform gives none.
+/// `null` while the device has none, such as from a change of the user that
+/// resets the address until the device has the new one.
 ValueListenable<String?> pushAddressListenable() => appPush.address;
 
 /// Receives the push messages of the app through the service of the
@@ -1999,6 +2032,11 @@ ValueListenable<String?> pushAddressListenable() => appPush.address;
 /// [appNotifications], where the platform does not show it itself. Such a
 /// notification has [appPush] as its owner, so a tap on it reaches [taps]
 /// and not [NotificationsController.taps].
+///
+/// When it follows the user of the app (see [start]), it gives the device a
+/// new address each time another user, or nobody, takes the place of a user
+/// who may have had the address, so that what the backend sends to that
+/// user no longer reaches this device.
 ///
 /// An error of the service on its streams, of a notification that the
 /// controller shows, of an address that it asks for, or of the message that
@@ -2014,6 +2052,10 @@ final class AppPushController {
   /// The key under which such a notification keeps its message in its data.
   static const _messageKey = 'push.message';
 
+  /// The key under which the preferences keep that the address of the
+  /// device is still to be reset, so that the next launch resets it first.
+  static const _resetKey = 'push.reset';
+
   PushService? _service;
   StreamSubscription<PushMessage>? _serviceMessages;
   StreamSubscription<PushMessage>? _serviceTaps;
@@ -2021,8 +2063,37 @@ final class AppPushController {
   StreamSubscription<NotificationTap>? _notificationTaps;
   PushMessage? _launchMessage;
 
-  /// The service whose address the controller is asking for, if any.
+  /// The service whose address the controller is asking for, if any, and
+  /// the reset after which it asked.
   PushService? _asking;
+  int _askedAfter = 0;
+
+  /// How many resets of the address the controller began: an answer to a
+  /// question asked before the last one is the former address.
+  int _resets = 0;
+
+  /// Returns the id of the user of the app, or `null` for nobody, and tells
+  /// when that may have changed; see [start].
+  String? Function()? _userId;
+  Listenable? _userChanges;
+
+  /// The user of the app who may have the address of the device: the user
+  /// when the controller started or got the address, or a user who came
+  /// after nobody. `null` for nobody.
+  String? _holder;
+
+  /// Whether the address of the device is still to be reset; the
+  /// preferences keep it under [_resetKey].
+  bool _resetDue = false;
+
+  /// The service whose reset of the address is on its way, if any.
+  PushService? _resetting;
+
+  /// The address that the controller reset, which it never takes again.
+  String? _formerAddress;
+
+  /// The preferences of the app, which [restorePush] gave the controller.
+  AppPreferences? _preferences;
 
   /// Tells when the user comes back to the app.
   _ResumeObserver? _observer;
@@ -2041,7 +2112,9 @@ final class AppPushController {
   /// change. A widget follows it with a `ValueListenableBuilder`.
   ///
   /// The controller asks for it when it starts, without waiting for it, and
-  /// again each time the user comes back to the app while it has none.
+  /// again each time the user comes back to the app while it has none. When
+  /// it follows the user of the app, it is `null` from a change of the user
+  /// that resets it until the device has the new one.
   ValueListenable<String?> get address => _address;
 
   /// The message whose tap launched the app, or `null` if the app was
@@ -2062,6 +2135,16 @@ final class AppPushController {
   /// asks for the address without waiting for it, and takes the message
   /// whose tap launched the app.
   ///
+  /// [userId] returns the id of the user of the app, or `null` for nobody,
+  /// and [userChanges] tells when it may have changed, such as the session
+  /// of an app with sign-in. When another user, or nobody, takes the place
+  /// of a user who may have had the address, the controller resets the
+  /// address with the service, and [address] is `null` until the device has
+  /// the new one. A reset that fails, such as without the network, is tried
+  /// again each time the user comes back to the app, when the service tells
+  /// of an address, and at the next start, and meanwhile the app has no
+  /// address. Without them, the address belongs to the device alone.
+  ///
   /// `initPush()` calls it in `bootstrap()`, after the notifications of the
   /// app started, so [launchMessage] is known before the first frame. It may
   /// be called again, with the service that the app has from then on:
@@ -2073,26 +2156,34 @@ final class AppPushController {
   /// app still starts: the error reaches the handlers of the uncaught errors
   /// of the app, and [launchMessage] is the message of a notification that
   /// the app showed, if its tap launched the app, or `null`.
-  Future<void> start(PushService service) async {
+  Future<void> start(
+    PushService service, {
+    String? Function()? userId,
+    Listenable? userChanges,
+  }) async {
     unawaited(_serviceMessages?.cancel());
     unawaited(_serviceTaps?.cancel());
     unawaited(_serviceAddresses?.cancel());
+    _userChanges?.removeListener(_onUserChange);
     _service = service;
     _launchMessage = null;
     _address.value = null;
+    _userId = userId;
+    _userChanges = userChanges?..addListener(_onUserChange);
+    _holder = userId?.call();
     // An error of these streams has no caller: it reaches the handlers of
     // the uncaught errors of the app, and the streams go on.
     _serviceMessages = service.messages.listen(_onMessage);
     _serviceTaps = service.taps.listen(_taps.add);
-    _serviceAddresses = service.addressChanges.listen(_setAddress);
+    _serviceAddresses = service.addressChanges.listen(_onAddress);
     _notificationTaps ??= appNotifications
         .tapsOf(_owner)
         .listen((tap) => _taps.add(_messageIn(tap.data)));
     if (_observer == null) {
-      final observer = _observer = _ResumeObserver(_askForAddress);
+      final observer = _observer = _ResumeObserver(_resetOrAsk);
       WidgetsBinding.instance.addObserver(observer);
     }
-    _askForAddress();
+    _resetOrAsk();
     PushMessage? launched;
     try {
       launched = await service.launchMessage();
@@ -2105,36 +2196,111 @@ final class AppPushController {
     _launchMessage = launched ?? (tap == null ? null : _messageIn(tap.data));
   }
 
-  /// Asks the service for the address while the controller has none, unless
-  /// it is asking already.
+  /// Resets the address while that is due, or else asks for it while the
+  /// controller has none.
+  void _resetOrAsk() => _resetDue ? _reset() : _askForAddress();
+
+  /// Asks the service for the address while the controller has none and no
+  /// reset is due, unless it is asking already.
   void _askForAddress() {
     final service = _service!;
-    if (_address.value != null || identical(_asking, service)) return;
+    if (_resetDue ||
+        _address.value != null ||
+        (identical(_asking, service) && _askedAfter == _resets)) {
+      return;
+    }
     _asking = service;
-    unawaited(_answer(service));
+    _askedAfter = _resets;
+    unawaited(_answer(service, _resets));
   }
 
-  Future<void> _answer(PushService service) async {
+  Future<void> _answer(PushService service, int resets) async {
     try {
       final address = await service.address();
-      // An answer of a service that the controller no longer has, or one
-      // after the service told of an address, changes nothing.
+      // An answer of a service that the controller no longer has, one to a
+      // question asked before a reset, or one after the service told of an
+      // address, changes nothing.
       if (address != null &&
           identical(service, _service) &&
+          resets == _resets &&
           _address.value == null) {
         _setAddress(address);
       }
     } finally {
-      if (identical(_asking, service)) _asking = null;
+      if (identical(_asking, service) && _askedAfter == resets) _asking = null;
     }
   }
 
+  /// Takes [address], which the service told of, unless a reset is due: an
+  /// address that comes then may be the former one, such as on iOS once the
+  /// token of APNs came, so the controller resets it first.
+  void _onAddress(String address) =>
+      _resetDue ? _reset() : _setAddress(address);
+
   void _setAddress(String address) {
-    if (address == _address.value) return;
+    if (address == _address.value || address == _formerAddress) return;
     _address.value = address;
+    _holder = _userId?.call();
     if (kDebugMode) {
       debugPrint('The address of this device for push messages: $address');
     }
+  }
+
+  /// The user of the app may have changed. When another user, or nobody,
+  /// takes the place of a user who may have had the address, the address is
+  /// reset. A user who comes after nobody takes the address as it is, and a
+  /// reset that is due already covers the change.
+  void _onUserChange() {
+    final user = _userId?.call();
+    if (user == _holder) return;
+    final former = _holder;
+    _holder = user;
+    if (former == null || _resetDue) return;
+    _resetDue = true;
+    _resets++;
+    _formerAddress = _address.value ?? _formerAddress;
+    _address.value = null;
+    // A reset that the next launch finds due happens before it takes an
+    // address.
+    unawaited(_preferences?.setBool(_resetKey, true));
+    _reset();
+  }
+
+  /// Resets the address with the service, unless that is on its way.
+  void _reset() {
+    final service = _service!;
+    if (identical(_resetting, service)) return;
+    _resetting = service;
+    unawaited(_resetWith(service));
+  }
+
+  Future<void> _resetWith(PushService service) async {
+    try {
+      await service.resetAddress();
+      if (!identical(service, _service) || !_resetDue) return;
+      _resetDue = false;
+      unawaited(_preferences?.remove(_resetKey));
+      _askForAddress();
+    } on Object catch (error) {
+      // No caller sees it, and a device without the network fails here: the
+      // controller tries again, and the app has no address meanwhile.
+      if (kDebugMode) {
+        debugPrint(
+          'The address of this device for push messages is still '
+          'to be reset: $error',
+        );
+      }
+    } finally {
+      if (identical(_resetting, service)) _resetting = null;
+    }
+  }
+
+  /// Takes from [preferences] whether a reset of the address is due, and
+  /// keeps it as it is when they have nothing saved. It keeps [preferences]
+  /// for the next reset.
+  void _restore(AppPreferences preferences) {
+    _preferences = preferences;
+    _resetDue = preferences.getBool(_resetKey) ?? _resetDue;
   }
 
   /// Tells of [message], and shows it as a notification of the app if the
@@ -2227,6 +2393,11 @@ final class _ResumeObserver with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) _onResume();
   }
 }
+
+/// Restores from [preferences] whether the address of the device is still
+/// to be reset, and keeps them for the next reset: a restorer of the
+/// preferences, which the app calls before its first frame.
+void restorePush(AppPreferences preferences) => appPush._restore(preferences);
 
 /// Returns the service of the provider of push messages, which [initPush]
 /// created: `bootstrap()` awaits it before the first frame, and there is
@@ -2390,6 +2561,22 @@ final class FirebasePushService implements PushService {
     }
   }
 
+  /// Deletes the registration token of the device, so that Firebase refuses
+  /// a message to it, and the next [address] is a new token. Firebase needs
+  /// the network for it, and on iOS the token of the Apple Push Notification
+  /// service: without it, the service asks iOS for that token now and then
+  /// while something listens to [addressChanges], and tells of the
+  /// registration token once iOS has it, so that the app resets it then.
+  @override
+  Future<void> resetAddress() async {
+    try {
+      await _messaging.deleteToken();
+    } on FirebaseException catch (error) {
+      if (error.code == 'apns-token-not-set') _awaitApnsToken();
+      rethrow;
+    }
+  }
+
   @override
   Future<PushMessage?> launchMessage() async {
     try {
@@ -2519,6 +2706,13 @@ final class PushMessage {
 /// - [addressChanges] tells of each new address, and of the first address
 ///   that the device gets after [address] completed with `null`, such as
 ///   one that comes late on iOS.
+/// - [resetAddress] takes the address away from the device, so that a
+///   message that a server sends to it no longer arrives, and completes
+///   once it did. [address] then gives another address, or `null` until the
+///   platform gives one, and [addressChanges] tells of that one as of the
+///   first address. It asks the user nothing and needs no permission. It
+///   throws when it could not take the address away, such as without the
+///   network, and the device then keeps the address.
 /// - [messages] tells of each message that arrives while the app is in the
 ///   foreground, once.
 /// - A value of the data of a message that the platform gives as something
@@ -2546,6 +2740,12 @@ abstract interface class PushService {
   /// Tells of each new address of the device, and of the first one after
   /// [address] gave none: a broadcast stream.
   Stream<String> get addressChanges;
+
+  /// Takes the address of the device away from it, so that a server no
+  /// longer reaches the device there: the app calls it when another user,
+  /// or nobody, takes the place of the user to whom the backend may have
+  /// given the address. [address] gives another one afterwards.
+  Future<void> resetAddress();
 
   /// Tells of each message that arrives while the app is in the foreground:
   /// a broadcast stream.

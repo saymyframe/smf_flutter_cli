@@ -2,6 +2,7 @@
 /// modules to use.
 library;
 
+import 'package:fake_infra/bundles/fake_ads_bundle.dart';
 import 'package:fake_infra/bundles/fake_analytics_bundle.dart';
 import 'package:fake_infra/bundles/fake_auth_bundle.dart';
 import 'package:fake_infra/bundles/fake_codegen_bundle.dart';
@@ -66,6 +67,16 @@ const _readmeSection = 'The app has something in every socket of its entry, '
 /// [FakeOverlapModule] both add.
 const _logsComment = 'The logs of the fixture';
 
+/// The rule of R8 that [FakeSocketsModule] and [FakeOverlapModule] both
+/// give the app entry role, each in its own words: the receiver of
+/// [FakeSocketsModule], which Android creates by its name.
+const _receiverRule =
+    '-keep class com.example.fixture.FixtureReceiver { <init>(); }';
+
+/// The dictionary of `SKAdNetworkItems` that [FakeSocketsModule] and
+/// [FakeOverlapModule] both add.
+const _sharedNetwork = {'SKAdNetworkIdentifier': 'fixture.skadnetwork'};
+
 /// The note for coding agents that [FakeSocketsModule] and
 /// [FakeOverlapModule] both add.
 const _agentNote = 'The modules of the fixture fill the sockets of the app '
@@ -78,7 +89,15 @@ const _filesAgentNote = 'The assets of the fixture are in `assets/fixture/`, '
     'in the directories `lib/core/fixture_*/`.';
 
 /// A module that puts something into every socket of the app entry that no
-/// real module uses yet, and into the `flutter:` section of the pubspec.
+/// real module uses yet, and into the `flutter:` section of the pubspec,
+/// and gives the role keep rules of R8.
+///
+/// Its checks of a build for a store stop that build while [shipFile] of
+/// the app does not say `ready`, which a test changes to see them stop it.
+///
+/// It gives `Info.plist` the text of [infoPlistKey], which it feeds the
+/// localization role with its Ukrainian translation, so the String Catalog
+/// of an app with the role in Ukrainian has it.
 ///
 /// It gives the root of the app no theme and no theme mode: each takes one
 /// value, which the theme role gives in an app with a provider of it, so a
@@ -99,11 +118,35 @@ final class FakeSocketsModule extends SmfModule {
   /// The id of the module.
   static const id = ModuleId('fake_sockets');
 
+  /// The file of the app with which the checks of a build for a store of the
+  /// module stop it: the app is ready to ship while the file says `ready`,
+  /// as the brick of the module writes it.
+  static const shipFile = 'fixture/ship.txt';
+
+  /// What the checks of the module say when they stop a build for a store.
+  static const notReadyMessage =
+      '$shipFile does not say ready: the app of the fixture is not ready to '
+      'ship.';
+
+  /// The key of `Info.plist` whose text the module gives in English and in
+  /// Ukrainian.
+  static const infoPlistKey = 'FixtureUsageDescription';
+
+  /// The text of [infoPlistKey].
+  static const infoPlistText = LocalizedText(
+    'fixtureUse',
+    en: 'A text of the fixture in Info.plist',
+    translations: {'uk': 'Текст фікстури в Info.plist'},
+  );
+
   @override
   ModuleDescriptor get descriptor => const ModuleDescriptor(
         id: id,
         description: 'Every socket of the app entry (fixture)',
         kind: ModuleKinds.infrastructure,
+        // It gives the localization role a text of Info.plist alone, and
+        // renders the same files with the role and without it.
+        feeds: {localizationRole},
       );
 
   @override
@@ -206,6 +249,16 @@ final class FakeSocketsModule extends SmfModule {
           'UIBackgroundModes',
           const PlistStringArray(['fetch']),
         ),
+        // A text of Info.plist in English, and in Ukrainian in an app with
+        // the localization role in Ukrainian.
+        ...LocalizationRole.infoPlistText(infoPlistKey, infoPlistText),
+        AppEntryRole.infoPlist.entry(
+          'SKAdNetworkItems',
+          const PlistDictionaryArray([
+            _sharedNetwork,
+            {'SKAdNetworkIdentifier': 'fixture-sockets.skadnetwork'},
+          ]),
+        ),
         // Only a paid team signs these entitlements, so the app lists the
         // step by hand of its App ID with each.
         ...AppEntryRole.paidTeamEntitlement(
@@ -215,6 +268,21 @@ final class FakeSocketsModule extends SmfModule {
         ...AppEntryRole.paidTeamEntitlement(
           'com.apple.developer.associated-domains',
           const PlistStringArray(['applinks:example.com']),
+        ),
+        // The rules of R8 come in their order, whatever the order of their
+        // contributions.
+        appEntryRole.data(
+          const AndroidKeepRule(
+            _receiverRule,
+            comment: 'The receiver of the fixture, which Android creates by '
+                'its name',
+          ),
+        ),
+        appEntryRole.data(
+          const AndroidKeepRule(
+            '-dontwarn com.example.fixture.**',
+            comment: 'Classes that the fixture names only in its manifest',
+          ),
         ),
         const SocketContribution.code(
           AppEntryRole.iosAppDelegateLaunch,
@@ -232,6 +300,29 @@ final class FakeSocketsModule extends SmfModule {
           '1.9.1',
         ),
         AppEntryRole.androidCoreLibraryDesugaring.value('2.1.4'),
+        // A check of each build for a store, which passes while the file of
+        // the brick says ready.
+        const SocketContribution.code(
+          AppEntryRole.androidStoreChecks,
+          Fragment(
+            '    // The fixture: $shipFile says whether the app is ready to '
+            'ship.\n'
+            '    if (file("../../$shipFile").readText().trim() != "ready") {\n'
+            '        throw GradleException("$notReadyMessage")\n'
+            '    }',
+          ),
+        ),
+        const SocketContribution.code(
+          AppEntryRole.iosStoreChecks,
+          Fragment(
+            '  # The fixture: $shipFile says whether the app is ready to '
+            'ship.\n'
+            '  if [ "\$(cat "\$SRCROOT/../$shipFile")" != ready ]; then\n'
+            '    echo "error: $notReadyMessage"\n'
+            '    exit 1\n'
+            '  fi',
+          ),
+        ),
         // .gitignore has the patterns in their order, whatever the order of
         // their contributions.
         AppEntryRole.gitignore.entry(
@@ -252,8 +343,9 @@ final class FakeSocketsModule extends SmfModule {
 /// and values that [FakeSocketsModule] does, so an app with both merges
 /// them: equal permissions, meta-data, plist strings, entitlements,
 /// patterns of `.gitignore` and README sections agree, the plist arrays of
-/// Info.plist and of the entitlements and the comments of a pattern of
-/// `.gitignore` are united, the highest versions win, those of Gradle and of
+/// Info.plist and of the entitlements, the dictionaries of an array of
+/// Info.plist, the comments of a pattern of `.gitignore` and those of a keep
+/// rule of R8 are united, the highest versions win, those of Gradle and of
 /// the library of core library desugaring too, the delegate of the
 /// localizations appears once, and so do the note for coding agents and the
 /// step by hand that both have. It puts nothing into the sockets of code of
@@ -296,6 +388,13 @@ final class FakeOverlapModule extends SmfModule {
           'UIBackgroundModes',
           const PlistStringArray(['remote-notification']),
         ),
+        AppEntryRole.infoPlist.entry(
+          'SKAdNetworkItems',
+          const PlistDictionaryArray([
+            {'SKAdNetworkIdentifier': 'fixture-overlap.skadnetwork'},
+            _sharedNetwork,
+          ]),
+        ),
         // Only a paid team signs these entitlements, so the app lists the
         // step by hand of its App ID with each.
         ...AppEntryRole.paidTeamEntitlement(
@@ -316,6 +415,14 @@ final class FakeOverlapModule extends SmfModule {
           '1.8.0',
         ),
         AppEntryRole.androidCoreLibraryDesugaring.value('2.1.3'),
+        // The rule of fake_sockets in other words: the file of the rules
+        // has both comments.
+        appEntryRole.data(
+          const AndroidKeepRule(
+            _receiverRule,
+            comment: 'What Android creates of the fixture by reflection',
+          ),
+        ),
         AppEntryRole.gitignore.entry('*.fixture.log', _logsComment),
         // The pattern of fake_sockets in other words: .gitignore has both.
         AppEntryRole.gitignore.entry(
@@ -1400,6 +1507,50 @@ final class FakeReviewModule extends SmfModule {
           const RoleImplementation(
             type: TypeRef('FixtureReview', import: _file),
             create: FactoryRef('createFixtureReview', import: _file),
+          ),
+        ),
+      ];
+}
+
+/// A provider of the ads role, which has at most one provider, on a device
+/// of the European Economic Area, as the role asks of the mocks of every
+/// provider: a first launch finds that the user needs to consent, and allows
+/// no ads. The consent form shows when it is asked for, the user consents,
+/// and the next start of the app keeps that. A banner of any width loads,
+/// 50 high, a grey box that a screen reader calls "Test ad", and the fixture
+/// tells that height before the load. An interstitial ad shows, and the user
+/// closes it a moment later. Each call takes a turn of the event loop, and
+/// no call loads an ad before the user consented.
+///
+/// The template of the role does the rest in an app with it, whichever
+/// module provides the role: `appAds`, the banner, which the main navigation
+/// shows in an app with a layout, and in an app with a settings screen the
+/// entry that opens the privacy options.
+final class FakeAdsModule extends SmfModule {
+  /// Creates the module.
+  const FakeAdsModule();
+
+  /// The id of the module.
+  static const id = ModuleId('fake_ads');
+
+  static const _file = ImportRef.app('core/fixture_ads/fixture_ads.dart');
+
+  @override
+  ModuleDescriptor get descriptor => const ModuleDescriptor(
+        id: id,
+        description: 'Ads on a device of the European Economic Area '
+            '(fixture)',
+        kind: ModuleKinds.infrastructure,
+        providers: [RoleProvider.plain(adsRole)],
+      );
+
+  @override
+  List<Contribution> contribute(ModuleContext context) => [
+        BrickContribution(fakeAdsBundle),
+        adsRole.data(
+          const AdsImplementation(
+            type: TypeRef('FixtureAds', import: _file),
+            create: FactoryRef('createFixtureAds', import: _file),
           ),
         ),
       ];

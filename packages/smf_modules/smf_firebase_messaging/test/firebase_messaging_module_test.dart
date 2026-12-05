@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:smf_contracts/smf_contracts.dart';
+import 'package:smf_firebase_auth/smf_firebase_auth.dart';
 import 'package:smf_firebase_core/smf_firebase_core.dart';
 import 'package:smf_firebase_messaging/bundles/firebase_messaging_bundle.dart';
 import 'package:smf_firebase_messaging/smf_firebase_messaging.dart';
@@ -24,14 +25,16 @@ import 'support/dart_app.dart';
 
 /// The modules of the tests: flutter_core, which creates the app, this
 /// module and firebase_core, which it depends on, local_notifications, a
-/// provider of the notifications role, which the push role requires, and
-/// shared_preferences, a provider of the preferences role, which the
-/// notifications role requires.
+/// provider of the notifications role, which the push role requires,
+/// shared_preferences, a provider of the preferences role, which the push
+/// role requires too, and firebase_auth, a provider of the auth role, which
+/// the push role uses.
 const List<SmfModule> _modules = [
   FlutterCoreModule(),
   FirebaseCoreModule(),
   SharedPreferencesModule(),
   LocalNotificationsModule(),
+  FirebaseAuthModule(),
   FirebaseMessagingModule(),
 ];
 
@@ -299,6 +302,38 @@ Future<void> main(List<String> arguments, SendPort port) async {
   await Future<void>.delayed(const Duration(milliseconds: 700));
   result['calls without a listener'] = [...firebaseCalls];
 
+  // A reset deletes the registration token, and the next address is a new
+  // token, on Android and on iOS. Without the network it fails.
+  defaultTargetPlatform = TargetPlatform.android;
+  apnsToken = 'APNs token';
+  service = createFirebasePushService();
+  result['reset on Android'] = await step(service.resetAddress);
+  result['address after a reset on Android'] = await step(service.address);
+  defaultTargetPlatform = TargetPlatform.iOS;
+  result['reset on iOS'] = await step(service.resetAddress);
+  failNext['deleteToken'] = FirebaseException(
+    plugin: 'firebase_messaging',
+    code: 'unknown',
+    message: 'java.io.IOException: SERVICE_NOT_AVAILABLE',
+  );
+  result['reset without the network'] = await step(service.resetAddress);
+  result['address after a reset that failed'] = await step(service.address);
+  // On iOS before the token of the Apple Push Notification service, the
+  // reset fails, and the service tells of the registration token once iOS
+  // has that token, so that the app resets it then.
+  apnsToken = null;
+  service = createFirebasePushService();
+  final beforeReset = <String>[];
+  final waiting = service.addressChanges.listen(beforeReset.add);
+  result['reset before the APNs token'] = await step(service.resetAddress);
+  apnsToken = 'an APNs token that came after a reset';
+  final resetUntil = DateTime.now().add(const Duration(seconds: 5));
+  while (beforeReset.isEmpty && DateTime.now().isBefore(resetUntil)) {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+  result['addresses once the APNs token came after a reset'] = beforeReset;
+  await waiting.cancel();
+
   result['every call'] = everyCall;
   port.send(result);
 }
@@ -319,7 +354,9 @@ void main() {
       expect(descriptor.dependsOn, {FirebaseCoreModule.id});
       expect(descriptor.requires, isEmpty);
       expect(descriptor.uses, isEmpty);
-      expect(descriptor.effectiveUses, isEmpty);
+      // The push role uses the auth role, whose session the address
+      // follows.
+      expect(descriptor.effectiveUses, {authRole});
       expect(descriptor.variants, isNull);
     });
 
@@ -414,8 +451,10 @@ void main() {
     });
 
     test(
-        'builds one app of the module, with the provider of the '
-        'notifications role, which the push role requires', () async {
+        'builds an app of the module with the provider of the auth role, '
+        'which the push role uses, and one without it, each with the '
+        'provider of the notifications role, which the push role requires',
+        () async {
       expect(
         [
           for (final result in results)
@@ -423,7 +462,7 @@ void main() {
                 .contains(FirebaseMessagingModule.id))
               result.contractCase.name,
         ],
-        ['firebase_messaging'],
+        ['firebase_messaging with auth', 'firebase_messaging'],
       );
       expect(
         await ContractHarness(ModuleRegistry(_modules)).uncheckedProviders(),
@@ -446,7 +485,7 @@ void main() {
         () async {
       final result = results.singleWhere(
         (result) =>
-            result.contractCase.requested.contains(FirebaseMessagingModule.id),
+            result.contractCase.name == FirebaseMessagingModule.id.value,
       );
       expect(
         [
@@ -530,6 +569,8 @@ void main() {
           // The entitlement and the background mode of the push role.
           AppEntryRole.infoPlistFile,
           AppEntryRole.iosEntitlementsFile,
+          // The restorer of a reset of the address that is due.
+          PreferencesRole.file,
         },
       );
       expect(
@@ -718,7 +759,7 @@ void main() {
           'PushService',
         );
 
-        expect(interface, hasLength(6));
+        expect(interface, hasLength(7));
         expect(_membersOf(unit, 'FirebasePushService'), interface);
       });
     });
@@ -821,6 +862,42 @@ void main() {
         );
         expect(sent['calls once nothing listens'], isEmpty);
         expect(sent['calls without a listener'], isEmpty);
+      });
+
+      test(
+          'resets the address: deletes the registration token, so that the '
+          'next address is a new token, fails without the network, and on '
+          'iOS before the token of the Apple Push Notification service tells '
+          'of the registration token once iOS has it', () {
+        expect(sent['reset on Android'], ['deleteToken()']);
+        expect(sent['address after a reset on Android'], [
+          'getToken()',
+          '= token after deletion 1',
+        ]);
+        expect(sent['reset on iOS'], ['getAPNSToken()', 'deleteToken()']);
+        const offline = '= threw [firebase_messaging/unknown] '
+            'java.io.IOException: SERVICE_NOT_AVAILABLE';
+        expect(
+          sent['reset without the network'],
+          ['getAPNSToken()', 'deleteToken()', offline],
+        );
+        // The device keeps the token that the reset could not delete.
+        expect(sent['address after a reset that failed'], [
+          'getAPNSToken()',
+          'getToken()',
+          '= token after deletion 2',
+        ]);
+        const withoutApnsToken = '= threw '
+            '[firebase_messaging/apns-token-not-set] APNS token has not been '
+            'received on the device yet.';
+        expect(
+          sent['reset before the APNs token'],
+          ['getAPNSToken()', withoutApnsToken],
+        );
+        expect(
+          sent['addresses once the APNs token came after a reset'],
+          ['token after deletion 2'],
+        );
       });
 
       test(
@@ -953,6 +1030,24 @@ void main() {
       });
 
       test(
+          'tells that a reset of the address deletes the registration token, '
+          'and that Firebase refuses a message to the deleted one', () {
+        expect(
+          readmeSection,
+          allOf(
+            contains('In an app with sign-in, the app resets the address when '
+                'another user, or nobody, takes the place of the user who had '
+                'it (see the section ${PushRole.readmeHeading}).'),
+            contains('the device gets a new token'),
+          ),
+        );
+        expect(
+          _codeOf(readmeSection),
+          containsAll(['deleteToken()', 'UNREGISTERED']),
+        );
+      });
+
+      test(
           'names the meta-data of the channel and of the icon, the '
           'presentation options, and the handler of a message in the '
           'background', () {
@@ -1023,6 +1118,9 @@ void main() {
             'onTokenRefresh',
             'getAPNSToken()',
             'addressChanges',
+            'resetAddress()',
+            'deleteToken()',
+            'UNREGISTERED',
             'createFirebasePushService()',
             'setForegroundNotificationPresentationOptions()',
             'requestPermission()',
@@ -1054,6 +1152,8 @@ void main() {
           'onTokenRefresh',
           'getAPNSToken(',
           'addressChanges',
+          'resetAddress(',
+          'deleteToken(',
           'setForegroundNotificationPresentationOptions(',
         ]) {
           expect(app.files[serviceFile]!.text, contains(call), reason: call);

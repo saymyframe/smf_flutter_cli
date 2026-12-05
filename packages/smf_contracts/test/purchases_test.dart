@@ -308,6 +308,10 @@ Future<void> main(List<String> arguments, SendPort port) async {
   result['the same listenable at each call'] =
       identical(purchasesAccessListenable(), purchasesAccessListenable());
   result['the controller'] = identical(purchasesAccessListenable(), appPurchases);
+  result['the same premium access at each call'] =
+      identical(premiumListenable(), premiumListenable());
+  result['the premium access of the controller'] =
+      identical(premiumListenable(), appPurchases.hasPremium);
   port.send(result);
 }
 ''';
@@ -1721,8 +1725,10 @@ void main() {
         expect(await app.run('$_notes$_listenable'), {
           'the same listenable at each call': true,
           'the controller': true,
+          'the same premium access at each call': true,
+          'the premium access of the controller': true,
         });
-        expect(purchasesRole.feeds, {stateManagementRole});
+        expect(purchasesRole.feeds, {stateManagementRole, adsRole});
         expect(
           [
             for (final data in _dataFor(stateManagementRole)) data.value,
@@ -1740,6 +1746,29 @@ void main() {
         expect(state.nullable, isFalse);
         expect(state.listenableType, 'ValueListenable<AppAccess>');
         expect(state.problems(), isEmpty);
+      });
+
+      test(
+          'gives the ads role premium access as a source of ad-free, through '
+          'a function of the file of the controller', () {
+        const source = PurchasesRole.adFree;
+
+        expect([for (final data in _dataFor(adsRole)) data.value], [source]);
+        expect(
+          [for (final data in _dataFor(adsRole)) data.when],
+          [isEmpty],
+          reason: 'The data applies only in an app with the ads role.',
+        );
+        expect(source.listenable.name, 'premiumListenable');
+        expect(
+          source.listenable.import,
+          const ImportRef.app('core/purchases/app_purchases.dart'),
+        );
+        expect(source.reason, 'the user has premium access');
+        expect(source.problems(), isEmpty);
+        final input = inputOf(adsRole, data: _dataFor(adsRole));
+        expect(adsRole.template.validate(input), isEmpty);
+        expect(adsRole.adFreeIn(input), [source]);
       });
 
       test(

@@ -25,6 +25,9 @@ const pushRole = PushRole._();
 /// arrives in the foreground as a notification of the app where the
 /// platform does not show it, and the permission to show messages is the
 /// permission of the notifications. The role asks for no permission itself.
+/// It requires the [PreferencesRole] too, which keeps that the address of
+/// the device is still to be reset, and uses the [AuthRole]: in an app with
+/// sign-in, the address follows the user of the session.
 ///
 /// The template also gives the iOS app what every provider needs there,
 /// since every push message reaches an iPhone through the Apple Push
@@ -67,6 +70,30 @@ const pushRole = PushRole._();
 /// of the app leave such taps out of `appNotifications.taps` and
 /// `launchTap`, so the code of the app sees each tap once.
 ///
+/// ## The user of the app
+///
+/// In an app with the [AuthRole], `initPush()` starts `appPush` with the user
+/// of `appSession`, as the purchases role does, and the line of `initPush()`
+/// in `bootstrap()` lists the auth role in its condition, so `initAuth()`
+/// comes first. The backend of the app keeps the address for the user who
+/// sent it, so when another user, or nobody, takes the place of a user who
+/// may have had the address, the controller resets it with
+/// `PushService.resetAddress()`: what the backend sends to the former user
+/// no longer reaches the device. A user who comes after nobody takes the
+/// address as it is, as does the same user after an anonymous user gets an
+/// account, while an anonymous user who signs in to another account is
+/// another user. `appPush.address`, and with it the bridge of the state
+/// manager that follows it ([addressState]), is `null` from the change
+/// until the device has the new address, which the app then sends to the
+/// backend for the new user. Until the reset succeeds, what the backend
+/// sends to the former address still reaches the device. The controller
+/// keeps under [resetKey] in the preferences that a reset is due, so a
+/// reset that failed, such as without the network, or that the end of the
+/// app cut short, comes before the next launch takes an address. It tries a
+/// reset that failed again each time the user comes back to the app and
+/// when the service tells of an address, and prints the failure in debug
+/// mode. In an app without sign-in, the address belongs to the device.
+///
 /// What the service sends on its streams with an error, an error of a
 /// notification that the controller shows, one of an address that it asks
 /// for, and one of the message that launched the app have no caller: they
@@ -88,6 +115,10 @@ const pushRole = PushRole._();
 ///   gives the device another, which `addressChanges` tells of.
 ///   `addressChanges` also tells of the first address that the device gets
 ///   after `address` gave none;
+/// - `resetAddress` takes the address away from the device, so that a
+///   message to it no longer arrives, completes once it did, and throws
+///   when it could not, such as without the network: `address` then gives
+///   another address, or `null` until the platform gives one;
 /// - `messages` tells of each message in the foreground once, and a value
 ///   of its data that the platform gives as something other than a string
 ///   is its JSON;
@@ -131,7 +162,8 @@ const pushRole = PushRole._();
 ///
 /// The mocks of the platform side of a provider, with which the tests of
 /// the apps run, give the device an address that stays the same from one
-/// launch of the app to the next, as a backend expects.
+/// launch of the app to the next, as a backend expects, until a reset gives
+/// the device another one.
 final class PushRole extends Role<RoleImplementation> {
   const PushRole._();
 
@@ -155,7 +187,7 @@ final class PushRole extends Role<RoleImplementation> {
     type: TypeRef('String'),
     nullable: true,
     description: 'The address of the device that `appPush.address` keeps, '
-        '`null` while the platform gives none.',
+        '`null` while the device has none.',
   );
 
   /// The heading of the section of the README of the app in which the
@@ -179,6 +211,10 @@ final class PushRole extends Role<RoleImplementation> {
   /// message in its data, as JSON; see [PushRole].
   static const messageKey = 'push.message';
 
+  /// The key under which the preferences keep that the address of the
+  /// device is still to be reset; see [PushRole].
+  static const resetKey = 'push.reset';
+
   /// The implementation of `PushService`, which the template renders from
   /// the provider's [RoleImplementation]; modules do not contribute to it.
   static const implementations = SocketRef<CodeSocket>.role(
@@ -197,9 +233,14 @@ final class PushRole extends Role<RoleImplementation> {
   RoleCardinality get cardinality => RoleCardinality.atMostOne;
 
   /// The notifications, through which the app shows a message that arrives
-  /// in the foreground, and whose permission lets the app show messages.
+  /// in the foreground, and whose permission lets the app show messages, and
+  /// the preferences, which keep that a reset of the address is due.
   @override
-  Set<Role> get requires => {notificationsRole};
+  Set<Role> get requires => {notificationsRole, preferencesRole};
+
+  /// The session, whose user the address follows in an app with sign-in.
+  @override
+  Set<Role> get uses => {authRole};
 
   @override
   Set<Role> get feeds => {stateManagementRole};
@@ -274,16 +315,22 @@ List<SmfIssue> _checkPushStart(
           'appPush.',
     );
 
+/// The paragraph of the section of the role in the README of an app with
+/// sign-in: the address follows the user of the session.
+const _pushSessionReadme = '''
+The address follows the user of `appSession`. When another user, or nobody, takes the place of a user who may have sent the address to the backend, the app resets it: the device gets a new address, and what the backend sends to the former one no longer arrives. `appPush.address` is `null` until the new one comes, so send it to the backend again, with the token of the new user. A user who signs in after nobody keeps the address. Without the network the reset waits, and the app has no address until it happens, while what the backend sends to the former address still arrives. The notifications that the system shows already stay, and so do the ones that the app scheduled with `appNotifications`: cancel those of the user on a sign-out.''';
+
 /// The section of the role in the README of an app: the address of the
-/// device and what it needs on iOS, how a message shows in the foreground
-/// and in the background, the taps, and what the app does not handle. It
-/// holds with every provider and names none.
-const String _pushReadme = '''
+/// device and what it needs on iOS, in an app with sign-in ([auth]) how it
+/// follows the user, how a message shows in the foreground and in the
+/// background, the taps, and what the app does not handle. It holds with
+/// every provider and names none.
+String _pushReadme({required bool auth}) => '''
 The app receives push messages through `appPush` in `${PushRole.controllerFile}`.
 
 `appPush.address` is the address of this device. The backend of the app sends its messages there. It is `null` until the platform gives one, and the app works without it. Send each new address to the backend: it may come late, and it may change. In debug mode the app prints it, so you can send this device a message by hand.
 
-On iOS the address needs a token of the Apple Push Notification service (APNs). iOS gives one only to a build signed with the entitlement `${PushRole.apsEnvironment}`, which `${AppEntryRole.iosEntitlementsFile}` has. The iOS simulator on a Mac gets a token. One on a macOS virtual machine, such as a hosted CI runner, never does. On an iPhone, signing with the entitlement needs a team of the paid Apple Developer Program. With a free personal team, Xcode cannot sign the app: to run it on an iPhone, remove the key `${PushRole.apsEnvironment}` from `${AppEntryRole.iosEntitlementsFile}`, and the app runs there without an address. The simulator needs no change. The value `development` suits the builds that you run from Xcode. When Xcode exports the app for distribution, it takes the value of the provisioning profile (production for a distribution profile).
+${auth ? '$_pushSessionReadme\n\n' : ''}On iOS the address needs a token of the Apple Push Notification service (APNs). iOS gives one only to a build signed with the entitlement `${PushRole.apsEnvironment}`, which `${AppEntryRole.iosEntitlementsFile}` has. The iOS simulator on a Mac gets a token. One on a macOS virtual machine, such as a hosted CI runner, never does. On an iPhone, signing with the entitlement needs a team of the paid Apple Developer Program. With a free personal team, Xcode cannot sign the app: to run it on an iPhone, remove the key `${PushRole.apsEnvironment}` from `${AppEntryRole.iosEntitlementsFile}`, and the app runs there without an address. The simulator needs no change. The value `development` suits the builds that you run from Xcode. When Xcode exports the app for distribution, it takes the value of the provisioning profile (production for a distribution profile).
 
 A message that arrives while the app is in the foreground reaches `appPush.messages`. One with a title or a body also shows as a notification, as it does in the background. Where the system does not show it, the app shows it with `appNotifications`. Either way the user has to allow the notifications of the app, as the section ${NotificationsRole.readmeHeading} tells. In the background the system shows the message, on Android in the channel of the notifications of the app.
 
@@ -324,6 +371,12 @@ final class _PushTemplate extends _ServiceTemplate<RoleImplementation> {
   @override
   SocketRef<CodeSocket> get implementations => PushRole.implementations;
 
+  /// The note of the role in an app with sign-in: the address follows the
+  /// user of the session.
+  static const _sessionAgentNote = '''
+- In this app the address follows the user of `appSession`: when another user, or nobody, takes the place of a user who may have sent the address to the backend, the app gives the device a new one, and `appPush.address` is `null` until it comes. Send the new address with the token of the new user. Scheduled notifications of `appNotifications` stay after a sign-out, so cancel those of the user there.
+''';
+
   /// The note of the role in the guide for coding agents: where the address
   /// of the device is and what to do with it, how a message shows in the
   /// foreground and which permission that needs, how the app handles a tap,
@@ -339,11 +392,12 @@ final class _PushTemplate extends _ServiceTemplate<RoleImplementation> {
 - A new provider implements `$service` of `${PushRole.serviceFile}`, and only the files of that implementation import it. The code of the app imports `$file`, which exports `PushMessage`, and calls neither `$initFunction()` nor `$factory()` nor `appPush.start()`.
 ''';
 
-  /// The brick, the note of the role, the section of the README, and the
-  /// entitlement and the background mode of the iOS app, with the step by
-  /// hand that the entitlement needs (see [AppEntryRole.iosAppIdStep]). The
-  /// role registers nothing in a DI container: the code of an app uses
-  /// `appPush`, not the service of the provider.
+  /// The brick, the notes of the role, the address for the state manager,
+  /// the restorer, and the entitlement and the background mode of the iOS
+  /// app, with the step by hand that the entitlement needs (see
+  /// [AppEntryRole.iosAppIdStep]). The role registers nothing in a DI
+  /// container: the code of an app uses `appPush`, not the service of the
+  /// provider.
   @override
   List<Contribution> contribute(ModuleContext context) => [
         BrickContribution(bundle),
@@ -351,8 +405,17 @@ final class _PushTemplate extends _ServiceTemplate<RoleImplementation> {
           role.description,
           AgentNote.ofRole(agentNote),
         ),
+        // Only an app with sign-in has an address that follows the user.
+        AppEntryRole.agentSections.entry(
+          role.description,
+          AgentNote.ofRole(_sessionAgentNote),
+          when: const {authRole},
+        ),
         stateManagementRole.data(PushRole.addressState),
-        AppEntryRole.readmeSections.entry(PushRole.readmeHeading, _pushReadme),
+        SocketContribution.item(
+          PreferencesRole.restorers,
+          Fragment('restorePush', imports: [import]),
+        ),
         // Xcode takes the value of the provisioning profile when it exports
         // the app for distribution. Only a paid team signs the entitlement,
         // so the app lists the step by hand of its App ID with it.
@@ -366,15 +429,24 @@ final class _PushTemplate extends _ServiceTemplate<RoleImplementation> {
         ),
       ];
 
-  /// The implementation, and the variables of the brick: the owner of the
-  /// notifications that show messages, which is the id of the role, and the
-  /// key under which they keep a message.
+  /// The implementation, `initPush()` with the user of the session in an app
+  /// with sign-in, the section of the role in the README of the app, and the
+  /// variables of the brick: the owner of the notifications that show
+  /// messages, which is the id of the role, the key under which they keep a
+  /// message, and the key of a reset that is due.
   @override
   RoleOutput render(RoleHookInput<RoleImplementation> input) => RoleOutput(
-        fragments: super.render(input).fragments,
+        fragments: [
+          ...super.render(input).fragments,
+          AppEntryRole.readmeSections.entry(
+            PushRole.readmeHeading,
+            _pushReadme(auth: input.has(authRole)),
+          ),
+        ],
         vars: {
           'push_owner': SmfNames.dartString(pushRole.id),
           'message_key': SmfNames.dartString(PushRole.messageKey),
+          'reset_key': SmfNames.dartString(PushRole.resetKey),
         },
       );
 
@@ -383,8 +455,24 @@ final class _PushTemplate extends _ServiceTemplate<RoleImplementation> {
   @override
   String bootstrap({required bool hasAsync}) => 'await $initFunction();';
 
+  /// In an app with sign-in, the line of `initPush()` in `bootstrap()` lists
+  /// the auth role in its condition, as that of the purchases does: the role
+  /// only uses the auth role, which gives no edge of the order of the
+  /// start-up. So `appSession` has the user of the device when `appPush`
+  /// starts, whatever the names of the modules.
+  @override
+  Set<Role> _bootstrapWhen(RoleHookInput<RoleImplementation> input) =>
+      input.has(authRole) ? const {authRole} : const {};
+
+  /// The file of `appSession`, which `initPush()` reads in an app with
+  /// sign-in.
+  @override
+  List<ImportRef> _singleImports(RoleHookInput<RoleImplementation> input) =>
+      input.has(authRole) ? const [_sessionImport] : const [];
+
   /// The service of the provider, and `initPush()`, which creates it with
-  /// the only implementation in [all] and starts `appPush` with it.
+  /// the only implementation in [all] and starts `appPush` with it, with the
+  /// user of `appSession` in an app with sign-in, as [input] tells.
   ///
   /// It may run again, so the variable is not final.
   @override
@@ -395,6 +483,14 @@ final class _PushTemplate extends _ServiceTemplate<RoleImplementation> {
     final (:implementation, :prefix) = all.single;
     final factory = implementation.factory.codeWith(prefix);
     final create = implementation.isAsync ? 'await $factory()' : '$factory()';
+    final start = input.has(authRole)
+        ? '''
+  await appPush.start(
+    $variable,
+    userId: () => appSession.value.uid,
+    userChanges: appSession,
+  );'''
+        : '  await appPush.start($variable);';
     return '''
 late $service $variable;
 
@@ -408,7 +504,7 @@ late $service $variable;
 /// starts [appPush] with it.
 Future<void> $initFunction() async {
   $variable = $create;
-  await appPush.start($variable);
+$start
 }''';
   }
 }

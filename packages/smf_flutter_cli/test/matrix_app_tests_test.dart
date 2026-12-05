@@ -8,6 +8,7 @@ import 'dart:io';
 
 import 'package:mason/mason.dart';
 import 'package:path/path.dart' as p;
+import 'package:smf_admob/smf_admob.dart';
 import 'package:smf_contracts/smf_contracts.dart';
 import 'package:smf_dart_define/smf_dart_define.dart';
 import 'package:smf_email_feedback/smf_email_feedback.dart';
@@ -341,6 +342,13 @@ const List<String> _localNotifications = [
   _ln,
 ];
 
+/// The apps of firebase_messaging, with Firebase Authentication, a provider
+/// of the auth role that the push role uses, and without it.
+const List<String> _firebaseMessaging = [
+  'firebase_messaging with auth',
+  'firebase_messaging',
+];
+
 /// The app of local_notifications alone, and its apps with the roles that
 /// its role uses: the settings screen, the onboarding screen and the
 /// localization.
@@ -375,6 +383,26 @@ const List<String> _inAppReview = [
   _iarRouter,
   _iarL10n,
   _iar,
+];
+
+/// The app of admob alone, and its apps with the roles that the ads role
+/// uses: the router, the settings screen, which requires the router, and the
+/// localization. The module requires the env role, so each has it.
+const _ad = 'admob';
+const _adAll = '$_ad with router, settings_screen, localization';
+const _adSettings = '$_ad with router, settings_screen';
+const _adRouterL10n = '$_ad with router, localization';
+const _adRouter = '$_ad with router';
+const _adL10n = '$_ad with localization';
+
+/// The apps of admob, in the order of the matrix.
+const List<String> _admob = [
+  _adAll,
+  _adSettings,
+  _adRouterL10n,
+  _adRouter,
+  _adL10n,
+  _ad,
 ];
 
 /// The app of in_app_review alone, and its apps with the roles that its role
@@ -645,6 +673,9 @@ void main() {
     // So does the test of the provider of the notifications role.
     expect(named('local_notifications').roles, isEmpty);
     expect(named('push_role').roles, {pushRole});
+    // So is the test of the address that follows the session, which the
+    // template of the role makes follow it, the same with every provider.
+    expect(named('push_session').roles, {pushRole});
     // And the test of the provider of the push role.
     expect(named('firebase_messaging').roles, isEmpty);
     expect(named('purchases_role').roles, {purchasesRole});
@@ -1420,8 +1451,8 @@ void main() {
         ..._localNotifications,
         'shared_preferences with di',
         'shared_preferences',
-        // And the push role requires the notifications.
-        'firebase_messaging',
+        // And the push role requires them, and the notifications.
+        ..._firebaseMessaging,
         // Firebase Authentication with the localization, which requires
         // the preferences, and Google sign-in, Sign in with Apple and the
         // sign-in with it.
@@ -1440,6 +1471,10 @@ void main() {
         for (final app in _paywall)
           if (app.contains('localization') || app.contains('onboarding_screen'))
             app,
+        // The apps of admob with the localization.
+        _adAll,
+        _adRouterL10n,
+        _adL10n,
         // The review role requires the preferences.
         ..._inAppReview,
         // The apps of email_feedback with the localization.
@@ -1580,6 +1615,13 @@ void main() {
         _rcL10n,
         // The paywall, whose screens have texts.
         ..._paywallWith({'localization'}),
+        // The apps of admob with the localization: the ads role gives the
+        // texts of its entry of the settings screen, admob the purpose of App
+        // Tracking Transparency, and an app without a route has the texts of
+        // the fallback start screen.
+        _adAll,
+        _adRouterL10n,
+        _adL10n,
         // The apps of in_app_review with the localization: the review role
         // gives the texts of its entry of the settings screen, and an app
         // without a route has the texts of the fallback start screen.
@@ -1633,6 +1675,7 @@ void main() {
         'sign_in (bloc) with localization': ['en', 'uk'],
         'sign_in (riverpod) with localization': ['en', 'uk'],
         for (final app in _paywallWith({'localization'})) app: ['en', 'uk'],
+        for (final app in [_adAll, _adRouterL10n, _adL10n]) app: ['en', 'uk'],
         for (final app in [_iarAll, _iarRouterL10n, _iarL10n])
           app: ['en', 'uk'],
         for (final app in [_efAll, _efL10n]) app: ['en', 'uk'],
@@ -1973,6 +2016,7 @@ void main() {
         _rcAll,
         _rcSettingsL10n,
         ..._paywallWith({'localization', 'settings_screen'}),
+        _adAll,
         _iarAll,
         _efAll,
         ..._everyModule,
@@ -2347,8 +2391,9 @@ void main() {
       'permission of the notifications role and the channel of '
       'local_notifications, the push messages of the role and the address '
       'of Firebase Cloud Messaging, the purchases of the role and those of '
-      'RevenueCat, Sentry, PostHog, a fetch of Firebase Remote Config, and '
-      'the version that update_required reads, each a function of a file of '
+      'RevenueCat, Sentry, PostHog, the consent of the ads of the role and a '
+      'banner of AdMob, a fetch of Firebase Remote Config, and the version '
+      'that update_required reads, each a function of a file of '
       'its tests that takes the one that waits until the screen '
       'settles', () async {
     expect(named('start').readsStartProbes, isTrue);
@@ -2362,6 +2407,8 @@ void main() {
         'flavors': 'integration_test/flavors/probe.dart probeFlavor',
         'rest_role': 'integration_test/rest_role/probe.dart probeRest',
         'review_role': 'integration_test/review_role/probe.dart probeReview',
+        'ads_role': 'integration_test/ads_role/probe.dart probeAds',
+        'admob': 'integration_test/admob/probe.dart probeAdMob',
         'firebase_auth':
             'integration_test/firebase_auth/probe.dart probeFirebaseAuth',
         'google_sign_in':
@@ -2429,9 +2476,10 @@ void main() {
     // review role only read, so they hold wherever they come, and that of
     // Firebase Remote Config activates nothing. So does that of
     // update_required, which reads the version of the app and whether it may
-    // run. Those of the review role, of Firebase Remote Config and of
-    // update_required come before that of the REST role, whose worst case is
-    // the longest.
+    // run. That of the ads role only reads too, and that of AdMob loads a
+    // test banner once the user may see ads. Those of the review role, of the
+    // ads role, of AdMob, of Firebase Remote Config and of update_required
+    // come before that of the REST role, whose worst case is the longest.
     final app = apps.singleWhere((app) => app.name == 'every module (bloc)');
     final tests = appTestsFor(app, [named('start')], appTests.tests);
     expect(
@@ -2457,6 +2505,8 @@ void main() {
         'localization_role',
         'flavors',
         'review_role',
+        'ads_role',
+        'admob',
         'firebase_remote_config',
         'update_required',
         'rest_role',
@@ -2514,9 +2564,11 @@ void main() {
         'probe16: localization_role/probe.dart',
         'probe17: flavors/probe.dart',
         'probe18: review_role/probe.dart',
-        'probe19: firebase_remote_config/probe.dart',
-        'probe20: update_required/probe.dart',
-        'probe21: rest_role/probe.dart',
+        'probe19: ads_role/probe.dart',
+        'probe20: admob/probe.dart',
+        'probe21: firebase_remote_config/probe.dart',
+        'probe22: update_required/probe.dart',
+        'probe23: rest_role/probe.dart',
       ],
     );
     for (final (name, probe) in [
@@ -2539,9 +2591,11 @@ void main() {
       ('localization_role', 'probe16.probeLanguages'),
       ('flavors', 'probe17.probeFlavor'),
       ('review_role', 'probe18.probeReview'),
-      ('firebase_remote_config', 'probe19.probeFirebaseRemoteConfig'),
-      ('update_required', 'probe20.probeUpdateRequired'),
-      ('rest_role', 'probe21.probeRest'),
+      ('ads_role', 'probe19.probeAds'),
+      ('admob', 'probe20.probeAdMob'),
+      ('firebase_remote_config', 'probe21.probeFirebaseRemoteConfig'),
+      ('update_required', 'probe22.probeUpdateRequired'),
+      ('rest_role', 'probe23.probeRest'),
     ]) {
       expect(list, contains("('$name', $probe),"));
     }
@@ -3254,6 +3308,8 @@ void main() {
         _rcSettingsL10n,
         _rcSettings,
         ..._paywallWith({'settings_screen'}),
+        _adAll,
+        _adSettings,
         _iarAll,
         _iarSettings,
         _efAll,
@@ -3319,6 +3375,8 @@ void main() {
           without: {'localization'},
         ))
           app: ['SubscriptionSetting', 'RestorePurchasesSetting'],
+        _adAll: ['PrivacySetting', 'LanguageSetting'],
+        _adSettings: ['PrivacySetting'],
         _iarAll: ['ReviewSetting', 'LanguageSetting'],
         _iarSettings: ['ReviewSetting'],
         _efAll: ['FeedbackSetting', 'LanguageSetting'],
@@ -3331,6 +3389,7 @@ void main() {
             'LanguageSetting',
             'NotificationsSetting',
             'RestorePurchasesSetting',
+            'PrivacySetting',
             'ReviewSetting',
             'FeedbackSetting',
           ],
@@ -3903,6 +3962,8 @@ void main() {
         _rcSettingsL10n,
         _rcSettings,
         ..._paywallWith({'settings_screen'}),
+        _adAll,
+        _adSettings,
         _iarAll,
         _iarSettings,
         _efAll,
@@ -3933,6 +3994,7 @@ void main() {
         _rcAuthSettings,
         _rcSettings,
         ..._paywallWith({'settings_screen'}, without: {'localization'}),
+        _adSettings,
         _iarSettings,
         _efSettings,
       ],
@@ -3993,6 +4055,7 @@ void main() {
           _rcAll,
           _rcSettingsL10n,
           ..._paywallWith({'localization', 'settings_screen'}),
+          _adAll,
           _iarAll,
           _efAll,
           ..._everyModule,
@@ -4180,6 +4243,11 @@ void main() {
           without: {'localization'},
         ))
           app: (2, 0, false),
+        // The entry "Privacy", which shows only while the consent framework
+        // of the provider of the ads requires the privacy options, and the
+        // setting of the language.
+        _adAll: (2, 1, false),
+        _adSettings: (1, 1, false),
         // The entry that opens the page of the app in its store, which shows
         // only where the app has one, and the setting of the language.
         _iarAll: (2, 1, false),
@@ -4189,9 +4257,10 @@ void main() {
         // language.
         _efAll: (2, 1, false),
         _efSettings: (1, 1, false),
-        // Eight entries, of which those of the review role and of the
-        // feedback role show only at times, on a destination of the layout.
-        for (final app in _everyModule) app: (8, 2, true),
+        // Nine entries, of which those of the ads role, of the review role
+        // and of the feedback role show only at times, on a destination of
+        // the layout.
+        for (final app in _everyModule) app: (9, 3, true),
       },
     );
     for (final app in apps.where(settings.appliesTo)) {
@@ -4751,8 +4820,9 @@ void main() {
           ..._googleSignIn,
           ..._appleSignIn,
           ..._signIn,
-          // The REST role uses the role.
+          // The REST role uses the role, and so does the push role.
           'dio with auth',
+          'firebase_messaging with auth',
         ])
           name: 'required',
         for (final name in _authModes) name: name.split('--auth-mode=').last,
@@ -5250,7 +5320,7 @@ void main() {
     // The matrix of the CLI runs it in every app with the role, which
     // local_notifications provides there: the apps of the module with the
     // settings screen, the onboarding screen and the localization, which
-    // its role uses, and without each, the app of Firebase Cloud
+    // its role uses, and without each, the apps of Firebase Cloud
     // Messaging, whose push role requires the notifications, and the apps
     // with every module.
     final registered = named('notifications_role');
@@ -5264,7 +5334,7 @@ void main() {
       ],
       [
         ..._localNotifications,
-        'firebase_messaging',
+        ..._firebaseMessaging,
         ..._everyModule,
       ],
     );
@@ -5786,8 +5856,8 @@ void main() {
     expect(test.generatedFiles, isNull);
     expect(test.mocks, isNull);
     // The matrix of the CLI runs it in every app with the role, which
-    // firebase_messaging provides there: the app of the module and the
-    // apps with every module.
+    // firebase_messaging provides there: the apps of the module, with the
+    // auth role and without it, and the apps with every module.
     final registered = named('push_role');
     expect(registered.roles, test.roles);
     expect(registered.values!(apps.first), test.values!(apps.first));
@@ -5797,7 +5867,7 @@ void main() {
         for (final app in apps)
           if (registered.appliesTo(app)) app.name,
       ],
-      ['firebase_messaging', ..._everyModule],
+      [..._firebaseMessaging, ..._everyModule],
     );
     expect(
       [
@@ -5843,6 +5913,87 @@ void main() {
           '${parameter.kind.name} ${parameter.type}',
       ],
       ['requiredPositional Future<void> Function()'],
+    );
+  });
+
+  test(
+      'the test of the address that follows the session applies to the apps '
+      'with the push role and the auth role, whichever modules provide them, '
+      'in each mode of the auth role, or to those of them that it is given, '
+      'and has neither values, files, mocks nor a probe', () async {
+    MatrixApp appWith(Set<Role> roles, {List<ModuleId>? everyModuleWith}) =>
+        MatrixApp(
+          'push',
+          const [ModuleId('push')],
+          everyModuleWith: everyModuleWith,
+          hook: RoleHookRequest(
+            data: const [],
+            presentRoles: {...roles, notificationsRole, preferencesRole},
+            context: ContractHarness.defaultContext,
+          ),
+        );
+    final test = await pushSessionAppTest();
+
+    expect(p.basename(test.directory), 'push_session');
+    expect(Directory(test.directory).existsSync(), isTrue);
+    // A test of the push role, whose template follows the session.
+    expect(test.roles, {pushRole});
+    expect(test.appliesTo(appWith({pushRole, authRole})), isTrue);
+    // Without sign-in the address belongs to the device, and without push
+    // messages there is no address.
+    expect(test.appliesTo(appWith({pushRole})), isFalse);
+    expect(test.appliesTo(appWith({authRole})), isFalse);
+    // It reads the mode from authMode of the app, so it needs no value, and
+    // it uses the helpers of the test of the push role.
+    expect(test.values, isNull);
+    expect(test.generatedFiles, isNull);
+    expect(test.mocks, isNull);
+    expect(test.startProbe, isNull);
+    // The matrix of the CLI runs it in the app of Firebase Cloud Messaging
+    // with the auth role and in the apps with every module, in each mode of
+    // the auth role, and the test of the push role, whose helpers it uses,
+    // runs in each of them.
+    final registered = named('push_session');
+    expect(registered.roles, test.roles);
+    expect(
+      [
+        for (final app in apps)
+          if (registered.appliesTo(app)) app.name,
+      ],
+      ['firebase_messaging with auth', ..._everyModule],
+    );
+    expect(
+      [
+        for (final app in apps)
+          if (registered.appliesTo(app)) app.name,
+      ],
+      [
+        for (final app in apps)
+          if (app.hook!.presentRoles.containsAll([pushRole, authRole]))
+            app.name,
+      ],
+    );
+    expect(
+      apps.where(registered.appliesTo).every(named('push_role').appliesTo),
+      isTrue,
+    );
+    // It comes right after the test of the push role among the tests of
+    // the CLI.
+    final names = [
+      for (final test in appTests.tests) p.basename(test.directory),
+    ];
+    expect(names.indexOf('push_session'), names.indexOf('push_role') + 1);
+
+    // As the fixtures take it, only in the apps with every module.
+    final everyModule = await pushSessionAppTest(
+      among: (app) => app.everyModuleWith != null,
+    );
+    expect(everyModule.appliesTo(appWith({pushRole, authRole})), isFalse);
+    expect(
+      everyModule.appliesTo(
+        appWith({pushRole, authRole}, everyModuleWith: const []),
+      ),
+      isTrue,
     );
   });
 
@@ -6647,10 +6798,11 @@ void main() {
       expect(test.startProbe, isNull);
       // The matrix of the CLI runs it in the apps whose roles and modules give
       // the role keys: those of dio, whose role gives the key of its address,
-      // of revenuecat, of the paywall, of sentry and of posthog, whose tests
-      // give the keys values in .env, those of in_app_review, whose role gives
-      // the key of the App Store ID, those of email_feedback, whose test gives
-      // the key of its address a value, and those with every module.
+      // of revenuecat, of the paywall, of admob, of sentry and of posthog,
+      // whose tests give the keys values in .env, those of in_app_review,
+      // whose role gives the key of the App Store ID, those of
+      // email_feedback, whose test gives the key of its address a value, and
+      // those with every module.
       expect(
         [
           for (final app in apps)
@@ -6668,6 +6820,7 @@ void main() {
           _rcL10n,
           _rc,
           ..._paywall,
+          ..._admob,
           ..._inAppReview,
           ..._emailFeedback,
           _urL10n,
@@ -7690,7 +7843,7 @@ void main() {
       ],
       [
         ..._localNotifications,
-        'firebase_messaging',
+        ..._firebaseMessaging,
         ..._everyModule,
       ],
     );
@@ -7903,7 +8056,7 @@ void main() {
         for (final app in apps)
           if (test.appliesTo(app)) app.name,
       ],
-      ['firebase_messaging', ..._everyModule],
+      [..._firebaseMessaging, ..._everyModule],
     );
     // It tests what only this provider of the push role does, so it names
     // no role: the test of the role checks what every provider keeps to.
@@ -8038,6 +8191,9 @@ void main() {
           if (test.appliesTo(app)) app.name,
       ],
       [
+        // The app of Firebase Cloud Messaging with the auth role, which the
+        // push role uses.
+        'firebase_messaging with auth',
         'firebase_auth with localization, router',
         'firebase_auth with localization',
         'firebase_auth with router',
@@ -8141,5 +8297,379 @@ void main() {
       },
       {true, false},
     );
+  });
+  test(
+      'the test of the ads role applies to the apps with the role, whichever '
+      'module provides it, has a probe, and gets the strip of the main '
+      'navigation of an app that starts in one', () async {
+    const home = ImportRef.app('features/home/home_screen.dart');
+    RoleData<Object> routes({required bool destination}) => routerRole
+        .data(
+          RoutesData([
+            Route(
+              '/home',
+              name: 'home',
+              screen: const ScreenRef('HomeScreen', import: home),
+              startCandidate: true,
+              destination: destination
+                  ? const Destination(
+                      label: LocalizedText('homeLabel', en: 'Home'),
+                      icon: Fragment('Icons.home'),
+                    )
+                  : null,
+            ),
+          ]),
+        )
+        .withOrigin(const ModuleOrigin(ModuleId('home')));
+    MatrixApp appWith(
+      Set<Role> roles, {
+      List<ModuleId>? everyModuleWith,
+      bool destination = true,
+      // The full path of the route, after the id of its module.
+      String? start = '/home/home',
+    }) =>
+        MatrixApp(
+          'ads',
+          const [ModuleId('ads')],
+          everyModuleWith: everyModuleWith,
+          hook: RoleHookRequest(
+            data: [routes(destination: destination)],
+            presentRoles: roles,
+            context: ContractHarness.defaultContext,
+            choices: {routerRole: RouterChoice(startPath: start)},
+          ),
+        );
+    final test = await adsRoleAppTest();
+
+    expect(p.basename(test.directory), 'ads_role');
+    expect(Directory(test.directory).existsSync(), isTrue);
+    expect(test.roles, {adsRole});
+    expect(test.appliesTo(appWith({adsRole})), isTrue);
+    expect(test.appliesTo(appWith({layoutRole, routerRole})), isFalse);
+    expect(test.envValues, isNull);
+    expect(test.values, isNull);
+    expect(test.mocks, isNull);
+    expect(test.startProbe!.path, 'integration_test/ads_role/probe.dart');
+    expect(test.startProbe!.function, 'probeAds');
+    expect(test.startProbe!.answer, isNull);
+    // Each file of the test that starts the app starts it once.
+    expect(
+      {
+        for (final file
+            in Directory(p.join(test.directory, 'test', 'ads_role')).listSync())
+          p.basename(file.path),
+      },
+      {
+        'ads_role.dart',
+        'controller_test.dart',
+        'provider_test.dart',
+        'next_start_test.dart',
+        'banner_test.dart',
+        'strip_banner_test.dart',
+        'probe_test.dart',
+      },
+    );
+
+    String fileOf(MatrixApp app) =>
+        test.generatedFiles!(app, 'my_app')[adsOfAppFile]!;
+    final inMainNavigation = fileOf(
+      appWith({adsRole, layoutRole, routerRole}),
+    );
+    expect(
+      inMainNavigation,
+      allOf(
+        contains(
+          "import 'package:my_app/core/layout/shell_strip.dart';",
+        ),
+        contains('Finder? get shellStrip => find.byType(AppShellStrip);'),
+      ),
+    );
+    expect(
+      DartFileIndexer.parse(adsOfAppFile, inMainNavigation).errors,
+      isEmpty,
+    );
+    for (final (name, app) in [
+      ('without a layout', appWith({adsRole, routerRole})),
+      (
+        'with a layout that it does not start in',
+        appWith({adsRole, layoutRole, routerRole}, destination: false),
+      ),
+      (
+        'with a layout and no start route',
+        appWith({adsRole, layoutRole, routerRole}, start: null),
+      ),
+    ]) {
+      final file = fileOf(app);
+      expect(
+        file,
+        allOf(
+          contains('Finder? get shellStrip => null;'),
+          isNot(contains('shell_strip.dart')),
+        ),
+        reason: name,
+      );
+      expect(DartFileIndexer.parse(adsOfAppFile, file).errors, isEmpty);
+    }
+
+    // As the fixtures take it, only in the apps with every module.
+    final everyModule = await adsRoleAppTest(
+      among: (app) => app.everyModuleWith != null,
+    );
+    expect(everyModule.appliesTo(appWith({adsRole})), isFalse);
+    expect(
+      everyModule.appliesTo(appWith({adsRole}, everyModuleWith: const [])),
+      isTrue,
+    );
+
+    // The matrix of the CLI runs it in every app with the role: those of
+    // admob, which provides it there, none of which starts in a main
+    // navigation, and those with every module, which start in theirs.
+    final registered = named('ads_role');
+    expect(registered.roles, test.roles);
+    expect(registered.startProbe!.function, test.startProbe!.function);
+    expect(
+      [
+        for (final app in apps)
+          if (registered.appliesTo(app)) app.name,
+      ],
+      [..._admob, ..._everyModule],
+    );
+    for (final app in apps.where(registered.appliesTo)) {
+      expect(
+        fileOf(app).contains('find.byType(AppShellStrip)'),
+        _everyModule.contains(app.name),
+        reason: app.name,
+      );
+    }
+  });
+
+  test(
+      'the test of the premium access of the ads applies to the apps with the '
+      'ads role and the purchases role, whichever modules provide them',
+      () async {
+    MatrixApp appWith(Set<Role> roles, {List<ModuleId>? everyModuleWith}) =>
+        MatrixApp(
+          'ads',
+          const [ModuleId('ads')],
+          everyModuleWith: everyModuleWith,
+          hook: RoleHookRequest(
+            data: const [],
+            presentRoles: roles,
+            context: ContractHarness.defaultContext,
+          ),
+        );
+    final test = await adsPremiumAppTest();
+
+    expect(p.basename(test.directory), 'ads_premium');
+    expect(Directory(test.directory).existsSync(), isTrue);
+    expect(test.roles, {adsRole, purchasesRole});
+    expect(test.appliesTo(appWith({adsRole, purchasesRole})), isTrue);
+    expect(test.appliesTo(appWith({adsRole})), isFalse);
+    expect(test.appliesTo(appWith({purchasesRole})), isFalse);
+    expect(test.generatedFiles, isNull);
+    expect(test.startProbe, isNull);
+    // It takes its helpers from the test of the ads role, so it applies only
+    // where that test does.
+    final everyModule = await adsPremiumAppTest(
+      among: (app) => app.everyModuleWith != null,
+    );
+    expect(
+      everyModule.appliesTo(appWith({adsRole, purchasesRole})),
+      isFalse,
+    );
+    expect(
+      everyModule.appliesTo(
+        appWith({adsRole, purchasesRole}, everyModuleWith: const []),
+      ),
+      isTrue,
+    );
+    // The matrix of the CLI runs it in the apps with every module, the only
+    // ones with both roles, where the paywall module sells premium access.
+    expect(
+      [
+        for (final app in apps)
+          if (named('ads_premium').appliesTo(app)) app.name,
+      ],
+      _everyModule,
+    );
+  });
+
+  test(
+      'the test of the entry "Privacy" applies to the apps with the ads role '
+      'and the settings screen role, whichever modules provide them, and '
+      'gets the widget of the entry and its texts in each language of the '
+      'app', () async {
+    final test = await adsSettingAppTest();
+
+    expect(p.basename(test.directory), 'ads_setting');
+    expect(Directory(test.directory).existsSync(), isTrue);
+    expect(test.roles, {adsRole});
+    expect(test.mocks, isNull);
+    expect(test.startProbe, isNull);
+    expect(test.envValues, isNull);
+    expect(
+      {
+        for (final file in Directory(
+          p.join(test.directory, 'test', 'ads_setting'),
+        ).listSync())
+          p.basename(file.path),
+      },
+      {'ads_setting_test.dart'},
+    );
+    final registered = named('ads_setting');
+    expect(registered.roles, test.roles);
+    expect(
+      [
+        for (final app in apps)
+          if (registered.appliesTo(app)) app.name,
+      ],
+      [_adAll, _adSettings, ..._everyModule],
+    );
+    for (final (name, languages) in [
+      (_adAll, ['en', 'uk']),
+      (_adSettings, ['en']),
+      ('every module (bloc)', ['en', 'uk']),
+    ]) {
+      final app = apps.singleWhere((app) => app.name == name);
+      final text = test.generatedFiles!(app, 'my_app')[adsSettingFile]!;
+      final (:index, :errors) = DartFileIndexer.parse(adsSettingFile, text);
+      expect(errors, isEmpty, reason: name);
+      expect(
+        [for (final import in index.imports) '${import.prefix} ${import.uri}'],
+        ['entry package:my_app/core/ads/privacy_setting.dart'],
+        reason: name,
+      );
+      // A text in [language], or in English without a translation.
+      String shown(LocalizedText text, String language) =>
+          SmfNames.dartString(text.textIn(language) ?? text.en);
+      expect(
+        text,
+        allOf([
+          contains('const Type adsPrivacySetting = entry.PrivacySetting;'),
+          for (final language in languages)
+            contains(
+              "  '$language': (\n"
+              '    title: ${shown(AdsRole.privacySettingTitle, language)},\n'
+              '    failed: ${shown(AdsRole.privacySettingFailed, language)},\n'
+              '  ),',
+            ),
+        ]),
+        reason: name,
+      );
+      expect(
+        RegExp(r"^  '[a-z]+': \($", multiLine: true).allMatches(text),
+        hasLength(languages.length),
+        reason: name,
+      );
+    }
+    // The test taps one entry: an app in which the template of the role
+    // gives the settings screen none is no app of the test.
+    expect(
+      () => test.generatedFiles!(
+        apps.singleWhere((app) => app.name == 'settings'),
+        'my_app',
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'The template of the $adsRole gives the settings screen of settings '
+              '0 entries, rather than the entry that opens the privacy '
+              'options alone.',
+        ),
+      ),
+    );
+  });
+
+  test(
+      'the test of the admob module applies to the apps with the module, has '
+      'its mocks, values of its keys and a probe, and gets the native files '
+      'of the module and the purpose of App Tracking Transparency in each '
+      'language of the app', () async {
+    final test = named('admob');
+
+    expect(test.roles, isEmpty);
+    expect(test.devDependencies, ['xml']);
+    expect(
+      (test.mocks!.path, test.mocks!.function),
+      ('test/admob_mocks.dart', 'mockAdMob'),
+    );
+    expect(
+      (
+        test.startProbe!.path,
+        test.startProbe!.function,
+        test.startProbe!.answer
+      ),
+      ('integration_test/admob/probe.dart', 'probeAdMob', null),
+    );
+    expect(
+      [
+        for (final app in apps)
+          if (test.appliesTo(app)) app.name,
+      ],
+      [..._admob, ..._everyModule],
+    );
+    final app = apps.singleWhere((app) => app.name == _adL10n);
+    expect(test.envValues!(app), {
+      for (final key in AdMobModule.keys)
+        key.name: key == AdMobModule.iosInterstitialKey
+            ? ''
+            : isNot(anyOf(isNull, isEmpty)),
+    });
+    // The line of the purpose in a language, or null without a translation.
+    String purposeLine(MapEntry<String, String?> entry) {
+      final value = entry.value;
+      return "  '${entry.key}': "
+          "${value == null ? 'null' : SmfNames.dartString(value)},\n";
+    }
+
+    for (final (name, purposes) in [
+      (
+        _adL10n,
+        {
+          'en': AdMobModule.trackingPurpose.en,
+          'uk': AdMobModule.trackingPurpose.translations['uk'],
+        },
+      ),
+      (_ad, {'en': AdMobModule.trackingPurpose.en}),
+      // A language that the purpose has no translation into, which iOS
+      // shows in English.
+      ('with German', {'en': AdMobModule.trackingPurpose.en, 'de': null}),
+    ]) {
+      final app = name == 'with German'
+          ? const MatrixApp(
+              'with German',
+              [AdMobModule.id],
+              hook: RoleHookRequest(
+                data: [],
+                presentRoles: {adsRole, localizationRole},
+                context: ContractHarness.defaultContext,
+                choices: {
+                  localizationRole: LocalizationChoice(['en', 'de']),
+                },
+              ),
+            )
+          : apps.singleWhere((app) => app.name == name);
+      final text = test.generatedFiles!(app, 'my_app')[admobOfAppFile]!;
+      final (:index, :errors) = DartFileIndexer.parse(admobOfAppFile, text);
+      expect(errors, isEmpty, reason: name);
+      expect(index.imports, isEmpty, reason: name);
+      expect(
+        text,
+        allOf(
+          contains(
+            'const String androidManifestFile = '
+            "'${AppEntryRole.androidManifestFile}';",
+          ),
+          contains("const String keepRule = '${AdMobModule.keepRule.rule}';"),
+          contains("  '${AdMobModule.skAdNetworkIdentifiers.first}',\n"),
+          contains(
+            'const Map<String, String?> trackingPurposes = {\n'
+            '${purposes.entries.map(purposeLine).join()}};',
+          ),
+        ),
+        reason: name,
+      );
+    }
   });
 }
