@@ -105,7 +105,7 @@ void main() {
       'dart run tool',
       'dart fix --apply',
       'dart fix --apply --code=${importCleanupCodes.join(',')}',
-      'dart format .',
+      'dart format android ios lib test',
       'flutter pub get',
     ]);
     final temporary = runner.calls.first.workingDirectory!;
@@ -196,7 +196,7 @@ void main() {
     expect(runner.lines, [
       'flutter pub get',
       'dart fix --apply --code=${importCleanupCodes.join(',')}',
-      'dart format .',
+      'dart format android ios lib test',
       'flutter pub get',
     ]);
   });

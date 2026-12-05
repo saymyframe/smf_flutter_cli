@@ -2399,7 +2399,8 @@ on request staging
         'dart run build_runner build --force-jit',
         'dart fix --apply',
         'dart fix --apply --code=$_importCodes',
-        'dart format .',
+        // Not `.`: what the Flutter tools write is left out.
+        'dart format android assets ci fixture fonts ios lib test tool',
         'flutter pub get',
       ]);
       final files = host.fileSystem;
