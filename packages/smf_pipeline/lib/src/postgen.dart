@@ -4,6 +4,7 @@ import 'package:smf_pipeline/src/collector.dart';
 import 'package:smf_pipeline/src/environment.dart';
 import 'package:smf_pipeline/src/errors.dart';
 import 'package:smf_pipeline/src/identity.dart';
+import 'package:smf_pipeline/src/move.dart';
 import 'package:smf_pipeline/src/order.dart';
 import 'package:smf_pipeline/src/preflight.dart';
 import 'package:smf_pipeline/src/shell.dart';
@@ -99,7 +100,7 @@ const importCleanupCodes = [
 /// 4. `dart fix --apply` for everything, unless [fullDartFix] is `false`,
 ///    and `flutter pub get` again when that changed the pubspec;
 /// 5. `dart fix --apply` for the imports only; see [importCleanupCodes];
-/// 6. `dart format .`.
+/// 6. `dart format` of the code of the app; see [formatPaths].
 ///
 /// A step that needs a terminal in a run that cannot ask the user, or
 /// external setup in a run that skips it, does not run, and neither does a
@@ -204,12 +205,39 @@ Future<List<SkippedStep>> runPostGen({
     const ToolRef('dart'),
     ['fix', '--apply', '--code=${importCleanupCodes.join(',')}'],
   );
-  await commands.tryRun(
-    'Formatting the code',
-    const ToolRef('dart'),
-    const ['format', '.'],
-  );
+  final paths = formatPaths(environment.fileSystem, directory);
+  if (paths.isNotEmpty) {
+    await commands.tryRun(
+      'Formatting the code',
+      const ToolRef('dart'),
+      ['format', ...paths],
+    );
+  }
   return moduleSteps.skipped;
+}
+
+/// What stage 9 formats in the app in [directory]: its top-level
+/// directories and Dart files, by name, but for those whose name starts
+/// with a dot, which `dart format .` leaves out too, and the files of the
+/// Flutter tools ([flutterToolFiles]).
+///
+/// Not `.`, which formats `build/` too. On macOS, `flutter pub get` copies
+/// into `build/ios/SourcePackages` the plugins whose Swift package depends
+/// on another plugin, with their examples, such as `google_mobile_ads`. The
+/// `dart format` of Flutter 3.44.0 stops at such an example, whose analysis
+/// options include a file that the copy lacks, and a later one formats the
+/// copy.
+List<String> formatPaths(FileSystem fileSystem, String directory) {
+  final root = fileSystem.directory(directory);
+  if (!root.existsSync()) return const [];
+  return [
+    for (final entity in root.listSync(followLinks: false))
+      if (fileSystem.path.basename(entity.path) case final name
+          when !name.startsWith('.') &&
+              !flutterToolFiles.contains(name) &&
+              (entity is Directory || name.endsWith('.dart')))
+        name,
+  ]..sort();
 }
 
 /// The usage error of the app in [directory], whose `pub get` failed with

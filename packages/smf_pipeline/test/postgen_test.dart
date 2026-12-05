@@ -73,7 +73,10 @@ void main() {
       );
   }
 
-  setUp(() => environment = environmentOf());
+  setUp(() {
+    environment = environmentOf();
+    host.fileSystem.file('/tmp/app/lib/main.dart').createSync(recursive: true);
+  });
 
   test('runs pub get, code generation, the steps, fixes and formatting',
       () async {
@@ -101,7 +104,7 @@ void main() {
       'dart pub global run x:x go',
       'dart fix --apply',
       cleanup,
-      'dart format .',
+      'dart format lib',
     ]);
     for (final call in runner.calls) {
       expect(call.workingDirectory, '/tmp/app');
@@ -117,6 +120,38 @@ void main() {
       host.logger.details.first,
       'Running /sdk/bin/flutter pub get in /tmp/app',
     );
+  });
+
+  test(
+      'formats the code of the app, but not what the Flutter tools wrote, '
+      'such as the copies of plugins in build/', () async {
+    final files = host.fileSystem;
+    for (final path in [
+      'test/app_test.dart',
+      'tool/update_app_icon.dart',
+      'ios/Runner/AppDelegate.swift',
+      'entry.dart',
+      'pubspec.yaml',
+      // After flutter pub get on macOS: a plugin whose Swift package depends
+      // on another plugin, with an example that the dart format of Flutter
+      // 3.44.0 cannot read, since its analysis options include a file that
+      // the copy lacks.
+      'build/ios/SourcePackages/google_mobile_ads-9.2.0/example/lib/main.dart',
+      '.dart_tool/package_config.json',
+      '.github/workflows/ci.yml',
+    ]) {
+      files.file('/tmp/app/$path').createSync(recursive: true);
+    }
+    files.link('/tmp/app/linked').createSync('/tmp/app/lib');
+
+    await runPostGen(
+      directory: '/tmp/app',
+      environment: environment,
+      steps: const [],
+      fullDartFix: false,
+    );
+
+    expect(runner.lines.last, 'dart format entry.dart ios lib test tool');
   });
 
   test('code generation must generate the outputs it names', () async {
@@ -182,7 +217,7 @@ void main() {
       'dart fix --apply',
       'flutter pub get',
       cleanup,
-      'dart format .',
+      'dart format lib',
     ]);
   });
 
@@ -197,7 +232,7 @@ void main() {
     expect(runner.lines, [
       'flutter pub get',
       cleanup,
-      'dart format .',
+      'dart format lib',
     ]);
   });
 
@@ -307,7 +342,7 @@ void main() {
         '$cleanup failed, so run it in the app yourself: it exited with code '
         '1',
       ),
-      startsWith('dart format . failed, so run it in the app yourself'),
+      startsWith('dart format lib failed, so run it in the app yourself'),
     ]);
   });
 
