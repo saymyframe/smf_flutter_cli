@@ -10,7 +10,9 @@
 // as on a device of CI whose network is not up yet: the probe fetches again
 // after a fetch that Firebase fails for the network, and finds nothing when
 // no fetch reached the backend in its time, failed for the network or
-// unanswered. The test asks problemsOfFetch, whose problems the probe
+// unanswered. Nor does a fetch that Firebase throttles, as for a while
+// after the backend failed a fetch as unavailable, which it does now and
+// then. The test asks problemsOfFetch, whose problems the probe
 // returns, since the probe also starts the check of a value of remote config
 // once in a run of the app, which delivery_test.dart checks.
 //
@@ -213,6 +215,57 @@ void main() {
         reason: 'The probes of the start check share a minute, so the probe '
             'waits for a fetch only as long as it says.',
       );
+    },
+    timeout: timeout,
+  );
+
+  testWidgets(
+    'the probe finds nothing when Firebase throttles the fetch, as for a '
+    'while after the backend failed a fetch as unavailable',
+    (tester) async {
+      await startUp(tester);
+      late List<String> throttled;
+      late List<String> methods;
+
+      final printed = await probing(tester, () async {
+        device.calls.clear();
+        // What the plugin on Android sends for a fetch that the SDK keeps
+        // from the backend for a minute or more after the backend answered
+        // a fetch with 503, and for a fetch that the backend answered with
+        // 429.
+        device.failNext(
+          'fetch',
+          code: 'throttled',
+          message: 'frequency of requests exceeds throttled limits',
+        );
+        throttled = await problemsOfFetch(
+          interval: const Duration(milliseconds: 50),
+        );
+        methods = device.methods;
+      });
+
+      expect(
+        throttled,
+        isEmpty,
+        reason: 'A fetch that Firebase throttles tells nothing of the '
+            'project: the backend failed or refused a fetch for a while.',
+      );
+      expect(
+        [
+          for (final method in methods)
+            if (method == 'fetch') method,
+        ],
+        ['fetch'],
+        reason: 'Firebase throttles longer than the probes of the start '
+            'check have, so the probe does not fetch again.',
+      );
+      expect(printed, [
+        'The probe of firebase_remote_config finds nothing of the Firebase '
+            'project: Firebase has the app wait before it fetches again, as '
+            'after a fetch that the backend refused for too many requests or '
+            'failed as unavailable, with [firebase_remote_config/throttled] '
+            'frequency of requests exceeds throttled limits',
+      ]);
     },
     timeout: timeout,
   );
