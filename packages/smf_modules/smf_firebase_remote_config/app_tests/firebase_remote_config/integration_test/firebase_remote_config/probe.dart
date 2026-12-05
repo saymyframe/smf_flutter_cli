@@ -11,8 +11,13 @@
 // an Android emulator resolves no host. So the probe fetches again after a
 // fetch that Firebase fails for the network (`network-error`), for at most
 // 30 seconds of the minute that the probes share, and finds no problem when
-// no fetch reached the backend in that time. The probe makes a fetch of its
-// own and awaits it: Firebase tells of a fetch that failed in
+// no fetch reached the backend in that time. A fetch that Firebase throttles
+// (`throttled`) tells nothing of the project either: the SDK has the app
+// wait a minute or more once the backend refused a fetch for too many
+// requests (429), or failed one as unavailable (503), as it does now and
+// then, which a fetch of the app at its start may have met before the
+// probe. So the probe finds no problem then, and prints why. It makes a
+// fetch of its own and awaits it: Firebase tells of a fetch that failed in
 // lastFetchStatus on Android, but not on iOS, where it stays noFetchYet. It
 // activates nothing, so the values of the app stay as they are. It uses no
 // test framework. The tests of the module run it too (probe_test.dart and
@@ -101,7 +106,8 @@ Future<List<String>> probeFirebaseRemoteConfig(
 /// nothing when it ends. After a fetch that Firebase fails for the network,
 /// the probe fetches again every [interval], for at most [timeout] in all,
 /// and when no fetch reached the backend in that time, failed for the
-/// network or unanswered, it finds nothing either and prints why.
+/// network or unanswered, it finds nothing either and prints why. Nor does
+/// it find anything when Firebase throttles the fetch, which it prints too.
 Future<List<String>> problemsOfFetch({
   Duration timeout = fetchTimeout,
   Duration interval = fetchRetryInterval,
@@ -125,6 +131,13 @@ Future<List<String>> problemsOfFetch({
       why = 'Firebase left its last fetch unanswered.';
       break;
     } on FirebaseException catch (error) {
+      if (error.code == 'throttled') {
+        debugPrint('The probe of firebase_remote_config finds nothing of the '
+            'Firebase project: Firebase has the app wait before it fetches '
+            'again, as after a fetch that the backend refused for too many '
+            'requests or failed as unavailable, with ${_firstLineOf(error)}');
+        return const [];
+      }
       if (error.code != 'network-error') return failed(error);
       why = 'Firebase failed its last fetch for the network with '
           '${_firstLineOf(error)}';
