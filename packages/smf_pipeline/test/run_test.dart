@@ -522,6 +522,84 @@ void main() {
     expect(runner.calls, isEmpty);
   });
 
+  test(
+      'on macOS, stops the fetch of Swift packages that flutter pub get left '
+      'writing into build/ of the temporary app, before it moves the app',
+      () async {
+    host = FakeHost(
+      processRunner: runner,
+      operatingSystem: HostOperatingSystem.macos,
+      environment: {'PATH': '/sdk/bin:/bin'},
+    );
+    for (final tool in ['ps', 'kill']) {
+      host.fileSystem.file('/bin/$tool').createSync(recursive: true);
+    }
+    // The temporary app whose build/ the fetch writes to, until it stops.
+    String? fetching;
+    runner.onRun = (call) {
+      final line = call.arguments.join(' ');
+      final directory = call.workingDirectory;
+      // As Flutter 3.44.0 does: the fetch goes on after `flutter pub get`.
+      if (line == 'pub get' && directory != '/work/my_app') {
+        host.fileSystem
+            .directory('$directory/build/ios/SourcePackages/checkouts')
+            .createSync(recursive: true);
+        fetching = directory;
+      }
+      if (call.executable == '/bin/kill' && line == '-TERM 500') {
+        fetching = null;
+      }
+      if (call.executable != '/bin/ps') {
+        return const SmfProcessResult(exitCode: 0);
+      }
+      const developer = '/Applications/Xcode.app/Contents/Developer';
+      String fetchOf(int pid, String app) =>
+          '  $pid     1 $developer/usr/bin/xcodebuild '
+          '-clonedSourcePackagesDirPath $app/build/ios/SourcePackages '
+          '-resolvePackageDependencies';
+      return SmfProcessResult(
+        exitCode: 0,
+        stdout: [
+          '    1     0 /sbin/launchd',
+          if (fetching case final app?) ...[
+            fetchOf(500, app),
+            '  501   500 /usr/bin/git fetch origin',
+          ],
+          // The fetch of another app, which goes on.
+          fetchOf(600, '/work/other_app'),
+          '',
+        ].join('\n'),
+      );
+    };
+    // A directory that gets new files while it is deleted cannot be
+    // deleted ("Directory not empty").
+    host.hostFileSystem = FaultyFileSystem(
+      host.fileSystem,
+      noDelete: (path) => fetching != null && path == '$fetching/build',
+    );
+
+    final app = await pipeline(modulesWith()).run(request());
+
+    expect(app!.path, '/work/my_app');
+    expect(
+      host.fileSystem.directory('/work/my_app/build').existsSync(),
+      isFalse,
+    );
+    final stops = [
+      for (final line in runner.lines)
+        if (line.startsWith('ps ') || line.startsWith('kill ')) line,
+    ];
+    expect(stops, [
+      'ps -A -ww -o pid= -o ppid= -o command=',
+      'kill -TERM 500',
+      'ps -A -ww -o pid= -o ppid= -o command=',
+    ]);
+    expect(
+      runner.lines.indexOf('kill -TERM 500'),
+      lessThan(runner.lines.lastIndexOf('flutter pub get')),
+    );
+  });
+
   test('a temporary directory that cannot be deleted after the move warns',
       () async {
     host.hostFileSystem = FaultyFileSystem(

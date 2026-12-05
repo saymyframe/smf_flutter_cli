@@ -18,6 +18,7 @@ import 'package:smf_pipeline/src/render.dart';
 import 'package:smf_pipeline/src/request.dart';
 import 'package:smf_pipeline/src/resolver.dart';
 import 'package:smf_pipeline/src/selection.dart';
+import 'package:smf_pipeline/src/swift_package_fetch.dart';
 import 'package:smf_pipeline/src/validation.dart';
 
 /// A module that lenient mode left out, and why.
@@ -178,7 +179,8 @@ final class CreatePipeline {
   ///    `dart format`.
   /// 10. Moving: the app goes to its directory, without the files Flutter
   ///    writes with the temporary path, and `flutter pub get` writes them
-  ///    again there.
+  ///    again there. A fetch of Swift packages that Flutter left running in
+  ///    the temporary directory stops first; see [stopSwiftPackageFetches].
   ///
   /// If a stage after rendering fails, the app stays in the temporary
   /// directory, which the error names. If the user cancels the run before
@@ -277,6 +279,7 @@ final class CreatePipeline {
     }
     // Its errors say where the app stays.
     final target = plan.selection.target;
+    await stopSwiftPackageFetches(environment, directory.path);
     await moveApp(
       fileSystem,
       source: directory.path,
