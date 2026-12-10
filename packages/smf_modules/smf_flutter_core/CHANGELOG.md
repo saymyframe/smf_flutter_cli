@@ -1,3 +1,12 @@
+## 0.9.0
+
+> Note: This release has breaking changes.
+
+ - **FIX**(flutter_core): exclude the native projects from the analysis, as Flutter 3.50 does, so that a new app has no change in git after its first analysis ([#391](https://github.com/saymyframe/smf_flutter_cli/issues/391)). ([7c9e34bd](https://github.com/saymyframe/smf_flutter_cli/commit/7c9e34bdb242c8bac512c0bf4659759c655cd457))
+ - **FIX**(flutter_core,contracts,firebase_core,github_actions,email_feedback): name every place of a flavor in the README and the guide of an app, each module its own files ([#378](https://github.com/saymyframe/smf_flutter_cli/issues/378)). ([302d0f75](https://github.com/saymyframe/smf_flutter_cli/commit/302d0f75671c9f7aa391593d6039b2079a98fec9))
+ - **BREAKING** **FEAT**(contracts): translate texts of Info.plist into each language of the app ([#409](https://github.com/saymyframe/smf_flutter_cli/issues/409)). ([0151b13e](https://github.com/saymyframe/smf_flutter_cli/commit/0151b13e2531d06ef9fd93b1377dfb4caa293e81))
+ - **BREAKING** **FEAT**(contracts): let modules stop a store build of the app while it is not ready to ship ([#408](https://github.com/saymyframe/smf_flutter_cli/issues/408)). ([3490b7be](https://github.com/saymyframe/smf_flutter_cli/commit/3490b7be773e79db870fab3b606ce587c11eb361))
+
 ## 0.8.0
 
 > Note: This release has breaking changes.

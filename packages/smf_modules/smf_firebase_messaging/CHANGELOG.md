@@ -1,3 +1,9 @@
+## 0.8.0
+
+> Note: This release has breaking changes.
+
+ - **BREAKING** **FEAT**(contracts): give the device a new push address when the user of the session changes ([#401](https://github.com/saymyframe/smf_flutter_cli/issues/401)). ([c20167ed](https://github.com/saymyframe/smf_flutter_cli/commit/c20167ed2594c972310252c501a8fde27a89fc5e))
+
 ## 0.7.1
 
  - Update a dependency to the latest release.

@@ -1,3 +1,9 @@
+## 0.6.1
+
+ - **FIX**(firebase_core): refuse an org whose ids flutterfire would refuse, before the app is generated ([#394](https://github.com/saymyframe/smf_flutter_cli/issues/394)). ([6b597514](https://github.com/saymyframe/smf_flutter_cli/commit/6b59751404ae06a99c3a86ce30017f5965a2153a))
+ - **FIX**(flutter_core,contracts,firebase_core,github_actions,email_feedback): name every place of a flavor in the README and the guide of an app, each module its own files ([#378](https://github.com/saymyframe/smf_flutter_cli/issues/378)). ([302d0f75](https://github.com/saymyframe/smf_flutter_cli/commit/302d0f75671c9f7aa391593d6039b2079a98fec9))
+ - **FIX**(firebase_core): check for the gem xcodeproj on macOS before the configure script runs flutterfire, and name it in the README ([#377](https://github.com/saymyframe/smf_flutter_cli/issues/377)). ([a20a6c59](https://github.com/saymyframe/smf_flutter_cli/commit/a20a6c59efde80adbab37dd71be6c6518c0693b0))
+
 ## 0.6.0
 
 > Note: This release has breaking changes.

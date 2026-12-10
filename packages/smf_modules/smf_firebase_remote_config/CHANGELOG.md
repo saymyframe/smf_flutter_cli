@@ -1,3 +1,7 @@
+## 0.9.1
+
+ - Update a dependency to the latest release.
+
 ## 0.9.0
 
  - **FEAT**(firebase_remote_config): add the provider of the remote config role on firebase_remote_config ([#340](https://github.com/saymyframe/smf_flutter_cli/issues/340)). ([1a4160fd](https://github.com/saymyframe/smf_flutter_cli/commit/1a4160fdb651d086259340d16e580d7dc7ec1ed2))

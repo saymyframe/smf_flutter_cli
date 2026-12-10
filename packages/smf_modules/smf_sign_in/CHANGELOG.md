@@ -1,3 +1,7 @@
+## 0.8.1
+
+ - **FIX**(sign_in): lead "I already have an account" and "Back to sign in" to the sign-in whatever page is below ([#379](https://github.com/saymyframe/smf_flutter_cli/issues/379)). ([fe9dc8b3](https://github.com/saymyframe/smf_flutter_cli/commit/fe9dc8b3e2cb603d86b69159078bcd77f82508c0))
+
 ## 0.8.0
 
 > Note: This release has breaking changes.
