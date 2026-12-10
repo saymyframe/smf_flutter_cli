@@ -1,3 +1,7 @@
+## 0.3.1
+
+ - **FIX**(contribution_engine): keep the comment of the kept argument when ModifyWidgetArguments removes the last argument ([#382](https://github.com/saymyframe/smf_flutter_cli/issues/382)). ([cc399d24](https://github.com/saymyframe/smf_flutter_cli/commit/cc399d24d673d703cc14e0b9d3670397807947b5))
+
 ## 0.3.0
 
 > Note: This release has breaking changes.

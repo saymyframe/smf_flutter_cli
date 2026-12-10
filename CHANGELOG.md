@@ -3,6 +3,221 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-10
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - [`smf_bottom_tabs` - `v0.6.0`](#smf_bottom_tabs---v060)
+ - [`smf_contracts` - `v0.10.0`](#smf_contracts---v0100)
+ - [`smf_firebase_analytics` - `v0.7.0`](#smf_firebase_analytics---v070)
+ - [`smf_firebase_messaging` - `v0.8.0`](#smf_firebase_messaging---v080)
+ - [`smf_flutter_cli` - `v0.10.0`](#smf_flutter_cli---v0100)
+ - [`smf_flutter_core` - `v0.9.0`](#smf_flutter_core---v090)
+ - [`smf_go_router` - `v0.8.0`](#smf_go_router---v080)
+ - [`smf_pipeline` - `v0.10.0`](#smf_pipeline---v0100)
+
+Packages with other changes:
+
+ - [`smf_admob` - `v0.10.0`](#smf_admob---v0100)
+ - [`smf_contribution_engine` - `v0.3.1`](#smf_contribution_engine---v031)
+ - [`smf_email_feedback` - `v0.9.1`](#smf_email_feedback---v091)
+ - [`smf_firebase_core` - `v0.6.1`](#smf_firebase_core---v061)
+ - [`smf_firebase_crashlytics` - `v0.5.2`](#smf_firebase_crashlytics---v052)
+ - [`smf_github_actions` - `v0.8.2`](#smf_github_actions---v082)
+ - [`smf_paywall` - `v0.8.1`](#smf_paywall---v081)
+ - [`smf_posthog` - `v0.9.1`](#smf_posthog---v091)
+ - [`smf_revenuecat` - `v0.7.3`](#smf_revenuecat---v073)
+ - [`smf_sign_in` - `v0.8.1`](#smf_sign_in---v081)
+ - [`smf_apple_sign_in` - `v0.7.2`](#smf_apple_sign_in---v072)
+ - [`smf_bloc` - `v0.4.1`](#smf_bloc---v041)
+ - [`smf_dart_define` - `v0.8.1`](#smf_dart_define---v081)
+ - [`smf_dio` - `v0.8.2`](#smf_dio---v082)
+ - [`smf_event_bus` - `v0.3.7`](#smf_event_bus---v037)
+ - [`smf_firebase_auth` - `v0.7.2`](#smf_firebase_auth---v072)
+ - [`smf_firebase_remote_config` - `v0.9.1`](#smf_firebase_remote_config---v091)
+ - [`smf_gen_l10n` - `v0.7.1`](#smf_gen_l10n---v071)
+ - [`smf_get_it` - `v0.4.6`](#smf_get_it---v046)
+ - [`smf_google_sign_in` - `v0.8.1`](#smf_google_sign_in---v081)
+ - [`smf_home_flutter` - `v0.6.1`](#smf_home_flutter---v061)
+ - [`smf_in_app_review` - `v0.9.1`](#smf_in_app_review---v091)
+ - [`smf_launcher_icons` - `v0.8.2`](#smf_launcher_icons---v082)
+ - [`smf_local_notifications` - `v0.6.4`](#smf_local_notifications---v064)
+ - [`smf_material_theme` - `v0.4.6`](#smf_material_theme---v046)
+ - [`smf_native_splash` - `v0.8.2`](#smf_native_splash---v082)
+ - [`smf_onboarding` - `v0.7.1`](#smf_onboarding---v071)
+ - [`smf_riverpod` - `v0.4.1`](#smf_riverpod---v041)
+ - [`smf_sentry` - `v0.9.1`](#smf_sentry---v091)
+ - [`smf_settings` - `v0.5.1`](#smf_settings---v051)
+ - [`smf_shared_preferences` - `v0.4.7`](#smf_shared_preferences---v047)
+ - [`smf_update_required` - `v0.9.1`](#smf_update_required---v091)
+
+Packages with dependency updates only:
+
+> Packages listed below depend on other packages in this workspace that have had changes. Their versions have been incremented to bump the minimum dependency versions of the packages they depend upon in this project.
+
+ - `smf_apple_sign_in` - `v0.7.2`
+ - `smf_bloc` - `v0.4.1`
+ - `smf_dart_define` - `v0.8.1`
+ - `smf_dio` - `v0.8.2`
+ - `smf_event_bus` - `v0.3.7`
+ - `smf_firebase_auth` - `v0.7.2`
+ - `smf_firebase_remote_config` - `v0.9.1`
+ - `smf_gen_l10n` - `v0.7.1`
+ - `smf_get_it` - `v0.4.6`
+ - `smf_google_sign_in` - `v0.8.1`
+ - `smf_home_flutter` - `v0.6.1`
+ - `smf_in_app_review` - `v0.9.1`
+ - `smf_launcher_icons` - `v0.8.2`
+ - `smf_local_notifications` - `v0.6.4`
+ - `smf_material_theme` - `v0.4.6`
+ - `smf_native_splash` - `v0.8.2`
+ - `smf_onboarding` - `v0.7.1`
+ - `smf_riverpod` - `v0.4.1`
+ - `smf_sentry` - `v0.9.1`
+ - `smf_settings` - `v0.5.1`
+ - `smf_shared_preferences` - `v0.4.7`
+ - `smf_update_required` - `v0.9.1`
+
+---
+
+#### `smf_bottom_tabs` - `v0.6.0`
+
+ - **BREAKING** **FEAT**(contracts): let the main navigation show a strip that other roles fill, on every destination ([#407](https://github.com/saymyframe/smf_flutter_cli/issues/407)). ([4c2f12b1](https://github.com/saymyframe/smf_flutter_cli/commit/4c2f12b10495ce4c430de8c203ca5b7f8b46059b))
+
+#### `smf_contracts` - `v0.10.0`
+
+ - **REFACTOR**(contracts): name the import of appPurchases once and give the translations of a text of Info.plist a function of their own, which SonarCloud reports. ([cce5dabc](https://github.com/saymyframe/smf_flutter_cli/commit/cce5dabca2d1234a4726264cae55e3e50ef32b7f))
+ - **REFACTOR**(contracts,pipeline,cli): split five functions and two parameter lists, and name a repeated option, which SonarCloud reports. ([14136e97](https://github.com/saymyframe/smf_flutter_cli/commit/14136e97131b6d5ae4bd384048247daf312633b1))
+ - **FIX**(contracts,cli): leave nothing of the app behind when a second Ctrl-C quits at once, and stop a login or flutterfire on SIGTERM ([#399](https://github.com/saymyframe/smf_flutter_cli/issues/399)). ([b08a3a93](https://github.com/saymyframe/smf_flutter_cli/commit/b08a3a93e6a6e0e87daf6ed9d954fca1448e6128))
+ - **FIX**(contracts): mark the name of each language in the setting of the language with that language, so that a screen reader reads it in that language ([#388](https://github.com/saymyframe/smf_flutter_cli/issues/388)). ([434a4336](https://github.com/saymyframe/smf_flutter_cli/commit/434a43367277c80fa9bc89e3d696100c370b5fce))
+ - **FIX**(contracts,go_router,paywall): let the screen listeners of the router hear of a named route that code shows on the root navigator, and name the route of the onboarding's paywall ([#386](https://github.com/saymyframe/smf_flutter_cli/issues/386)). ([6a71a280](https://github.com/saymyframe/smf_flutter_cli/commit/6a71a280422a6d1e7febf5564ffb245ef7c6e6fa))
+ - **FIX**(contracts,pipeline): index the URI of each configuration of a conditional import or export, so that the checks of the harness see it ([#385](https://github.com/saymyframe/smf_flutter_cli/issues/385)). ([25737437](https://github.com/saymyframe/smf_flutter_cli/commit/25737437b26398619652cca7dcd0b0ed9ffa0b8b))
+ - **FIX**(contracts): refuse a socket family whose places end with an underscore and the name of another ([#380](https://github.com/saymyframe/smf_flutter_cli/issues/380)). ([1301952f](https://github.com/saymyframe/smf_flutter_cli/commit/1301952f87da13b5bfc28b4ec9a25b4198b795e1))
+ - **FIX**(flutter_core,contracts,firebase_core,github_actions,email_feedback): name every place of a flavor in the README and the guide of an app, each module its own files ([#378](https://github.com/saymyframe/smf_flutter_cli/issues/378)). ([302d0f75](https://github.com/saymyframe/smf_flutter_cli/commit/302d0f75671c9f7aa391593d6039b2079a98fec9))
+ - **FEAT**(contracts): add the ads role, with a banner in the strip of the main navigation, interstitials when due, consent and no ads while ad-free ([#410](https://github.com/saymyframe/smf_flutter_cli/issues/410)). ([1e346c0f](https://github.com/saymyframe/smf_flutter_cli/commit/1e346c0f7ce26b8fbd0038fc73e82fcc7ebd9096))
+ - **FEAT**(contracts): let a module refuse the app of its context before the app is generated ([#393](https://github.com/saymyframe/smf_flutter_cli/issues/393)). ([acdccded](https://github.com/saymyframe/smf_flutter_cli/commit/acdccdedf3c83cebbf6ced2bd6dab8ba4f4684cc))
+ - **BREAKING** **FEAT**(contracts): translate texts of Info.plist into each language of the app ([#409](https://github.com/saymyframe/smf_flutter_cli/issues/409)). ([0151b13e](https://github.com/saymyframe/smf_flutter_cli/commit/0151b13e2531d06ef9fd93b1377dfb4caa293e81))
+ - **BREAKING** **FEAT**(contracts): let modules stop a store build of the app while it is not ready to ship ([#408](https://github.com/saymyframe/smf_flutter_cli/issues/408)). ([3490b7be](https://github.com/saymyframe/smf_flutter_cli/commit/3490b7be773e79db870fab3b606ce587c11eb361))
+ - **BREAKING** **FEAT**(contracts): let the main navigation show a strip that other roles fill, on every destination ([#407](https://github.com/saymyframe/smf_flutter_cli/issues/407)). ([4c2f12b1](https://github.com/saymyframe/smf_flutter_cli/commit/4c2f12b10495ce4c430de8c203ca5b7f8b46059b))
+ - **BREAKING** **FEAT**(contracts): let modules add R8 keep rules and arrays of dictionaries to Info.plist ([#406](https://github.com/saymyframe/smf_flutter_cli/issues/406)). ([d956058a](https://github.com/saymyframe/smf_flutter_cli/commit/d956058a485b3d53548b4706152c99da9f0686eb))
+ - **BREAKING** **FEAT**(contracts): give the device a new push address when the user of the session changes ([#401](https://github.com/saymyframe/smf_flutter_cli/issues/401)). ([c20167ed](https://github.com/saymyframe/smf_flutter_cli/commit/c20167ed2594c972310252c501a8fde27a89fc5e))
+
+#### `smf_firebase_analytics` - `v0.7.0`
+
+ - **FIX**(contracts,go_router,paywall): let the screen listeners of the router hear of a named route that code shows on the root navigator, and name the route of the onboarding's paywall ([#386](https://github.com/saymyframe/smf_flutter_cli/issues/386)). ([6a71a280](https://github.com/saymyframe/smf_flutter_cli/commit/6a71a280422a6d1e7febf5564ffb245ef7c6e6fa))
+ - **BREAKING** **FEAT**(contracts): let the main navigation show a strip that other roles fill, on every destination ([#407](https://github.com/saymyframe/smf_flutter_cli/issues/407)). ([4c2f12b1](https://github.com/saymyframe/smf_flutter_cli/commit/4c2f12b10495ce4c430de8c203ca5b7f8b46059b))
+
+#### `smf_firebase_messaging` - `v0.8.0`
+
+ - **BREAKING** **FEAT**(contracts): give the device a new push address when the user of the session changes ([#401](https://github.com/saymyframe/smf_flutter_cli/issues/401)). ([c20167ed](https://github.com/saymyframe/smf_flutter_cli/commit/c20167ed2594c972310252c501a8fde27a89fc5e))
+
+#### `smf_flutter_cli` - `v0.10.0`
+
+ - **REFACTOR**(contracts,pipeline,cli): split five functions and two parameter lists, and name a repeated option, which SonarCloud reports. ([14136e97](https://github.com/saymyframe/smf_flutter_cli/commit/14136e97131b6d5ae4bd384048247daf312633b1))
+ - **FIX**(contracts,cli): leave nothing of the app behind when a second Ctrl-C quits at once, and stop a login or flutterfire on SIGTERM ([#399](https://github.com/saymyframe/smf_flutter_cli/issues/399)). ([b08a3a93](https://github.com/saymyframe/smf_flutter_cli/commit/b08a3a93e6a6e0e87daf6ed9d954fca1448e6128))
+ - **FIX**(contracts): mark the name of each language in the setting of the language with that language, so that a screen reader reads it in that language ([#388](https://github.com/saymyframe/smf_flutter_cli/issues/388)). ([434a4336](https://github.com/saymyframe/smf_flutter_cli/commit/434a43367277c80fa9bc89e3d696100c370b5fce))
+ - **FIX**(contracts,go_router,paywall): let the screen listeners of the router hear of a named route that code shows on the root navigator, and name the route of the onboarding's paywall ([#386](https://github.com/saymyframe/smf_flutter_cli/issues/386)). ([6a71a280](https://github.com/saymyframe/smf_flutter_cli/commit/6a71a280422a6d1e7febf5564ffb245ef7c6e6fa))
+ - **FIX**(contracts,pipeline): index the URI of each configuration of a conditional import or export, so that the checks of the harness see it ([#385](https://github.com/saymyframe/smf_flutter_cli/issues/385)). ([25737437](https://github.com/saymyframe/smf_flutter_cli/commit/25737437b26398619652cca7dcd0b0ed9ffa0b8b))
+ - **FIX**(cli): cancel a question that waits for a key when the run gets SIGTERM ([#384](https://github.com/saymyframe/smf_flutter_cli/issues/384)). ([86330ce7](https://github.com/saymyframe/smf_flutter_cli/commit/86330ce7766365cea478b96d3eac9b04ebed5d95))
+ - **FIX**(cli): end a run whose output reader went away with the run's own exit code, not a crash with 255 ([#383](https://github.com/saymyframe/smf_flutter_cli/issues/383)). ([e73a239b](https://github.com/saymyframe/smf_flutter_cli/commit/e73a239b5150cf516dfe7be2caf6b9315fd7c495))
+ - **FIX**(sign_in): lead "I already have an account" and "Back to sign in" to the sign-in whatever page is below ([#379](https://github.com/saymyframe/smf_flutter_cli/issues/379)). ([fe9dc8b3](https://github.com/saymyframe/smf_flutter_cli/commit/fe9dc8b3e2cb603d86b69159078bcd77f82508c0))
+ - **FIX**(flutter_core,contracts,firebase_core,github_actions,email_feedback): name every place of a flavor in the README and the guide of an app, each module its own files ([#378](https://github.com/saymyframe/smf_flutter_cli/issues/378)). ([302d0f75](https://github.com/saymyframe/smf_flutter_cli/commit/302d0f75671c9f7aa391593d6039b2079a98fec9))
+ - **FIX**(firebase_core): check for the gem xcodeproj on macOS before the configure script runs flutterfire, and name it in the README ([#377](https://github.com/saymyframe/smf_flutter_cli/issues/377)). ([a20a6c59](https://github.com/saymyframe/smf_flutter_cli/commit/a20a6c59efde80adbab37dd71be6c6518c0693b0))
+ - **FIX**(revenuecat): tell the developer to run the prod flavor to try the sandbox of a store ([#376](https://github.com/saymyframe/smf_flutter_cli/issues/376)). ([6ea23cb7](https://github.com/saymyframe/smf_flutter_cli/commit/6ea23cb729884cfa136778cc275e9055913202d7))
+ - **FEAT**(admob): add the provider of the ads role on google_mobile_ads ([#411](https://github.com/saymyframe/smf_flutter_cli/issues/411)). ([7edf829e](https://github.com/saymyframe/smf_flutter_cli/commit/7edf829ebc41534e457175a946b23ae835e8e513))
+ - **FEAT**(contracts): add the ads role, with a banner in the strip of the main navigation, interstitials when due, consent and no ads while ad-free ([#410](https://github.com/saymyframe/smf_flutter_cli/issues/410)). ([1e346c0f](https://github.com/saymyframe/smf_flutter_cli/commit/1e346c0f7ce26b8fbd0038fc73e82fcc7ebd9096))
+ - **FEAT**(pipeline): check that a module package depends on the package of another module only when its modules depend on that module, in the fixtures too ([#396](https://github.com/saymyframe/smf_flutter_cli/issues/396)). ([7b0a43d1](https://github.com/saymyframe/smf_flutter_cli/commit/7b0a43d1f6eeb9e335748042e56ccdbe3af2e811))
+ - **DOCS**(cli): show the run of smf create of 0.10, with its question of the ads, on pub.dev and in the READMEs. ([ed8dc56b](https://github.com/saymyframe/smf_flutter_cli/commit/ed8dc56b47ef2c51f2db3735a5e0d6efc90b9a40))
+ - **BREAKING** **FEAT**(contracts): translate texts of Info.plist into each language of the app ([#409](https://github.com/saymyframe/smf_flutter_cli/issues/409)). ([0151b13e](https://github.com/saymyframe/smf_flutter_cli/commit/0151b13e2531d06ef9fd93b1377dfb4caa293e81))
+ - **BREAKING** **FEAT**(contracts): let modules stop a store build of the app while it is not ready to ship ([#408](https://github.com/saymyframe/smf_flutter_cli/issues/408)). ([3490b7be](https://github.com/saymyframe/smf_flutter_cli/commit/3490b7be773e79db870fab3b606ce587c11eb361))
+ - **BREAKING** **FEAT**(contracts): let the main navigation show a strip that other roles fill, on every destination ([#407](https://github.com/saymyframe/smf_flutter_cli/issues/407)). ([4c2f12b1](https://github.com/saymyframe/smf_flutter_cli/commit/4c2f12b10495ce4c430de8c203ca5b7f8b46059b))
+ - **BREAKING** **FEAT**(contracts): give the device a new push address when the user of the session changes ([#401](https://github.com/saymyframe/smf_flutter_cli/issues/401)). ([c20167ed](https://github.com/saymyframe/smf_flutter_cli/commit/c20167ed2594c972310252c501a8fde27a89fc5e))
+
+#### `smf_flutter_core` - `v0.9.0`
+
+ - **FIX**(flutter_core): exclude the native projects from the analysis, as Flutter 3.50 does, so that a new app has no change in git after its first analysis ([#391](https://github.com/saymyframe/smf_flutter_cli/issues/391)). ([7c9e34bd](https://github.com/saymyframe/smf_flutter_cli/commit/7c9e34bdb242c8bac512c0bf4659759c655cd457))
+ - **FIX**(flutter_core,contracts,firebase_core,github_actions,email_feedback): name every place of a flavor in the README and the guide of an app, each module its own files ([#378](https://github.com/saymyframe/smf_flutter_cli/issues/378)). ([302d0f75](https://github.com/saymyframe/smf_flutter_cli/commit/302d0f75671c9f7aa391593d6039b2079a98fec9))
+ - **BREAKING** **FEAT**(contracts): translate texts of Info.plist into each language of the app ([#409](https://github.com/saymyframe/smf_flutter_cli/issues/409)). ([0151b13e](https://github.com/saymyframe/smf_flutter_cli/commit/0151b13e2531d06ef9fd93b1377dfb4caa293e81))
+ - **BREAKING** **FEAT**(contracts): let modules stop a store build of the app while it is not ready to ship ([#408](https://github.com/saymyframe/smf_flutter_cli/issues/408)). ([3490b7be](https://github.com/saymyframe/smf_flutter_cli/commit/3490b7be773e79db870fab3b606ce587c11eb361))
+
+#### `smf_go_router` - `v0.8.0`
+
+ - **FIX**(contracts,go_router,paywall): let the screen listeners of the router hear of a named route that code shows on the root navigator, and name the route of the onboarding's paywall ([#386](https://github.com/saymyframe/smf_flutter_cli/issues/386)). ([6a71a280](https://github.com/saymyframe/smf_flutter_cli/commit/6a71a280422a6d1e7febf5564ffb245ef7c6e6fa))
+ - **BREAKING** **FEAT**(contracts): let the main navigation show a strip that other roles fill, on every destination ([#407](https://github.com/saymyframe/smf_flutter_cli/issues/407)). ([4c2f12b1](https://github.com/saymyframe/smf_flutter_cli/commit/4c2f12b10495ce4c430de8c203ca5b7f8b46059b))
+
+#### `smf_pipeline` - `v0.10.0`
+
+ - **REFACTOR**(contracts,pipeline,cli): split five functions and two parameter lists, and name a repeated option, which SonarCloud reports. ([14136e97](https://github.com/saymyframe/smf_flutter_cli/commit/14136e97131b6d5ae4bd384048247daf312633b1))
+ - **FIX**(pipeline): format the new app without build/, where flutter pub get on macOS copies plugins that the dart format of Flutter 3.44.0 stops at ([#416](https://github.com/saymyframe/smf_flutter_cli/issues/416)). ([dc14f2ac](https://github.com/saymyframe/smf_flutter_cli/commit/dc14f2ac903c9bd41d770960b09e38057e5a1efe))
+ - **FIX**(pipeline): stop the fetch of Swift packages that flutter pub get of Flutter 3.44.0 leaves writing into build/, before the app moves ([#415](https://github.com/saymyframe/smf_flutter_cli/issues/415)). ([c4a60d85](https://github.com/saymyframe/smf_flutter_cli/commit/c4a60d852ea2f4ad55a0f40ffc59c7ae8ccb2933))
+ - **FIX**(pipeline): keep the directory that --on-conflict replace replaces in its place while the app is copied there ([#398](https://github.com/saymyframe/smf_flutter_cli/issues/398)). ([2f536124](https://github.com/saymyframe/smf_flutter_cli/commit/2f53612479378824d90251bfe299ee12c417996f))
+ - **FIX**(pipeline): stop at once with a usage error that names the app's directory when it cannot be read or written ([#397](https://github.com/saymyframe/smf_flutter_cli/issues/397)). ([1ba9d936](https://github.com/saymyframe/smf_flutter_cli/commit/1ba9d936d29e2e55f3ffb82c5c9cb5c1c6fd0b31))
+ - **FIX**(pipeline): refuse an app name that the app depends on through Flutter, before anything is generated ([#390](https://github.com/saymyframe/smf_flutter_cli/issues/390)). ([622aba8a](https://github.com/saymyframe/smf_flutter_cli/commit/622aba8a09e8317b4cb894bc37ee905f50b193e4))
+ - **FIX**(contracts): mark the name of each language in the setting of the language with that language, so that a screen reader reads it in that language ([#388](https://github.com/saymyframe/smf_flutter_cli/issues/388)). ([434a4336](https://github.com/saymyframe/smf_flutter_cli/commit/434a43367277c80fa9bc89e3d696100c370b5fce))
+ - **FIX**(contracts,go_router,paywall): let the screen listeners of the router hear of a named route that code shows on the root navigator, and name the route of the onboarding's paywall ([#386](https://github.com/saymyframe/smf_flutter_cli/issues/386)). ([6a71a280](https://github.com/saymyframe/smf_flutter_cli/commit/6a71a280422a6d1e7febf5564ffb245ef7c6e6fa))
+ - **FIX**(contracts,pipeline): index the URI of each configuration of a conditional import or export, so that the checks of the harness see it ([#385](https://github.com/saymyframe/smf_flutter_cli/issues/385)). ([25737437](https://github.com/saymyframe/smf_flutter_cli/commit/25737437b26398619652cca7dcd0b0ed9ffa0b8b))
+ - **FIX**(pipeline): check a member of a socket family by its own tags, so a key that ends like a place or a wrapper is accepted ([#381](https://github.com/saymyframe/smf_flutter_cli/issues/381)). ([cf3fbc79](https://github.com/saymyframe/smf_flutter_cli/commit/cf3fbc795b3cc3e101fb33cdea25f826450fc535))
+ - **FIX**(sign_in): lead "I already have an account" and "Back to sign in" to the sign-in whatever page is below ([#379](https://github.com/saymyframe/smf_flutter_cli/issues/379)). ([fe9dc8b3](https://github.com/saymyframe/smf_flutter_cli/commit/fe9dc8b3e2cb603d86b69159078bcd77f82508c0))
+ - **FIX**(flutter_core,contracts,firebase_core,github_actions,email_feedback): name every place of a flavor in the README and the guide of an app, each module its own files ([#378](https://github.com/saymyframe/smf_flutter_cli/issues/378)). ([302d0f75](https://github.com/saymyframe/smf_flutter_cli/commit/302d0f75671c9f7aa391593d6039b2079a98fec9))
+ - **FIX**(firebase_core): check for the gem xcodeproj on macOS before the configure script runs flutterfire, and name it in the README ([#377](https://github.com/saymyframe/smf_flutter_cli/issues/377)). ([a20a6c59](https://github.com/saymyframe/smf_flutter_cli/commit/a20a6c59efde80adbab37dd71be6c6518c0693b0))
+ - **FIX**(revenuecat): tell the developer to run the prod flavor to try the sandbox of a store ([#376](https://github.com/saymyframe/smf_flutter_cli/issues/376)). ([6ea23cb7](https://github.com/saymyframe/smf_flutter_cli/commit/6ea23cb729884cfa136778cc275e9055913202d7))
+ - **FEAT**(admob): add the provider of the ads role on google_mobile_ads ([#411](https://github.com/saymyframe/smf_flutter_cli/issues/411)). ([7edf829e](https://github.com/saymyframe/smf_flutter_cli/commit/7edf829ebc41534e457175a946b23ae835e8e513))
+ - **FEAT**(contracts): add the ads role, with a banner in the strip of the main navigation, interstitials when due, consent and no ads while ad-free ([#410](https://github.com/saymyframe/smf_flutter_cli/issues/410)). ([1e346c0f](https://github.com/saymyframe/smf_flutter_cli/commit/1e346c0f7ce26b8fbd0038fc73e82fcc7ebd9096))
+ - **FEAT**(pipeline): check that a module package depends on the package of another module only when its modules depend on that module, in the fixtures too ([#396](https://github.com/saymyframe/smf_flutter_cli/issues/396)). ([7b0a43d1](https://github.com/saymyframe/smf_flutter_cli/commit/7b0a43d1f6eeb9e335748042e56ccdbe3af2e811))
+ - **FEAT**(contracts): let a module refuse the app of its context before the app is generated ([#393](https://github.com/saymyframe/smf_flutter_cli/issues/393)). ([acdccded](https://github.com/saymyframe/smf_flutter_cli/commit/acdccdedf3c83cebbf6ced2bd6dab8ba4f4684cc))
+ - **BREAKING** **FEAT**(contracts): translate texts of Info.plist into each language of the app ([#409](https://github.com/saymyframe/smf_flutter_cli/issues/409)). ([0151b13e](https://github.com/saymyframe/smf_flutter_cli/commit/0151b13e2531d06ef9fd93b1377dfb4caa293e81))
+ - **BREAKING** **FEAT**(contracts): let modules stop a store build of the app while it is not ready to ship ([#408](https://github.com/saymyframe/smf_flutter_cli/issues/408)). ([3490b7be](https://github.com/saymyframe/smf_flutter_cli/commit/3490b7be773e79db870fab3b606ce587c11eb361))
+ - **BREAKING** **FEAT**(contracts): let the main navigation show a strip that other roles fill, on every destination ([#407](https://github.com/saymyframe/smf_flutter_cli/issues/407)). ([4c2f12b1](https://github.com/saymyframe/smf_flutter_cli/commit/4c2f12b10495ce4c430de8c203ca5b7f8b46059b))
+ - **BREAKING** **FEAT**(contracts): let modules add R8 keep rules and arrays of dictionaries to Info.plist ([#406](https://github.com/saymyframe/smf_flutter_cli/issues/406)). ([d956058a](https://github.com/saymyframe/smf_flutter_cli/commit/d956058a485b3d53548b4706152c99da9f0686eb))
+ - **BREAKING** **FEAT**(contracts): give the device a new push address when the user of the session changes ([#401](https://github.com/saymyframe/smf_flutter_cli/issues/401)). ([c20167ed](https://github.com/saymyframe/smf_flutter_cli/commit/c20167ed2594c972310252c501a8fde27a89fc5e))
+
+#### `smf_admob` - `v0.10.0`
+
+ - **FEAT**(admob): add the provider of the ads role on google_mobile_ads ([#411](https://github.com/saymyframe/smf_flutter_cli/issues/411)). ([7edf829e](https://github.com/saymyframe/smf_flutter_cli/commit/7edf829ebc41534e457175a946b23ae835e8e513))
+
+#### `smf_contribution_engine` - `v0.3.1`
+
+ - **FIX**(contribution_engine): keep the comment of the kept argument when ModifyWidgetArguments removes the last argument ([#382](https://github.com/saymyframe/smf_flutter_cli/issues/382)). ([cc399d24](https://github.com/saymyframe/smf_flutter_cli/commit/cc399d24d673d703cc14e0b9d3670397807947b5))
+
+#### `smf_email_feedback` - `v0.9.1`
+
+ - **FIX**(flutter_core,contracts,firebase_core,github_actions,email_feedback): name every place of a flavor in the README and the guide of an app, each module its own files ([#378](https://github.com/saymyframe/smf_flutter_cli/issues/378)). ([302d0f75](https://github.com/saymyframe/smf_flutter_cli/commit/302d0f75671c9f7aa391593d6039b2079a98fec9))
+
+#### `smf_firebase_core` - `v0.6.1`
+
+ - **FIX**(firebase_core): refuse an org whose ids flutterfire would refuse, before the app is generated ([#394](https://github.com/saymyframe/smf_flutter_cli/issues/394)). ([6b597514](https://github.com/saymyframe/smf_flutter_cli/commit/6b59751404ae06a99c3a86ce30017f5965a2153a))
+ - **FIX**(flutter_core,contracts,firebase_core,github_actions,email_feedback): name every place of a flavor in the README and the guide of an app, each module its own files ([#378](https://github.com/saymyframe/smf_flutter_cli/issues/378)). ([302d0f75](https://github.com/saymyframe/smf_flutter_cli/commit/302d0f75671c9f7aa391593d6039b2079a98fec9))
+ - **FIX**(firebase_core): check for the gem xcodeproj on macOS before the configure script runs flutterfire, and name it in the README ([#377](https://github.com/saymyframe/smf_flutter_cli/issues/377)). ([a20a6c59](https://github.com/saymyframe/smf_flutter_cli/commit/a20a6c59efde80adbab37dd71be6c6518c0693b0))
+
+#### `smf_firebase_crashlytics` - `v0.5.2`
+
+ - **FIX**(firebase_core): check for the gem xcodeproj on macOS before the configure script runs flutterfire, and name it in the README ([#377](https://github.com/saymyframe/smf_flutter_cli/issues/377)). ([a20a6c59](https://github.com/saymyframe/smf_flutter_cli/commit/a20a6c59efde80adbab37dd71be6c6518c0693b0))
+
+#### `smf_github_actions` - `v0.8.2`
+
+ - **FIX**(flutter_core,contracts,firebase_core,github_actions,email_feedback): name every place of a flavor in the README and the guide of an app, each module its own files ([#378](https://github.com/saymyframe/smf_flutter_cli/issues/378)). ([302d0f75](https://github.com/saymyframe/smf_flutter_cli/commit/302d0f75671c9f7aa391593d6039b2079a98fec9))
+
+#### `smf_paywall` - `v0.8.1`
+
+ - **FIX**(contracts,go_router,paywall): let the screen listeners of the router hear of a named route that code shows on the root navigator, and name the route of the onboarding's paywall ([#386](https://github.com/saymyframe/smf_flutter_cli/issues/386)). ([6a71a280](https://github.com/saymyframe/smf_flutter_cli/commit/6a71a280422a6d1e7febf5564ffb245ef7c6e6fa))
+
+#### `smf_posthog` - `v0.9.1`
+
+ - **FIX**(contracts,go_router,paywall): let the screen listeners of the router hear of a named route that code shows on the root navigator, and name the route of the onboarding's paywall ([#386](https://github.com/saymyframe/smf_flutter_cli/issues/386)). ([6a71a280](https://github.com/saymyframe/smf_flutter_cli/commit/6a71a280422a6d1e7febf5564ffb245ef7c6e6fa))
+
+#### `smf_revenuecat` - `v0.7.3`
+
+ - **FIX**(revenuecat): tell the developer to run the prod flavor to try the sandbox of a store ([#376](https://github.com/saymyframe/smf_flutter_cli/issues/376)). ([6ea23cb7](https://github.com/saymyframe/smf_flutter_cli/commit/6ea23cb729884cfa136778cc275e9055913202d7))
+
+#### `smf_sign_in` - `v0.8.1`
+
+ - **FIX**(sign_in): lead "I already have an account" and "Back to sign in" to the sign-in whatever page is below ([#379](https://github.com/saymyframe/smf_flutter_cli/issues/379)). ([fe9dc8b3](https://github.com/saymyframe/smf_flutter_cli/commit/fe9dc8b3e2cb603d86b69159078bcd77f82508c0))
+
+
 ## 2026-11-29
 
 ### Changes

@@ -1,3 +1,7 @@
+## 0.5.2
+
+ - **FIX**(firebase_core): check for the gem xcodeproj on macOS before the configure script runs flutterfire, and name it in the README ([#377](https://github.com/saymyframe/smf_flutter_cli/issues/377)). ([a20a6c59](https://github.com/saymyframe/smf_flutter_cli/commit/a20a6c59efde80adbab37dd71be6c6518c0693b0))
+
 ## 0.5.1
 
  - Update a dependency to the latest release.
