@@ -36,15 +36,18 @@ const claudeImport = '@AGENTS.md\n';
 bool isModuleGuide(String path) =>
     RegExp(r'^packages/smf_modules/smf_\w+/AGENTS\.md$').hasMatch(path);
 
-/// The problems of the sizes of the [guides], by their paths from the root.
+/// The problems of the sizes of the [guides], by their paths from the root,
+/// with their lines ended as git keeps them.
 List<String> sizeProblems(Map<String, String> guides) => [
-      for (final MapEntry(key: path, value: text) in guides.entries)
-        if (path == 'AGENTS.md') ...[
-          if (utf8.encode(text).length case final bytes when bytes > rootLimit)
-            _rootTooLarge(bytes),
-        ] else if (text.runes.length case final characters
-            when characters > guideLimit)
-          _guideTooLarge(path, characters),
+      for (final MapEntry(key: path, value: raw) in guides.entries)
+        if (raw.replaceAll('\r\n', '\n') case final text)
+          if (path == 'AGENTS.md') ...[
+            if (utf8.encode(text).length case final bytes
+                when bytes > rootLimit)
+              _rootTooLarge(bytes),
+          ] else if (text.runes.length case final characters
+              when characters > guideLimit)
+            _guideTooLarge(path, characters),
     ];
 
 String _rootTooLarge(int bytes) =>
@@ -58,7 +61,8 @@ String _guideTooLarge(String path, int characters) =>
 
 /// The problems of the CLAUDE.md next to each guide named AGENTS.md among
 /// [guides], with [claudeOf] giving the text of the CLAUDE.md in a
-/// directory, or `null` without one.
+/// directory, or `null` without one. A checkout on Windows may end the line
+/// with `\r\n`, which git keeps as `\n`.
 List<String> claudeProblems(
   Iterable<String> guides,
   String? Function(String directory) claudeOf,
@@ -66,12 +70,12 @@ List<String> claudeProblems(
     [
       for (final path in guides)
         if (path == 'AGENTS.md' || path.endsWith('/AGENTS.md'))
-          if (claudeOf(_directoryOf(path)) case final text
-              when text != claudeImport)
+          if (claudeOf(_directoryOf(path))?.replaceAll('\r\n', '\n')
+              case final text when text != claudeImport)
             text == null
-                ? '${_directoryOf(path)} has no CLAUDE.md next to its '
-                    'AGENTS.md, so Claude Code does not load the guide.'
-                : '${_directoryOf(path)}/CLAUDE.md is not just '
+                ? '${_pathIn(_directoryOf(path), 'AGENTS.md')} has no '
+                    'CLAUDE.md next to it, so Claude Code does not load it.'
+                : '${_pathIn(_directoryOf(path), 'CLAUDE.md')} is not just '
                     '${claudeImport.trim()}.',
     ];
 
@@ -120,6 +124,9 @@ List<String> rolesWithoutFile(Iterable<String> roles, Iterable<String> files) =>
 String _withoutCode(String text) => text
     .replaceAll(RegExp('^```.*?^```', multiLine: true, dotAll: true), '')
     .replaceAll(RegExp('`[^`]*`'), '');
+
+String _pathIn(String directory, String name) =>
+    directory.isEmpty ? name : '$directory/$name';
 
 String _directoryOf(String path) =>
     path.contains('/') ? path.substring(0, path.lastIndexOf('/')) : '';
@@ -244,8 +251,8 @@ void main() {
     test('a root over 32 KiB and another guide over 40,000 characters', () {
       expect(
         sizeProblems({
-          'AGENTS.md': 'a' * rootLimit,
-          'packages/a/AGENTS.md': 'é' * guideLimit,
+          'AGENTS.md': '${'a' * (rootLimit - 2)}\r\na',
+          'packages/a/AGENTS.md': '${'é' * (guideLimit - 1)}\r\n',
         }),
         isEmpty,
       );
@@ -265,7 +272,7 @@ void main() {
     test('a guide without a CLAUDE.md that imports it', () {
       final claude = {
         '': claudeImport,
-        'packages/a': claudeImport,
+        'packages/a': '@AGENTS.md\r\n',
         'packages/b': '@AGENTS.md\n@other.md\n',
       };
       expect(
@@ -281,7 +288,7 @@ void main() {
         ),
         [
           'packages/b/CLAUDE.md is not just @AGENTS.md.',
-          startsWith('packages/c has no CLAUDE.md'),
+          startsWith('packages/c/AGENTS.md has no CLAUDE.md'),
         ],
       );
     });
