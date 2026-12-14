@@ -1,0 +1,9 @@
+# The splash role
+
+The tests of the splash role in running apps, for AI coding agents. What holds for every package is in the [root guide](../../../../AGENTS.md), and what the module model gives every role in the [guide of `smf_contracts`](../../AGENTS.md). The role is `SplashRole` of `lib/src/roles/splash.dart`, whose doc has its rules too.
+
+The contract of the splash role shares its paragraph with the app icon role in [app_icon.md](app_icon.md).
+
+## The tests in running apps
+
+The CLI keeps the test of the splash role too, `splash_role` (`splashRoleAppTest()`), for the apps with the role. Only the step of the provider makes the screen, so the test reads the files of the app as `smf create` left them, and starts no app. It names no tool. It follows what the system follows, from the activity that the launcher starts to its theme, and for each resource it asks what Android picks at a version of the system in a mode of the device. Below Android 12, at each version from 24 to 30 and in each mode, the window background has an image: a file more than one pixel wide, a vector, or a layer that is one of those. The two modes look different there too. From Android 12 on, the theme names a background and an icon of the splash screen of the system in each mode, and the background or the icon differs between the modes. On iOS, the launch storyboard that `Info.plist` names shows an image with an entry for the dark mode, more than one pixel wide and in the ratio of its scales. The colours belong to the provider, so the test does not compare them with anything. It has neither mocks nor a probe for the start check. No fixture provides the role, since a generator of native files would have this test as its only reader: a small provider in the tests of `smf_contracts` keeps the role free of the package, and only `smfAppTests()` registers the test.
