@@ -866,6 +866,7 @@ void main() {
             '$directive',
         ],
         [
+          "import 'dart:async';",
           "import 'package:firebase_analytics/firebase_analytics.dart';",
           "import 'analytics_service.dart';",
         ],
@@ -941,9 +942,12 @@ void main() {
           '_analytics.setAnalyticsCollectionEnabled(enabled)',
         );
         expect(callOf('setUserId'), '_analytics.setUserId(id: userId)');
+        // It waits for the property before, which the app test of the module
+        // sees in a running app.
         expect(
-          callOf('setUserProperty'),
-          '_analytics.setUserProperty(name: name, value: value)',
+          '_analytics.setUserProperty(name: name, value: value)'
+              .allMatches('${methods['setUserProperty']!.body}'),
+          hasLength(1),
         );
       });
     });
@@ -1100,6 +1104,7 @@ void main() {
             '$directive',
         ],
         [
+          "import 'dart:async';",
           "import 'package:firebase_analytics/firebase_analytics.dart';",
           ..._listenerImports,
           "import 'analytics_service.dart';",
