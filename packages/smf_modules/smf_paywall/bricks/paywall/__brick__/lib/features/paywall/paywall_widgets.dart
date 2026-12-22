@@ -156,6 +156,7 @@ class PaywallHeadline extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     header: true,
+    headingLevel: 1,
     child: PaywallWords(
       text,
       style: Theme.of(
@@ -705,9 +706,13 @@ class DeveloperNote extends StatelessWidget {
               Icon(Icons.code_rounded, size: 18, color: colors.onSurfaceVariant),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  'For the developer',
-                  style: theme.textTheme.titleSmall,
+                child: Semantics(
+                  header: true,
+                  headingLevel: 2,
+                  child: Text(
+                    'For the developer',
+                    style: theme.textTheme.titleSmall,
+                  ),
                 ),
               ),
             ],

@@ -830,6 +830,7 @@ class _FailedStartScreen extends StatelessWidget {
           children: [
             Semantics(
               header: true,
+              headingLevel: 1,
               child: Text(
                 'The app could not start',
                 style: texts.headlineSmall,
@@ -1017,6 +1018,7 @@ class FallbackStartView extends StatelessWidget {
                   const SizedBox(height: 28),
                   Semantics(
                     header: true,
+                    headingLevel: 1,
                     child: Text(
                       'My App',
                       textAlign: TextAlign.center,
@@ -1645,6 +1647,7 @@ class _AddressSheetState extends State<_AddressSheet> {
           children: [
             Semantics(
               header: true,
+              headingLevel: 1,
               child: _WholeWords(
                 context.l10n.emailFeedbackNoMailTitle,
                 style: theme.textTheme.headlineSmall,
@@ -2308,6 +2311,7 @@ void main() {
     expect(find.bySemanticsLabel('5'), findsNothing);
     final name = find.bySemanticsLabel('My App');
     expect(tester.getSemantics(name), isSemantics(isHeader: true));
+    expect(tester.getSemantics(name).headingLevel, 1);
     expect(find.text('A hint'), findsOneWidget);
     expect(
       tester.getSemantics(find.text(_file)),

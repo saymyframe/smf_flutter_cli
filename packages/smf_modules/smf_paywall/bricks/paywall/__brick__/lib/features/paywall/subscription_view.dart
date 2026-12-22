@@ -110,6 +110,7 @@ class _SubscriptionViewState extends State<SubscriptionView>
                       children: [
                         Semantics(
                           header: true,
+                          headingLevel: 1,
                           // The title is large already, so it grows only by
                           // half with the text size of the device.
                           child: PaywallWords(
@@ -136,6 +137,7 @@ class _SubscriptionViewState extends State<SubscriptionView>
                       animation: _entrance,
                       premium: {{{text_premium}}},
                       badge: {{{text_unlocked}}},
+                      headingLevel: 2,
                     ),
                   ),
                   if (access != null) ...[

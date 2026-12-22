@@ -36,6 +36,7 @@ void main() {
     expect(find.bySemanticsLabel('{{app_number}}'), findsNothing);
     final name = find.bySemanticsLabel('{{app_name.titleCase()}}');
     expect(tester.getSemantics(name), isSemantics(isHeader: true));
+    expect(tester.getSemantics(name).headingLevel, 1);
     expect(find.text('A hint'), findsOneWidget);
     expect(
       tester.getSemantics(find.text(_file)),

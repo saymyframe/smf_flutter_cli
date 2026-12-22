@@ -179,6 +179,12 @@ void main() {
         reason: 'The title of the screen is a header that names the screen '
             'for a screen reader.',
       );
+      expect(
+        tester.getSemantics(shown(find.text(texts['title']!))).headingLevel,
+        1,
+        reason: 'TalkBack announces the title of the screen as a heading '
+            'only by its level.',
+      );
       await tester.tap(updateButton());
       await tester.pumpAndSettle();
       expect(

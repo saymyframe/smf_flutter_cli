@@ -13,7 +13,9 @@
 // navigator at the root of the app, stays there across frames, and, in an
 // app with the fixture gates, while the guards of the routes notify, also
 // when a guard of a condition stops and starts allowing (OnboardingScreenRole
-// and RouterRole.guardedNavigation).
+// and RouterRole.guardedNavigation). The onboarding goes on to the page after
+// the step also when the user turned the phone while that screen covered it,
+// or turns the phone while the next page comes in.
 //
 // It uses the step `ask` of the fixture steps, whose action notes each call
 // in fixtureStepCalls, fails when fixtureAskFails, and otherwise shows
@@ -33,6 +35,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart' show CloseButton;
+import 'package:flutter/widgets.dart' show Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/core/fixture_steps/fixture_steps.dart';
 
@@ -247,6 +250,63 @@ void main() {
             'step.',
       );
       await closeScreen(tester);
+
+      // The user turns the phone while the screen of the action covers the
+      // onboarding, which has its new size only once that screen closes, or
+      // while the next page comes in. In an app that asks for less motion
+      // too. The onboarding goes on to the page after the step, not to one
+      // that is as many pixels away as that page was before the turn.
+      const portrait = Size(400, 800);
+      const landscape = Size(800, 400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      for (final lessMotion in [false, true]) {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            FakeAccessibilityFeatures(disableAnimations: lessMotion);
+        for (final (from, covered, comingIn) in [
+          (portrait, [landscape], <Size>[]),
+          (landscape, [portrait], <Size>[]),
+          (portrait, [landscape, portrait], <Size>[]),
+          (portrait, <Size>[], [landscape]),
+          (landscape, <Size>[], [portrait]),
+          (portrait, <Size>[], [landscape, portrait]),
+          (portrait, [landscape], [portrait]),
+        ]) {
+          tester.view.physicalSize = from;
+          await showNewScreen(tester);
+          await swipeToStep(tester, ask, language);
+          await tester.tap(shown(find.text(texts.action)));
+          await pumpFor(tester, const Duration(seconds: 1));
+          expect(askScreen, findsOneWidget);
+          for (final size in covered) {
+            tester.view.physicalSize = size;
+            await pumpFor(tester, const Duration(milliseconds: 200));
+          }
+          await tester.tap(
+            find.descendant(of: askScreen, matching: find.byType(CloseButton)),
+          );
+          for (final size in comingIn) {
+            await pumpFor(tester, const Duration(milliseconds: 100));
+            tester.view.physicalSize = size;
+          }
+          await pumpFor(tester, const Duration(seconds: 2));
+          expect(
+            stepShown(tester, language),
+            confirm,
+            reason: 'Once the screen that the action of a step showed closes, '
+                'the onboarding shows the page after the step, also when the '
+                'phone turned: from $from to $covered while that screen '
+                'showed and to $comingIn while the page came in'
+                '${lessMotion ? ', in an app that asks for less motion' : ''}'
+                '.',
+          );
+          await closeScreen(tester);
+        }
+      }
+      tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+      tester.view.reset();
+      await tester.pumpAndSettle();
 
       // An action that fails. Its error reaches the zone in which the tap
       // called the action if the provider leaves it uncaught, or the

@@ -369,6 +369,7 @@ class _Skeleton extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     container: true,
     header: true,
+    headingLevel: 1,
     label: {{{text_premium}}},
     child: const Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

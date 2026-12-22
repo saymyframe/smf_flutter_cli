@@ -162,6 +162,7 @@ class _HomeScreenState extends State<HomeScreen>
                         ),
                         Semantics(
                           header: true,
+                          headingLevel: 1,
                           child: Text(
                             _appName,
                             style: theme.textTheme.headlineLarge,
@@ -198,6 +199,7 @@ class _HomeScreenState extends State<HomeScreen>
               order: 2,
               child: Semantics(
                 header: true,
+                headingLevel: 2,
                 child: Text(
                   {{{text_next_title}}},
                   style: theme.textTheme.titleLarge,
@@ -324,25 +326,34 @@ class _ReadyCard extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.all(_cardPadding),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const _ElementTile(symbol: _appSymbol, number: _appNumber),
-                  const SizedBox(height: 60),
-                  Text(
-                    title,
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      color: _brandCream,
+              // Each text is a node of its own, so that a screen reader
+              // announces the title alone as a heading.
+              child: Semantics(
+                explicitChildNodes: true,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const _ElementTile(symbol: _appSymbol, number: _appNumber),
+                    const SizedBox(height: 60),
+                    Semantics(
+                      header: true,
+                      headingLevel: 2,
+                      child: Text(
+                        title,
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          color: _brandCream,
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    text,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: _brandCream.withValues(alpha: 0.72),
+                    const SizedBox(height: 8),
+                    Text(
+                      text,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: _brandCream.withValues(alpha: 0.72),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ],

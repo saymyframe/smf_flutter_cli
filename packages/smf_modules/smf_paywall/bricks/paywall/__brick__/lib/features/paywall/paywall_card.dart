@@ -33,13 +33,14 @@ const _tableInset = 20.0;
 /// the table unlocks.
 ///
 /// With [badge], such as `Unlocked`, it shows the badge next to `Premium`.
-/// A screen reader reads the name with `Premium` as a header.
+/// A screen reader reads the name with `Premium` as a heading.
 class PremiumCard extends StatelessWidget {
   /// Creates the card.
   const PremiumCard({
     required this.animation,
     required this.premium,
     this.badge,
+    this.headingLevel = 1,
     super.key,
   });
 
@@ -51,6 +52,10 @@ class PremiumCard extends StatelessWidget {
 
   /// The text of the badge next to `Premium`, or `null`.
   final String? badge;
+
+  /// The level of the heading: 1 where the card is the title of the screen,
+  /// and 2 on a screen with a title of its own.
+  final int headingLevel;
 
   @override
   Widget build(BuildContext context) {
@@ -84,6 +89,7 @@ class PremiumCard extends StatelessWidget {
                   const SizedBox(height: 40),
                   Semantics(
                     header: true,
+                    headingLevel: headingLevel,
                     label: '$_appName $premium',
                     excludeSemantics: true,
                     child: Column(

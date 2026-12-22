@@ -359,6 +359,13 @@ void main() {
         reason: 'In debug mode, a note for the developer says that purchases '
             'are not set up and shows the hint of the provider.',
       );
+      final note = tester.getSemantics(find.text('For the developer'));
+      expect(
+        (note.label, note.flagsCollection.isHeader, note.headingLevel),
+        ('For the developer', true, 2),
+        reason: 'A screen reader announces the title of the note as the '
+            'heading of a part of the paywall.',
+      );
 
       // A restore there still tells why the plans did not load.
       await tester.tap(link('restore'));

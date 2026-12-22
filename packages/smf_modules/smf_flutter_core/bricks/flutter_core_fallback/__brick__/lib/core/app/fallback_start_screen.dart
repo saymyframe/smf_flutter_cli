@@ -161,6 +161,7 @@ class FallbackStartView extends StatelessWidget {
                   const SizedBox(height: 28),
                   Semantics(
                     header: true,
+                    headingLevel: 1,
                     child: Text(
                       '{{app_name.titleCase()}}',
                       textAlign: TextAlign.center,

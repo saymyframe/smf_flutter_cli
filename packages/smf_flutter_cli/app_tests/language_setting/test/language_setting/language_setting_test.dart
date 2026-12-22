@@ -163,6 +163,17 @@ void main() {
         reason: 'The sheet of the setting is on the navigator of the root '
             'of the app, so it is over the main navigation of the app too.',
       );
+      final heading = tester.getSemantics(option(settingTitles[device]!));
+      expect(
+        (
+          heading.label,
+          heading.flagsCollection.isHeader,
+          heading.headingLevel,
+        ),
+        (settingTitles[device], true, 1),
+        reason: 'A screen reader announces the title of the sheet as its '
+            'heading.',
+      );
       expect(
         option(deviceOptions[device]!),
         findsOneWidget,
