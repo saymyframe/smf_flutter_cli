@@ -159,6 +159,38 @@ final class _RootArgumentsModule extends SmfModule {
       ];
 }
 
+/// A module that wraps the root of the app in a widget. Its id comes before
+/// the name of the template of the app entry role, `role:app_entry`, by
+/// which the root wrappers of contributors without an order are sorted.
+final class _BannerModule extends SmfModule {
+  const _BannerModule({required this.requires});
+
+  static const id = ModuleId('banner');
+
+  /// The roles that the module requires.
+  final Set<Role> requires;
+
+  @override
+  ModuleDescriptor get descriptor => ModuleDescriptor(
+        id: id,
+        description: 'A widget around the root of the app',
+        kind: ModuleKinds.infrastructure,
+        requires: requires,
+      );
+
+  @override
+  List<Contribution> contribute(ModuleContext context) => const [
+        SocketContribution.wrap(
+          AppEntryRole.rootWrappers,
+          Fragment.wrap(
+            'RepaintBoundary(child: ',
+            ')',
+            imports: [ImportRef('package:flutter/widgets.dart')],
+          ),
+        ),
+      ];
+}
+
 void main() {
   const module = FlutterCoreModule();
 
@@ -1074,6 +1106,40 @@ void main() {
         'StatusBarIcons(child: child!))',
       );
     });
+  });
+
+  group('the widget of less motion around the root of the app', () {
+    // As the dartdoc of AppEntryRole.rootWrappers tells the author of a
+    // module whose wrapper moves something.
+    for (final (requires, place, root) in [
+      (
+        const <Role>{},
+        'may be inside the wrapper of a module',
+        'RepaintBoundary(child: ReducedMotion(child: const App()))',
+      ),
+      (
+        const <Role>{appEntryRole},
+        'is around the wrapper of a module that requires the app entry role',
+        'ReducedMotion(child: RepaintBoundary(child: const App()))',
+      ),
+    ]) {
+      test(place, () async {
+        final result = await ContractHarness(
+          ModuleRegistry([
+            const FlutterCoreModule(),
+            _BannerModule(requires: requires),
+          ]),
+        ).check(
+          const ContractCase(
+            'a wrapper of the root',
+            requested: [FlutterCoreModule.id, _BannerModule.id],
+          ),
+        );
+
+        expect(result.errors, isEmpty);
+        expect(_runAppArgumentOf(result.app!.texts['lib/main.dart']!), root);
+      });
+    }
   });
 
   group('the arguments that the modules give the root of the app', () {
