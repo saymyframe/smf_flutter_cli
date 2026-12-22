@@ -1,6 +1,6 @@
 // A test that continuous integration runs in the apps with the home module:
 // the screen of the module welcomes the developer of the app. It names the
-// app, a header for a screen reader, next to the mark of Say My Frame,
+// app, a heading for a screen reader, next to the mark of Say My Frame,
 // greets by the time of the day, and has a card with the app as a cell,
 // which keeps the colours of Say My Frame in a light and in a dark theme.
 // Below the card it lists three steps, each with its path or address, and
@@ -32,14 +32,25 @@ void main() {
   Finder inStep(String code, Finder matching) =>
       find.descendant(of: stepOf(code), matching: matching);
 
-  /// Checks that a screen reader announces [title] as a header, with
-  /// [before] in front of it if the header has more than the title.
-  void expectHeader(WidgetTester tester, String title, {String? before}) {
+  /// Checks that a screen reader announces [title] as a heading of [level],
+  /// with [before] in front of it if the heading has more than the title.
+  void expectHeading(
+    WidgetTester tester,
+    String title, {
+    required int level,
+    String? before,
+  }) {
     final label = before == null ? title : '$before\n$title';
+    final node = tester.getSemantics(shown(find.text(title)));
     expect(
-      tester.getSemantics(shown(find.text(title))),
+      node,
       isSemantics(label: label, isHeader: true),
-      reason: 'A screen reader announces "$title" as a header.',
+      reason: 'A screen reader announces "$title" as a heading.',
+    );
+    expect(
+      node.headingLevel,
+      level,
+      reason: 'TalkBack announces "$title" as a heading only by its level.',
     );
   }
 
@@ -108,10 +119,11 @@ void main() {
           hasLength(1),
           reason: 'The screen greets once, in $language.',
         );
-        // The greeting and the name are one header.
-        expectHeader(
+        // The greeting and the name are one heading, that of the screen.
+        expectHeading(
           tester,
           appName,
+          level: 1,
           before: texts[greetingsShown().single],
         );
         expect(
@@ -140,6 +152,7 @@ void main() {
           reason: 'The card that tells that the app is ready is in the '
               'deep green of Say My Frame, with its title in $language.',
         );
+        expectHeading(tester, texts['readyTitle']!, level: 2);
         for (final shownInCard in [
           find.text(texts['readyText']!),
           find.text(appSymbol),
@@ -168,7 +181,7 @@ void main() {
           findsOneWidget,
           reason: 'The screen has the title of its steps in $language.',
         );
-        expectHeader(tester, texts['nextTitle']!);
+        expectHeading(tester, texts['nextTitle']!, level: 2);
         var above = tester.getRect(text('nextTitle')).bottom;
         for (final step in steps) {
           expect(
