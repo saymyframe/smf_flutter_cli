@@ -2,9 +2,11 @@
 // whichever module provides the app entry: a user who asked the device for
 // less motion gets it in the whole app. Flutter tells of "Remove animations"
 // of Android in MediaQuery.disableAnimationsOf(context), which the code of
-// the app asks, and of Reduce Motion of iOS only in
-// AccessibilityFeatures.reduceMotion. The template of the app entry role puts
-// a widget around the root of the app that makes the first answer for both,
+// the app asks, and never of Reduce Motion of iOS there: before 3.50 it has
+// that one only in AccessibilityFeatures.reduceMotion, and since then in
+// MediaQuery.reduceMotionOf(context) too. The template of the app entry role
+// puts a widget around the root of the app that makes the first answer for
+// both,
 // and a provider of the role whose root hides that answer from the screens
 // fails this test with the reason of its expectation (brokenProviders of the
 // fixture registry).

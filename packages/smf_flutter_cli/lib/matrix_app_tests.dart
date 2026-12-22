@@ -3203,8 +3203,8 @@ Future<MatrixAppTest> flavorsAppTest({
 /// `app_tests/reduced_motion`, for the apps that [among] accepts, or all of
 /// them, whichever module provides the app entry: once the app started with
 /// `main()`, `MediaQuery.disableAnimationsOf` is true below its root while
-/// Reduce Motion of iOS is on, which Flutter tells of only in
-/// `AccessibilityFeatures.reduceMotion`, or "Remove animations" of Android.
+/// Reduce Motion of iOS is on, which no Flutter puts there itself, or
+/// "Remove animations" of Android.
 ///
 /// The test starts the app with Reduce Motion on, turns it off and on again
 /// while the app runs, and looks at a page, a dialog and a sheet over the

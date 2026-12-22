@@ -3605,8 +3605,8 @@ void main() {
           'child: widget.child)',
         ),
       );
-      // A change of Reduce Motion alone does not change the MediaQuery
-      // around the widget, so the widget hears of it itself.
+      // Before Flutter 3.50, a change of Reduce Motion alone does not change
+      // the MediaQuery around the widget, so the widget hears of it itself.
       expect(methods['initState'], contains('addObserver(this)'));
       expect(methods['dispose'], contains('removeObserver(this)'));
       expect(
@@ -3639,8 +3639,29 @@ void main() {
           'MediaQuery.disableAnimationsOf(context)',
           'ReducedMotion',
           AppEntryRole.reducedMotionFile,
+          // What Flutter 3.50 adds, and an app that allows older Flutter
+          // cannot call.
+          'MediaQuery.reduceMotionOf',
+          // How a sheet, which does not ask itself, comes at once.
+          'AnimationStyle.noAnimation',
         ]),
       );
+    });
+
+    test(
+        'stops a picture with frames, which the widget and the guide for '
+        'coding agents tell the developer', () {
+      final widget = parseString(
+        content: files[AppEntryRole.reducedMotionFile]!,
+      ).unit.declarations.whereType<ClassDeclaration>().singleWhere(
+            (type) => type.namePart.typeName.lexeme == 'ReducedMotion',
+          );
+
+      expect(
+        widget.documentationComment!.tokens.map((line) => line.lexeme),
+        contains(contains('GIF')),
+      );
+      expect(agentNoteOf(appEntryRole).text, contains('GIF'));
     });
   });
 
