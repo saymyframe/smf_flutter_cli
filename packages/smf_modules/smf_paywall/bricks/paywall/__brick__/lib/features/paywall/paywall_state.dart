@@ -40,9 +40,11 @@ final class PaywallState {
     this.notice,
   });
 
-  /// The look that the paywall shows, or `null` until the first plans decide
-  /// it (see [shownLookOf]). From then on it stays as it is, also while the
-  /// plans load again.
+  /// The look that the paywall shows, which the first plans decide with the
+  /// look that the app asks for when they arrive (see [shownLookOf]). From
+  /// then on it stays as it is, also while the plans load again. Until then
+  /// it is what the paywall shows while they load (see [lookBeforePlans]),
+  /// and `null` is for no look yet.
   ///
   /// Every state names it, since a state without it would take the look away
   /// from the user.
@@ -225,17 +227,18 @@ Plan? trialPlanOf(List<Plan> plans) {
   return _firstYearlyOr(trials);
 }
 
-/// The look that a paywall shows before its first plans, when the app asks
-/// for [asked]: `cards`, which shows more than the plans and is the same
-/// whatever they are, and otherwise `null`, for no look yet.
+/// The look that a paywall shows while its first plans load, when the app
+/// asks for [asked] as the load starts: `cards`, which shows more than the
+/// plans and is the same whatever they are, and otherwise `null`, for no look
+/// yet. The look that the app asks for once they arrive may be another one.
 PaywallLook? lookBeforePlans(PaywallLook asked) =>
     asked == PaywallLook.cards ? asked : null;
 
-/// The look that a paywall shows, when the app asks for [asked] and [plans]
-/// are the first plans that arrive: [asked], but `cards` in place of
-/// `trial` when no plan has a free trial of a length that the paywall has
-/// words for ([trialPlanOf]). The stores offer a trial only once to a user,
-/// so the paywall promises none then.
+/// The look that a paywall shows, when the app asks for [asked] as [plans],
+/// its first plans, arrive: [asked], but `cards` in place of `trial` when no
+/// plan has a free trial of a length that the paywall has words for
+/// ([trialPlanOf]). The stores offer a trial only once to a user, so the
+/// paywall promises none then.
 PaywallLook shownLookOf(PaywallLook asked, List<Plan> plans) =>
     asked == PaywallLook.trial && trialPlanOf(plans) == null
     ? PaywallLook.cards

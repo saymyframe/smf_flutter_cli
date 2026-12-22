@@ -70,6 +70,7 @@ const _look = [
   '$_folder/paywall_look_cards.dart',
   '$_folder/paywall_look_compare.dart',
   '$_folder/paywall_look_trial.dart',
+  '$_folder/paywall_events.dart',
   '$_folder/paywall_benefits.dart',
   '$_folder/paywall_plans.dart',
   '$_folder/paywall_widgets.dart',
@@ -79,6 +80,9 @@ const _look = [
   '$_folder/paywall_links.dart',
   '$_folder/paywall_guards.dart',
 ];
+
+/// The file of what the paywall tells the analytics.
+const _events = '$_folder/paywall_events.dart';
 
 /// The file of the row of the entry of the settings screen, which only an
 /// app with a settings screen has.
@@ -213,6 +217,28 @@ const _textNames = [
   'manageHint',
 ];
 
+/// The names of the events that the paywall tells the analytics and of their
+/// parameters.
+const _eventNames = [
+  'paywall_shown',
+  'paywall_purchased',
+  'look',
+  'shown_look',
+  'plan',
+];
+
+/// The values of the parameter `plan` of these events.
+const _planNames = [
+  'week',
+  'month',
+  'two_months',
+  'three_months',
+  'six_months',
+  'year',
+  'lifetime',
+  'other',
+];
+
 /// The names of the texts of the entry of the settings screen.
 const _settingTextNames = ['settingTitle', 'settingActive', 'settingInactive'];
 
@@ -241,12 +267,13 @@ String _caseOf(
 }
 
 /// What the contract harness finds for the module with [variant] and the
-/// modules [others], which has no errors and is rendered.
+/// modules [others] of [registry], which has no errors and is rendered.
 Future<ContractResult> _rendered(
   ModuleId variant, {
   List<ModuleId> others = const [],
+  List<SmfModule> registry = _modules,
 }) async {
-  final result = await ContractHarness(ModuleRegistry(_modules)).check(
+  final result = await ContractHarness(ModuleRegistry(registry)).check(
     ContractCase(
       'paywall with $variant, ${others.join(', ')}',
       requested: [PaywallModule.id, MemoryPurchasesModule.id, ...others],
@@ -357,6 +384,15 @@ final class _Switches extends RecursiveAstVisitor<void> {
   }
 }
 
+/// The texts of the string literals of a file.
+final class _Strings extends RecursiveAstVisitor<void> {
+  final Set<String> values = {};
+
+  @override
+  void visitSimpleStringLiteral(SimpleStringLiteral node) =>
+      values.add(node.value);
+}
+
 /// The pattern that [expression] is: a string literal, or a call of the
 /// constructor of `RegExp` with one.
 Pattern _patternOf(Expression expression) => switch (expression) {
@@ -384,8 +420,8 @@ void main() {
     test(
         'is a feature that requires the router, the purchases, the values '
         'of .env and a state manager, uses the localization, the settings '
-        'screen, the onboarding screen and remote config, and needs no DI '
-        'container', () {
+        'screen, the onboarding screen and remote config, only feeds the '
+        'analytics, and needs no DI container', () {
       final descriptor = module.descriptor;
 
       expect(descriptor.id, const ModuleId('paywall'));
@@ -411,6 +447,9 @@ void main() {
           remoteConfigRole,
         },
       );
+      // So the module renders the same files with and without analytics, and
+      // no app of the harness is there for them.
+      expect(descriptor.feeds, {analyticsRole});
       expect(descriptor.dependsOn, isEmpty);
     });
 
@@ -587,6 +626,20 @@ void main() {
     });
 
     test(
+        'tells the analytics the events of a stream of a file of its own, '
+        'which the README of the app names for the privacy policy', () {
+      const events = PaywallModule.events;
+
+      expect(events.stream.name, 'paywallEvents');
+      expect('lib/${events.stream.import.uri}', _events);
+      expect(events.problems(), isEmpty);
+      expect(
+        _codeOf(events.description),
+        ['paywall_shown', 'paywall_purchased'],
+      );
+    });
+
+    test(
         'lists the step by hand in which the developer publishes the terms '
         'of use and the privacy policy and puts their links into .env', () {
       const step = PaywallModule.legalPagesStep;
@@ -604,13 +657,13 @@ void main() {
         'contributes the brick of the views with the cell of the app, the '
         'keys, the look, the texts and the values of .env, url_launcher, its '
         'routes with the guard, its keys, its parameter of remote config, '
-        'the entry of the settings screen with its brick and texts, its '
-        'texts, the step of the onboarding with its brick and texts, its '
-        'step by hand, its section of the README and its notes for coding '
-        'agents', () {
+        'its events for the analytics, the entry of the settings screen with '
+        'its brick and texts, its texts, the step of the onboarding with its '
+        'brick and texts, its step by hand, its section of the README and '
+        'its notes for coding agents', () {
       final contributions = module.contribute(ContractHarness.defaultContext);
 
-      expect(contributions, hasLength(17));
+      expect(contributions, hasLength(18));
       final brick = contributions[0] as BrickContribution;
       expect(brick.bundle, same(paywallBundle));
       expect(brick.bundle.name, 'paywall');
@@ -693,7 +746,11 @@ void main() {
       expect(parameter.value, same(PaywallModule.lookKey));
       // The data applies only when the role is present.
       expect(parameter.when, isEmpty);
-      final settingBrick = contributions[6] as BrickContribution;
+      final events = contributions[6] as RoleData<AnalyticsData>;
+      expect(events.role, analyticsRole);
+      expect(events.value, same(PaywallModule.events));
+      expect(events.when, isEmpty);
+      final settingBrick = contributions[7] as BrickContribution;
       expect(settingBrick.bundle, same(paywallSettingBundle));
       expect(
         [for (final file in settingBrick.bundle.files) file.path],
@@ -704,43 +761,43 @@ void main() {
         for (final name in _settingTextNames)
           'text_${SmfNames.snakeCaseOf(name)}',
       ]);
-      final texts = contributions[7] as RoleData<TextsData>;
+      final texts = contributions[8] as RoleData<TextsData>;
       expect(texts.role, localizationRole);
       expect(texts.value, same(PaywallModule.texts));
       expect(texts.when, isEmpty);
-      final settingTexts = contributions[8] as RoleData<TextsData>;
+      final settingTexts = contributions[9] as RoleData<TextsData>;
       expect(settingTexts.value, same(PaywallModule.settingTexts));
       expect(settingTexts.when, {settingsScreenRole});
-      final entry = contributions[9] as RoleData<SettingsData>;
+      final entry = contributions[10] as RoleData<SettingsData>;
       expect(entry.role, settingsScreenRole);
       final widget = (entry.value as SettingsEntry).widget;
       expect(widget.name, 'SubscriptionSetting');
       expect((entry.value as SettingsEntry).file, _setting);
-      final stepBrick = contributions[10] as BrickContribution;
+      final stepBrick = contributions[11] as BrickContribution;
       expect(stepBrick.bundle, same(paywallStepBundle));
       expect(stepBrick.bundle.name, 'paywall_step');
       expect([for (final file in stepBrick.bundle.files) file.path], [_step]);
       expect(stepBrick.vars, isEmpty);
       expect(stepBrick.when, {onboardingScreenRole});
-      final step = contributions[11] as RoleData<OnboardingData>;
+      final step = contributions[12] as RoleData<OnboardingData>;
       expect(step.role, onboardingScreenRole);
       expect(step.value, same(PaywallModule.step));
       // The data applies only when the role is present.
       expect(step.when, isEmpty);
-      final stepTexts = contributions[12] as RoleData<TextsData>;
+      final stepTexts = contributions[13] as RoleData<TextsData>;
       expect(stepTexts.role, localizationRole);
       expect(stepTexts.value, same(PaywallModule.stepTexts));
       expect(stepTexts.when, {onboardingScreenRole});
-      expect(contributions[13], same(PaywallModule.legalPagesStep));
-      final readme = contributions[14] as SocketContribution;
+      expect(contributions[14], same(PaywallModule.legalPagesStep));
+      final readme = contributions[15] as SocketContribution;
       expect(readme.socket, AppEntryRole.readmeSections);
       expect((readme.entryKey, readme.entryValue), ('Paywall', readmeSection));
-      final note = contributions[15] as SocketContribution;
+      final note = contributions[16] as SocketContribution;
       expect(note.socket, AppEntryRole.agentSections);
       expect(note.entryKey, agentHeading);
       expect(note.entryValue, AgentNote(agentNote));
       expect(note.when, isEmpty);
-      final stepNote = contributions[16] as SocketContribution;
+      final stepNote = contributions[17] as SocketContribution;
       expect(stepNote.socket, AppEntryRole.agentSections);
       expect(stepNote.entryKey, agentHeading);
       expect(stepNote.entryValue, AgentNote(stepAgentNote));
@@ -1202,6 +1259,121 @@ void main() {
       );
     });
 
+    test(
+        'gives the analytics its events in an app with them, which lists '
+        'them in its README, and is the same in one without them: its files, '
+        'its note and its section of the README', () async {
+      for (final variant in _variants) {
+        final without = full[variant.id]!;
+        final result = await _rendered(
+          variant.id,
+          others: const [
+            GenL10nModule.id,
+            SettingsModule.id,
+            OnboardingModule.id,
+            MemoryRemoteConfigModule.id,
+            MemoryAnalyticsModule.id,
+          ],
+          registry: const [..._modules, MemoryAnalyticsModule()],
+        );
+
+        expect(
+          analyticsRole.eventsIn(analyticsRole.hookInput(result.hook!)),
+          contains(same(PaywallModule.events)),
+          reason: '${variant.id}',
+        );
+        final app = result.app!;
+        expect(
+          app.files[AppEntryRole.readmeFile]!.text,
+          contains('- Events: ${PaywallModule.events.description}.\n'),
+          reason: '${variant.id}',
+        );
+        expect(
+          app.files[AnalyticsRole.file]!.text,
+          contains("_connectEvents('paywallEvents', "),
+          reason: '${variant.id}',
+        );
+        // No file of the app names the role where it is not.
+        expect(
+          without.app!.files.keys,
+          isNot(contains(AnalyticsRole.file)),
+          reason: '${variant.id}',
+        );
+        expect(
+          {for (final path in _ownFilesOf(app)) path: app.files[path]!.text},
+          {
+            for (final path in _ownFilesOf(without.app!))
+              path: without.app!.files[path]!.text,
+          },
+          reason: '${variant.id}',
+        );
+        for (final app in [app, without.app!]) {
+          expect(
+            app.files[AppEntryRole.agentsFile]!.text,
+            contains(agentNote.trim()),
+            reason: '${variant.id}',
+          );
+          expect(
+            app.files[AppEntryRole.readmeFile]!.text,
+            contains(readmeSection.trim()),
+            reason: '${variant.id}',
+          );
+        }
+      }
+    });
+
+    test(
+        'names no product of analytics in its files, its section of the '
+        'README and its notes, since it does not know which one the app has, '
+        'if any', () {
+      final product = RegExp(
+        'firebase|google analytics|posthog',
+        caseSensitive: false,
+      );
+      expect(readmeSection, isNot(contains(product)));
+      for (final note in [
+        agentNote,
+        blocAgentNote,
+        riverpodAgentNote,
+        stepAgentNote,
+      ]) {
+        expect(note, isNot(contains(product)));
+      }
+      for (final variant in _variants) {
+        final app = full[variant.id]!.app!;
+        for (final path in _ownFilesOf(app)) {
+          expect(
+            app.files[path]!.text,
+            isNot(contains(product)),
+            reason: path,
+          );
+        }
+      }
+    });
+
+    test(
+        'says in its README and in its note that analytics may give a '
+        'purchase the screen after the paywall, and that a paywall of a user '
+        'with premium access is not counted', () {
+      for (final text in [readmeSection, agentNote]) {
+        expect(text, contains('the screen that comes after the paywall'));
+        expect(text, contains('while the user has no premium access'));
+      }
+    });
+
+    test('imports no file of the analytics into a file of its own', () {
+      for (final variant in _variants) {
+        final app = full[variant.id]!.app!;
+        for (final path in _ownFilesOf(app)) {
+          expect(
+            [for (final import in _indexOf(app, path).imports) import.uri],
+            everyElement(isNot(contains('analytics'))),
+            reason: path,
+          );
+        }
+      }
+    });
+
     test('gives the env role its two keys', () {
       final keys = envRole.keysIn(
         envRole.hookInput(bare[PaywallModule.blocVariant]!.hook!),
@@ -1552,6 +1724,7 @@ void main() {
           'currentPaywallLook',
           'shownLookOf',
           'paywallBenefits',
+          'paywallEvents',
         ]),
       );
       for (final name in [
@@ -1571,6 +1744,8 @@ void main() {
         'shownLookOf()',
         'PaywallState.look',
         'paywallBenefits()',
+        'paywallEvents()',
+        ..._eventNames,
         PaywallModule.lookKey.name,
         'benefitBasics',
         'benefitAll',
@@ -1656,6 +1831,8 @@ void main() {
           'lib/features/paywall/paywall_benefits.dart',
           'lib/features/paywall/paywall_look_trial.dart',
           'currentPaywallLook()',
+          ..._eventNames,
+          ..._planNames,
           PaywallModule.lookKey.name,
           'cards',
           'compare',
@@ -1706,6 +1883,20 @@ void main() {
   group('the documentation of the package', () {
     String read(String path) =>
         File(path).readAsStringSync().replaceAll('\r\n', '\n');
+
+    test(
+        'names the events, their parameters and the plans as the file of the '
+        'app has them', () async {
+      final app = (await _rendered(PaywallModule.blocVariant)).app!;
+      final literals = _Strings();
+      _parsed(app, _events).accept(literals);
+
+      expect(literals.values, containsAll([..._eventNames, ..._planNames]));
+      expect(
+        _codeOf(read('README.md')),
+        containsAll([..._eventNames, ..._planNames, 'paywallEvents()']),
+      );
+    });
 
     test(
         'shows in its example a command that generates an app with the '

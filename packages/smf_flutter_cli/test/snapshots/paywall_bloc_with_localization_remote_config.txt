@@ -272,7 +272,8 @@ With `--dart-define-from-file`:
 - No screen of the paywall closes itself or navigates after a purchase or a restore. The access changes, and the router closes the paywall and shows the route that was asked for. To sell from a button, navigate to a route that needs premium access, such as `context.nav.paywall.subscription().push<void>()`. For a user without the access, the router opens the paywall over the page first. A route of your own needs the access when a module lists `PurchasesRole.premium` in its `conditions`, or when its full name is among the `routes` of `paywall.hasPremium` in `routeGuards`.
 - Never push `/paywall` for a user with premium access: the flow of the guard is over, so the router shows the screen that the app starts on.
 - The views and the state are in different files. The views are `PaywallView` of `lib/features/paywall/paywall_view.dart` and `SubscriptionView` of `lib/features/paywall/subscription_view.dart`, with the widgets of `lib/features/paywall/paywall_widgets.dart`, the cards of the plans in `lib/features/paywall/paywall_plans.dart` and the card of `lib/features/paywall/paywall_card.dart`. They are plain Flutter widgets: a view gets the state and callbacks, and imports nothing that manages state. Its state is a `PaywallState` of `lib/features/paywall/paywall_state.dart`, which stays busy after a purchase or a restore for as long as the user has premium access.
-- `PaywallView` is the frame of the paywall, and the part between its close button and its button to buy is one of the looks of `PaywallLook` in `lib/features/paywall/paywall_look.dart`, each in a file of its own: `CardsLook` of `lib/features/paywall/paywall_look_cards.dart`, `CompareLook` of `lib/features/paywall/paywall_look_compare.dart` and `TrialLook` of `lib/features/paywall/paywall_look_trial.dart`. `currentPaywallLook()` returns the look that the app asks for: the parameter `paywall_look` in an app with remote config, where an unknown value is `cards`, and otherwise the value written there. A paywall reads it once, when it opens, and the first plans that arrive decide the look that shows (`shownLookOf()` of `lib/features/paywall/paywall_state.dart`): `cards` in place of `trial` when no plan has a free trial of a length in `OfferLength` there, as for a user who had the trial already or for a trial of 30 days. `PaywallState.look` keeps it, and every state names it. Until the plans arrive, `compare` and `trial` show the same grey shapes.
+- `PaywallView` is the frame of the paywall, and the part between its close button and its button to buy is one of the looks of `PaywallLook` in `lib/features/paywall/paywall_look.dart`, each in a file of its own: `CardsLook` of `lib/features/paywall/paywall_look_cards.dart`, `CompareLook` of `lib/features/paywall/paywall_look_compare.dart` and `TrialLook` of `lib/features/paywall/paywall_look_trial.dart`. `currentPaywallLook()` returns the look that the app asks for: the parameter `paywall_look` in an app with remote config, where an unknown value is `cards`, and otherwise the value written there. A paywall reads it when its first plans arrive, and these plans decide the look that shows (`shownLookOf()` of `lib/features/paywall/paywall_state.dart`): `cards` in place of `trial` when no plan has a free trial of a length in `OfferLength` there, as for a user who had the trial already or for a trial of 30 days. `PaywallState.look` keeps it for as long as the paywall is open, and every state names it. Until the plans arrive, `compare` and `trial` show the same grey shapes.
+- In an app with analytics, the paywall logs `paywall_shown` once for each paywall, when its first plans arrive while the user has no premium access, and `paywall_purchased` when a purchase on it gave premium access, but not for a restore or for a purchase that the store approves later. Both have the parameters `look`, which the app asked for, and `shown_look`, which the user sees, and the purchase has `plan`, how often the plan renews, such as `year`, `two_months` or `lifetime`, never its id. The paywall closes as soon as the access arrives, so analytics that give an event the current screen may give the purchase the screen that comes after the paywall: tell the looks apart by `look`, not by the screen. They come from `paywallEvents()` of `lib/features/paywall/paywall_events.dart`, which the state of the paywall tells, so never log them a second time. In an app without analytics nobody listens to it.
 - The look `trial` never tells of a trial that the selected plan has not, and it promises no reminder, since the app sends none. Keep it so, and add neither a switch that turns the free trial on nor the price of a month to a yearly plan: a review of the stores may refuse them.
 - The benefits on the paywall are the list `paywallBenefits()` of `lib/features/paywall/paywall_benefits.dart`, for all looks. They are texts of the module, `benefitBasics`, `benefitAll`, `benefitNew` and `benefitSupport`: change them to what your app has, together with `trialTodayText`, the text of the look `trial` that says what opens today, and mark with `alsoFree` what a user has without premium access too, which only the table of `compare` shows. With localization, that file reads them as `context.l10n.paywallBenefitAll` and so on: change them where the provider of the localization keeps the texts of the app, in each language. Without it, they are English texts in that file, and `trialTodayText` is one in `lib/features/paywall/paywall_look_trial.dart`.
 - A plan gets its name, the suffix of its price and the length of its intro offer in `lib/features/paywall/paywall_texts.dart`, from the `period` of the plan and of its `introOffer`. A text has no parameters, so the file has a text for each period that the stores have, and the price is the one that the store gives. A failure gets its text in `failureTextOf()` there, which has a text for every `PurchasesFailureReason`, and `PaywallMessage` shows the `developerHint` of a failure in debug mode only.
@@ -280,7 +281,7 @@ With `--dart-define-from-file`:
 - In an app with sign-in, a user may buy before signing in. A sign-up keeps the purchase in the new account, while a sign-in to an account that exists already leaves it with the user of the device until a restore.
 - While a purchase is on its way, and after one that gave premium access, the button spins, and so does the link of a restore. A widget test that waits with `pumpAndSettle()` returns only once the router closed the paywall, so until then it shows frames with `pump()`.
 
-- The state of each screen is a cubit in a file next to it: `PaywallCubit` and `SubscriptionCubit`. The screen provides its cubit and builds its view from the state. A cubit takes the purchases through its constructor, and `PaywallCubit` the look that the app asks for, so a test creates one with an `AppPurchasesController` and a look of its own. `lib/features/paywall/paywall_composition.dart` creates the cubits with `appPurchases`.
+- The state of each screen is a cubit in a file next to it: `PaywallCubit` and `SubscriptionCubit`. The screen provides its cubit and builds its view from the state. A cubit takes the purchases through its constructor, and `PaywallCubit` also a function that tells the look that the app asks for, so a test creates one with an `AppPurchasesController` and a look of its own. `lib/features/paywall/paywall_composition.dart` creates the cubits with `appPurchases`.
 - A widget reads the access of the user with `context.watch<PremiumCubit>().state`, an `AppAccess`. The root of the app provides the `PremiumCubit` of `lib/features/paywall/premium_cubit.dart`, which follows `appPurchases`.
 
 ## Preferences
@@ -567,7 +568,14 @@ The paywall has three looks, the values of `PaywallLook` in `lib/features/paywal
 - `compare`: a table of what the app has without premium access and with it, and the plans below it.
 - `trial`: how the free trial of a plan goes, step by step, with that plan and a button that shows the other plans. It selects the first yearly plan with a free trial of a length that the paywall names, or else the first plan with one. When no plan has such a trial, the paywall shows `cards`: for a user who had the trial already, since the stores offer one only once to a user, and for a trial of another length, such as 5 or 30 days. The lengths are listed below.
 
-In an app with remote config, the parameter `paywall_look` names the look, and a value that is none of the three is `cards`. In an app without it, change the look in `currentPaywallLook()` of that file. The paywall reads the look once, when it opens. So a value that arrives while the paywall is open shows the next time, and a paywall that opens before the app got its first values shows the default. The app does not remind the user that a free trial ends, so do not promise it in the texts of `trial`.
+In an app with remote config, the parameter `paywall_look` names the look, and a value that is none of the three is `cards`. In an app without it, change the look in `currentPaywallLook()` of that file. The paywall reads the look when its first plans arrive, and keeps it for as long as it is open. So a value that arrives while the plans load still counts, a later one shows the next time, and a paywall whose plans arrive before the app got its first values has the default. The app does not remind the user that a free trial ends, so do not promise it in the texts of `trial`.
+
+In an app with analytics, the paywall logs two events on its own, wherever it opens, so that you can compare the looks. In an app without analytics they go nowhere:
+
+- `paywall_shown`, once for each paywall, when its plans arrive while the user has no premium access. Its parameter `look` is the look that the app asked for, and `shown_look` is the one that the user sees: `cards` for a user of `trial` whose plans have no free trial.
+- `paywall_purchased`, when the button of the paywall bought a plan that gave the user premium access. It has the same two parameters, and `plan`: `week`, `month`, `two_months`, `three_months`, `six_months`, `year`, `lifetime` for a plan paid once, or `other` for another period. It is never the id of the product.
+
+In an A/B test, `look` is the group of a user, also of one who saw `cards` in its place. Count a user from `paywall_shown` on, so that users who never saw the paywall do not count. `look` is `cards` also for a user whose app got no value of remote config yet, which the event does not tell from a value that you set. Compare purchases by `look` and not by the screen: the paywall closes as soon as the access arrives, so analytics that give an event the current screen may give `paywall_purchased` the screen that comes after the paywall. That event leaves out a restore, and a purchase that the store approves later, such as one that a parent approves: the access comes without the paywall then. So it compares looks, and the provider of purchases counts the sales.
 
 The paywall shows what the App Store and Google Play ask of a screen that sells a plan: the full price of each plan most clearly, the length of a free trial and the price after it right below the button, that the plan renews until the user cancels it in the store, a way to restore purchases, the links to the terms of use and the privacy policy, and a close button that stays in sight. A plan paid once says that it is no subscription. The close button is there only when a page is below the paywall, so push `/paywall` rather than go to it: a paywall that `go()` shows alone has no close button.
 
@@ -5851,14 +5859,14 @@ import 'paywall_look.dart';
 import 'premium_cubit.dart';
 import 'subscription_cubit.dart';
 
-/// Creates the cubit of the paywall, which loads the plans at once, with
-/// the look that the app asks for now.
+/// Creates the cubit of the paywall, which loads the plans at once, and
+/// reads the look that the app asks for when they arrive.
 ///
 /// The cubits of the paywall get the purchases of the app here, and no
 /// other file of the screens names them: a test creates a cubit with an
 /// `AppPurchasesController` and a look of its own.
 PaywallCubit createPaywallCubit() =>
-    PaywallCubit(appPurchases, openPaywallLink, currentPaywallLook());
+    PaywallCubit(appPurchases, openPaywallLink, currentPaywallLook);
 
 /// Creates the cubit of the screen of the subscription.
 SubscriptionCubit createSubscriptionCubit() =>
@@ -5873,6 +5881,7 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/purchases/app_purchases.dart';
+import 'paywall_events.dart';
 import 'paywall_look.dart';
 import 'paywall_state.dart';
 
@@ -5882,33 +5891,35 @@ import 'paywall_state.dart';
 /// with.
 class PaywallCubit extends Cubit<PaywallState> {
   /// Creates the cubit that buys through [_purchases] and opens a link with
-  /// [_openLink], and loads the plans. The app asks for [_askedLook], which
-  /// stays the same for as long as the paywall is open.
+  /// [_openLink], and loads the plans. [_askedLook] tells the look that the
+  /// app asks for at the moment, which counts once the first plans arrive.
   PaywallCubit(this._purchases, this._openLink, this._askedLook)
-    : super(PaywallState(look: lookBeforePlans(_askedLook))) {
+    : super(PaywallState(look: lookBeforePlans(_askedLook()))) {
     _purchases.hasPremium.addListener(_follow);
     unawaited(load());
   }
 
   final AppPurchasesController _purchases;
   final Future<void> Function(Uri url) _openLink;
-  final PaywallLook _askedLook;
+  final PaywallLook Function() _askedLook;
 
-  /// The look that the paywall shows, once the first plans decided it.
-  PaywallLook? _shownLook;
+  /// The look that the app asked for when the first plans arrived and the
+  /// one that the paywall shows, once these plans decided them.
+  PaywallLooks? _looks;
 
   /// Whether a purchase or a restore of this cubit is on its way.
   var _calling = false;
 
   /// Loads the plans of the current offer, and selects the plan that the
-  /// paywall selects first. The first plans also decide the look.
+  /// paywall selects first. The first plans that arrive also decide the look
+  /// for as long as the paywall is open.
   Future<void> load() async {
     if (state.busy != null) return;
-    emit(PaywallState(look: state.look));
+    emit(PaywallState(look: _looks?.shown ?? lookBeforePlans(_askedLook())));
     try {
       final plans = await _purchases.plans();
       if (isClosed) return;
-      final look = _shownLook ??= shownLookOf(_askedLook, plans);
+      final look = (_looks ??= _decideLooks(plans)).shown;
       emit(
         PaywallState(
           look: look,
@@ -5919,6 +5930,17 @@ class PaywallCubit extends Cubit<PaywallState> {
     } on PurchasesFailure catch (failure) {
       if (!isClosed) emit(PaywallState(look: state.look, loadFailure: failure));
     }
+  }
+
+  /// Reads the look that the app asks for, now that the first [plans] of the
+  /// paywall are there, decides with them which one it shows, and tells
+  /// [paywallEvents] both, unless the user has premium access by now: the
+  /// paywall is about to close then, though it is open still.
+  PaywallLooks _decideLooks(List<Plan> plans) {
+    final asked = _askedLook();
+    final looks = (asked: asked, shown: shownLookOf(asked, plans));
+    if (!_purchases.hasPremium.value) tellPaywallShown(looks);
+    return looks;
   }
 
   /// Selects [plan], unless a call is on its way.
@@ -5935,8 +5957,15 @@ class PaywallCubit extends Cubit<PaywallState> {
   /// approval tells the user so.
   Future<void> purchase() async {
     final plan = state.selected;
-    if (plan == null) return;
-    await _run(PaywallAction.purchase, () => _purchases.purchase(plan));
+    final looks = _looks;
+    if (plan == null || looks == null) return;
+    await _run(PaywallAction.purchase, () async {
+      final bought = await _purchases.purchase(plan);
+      // Also when the paywall is closed by now, as by the router, which
+      // hears of the access first.
+      if (bought) tellPaywallPurchased(looks, plan);
+      return bought;
+    });
   }
 
   /// Restores what the store account of the user bought.
@@ -6002,6 +6031,83 @@ class PaywallCubit extends Cubit<PaywallState> {
     return super.close();
   }
 }
+=== lib/features/paywall/paywall_events.dart (paywall) ===
+import 'dart:async';
+
+import '../../core/purchases/app_purchases.dart';
+import 'paywall_look.dart';
+import 'paywall_state.dart';
+
+/// The look that the app asked for when the first plans of a paywall arrived,
+/// and the one that the paywall shows (see [shownLookOf]). They differ for a
+/// user of the look `trial` whose plans have no free trial, who sees `cards`
+/// and yet does not count as a user of `cards`.
+typedef PaywallLooks = ({PaywallLook asked, PaywallLook shown});
+
+/// Tells who listens to [paywallEvents] what the user did. It keeps nothing:
+/// without a listener, as in an app without analytics, an event goes nowhere.
+final StreamController<({String name, Map<String, Object> parameters})>
+_events = StreamController.broadcast();
+
+/// The stream of [_events], which has another object for it at each read.
+final Stream<({String name, Map<String, Object> parameters})> _stream =
+    _events.stream;
+
+/// What the paywall tells the analytics of the app, wherever it opens, so that
+/// its looks can be compared. It is the same broadcast stream at each call.
+///
+/// - `paywall_shown`, once for each paywall, when its first plans arrive: the
+///   `look` that the app asked for, and the `shown_look` that the user sees.
+///   A paywall whose user got premium access before the plans does not count:
+///   it is about to close.
+/// - `paywall_purchased`, when the button of the paywall bought a plan that
+///   gave the user premium access: the same two, and the `plan` by how often
+///   it renews: `week`, `month`, `two_months`, `three_months`, `six_months`,
+///   `year`, `lifetime` or `other`. A restore sends nothing, and neither does
+///   a purchase that the store approves later, since the access comes without
+///   the paywall then. The paywall closes as soon as the access arrives, which
+///   is before the purchase returns, so analytics that give an event the
+///   current screen may give this one the screen that comes after the paywall.
+///
+/// An app with analytics logs them. In an app without analytics nothing
+/// listens, and they go nowhere.
+Stream<({String name, Map<String, Object> parameters})> paywallEvents() =>
+    _stream;
+
+/// Tells that the user sees the plans of a paywall in one of its [looks].
+void tellPaywallShown(PaywallLooks looks) =>
+    _events.add((name: 'paywall_shown', parameters: _parametersOf(looks)));
+
+/// Tells that the user bought [plan] on a paywall with [looks].
+void tellPaywallPurchased(PaywallLooks looks, Plan plan) => _events.add((
+  name: 'paywall_purchased',
+  parameters: {..._parametersOf(looks), 'plan': _planOf(plan)},
+));
+
+/// The parameters that both events have.
+Map<String, Object> _parametersOf(PaywallLooks looks) => {
+  'look': looks.asked.name,
+  'shown_look': looks.shown.name,
+};
+
+/// How an event names [plan]: by its [PlanTerm] in snake_case, such as `year`
+/// or `two_months`, `lifetime` for a plan paid once, and `other` for a period
+/// that the paywall has no words for.
+///
+/// It is never the id of the plan, which differs between the stores and may
+/// change with the offer, so the events of all of them add up.
+String _planOf(Plan plan) => switch (plan.period) {
+  null => 'lifetime',
+  final period => switch (termOf(period)) {
+    PlanTerm.week => 'week',
+    PlanTerm.month => 'month',
+    PlanTerm.twoMonths => 'two_months',
+    PlanTerm.threeMonths => 'three_months',
+    PlanTerm.sixMonths => 'six_months',
+    PlanTerm.year => 'year',
+    null => 'other',
+  },
+};
 === lib/features/paywall/paywall_guards.dart (paywall) ===
 import 'package:flutter/foundation.dart';
 
@@ -6086,9 +6192,9 @@ enum PaywallLook {
   trial,
 }
 
-/// The look that the app asks for now, which a paywall reads once, when it
-/// opens: the value of the parameter `paywall_look` of remote config, and
-/// [PaywallLook.cards] for a value that is no look of this app.
+/// The look that the app asks for now, which counts for a paywall when its
+/// first plans arrive: the value of the parameter `paywall_look` of remote
+/// config, and [PaywallLook.cards] for a value that is no look of this app.
 PaywallLook currentPaywallLook() =>
     PaywallLook.values.asNameMap()[appRemoteConfig.value.paywallLook] ??
     PaywallLook.cards;
@@ -7312,9 +7418,11 @@ final class PaywallState {
     this.notice,
   });
 
-  /// The look that the paywall shows, or `null` until the first plans decide
-  /// it (see [shownLookOf]). From then on it stays as it is, also while the
-  /// plans load again.
+  /// The look that the paywall shows, which the first plans decide with the
+  /// look that the app asks for when they arrive (see [shownLookOf]). From
+  /// then on it stays as it is, also while the plans load again. Until then
+  /// it is what the paywall shows while they load (see [lookBeforePlans]),
+  /// and `null` is for no look yet.
   ///
   /// Every state names it, since a state without it would take the look away
   /// from the user.
@@ -7497,17 +7605,18 @@ Plan? trialPlanOf(List<Plan> plans) {
   return _firstYearlyOr(trials);
 }
 
-/// The look that a paywall shows before its first plans, when the app asks
-/// for [asked]: `cards`, which shows more than the plans and is the same
-/// whatever they are, and otherwise `null`, for no look yet.
+/// The look that a paywall shows while its first plans load, when the app
+/// asks for [asked] as the load starts: `cards`, which shows more than the
+/// plans and is the same whatever they are, and otherwise `null`, for no look
+/// yet. The look that the app asks for once they arrive may be another one.
 PaywallLook? lookBeforePlans(PaywallLook asked) =>
     asked == PaywallLook.cards ? asked : null;
 
-/// The look that a paywall shows, when the app asks for [asked] and [plans]
-/// are the first plans that arrive: [asked], but `cards` in place of
-/// `trial` when no plan has a free trial of a length that the paywall has
-/// words for ([trialPlanOf]). The stores offer a trial only once to a user,
-/// so the paywall promises none then.
+/// The look that a paywall shows, when the app asks for [asked] as [plans],
+/// its first plans, arrive: [asked], but `cards` in place of `trial` when no
+/// plan has a free trial of a length that the paywall has words for
+/// ([trialPlanOf]). The stores offer a trial only once to a user, so the
+/// paywall promises none then.
 PaywallLook shownLookOf(PaywallLook asked, List<Plan> plans) =>
     asked == PaywallLook.trial && trialPlanOf(plans) == null
     ? PaywallLook.cards

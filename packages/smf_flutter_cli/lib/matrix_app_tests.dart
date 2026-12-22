@@ -642,19 +642,40 @@ Future<MatrixAppTests> smfAppTests() async {
       // with a service of remote config and one of purchases of the test,
       // the paywall has the look of each value of the parameter of the
       // module, and `cards` for a value that is no look and for a trial that
-      // no plan has; it reads the value once, when it opens, so one that
-      // the backend publishes while it is open, also while its plans load or
-      // before they load again, is for the next paywall. It uses the helpers,
-      // the texts and the mocks of the test of the paywall, which runs in
-      // every app that this test runs in. It has no probe for the start
-      // check: the backend of the apps of the checks asks for no look, and the
-      // walk of the routes shows the paywall on a device.
+      // no plan has; it reads the value once, when its first plans arrive, so
+      // one that the backend publishes while they load, or before they load
+      // again after a failure, counts, and a later one is for the next
+      // paywall. It tells the analytics the look that was asked for and the
+      // one that the user sees, also in an app without them. It uses the
+      // helpers, the texts and the mocks of the test of the paywall, which
+      // runs in every app that this test runs in. It has no probe for the
+      // start check: the backend of the apps of the checks asks for no look,
+      // and the walk of the routes shows the paywall on a device.
       MatrixAppTest(
         '$paywall/paywall_look',
         appliesTo: (app) =>
             app.modules.contains(PaywallModule.id) &&
             app.hook!.presentRoles.contains(remoteConfigRole),
         roles: {remoteConfigRole},
+      ),
+      // What the paywall tells of its look and of a purchase, in the apps
+      // with the module and the analytics role, whichever modules provide the
+      // role: the module only feeds the role, so no app of the matrix but
+      // those with every module has both. Once the plans arrive, the app logs
+      // one event, and once the user bought a plan another one, though the
+      // router closes the paywall. The test reads what the app sends to its
+      // platform side, and asks for one provider that sends it there; that
+      // each provider gets what a module gives the role is for the tests of
+      // the role to check, so this one names no role. It uses the helpers,
+      // the texts and the mocks of the test of the paywall, which checks the
+      // events themselves in every app with the module. It has no probe for
+      // the start check: an event of a device would reach the analytics of
+      // the project of CI.
+      MatrixAppTest(
+        '$paywall/paywall_analytics',
+        appliesTo: (app) =>
+            app.modules.contains(PaywallModule.id) &&
+            app.hook!.presentRoles.contains(analyticsRole),
       ),
       // The reviews of the module on in_app_review: what each call of its
       // service sends to the platform side of in_app_review and of
