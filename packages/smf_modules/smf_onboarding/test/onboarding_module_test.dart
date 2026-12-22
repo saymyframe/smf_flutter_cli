@@ -2221,7 +2221,8 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       expect(constructor.constKeyword, isNotNull);
       expect(constructor.parameters.toSource(), '({super.key})');
       // The page that the user sees is the state of a PageController, next
-      // to the steps that the screen shows, the turn of the pages that a
+      // to the steps that the screen shows, the keys that keep the pages
+      // and the buttons in another layout, the turn of the pages that a
       // button started, whether they have turned at all and whether the
       // action of a step runs.
       final state = _classOf(unit, '_OnboardingScreenState');
@@ -2239,6 +2240,8 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
           '_controller': 'PageController()',
           '_steps': isNotNull,
           '_page': '0',
+          '_pagesKey': 'GlobalKey()',
+          '_controlsKey': 'GlobalKey()',
           '_turn': isNull,
           '_turned': 'false',
           '_running': 'false',
@@ -2252,6 +2255,7 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
         'Flutter, and of the files of the roles only the steps of the '
         'onboarding', () {
       expect(_importsOf(unit), [
+        'dart:math',
         'dart:ui',
         'package:flutter/material.dart',
         'package:flutter/services.dart',
@@ -2447,6 +2451,36 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       expect(_calls(unit, '_onPage'), hasLength(3));
       final [skip, ...] = _buttonCalls(unit);
       expect(_calls(skip, '_onPage'), isEmpty);
+    });
+
+    test(
+        'has the pages beside Skip, the marks and the buttons on a low screen, '
+        'with the same widgets in both layouts, so that the phone may turn',
+        () {
+      final build = _methodOf(unit, '_OnboardingScreenState', 'build');
+      expect(
+        _variablesOf(build),
+        containsPair('low', 'OnboardingPageScope.isLow(size)'),
+      );
+      expect(
+        _argument(_calls(build, 'IgnorePointer').last, 'key').toSource(),
+        '_pagesKey',
+      );
+      final layout =
+          _calls(build, 'Row').single.parent! as ConditionalExpression;
+      expect(layout.condition.toSource(), 'low');
+      expect(
+        layout.elseExpression.toSource(),
+        'Column(children: [skip, Expanded(child: shown), controls])',
+      );
+      expect(
+        _methodOf(
+          _parsed(app, _pages),
+          'OnboardingPageScope',
+          'isLow',
+        ).body.toSource(),
+        '=> size.height < 480 && size.width >= 560;',
+      );
     });
 
     test(
@@ -2954,8 +2988,8 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       );
       expect(
         _methodOf(unit, 'OnboardingPage', '_build').parameters!.toSource(),
-        '(BoxConstraints constraints, Widget texts, {required double turned, '
-        'required int index})',
+        '(BoxConstraints constraints, Widget texts, {required bool low, '
+        'required double turned, required int index})',
       );
       expect(
         (_methodOf(unit, 'OnboardingPage', '_build').body as BlockFunctionBody)
@@ -3013,14 +3047,15 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       expect(withoutScope.expression.toSource(), 'scope == null');
       expect(
         withoutScope.thenStatement.toSource(),
-        '{return _build(constraints, texts, turned: 0, index: 0);}',
+        '{return _build(constraints, texts, low: low, turned: 0, index: 0);}',
       );
       // With a scope, the page follows the controller of the pages.
       final following = _calls(build, 'AnimatedBuilder').single;
       expect(_argument(following, 'animation').toSource(), 'scope.controller');
       expect(
         _calls(following, '_build').single.argumentList.toSource(),
-        '(constraints, texts!, turned: scope.turned, index: scope.index)',
+        '(constraints, texts!, low: low, turned: scope.turned, '
+        'index: scope.index)',
       );
     });
 

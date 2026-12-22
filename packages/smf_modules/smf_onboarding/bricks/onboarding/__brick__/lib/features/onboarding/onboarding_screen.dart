@@ -1,3 +1,4 @@
+import 'dart:math' show min;
 import 'dart:ui' show lerpDouble;
 
 // ignore: deprecated_member_use
@@ -14,7 +15,8 @@ import 'onboarding_status.dart';
 /// steps that the modules of the app add, [appOnboardingSteps], before the
 /// last of them. Skip is above the pages, and below them are a mark for
 /// each page and a button that leads to the next page and, on the last
-/// one, into the app.
+/// one, into the app. On a low screen, that of a phone on its side, they
+/// are beside the pages, which have the whole height then.
 ///
 /// A step is a page in the look of the others, with the icon of the step
 /// in its cell. On the page of a step, the button below the pages is the
@@ -63,6 +65,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   /// The index of the page that the user sees.
   var _page = 0;
+
+  /// The pages, and the marks with the buttons, which are the same ones
+  /// when the phone turns and the screen lays them out in another way.
+  final _pagesKey = GlobalKey();
+  final _controlsKey = GlobalKey();
 
   /// The turn of the pages that a button started, until they rest again.
   _Turn? _turn;
@@ -228,6 +235,122 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       colors.secondaryContainer.withValues(alpha: 0.6),
       colors.surface,
     );
+    final size = MediaQuery.sizeOf(context);
+    final low = OnboardingPageScope.isLow(size);
+    final skip = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: Padding(
+          padding: const EdgeInsets.only(right: 12),
+          // Skip fades away on the last page, where a tap no
+          // longer reaches it, and is gone once it has faded.
+          child: IgnorePointer(
+            ignoring: isLast,
+            child: AnimatedSwitcher(
+              duration: fade,
+              child: isLast
+                  ? const SizedBox.shrink()
+                  : TextButton(
+                      onPressed: onboardingStatus.complete,
+                      child: OnboardingWords({{{text_skip}}}),
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+    // The pages stay where they are while the action of a step runs.
+    final shown = IgnorePointer(
+      key: _pagesKey,
+      ignoring: _running,
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: _onMetrics,
+        child: PageView(
+          controller: _controller,
+          onPageChanged: (page) {
+            HapticFeedback.selectionClick();
+            setState(() {
+              _page = page;
+              _turned = true;
+            });
+          },
+          children: [
+            for (final (index, page) in pages.indexed)
+              OnboardingPageScope(
+                index: index,
+                controller: _controller,
+                child: page,
+              ),
+          ],
+        ),
+      ),
+    );
+    final controls = Padding(
+      key: _controlsKey,
+      // Beside the page, whose own margin is between the two.
+      padding: EdgeInsets.fromLTRB(low ? 0 : 28, 20, 28, 16),
+      // The labels of the buttons grow only by half with the text
+      // size of the device: the pages take the room that the
+      // buttons leave, and would have none left on a small phone.
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.5,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _PageMarks(
+                controller: _controller,
+                count: pages.length,
+                // From the tap on Next on, and not from half of
+                // the turn, so that a page is said only once also
+                // after a screen of a step that covered the pages.
+                label: _placeOf(pages, _turn?.page ?? _page),
+                announces: _turned,
+              ),
+            ),
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: onPressed,
+              child: AnimatedSwitcher(
+                duration: fade,
+                child: _ButtonLabel(
+                  label,
+                  spins: spins,
+                  key: ValueKey<Object>(step ?? isLast),
+                ),
+              ),
+            ),
+            // The second button of a step, in a place of the height
+            // of the tallest of them, so that the pages keep their
+            // height from page to page. Only the one of the step
+            // whose page is shown is on the screen: the others take
+            // no tap and no focus.
+            if (withLater.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: IndexedStack(
+                  alignment: Alignment.center,
+                  index: step?.later == null
+                      ? withLater.length
+                      : withLater.indexOf(step!),
+                  children: [
+                    for (final other in withLater)
+                      TextButton(
+                        onPressed: _running
+                            ? null
+                            : _onPage(_page, _next),
+                        child: OnboardingWords(other.later!(context)),
+                      ),
+                    const SizedBox.shrink(),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
     return Scaffold(
       body: AnimatedBuilder(
         animation: _controller,
@@ -244,124 +367,29 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           child: child,
         ),
         child: SafeArea(
-          child: Column(
-            children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    // Skip fades away on the last page, where a tap no
-                    // longer reaches it, and is gone once it has faded.
-                    child: IgnorePointer(
-                      ignoring: isLast,
-                      child: AnimatedSwitcher(
-                        duration: fade,
-                        child: isLast
-                            ? const SizedBox.shrink()
-                            : TextButton(
-                                onPressed: onboardingStatus.complete,
-                                child: OnboardingWords({{{text_skip}}}),
-                              ),
+          child: low
+              ? Row(
+                  children: [
+                    Expanded(child: shown),
+                    SizedBox(
+                      width: min(300, size.width * 0.4),
+                      child: Column(
+                        children: [
+                          skip,
+                          // At the bottom, and scrolls when the text is too
+                          // large for the height.
+                          Expanded(
+                            child: SingleChildScrollView(
+                              reverse: true,
+                              child: controls,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                ),
-              ),
-              Expanded(
-                // The pages stay where they are while the action of a step
-                // runs.
-                child: IgnorePointer(
-                  ignoring: _running,
-                  child: NotificationListener<ScrollMetricsNotification>(
-                    onNotification: _onMetrics,
-                    child: PageView(
-                      controller: _controller,
-                      onPageChanged: (page) {
-                        HapticFeedback.selectionClick();
-                        setState(() {
-                          _page = page;
-                          _turned = true;
-                        });
-                      },
-                      children: [
-                        for (final (index, page) in pages.indexed)
-                          OnboardingPageScope(
-                            index: index,
-                            controller: _controller,
-                            child: page,
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(28, 20, 28, 16),
-                // The labels of the buttons grow only by half with the text
-                // size of the device: the pages take the room that the
-                // buttons leave, and would have none left on a small phone.
-                child: MediaQuery.withClampedTextScaling(
-                  maxScaleFactor: 1.5,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: _PageMarks(
-                          controller: _controller,
-                          count: pages.length,
-                          // From the tap on Next on, and not from half of
-                          // the turn, so that a page is said only once also
-                          // after a screen of a step that covered the pages.
-                          label: _placeOf(pages, _turn?.page ?? _page),
-                          announces: _turned,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      FilledButton(
-                        onPressed: onPressed,
-                        child: AnimatedSwitcher(
-                          duration: fade,
-                          child: _ButtonLabel(
-                            label,
-                            spins: spins,
-                            key: ValueKey<Object>(step ?? isLast),
-                          ),
-                        ),
-                      ),
-                      // The second button of a step, in a place of the height
-                      // of the tallest of them, so that the pages keep their
-                      // height from page to page. Only the one of the step
-                      // whose page is shown is on the screen: the others take
-                      // no tap and no focus.
-                      if (withLater.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: IndexedStack(
-                            alignment: Alignment.center,
-                            index: step?.later == null
-                                ? withLater.length
-                                : withLater.indexOf(step!),
-                            children: [
-                              for (final other in withLater)
-                                TextButton(
-                                  onPressed: _running
-                                      ? null
-                                      : _onPage(_page, _next),
-                                  child: OnboardingWords(other.later!(context)),
-                                ),
-                              const SizedBox.shrink(),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+                  ],
+                )
+              : Column(children: [skip, Expanded(child: shown), controls]),
         ),
       ),
     );

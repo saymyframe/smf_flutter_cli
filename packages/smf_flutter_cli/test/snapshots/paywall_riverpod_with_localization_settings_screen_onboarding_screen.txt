@@ -265,7 +265,7 @@ With `--dart-define-from-file`:
 ## Onboarding
 
 - On the first launch, the guard `onboarding.firstRun` of `routeGuards` shows `OnboardingScreen` of `lib/features/onboarding/onboarding_screen.dart`, the route `onboarding.onboarding` at `/onboarding`, in place of every other screen. So no code navigates to the onboarding or away from it. Once the onboarding is finished, a navigation to that route, such as a link, shows the screen that the app starts on, or the `redirectTo` of another guard while that one does not allow.
-- The pages of the onboarding are the list that `onboardingPages()` returns in `lib/features/onboarding/onboarding_pages.dart`, in the order the user goes through them. To add or reorder a page, change that list. A page is any widget, such as an `OnboardingPage` with a `symbol` or an `icon` for its cell, or an `OnboardingQuestionPage`. The screen keeps Skip above the pages, and below them a mark for each page and its button, which is Next and, on the last page, Get started.
+- The pages of the onboarding are the list that `onboardingPages()` returns in `lib/features/onboarding/onboarding_pages.dart`, in the order the user goes through them. To add or reorder a page, change that list. A page is any widget, such as an `OnboardingPage` with a `symbol` or an `icon` for its cell, or an `OnboardingQuestionPage`. The screen keeps Skip above the pages, and below them a mark for each page and its button, which is Next and, on the last page, Get started. On a low screen, such as that of a phone on its side, they are beside the pages, so a page of your own scrolls when it needs more than about 300 points of height.
 - Before the last page of that list, the screen shows the steps of `appOnboardingSteps` in `lib/core/onboarding/onboarding_steps.dart`, each on an `OnboardingPage` with the icon of the step. On the page of a step, the button below the pages is the action of the step. It spins while its `run` runs, or is disabled then in an app that asks for less motion. The `later` of the step is a second button below it, and Skip skips the steps too.
 - The marks tell a screen reader which page shows: the title of an `OnboardingPage` or the question of an `OnboardingQuestionPage`, and the place of the page among the pages. A page of another kind has its place alone. They are a live region, which the screen reader reads aloud when the page changes. So announce no page a second time with `SemanticsService`, and do not move the focus to it.
 - An `OnboardingQuestionPage` of `lib/features/onboarding/onboarding_question_page.dart` asks a question with two or more answers, of which the user chooses one or none. The question `heard_from` is an example: edit it, delete it, or add another one with an `id` of its own. The app reads an answer with `onboardingAnswers.value['heard_from']` of `lib/features/onboarding/onboarding_answers.dart`, which is `null` without one and notifies its listeners of a change. It saves the answers in the preferences under `onboarding.answers`, and `restart()` keeps them.
@@ -5637,6 +5637,10 @@ class OnboardingPageScope extends InheritedWidget {
       (controller.hasClients ? controller.page : null) ??
       controller.initialPage.toDouble();
 
+  /// Whether a screen of [size] is low, as that of a phone on its side is,
+  /// and wide enough for a page with the buttons beside it.
+  static bool isLow(Size size) => size.height < 480 && size.width >= 560;
+
   /// How far the pages are turned away from this page: zero while it is the
   /// one on the screen, up to one once the user has turned on to the next
   /// page, and down to minus one before the user has reached it.
@@ -5683,6 +5687,7 @@ class OnboardingPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final scope = OnboardingPageScope.maybeOf(context);
     final theme = Theme.of(context);
+    final low = OnboardingPageScope.isLow(MediaQuery.sizeOf(context));
     return LayoutBuilder(
       builder: (context, constraints) {
         // The texts, built once for a width and not on each frame while the
@@ -5713,7 +5718,7 @@ class OnboardingPage extends StatelessWidget {
           ],
         );
         if (scope == null) {
-          return _build(constraints, texts, turned: 0, index: 0);
+          return _build(constraints, texts, low: low, turned: 0, index: 0);
         }
         return AnimatedBuilder(
           animation: scope.controller,
@@ -5721,6 +5726,7 @@ class OnboardingPage extends StatelessWidget {
           builder: (context, texts) => _build(
             constraints,
             texts!,
+            low: low,
             turned: scope.turned,
             index: scope.index,
           ),
@@ -5730,10 +5736,12 @@ class OnboardingPage extends StatelessWidget {
   }
 
   /// The page at [index] in [constraints], with [texts] below its cells,
-  /// while the pages are [turned] away from it.
+  /// while the pages are [turned] away from it. The cells are not as high
+  /// on a [low] screen.
   Widget _build(
     BoxConstraints constraints,
     Widget texts, {
+    required bool low,
     required double turned,
     required int index,
   }) {
@@ -5748,7 +5756,8 @@ class OnboardingPage extends StatelessWidget {
             children: [
               Expanded(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 280),
+                  // Low enough on a low screen for the title to show.
+                  constraints: BoxConstraints(minHeight: low ? 180 : 280),
                   child: ExcludeSemantics(
                     child: _Cells(
                       mirrored: index.isOdd,
@@ -6418,6 +6427,7 @@ class _AnswerTile extends StatelessWidget {
   }
 }
 === lib/features/onboarding/onboarding_screen.dart (onboarding) ===
+import 'dart:math' show min;
 import 'dart:ui' show lerpDouble;
 
 // ignore: deprecated_member_use
@@ -6435,7 +6445,8 @@ import 'onboarding_status.dart';
 /// steps that the modules of the app add, [appOnboardingSteps], before the
 /// last of them. Skip is above the pages, and below them are a mark for
 /// each page and a button that leads to the next page and, on the last
-/// one, into the app.
+/// one, into the app. On a low screen, that of a phone on its side, they
+/// are beside the pages, which have the whole height then.
 ///
 /// A step is a page in the look of the others, with the icon of the step
 /// in its cell. On the page of a step, the button below the pages is the
@@ -6483,6 +6494,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   /// The index of the page that the user sees.
   var _page = 0;
+
+  /// The pages, and the marks with the buttons, which are the same ones
+  /// when the phone turns and the screen lays them out in another way.
+  final _pagesKey = GlobalKey();
+  final _controlsKey = GlobalKey();
 
   /// The turn of the pages that a button started, until they rest again.
   _Turn? _turn;
@@ -6650,6 +6666,120 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       colors.secondaryContainer.withValues(alpha: 0.6),
       colors.surface,
     );
+    final size = MediaQuery.sizeOf(context);
+    final low = OnboardingPageScope.isLow(size);
+    final skip = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: Padding(
+          padding: const EdgeInsets.only(right: 12),
+          // Skip fades away on the last page, where a tap no
+          // longer reaches it, and is gone once it has faded.
+          child: IgnorePointer(
+            ignoring: isLast,
+            child: AnimatedSwitcher(
+              duration: fade,
+              child: isLast
+                  ? const SizedBox.shrink()
+                  : TextButton(
+                      onPressed: onboardingStatus.complete,
+                      child: OnboardingWords(context.l10n.onboardingSkip),
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+    // The pages stay where they are while the action of a step runs.
+    final shown = IgnorePointer(
+      key: _pagesKey,
+      ignoring: _running,
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: _onMetrics,
+        child: PageView(
+          controller: _controller,
+          onPageChanged: (page) {
+            HapticFeedback.selectionClick();
+            setState(() {
+              _page = page;
+              _turned = true;
+            });
+          },
+          children: [
+            for (final (index, page) in pages.indexed)
+              OnboardingPageScope(
+                index: index,
+                controller: _controller,
+                child: page,
+              ),
+          ],
+        ),
+      ),
+    );
+    final controls = Padding(
+      key: _controlsKey,
+      // Beside the page, whose own margin is between the two.
+      padding: EdgeInsets.fromLTRB(low ? 0 : 28, 20, 28, 16),
+      // The labels of the buttons grow only by half with the text
+      // size of the device: the pages take the room that the
+      // buttons leave, and would have none left on a small phone.
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.5,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _PageMarks(
+                controller: _controller,
+                count: pages.length,
+                // From the tap on Next on, and not from half of
+                // the turn, so that a page is said only once also
+                // after a screen of a step that covered the pages.
+                label: _placeOf(pages, _turn?.page ?? _page),
+                announces: _turned,
+              ),
+            ),
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: onPressed,
+              child: AnimatedSwitcher(
+                duration: fade,
+                child: _ButtonLabel(
+                  label,
+                  spins: spins,
+                  key: ValueKey<Object>(step ?? isLast),
+                ),
+              ),
+            ),
+            // The second button of a step, in a place of the height
+            // of the tallest of them, so that the pages keep their
+            // height from page to page. Only the one of the step
+            // whose page is shown is on the screen: the others take
+            // no tap and no focus.
+            if (withLater.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: IndexedStack(
+                  alignment: Alignment.center,
+                  index: step?.later == null
+                      ? withLater.length
+                      : withLater.indexOf(step!),
+                  children: [
+                    for (final other in withLater)
+                      TextButton(
+                        onPressed: _running ? null : _onPage(_page, _next),
+                        child: OnboardingWords(other.later!(context)),
+                      ),
+                    const SizedBox.shrink(),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
     return Scaffold(
       body: AnimatedBuilder(
         animation: _controller,
@@ -6666,126 +6796,35 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           child: child,
         ),
         child: SafeArea(
-          child: Column(
-            children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    // Skip fades away on the last page, where a tap no
-                    // longer reaches it, and is gone once it has faded.
-                    child: IgnorePointer(
-                      ignoring: isLast,
-                      child: AnimatedSwitcher(
-                        duration: fade,
-                        child: isLast
-                            ? const SizedBox.shrink()
-                            : TextButton(
-                                onPressed: onboardingStatus.complete,
-                                child: OnboardingWords(
-                                  context.l10n.onboardingSkip,
-                                ),
-                              ),
+          child: low
+              ? Row(
+                  children: [
+                    Expanded(child: shown),
+                    SizedBox(
+                      width: min(300, size.width * 0.4),
+                      child: Column(
+                        children: [
+                          skip,
+                          // At the bottom, and scrolls when the text is too
+                          // large for the height.
+                          Expanded(
+                            child: SingleChildScrollView(
+                              reverse: true,
+                              child: controls,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
+                  ],
+                )
+              : Column(
+                  children: [
+                    skip,
+                    Expanded(child: shown),
+                    controls,
+                  ],
                 ),
-              ),
-              Expanded(
-                // The pages stay where they are while the action of a step
-                // runs.
-                child: IgnorePointer(
-                  ignoring: _running,
-                  child: NotificationListener<ScrollMetricsNotification>(
-                    onNotification: _onMetrics,
-                    child: PageView(
-                      controller: _controller,
-                      onPageChanged: (page) {
-                        HapticFeedback.selectionClick();
-                        setState(() {
-                          _page = page;
-                          _turned = true;
-                        });
-                      },
-                      children: [
-                        for (final (index, page) in pages.indexed)
-                          OnboardingPageScope(
-                            index: index,
-                            controller: _controller,
-                            child: page,
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(28, 20, 28, 16),
-                // The labels of the buttons grow only by half with the text
-                // size of the device: the pages take the room that the
-                // buttons leave, and would have none left on a small phone.
-                child: MediaQuery.withClampedTextScaling(
-                  maxScaleFactor: 1.5,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: _PageMarks(
-                          controller: _controller,
-                          count: pages.length,
-                          // From the tap on Next on, and not from half of
-                          // the turn, so that a page is said only once also
-                          // after a screen of a step that covered the pages.
-                          label: _placeOf(pages, _turn?.page ?? _page),
-                          announces: _turned,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      FilledButton(
-                        onPressed: onPressed,
-                        child: AnimatedSwitcher(
-                          duration: fade,
-                          child: _ButtonLabel(
-                            label,
-                            spins: spins,
-                            key: ValueKey<Object>(step ?? isLast),
-                          ),
-                        ),
-                      ),
-                      // The second button of a step, in a place of the height
-                      // of the tallest of them, so that the pages keep their
-                      // height from page to page. Only the one of the step
-                      // whose page is shown is on the screen: the others take
-                      // no tap and no focus.
-                      if (withLater.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: IndexedStack(
-                            alignment: Alignment.center,
-                            index: step?.later == null
-                                ? withLater.length
-                                : withLater.indexOf(step!),
-                            children: [
-                              for (final other in withLater)
-                                TextButton(
-                                  onPressed: _running
-                                      ? null
-                                      : _onPage(_page, _next),
-                                  child: OnboardingWords(other.later!(context)),
-                                ),
-                              const SizedBox.shrink(),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );

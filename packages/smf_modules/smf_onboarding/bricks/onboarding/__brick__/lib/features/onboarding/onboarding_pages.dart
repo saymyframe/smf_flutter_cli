@@ -107,6 +107,10 @@ class OnboardingPageScope extends InheritedWidget {
       (controller.hasClients ? controller.page : null) ??
       controller.initialPage.toDouble();
 
+  /// Whether a screen of [size] is low, as that of a phone on its side is,
+  /// and wide enough for a page with the buttons beside it.
+  static bool isLow(Size size) => size.height < 480 && size.width >= 560;
+
   /// How far the pages are turned away from this page: zero while it is the
   /// one on the screen, up to one once the user has turned on to the next
   /// page, and down to minus one before the user has reached it.
@@ -153,6 +157,7 @@ class OnboardingPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final scope = OnboardingPageScope.maybeOf(context);
     final theme = Theme.of(context);
+    final low = OnboardingPageScope.isLow(MediaQuery.sizeOf(context));
     return LayoutBuilder(
       builder: (context, constraints) {
         // The texts, built once for a width and not on each frame while the
@@ -183,7 +188,7 @@ class OnboardingPage extends StatelessWidget {
           ],
         );
         if (scope == null) {
-          return _build(constraints, texts, turned: 0, index: 0);
+          return _build(constraints, texts, low: low, turned: 0, index: 0);
         }
         return AnimatedBuilder(
           animation: scope.controller,
@@ -191,6 +196,7 @@ class OnboardingPage extends StatelessWidget {
           builder: (context, texts) => _build(
             constraints,
             texts!,
+            low: low,
             turned: scope.turned,
             index: scope.index,
           ),
@@ -200,10 +206,12 @@ class OnboardingPage extends StatelessWidget {
   }
 
   /// The page at [index] in [constraints], with [texts] below its cells,
-  /// while the pages are [turned] away from it.
+  /// while the pages are [turned] away from it. The cells are not as high
+  /// on a [low] screen.
   Widget _build(
     BoxConstraints constraints,
     Widget texts, {
+    required bool low,
     required double turned,
     required int index,
   }) {
@@ -218,7 +226,8 @@ class OnboardingPage extends StatelessWidget {
             children: [
               Expanded(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 280),
+                  // Low enough on a low screen for the title to show.
+                  constraints: BoxConstraints(minHeight: low ? 180 : 280),
                   child: ExcludeSemantics(
                     child: _Cells(
                       mirrored: index.isOdd,
