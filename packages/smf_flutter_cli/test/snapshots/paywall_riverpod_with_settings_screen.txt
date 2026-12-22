@@ -5821,6 +5821,9 @@ class _Step extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    // The title grows with the text size of the device as much as the text
+    // below it, so it stays the larger one.
+    final title = PaywallWords(this.title, style: theme.textTheme.titleMedium);
     return MergeSemantics(
       child: Stack(
         children: [
@@ -5854,17 +5857,14 @@ class _Step extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      PaywallWords(
-                        title,
-                        style: theme.textTheme.titleMedium,
-                        maxScaleFactor: 1.5,
-                      ),
+                      title,
                       const SizedBox(height: 2),
                       PaywallWords(
                         text,
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),
+                        title: title,
                       ),
                     ],
                   ),
@@ -7497,6 +7497,7 @@ class PaywallWords extends StatelessWidget {
     this.style,
     this.textAlign,
     this.maxScaleFactor = double.infinity,
+    this.title,
     super.key,
   });
 
@@ -7514,55 +7515,70 @@ class PaywallWords extends StatelessWidget {
   /// By how much the text grows at most with the text size of the device.
   final double maxScaleFactor;
 
-  @override
-  Widget build(BuildContext context) {
-    final style = paintedStyleOf(context, this.style);
-    final scaler = MediaQuery.textScalerOf(
-      context,
-    ).clamp(maxScaleFactor: maxScaleFactor);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final room = constraints.maxWidth;
-        final painter = TextPainter(
-          textDirection: Directionality.of(context),
-          textScaler: scaler,
-          maxLines: 1,
-        );
-        // How wide the longest word is in a font of [size].
-        double widestAt(double size) {
-          var widest = 0.0;
-          for (final word in text.split(_breaks)) {
-            painter
-              ..text = TextSpan(
-                text: word,
-                style: style.copyWith(fontSize: size),
-              )
-              ..layout();
-            if (painter.width > widest) widest = painter.width;
-          }
-          return widest;
-        }
+  /// The title above the text, as wide as the text and growing as much, or
+  /// `null`. Where a long word makes the title smaller, the text is no larger
+  /// than it.
+  final PaywallWords? title;
 
-        // The size of a text of Flutter whose style gives none.
-        var size = style.fontSize ?? 14;
-        var widest = widestAt(size);
-        // In a few steps: the text size of a device may grow a small font
-        // by more than a large one.
-        for (var step = 0; step < 4 && widest > room && room > 0; step++) {
-          // A little smaller than the width allows, so that the rounding of
-          // the layout breaks no word.
-          size *= room / widest * 0.98;
-          widest = widestAt(size);
-        }
-        painter.dispose();
-        return Text(
-          text,
-          style: style.copyWith(fontSize: size),
-          textAlign: textAlign,
-          textScaler: scaler,
-        );
-      },
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final room = constraints.maxWidth;
+      final size = _sizeIn(context, room);
+      final most = title?._sizeIn(context, room) ?? size;
+      return Text(
+        text,
+        style: paintedStyleOf(
+          context,
+          style,
+        ).copyWith(fontSize: size > most ? most : size),
+        textAlign: textAlign,
+        textScaler: _scalerOf(context),
+      );
+    },
+  );
+
+  /// How the text grows with the text size of the device.
+  TextScaler _scalerOf(BuildContext context) =>
+      MediaQuery.textScalerOf(context).clamp(maxScaleFactor: maxScaleFactor);
+
+  /// The size of the font, before the text size of the device, at which the
+  /// longest word fits [room].
+  double _sizeIn(BuildContext context, double room) {
+    final style = paintedStyleOf(context, this.style);
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: _scalerOf(context),
+      maxLines: 1,
     );
+    // How wide the longest word is in a font of [size].
+    double widestAt(double size) {
+      var widest = 0.0;
+      for (final word in text.split(_breaks)) {
+        painter
+          ..text = TextSpan(
+            text: word,
+            style: style.copyWith(fontSize: size),
+          )
+          ..layout();
+        if (painter.width > widest) widest = painter.width;
+      }
+      return widest;
+    }
+
+    // The size of a text of Flutter whose style gives none.
+    var size = style.fontSize ?? 14;
+    var widest = widestAt(size);
+    // In a few steps: the text size of a device may grow a small font by
+    // more than a large one.
+    for (var step = 0; step < 4 && widest > room && room > 0; step++) {
+      // A little smaller than the width allows, so that the rounding of the
+      // layout breaks no word.
+      size *= room / widest * 0.98;
+      widest = widestAt(size);
+    }
+    painter.dispose();
+    return size;
   }
 }
 

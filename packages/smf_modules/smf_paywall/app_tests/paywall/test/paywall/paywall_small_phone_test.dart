@@ -25,6 +25,8 @@
 // and what follows it are on one line, or below each other where the card has
 // no room for both, and no word of them breaks. A screen reader hears which
 // plan is selected in the words of its platform.
+//
+// And one more shows a text below a title, which is never the larger one.
 import 'dart:async';
 import 'dart:ui' show CheckedState;
 
@@ -39,6 +41,7 @@ import 'package:{{app_name}}/features/paywall/paywall_card.dart';
 import 'package:{{app_name}}/features/paywall/paywall_plans.dart';
 import 'package:{{app_name}}/features/paywall/paywall_screen.dart';
 import 'package:{{app_name}}/features/paywall/paywall_texts.dart';
+import 'package:{{app_name}}/features/paywall/paywall_widgets.dart';
 
 import '../paywall_mocks.dart';
 import 'of_app.dart';
@@ -427,6 +430,42 @@ void main() {
         reason: 'The price gets smaller only where it would not fit a line of '
             'its own: $heights.',
       );
+    },
+  );
+
+  testWidgets(
+    'a text is no larger than its title, whose longest word makes it smaller',
+    (tester) async {
+      for (final (title, smaller) in [('Now', false), ('Tomorrow', true)]) {
+        final above = PaywallWords(title, style: const TextStyle(fontSize: 16));
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Center(
+              child: SizedBox(
+                width: 80,
+                child: Column(
+                  children: [
+                    above,
+                    PaywallWords(
+                      'It is on',
+                      style: const TextStyle(fontSize: 14),
+                      title: above,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        double sizeOf(String words) =>
+            tester.widget<Text>(find.text(words)).style!.fontSize!;
+        expect(
+          (sizeOf(title) < 14, sizeOf('It is on')),
+          (smaller, smaller ? sizeOf(title) : 14),
+          reason: 'Below "$title", which is ${sizeOf(title)} large, the text '
+              'is as large as it asks and no larger than its title.',
+        );
+      }
     },
   );
 

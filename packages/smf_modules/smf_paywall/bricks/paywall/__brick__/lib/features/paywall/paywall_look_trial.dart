@@ -204,6 +204,9 @@ class _Step extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    // The title grows with the text size of the device as much as the text
+    // below it, so it stays the larger one.
+    final title = PaywallWords(this.title, style: theme.textTheme.titleMedium);
     return MergeSemantics(
       child: Stack(
         children: [
@@ -237,17 +240,14 @@ class _Step extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      PaywallWords(
-                        title,
-                        style: theme.textTheme.titleMedium,
-                        maxScaleFactor: 1.5,
-                      ),
+                      title,
                       const SizedBox(height: 2),
                       PaywallWords(
                         text,
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),
+                        title: title,
                       ),
                     ],
                   ),

@@ -27,8 +27,8 @@
 //
 // Both looks fit a phone of 320 by 568, and one of 320 by 480 with the text at
 // three times its size, in each language of the app, in the light and in the
-// dark theme of the device: nothing overflows, no word breaks, and the
-// paywall scrolls to its links.
+// dark theme of the device: nothing overflows, no word breaks, the title of a
+// step is no smaller than its text, and the paywall scrolls to its links.
 //
 // The test starts the app once, since the start-up of an app may not run
 // twice, and each expectation gives its reason.
@@ -625,6 +625,37 @@ Future<void> _expectFits(WidgetTester tester, Type look, String when) async {
   );
 }
 
+/// Checks that the title of each step of the look `trial` is as large as its
+/// text at least. [when] names the phone.
+void _expectTitlesOfSteps(WidgetTester tester, String when) {
+  double sizeOf(String words) {
+    final drawn = tester.renderObject<RenderParagraph>(
+      find.descendant(
+        of: _shown(find.text(words)),
+        matching: find.byType(RichText),
+        matchRoot: true,
+      ),
+    );
+    return drawn.textScaler.scale(drawn.text.style!.fontSize!);
+  }
+
+  for (final (title, words) in [
+    (texts['trialToday']!, texts['trialTodayText']!),
+    (texts['trialUntil']!, texts['trialUntilText']!),
+    (
+      '${texts['trialAfter']} ${texts['oneWeek']}',
+      '${texts['trialStarts']}: ${_priceOf(r'$29.99', 'perYear')}.',
+    ),
+  ]) {
+    expect(
+      sizeOf(title),
+      greaterThanOrEqualTo(sizeOf(words)),
+      reason: '$when, the title "$title" of a step is no smaller than the '
+          'text of the step.',
+    );
+  }
+}
+
 /// Checks that the look [look] starts at its top on a small phone whose user
 /// scrolled to the button that tries again.
 Future<void> _expectStartsAtTop(WidgetTester tester, PaywallLook look) async {
@@ -826,6 +857,7 @@ void main() {
             );
             await _show(tester, _stateOf(PaywallLook.trial, _two));
             await _expectFits(tester, TrialLook, '$where, trial');
+            _expectTitlesOfSteps(tester, where);
             // The plan without a trial, whose words are others.
             _state.value = _state.value.selecting(monthlyOfTests);
             await _expectFits(tester, TrialLook, '$where, without a trial');
