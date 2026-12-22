@@ -275,6 +275,23 @@ const _shop = ModuleDescriptor(
 final _otherRole = TestRole<NoDsl>('games', feeds: {analyticsRole});
 
 void main() {
+  test(
+      'an implementation of the analytics is one of the service roles, created '
+      'with the app or asynchronously, and is named after its class', () {
+    const file = ImportRef.app('core/backend/backend.dart');
+    const type = TypeRef('BackendAnalytics', import: file);
+    const factory = FactoryRef('createBackend', import: file);
+    const sync = AnalyticsImplementation(type: type, create: factory);
+    const async = AnalyticsImplementation.async(type: type, init: factory);
+
+    for (final (data, isAsync) in [(sync, false), (async, true)]) {
+      expect('$data', 'implementation BackendAnalytics');
+      expect(data.implementation.type, type);
+      expect(data.implementation.factory, factory);
+      expect(data.implementation.isAsync, isAsync);
+    }
+  });
+
   group('a source of the analytics', () {
     test('is a function of a file of the app with a description of one line',
         () {

@@ -577,15 +577,8 @@ Fragment _analyticsSourcesCode(
     );
     final connect =
         value is AnalyticsEvents ? '_connectEvents' : '_connectUserProperties';
-    final code = function.codeWith(file.prefix);
-    final line = "  $connect('${function.name}', $code);";
     connections.writeln(
-      line.length <= 80
-          ? line
-          : '  $connect(\n'
-              "    '${function.name}',\n"
-              '    $code,\n'
-              '  );',
+      "  $connect('${function.name}', ${function.codeWith(file.prefix)});",
     );
   }
   return Fragment(
