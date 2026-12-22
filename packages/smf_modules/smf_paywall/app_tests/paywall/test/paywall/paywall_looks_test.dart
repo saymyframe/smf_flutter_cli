@@ -28,7 +28,8 @@
 // Both looks fit a phone of 320 by 568, and one of 320 by 480 with the text at
 // three times its size, in each language of the app, in the light and in the
 // dark theme of the device: nothing overflows, no word breaks, the title of a
-// step is no smaller than its text, and the paywall scrolls to its links.
+// step is no smaller than its text, and the paywall scrolls to its links, which
+// have a dot between two of one line and nowhere else.
 //
 // The test starts the app once, since the start-up of an app may not run
 // twice, and each expectation gives its reason.
@@ -623,6 +624,7 @@ Future<void> _expectFits(WidgetTester tester, Type look, String when) async {
     200,
     scrollable: scrollable,
   );
+  expectDotsBetweenLinks(tester, _shown(find.byType(PaywallLink)), when: when);
 }
 
 /// Checks that the title of each step of the look `trial` is as large as its

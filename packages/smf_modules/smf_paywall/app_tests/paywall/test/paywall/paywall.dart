@@ -20,6 +20,7 @@
 // the app has. It writes the values of the tests into .env, which the tests
 // read through AppEnv of the env role.
 import 'dart:async';
+import 'dart:ui' show Paragraph;
 
 import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
@@ -270,6 +271,72 @@ void expectWholeWords(
           'the word allows.',
     );
   }
+}
+
+/// Checks that a dot is between each two of [links], the links below the
+/// button of the paywall, that are side by side, and nowhere else: none at the
+/// end or at the start of a line, and none on a line of its own.
+///
+/// It looks at what the box around the links draws rather than at the widgets
+/// in it, since the box may draw the dots itself.
+void expectDotsBetweenLinks(
+  WidgetTester tester,
+  Finder links, {
+  required String when,
+}) {
+  final box = tester.renderObject<RenderBox>(
+    find
+        .ancestor(
+          of: links.first,
+          matching: find.byWidgetPredicate((widget) => widget is Wrap),
+        )
+        .first,
+  );
+  final canvas = TestRecordingCanvas();
+  box.paint(
+    TestRecordingPaintingContext(canvas),
+    box.localToGlobal(Offset.zero),
+  );
+  final places = [
+    for (var index = 0; index < links.evaluate().length; index++)
+      tester.getRect(links.at(index)),
+  ];
+  final dots = <Offset>[];
+  for (final RecordedInvocation(:invocation) in canvas.invocations) {
+    if (invocation.memberName != #drawParagraph) continue;
+    final [paragraph as Paragraph, at as Offset] =
+        invocation.positionalArguments;
+    // Where its first letter is: a paragraph may be wider than its text.
+    final letter = paragraph.getBoxesForRange(0, 1).first.toRect();
+    final middle = at + letter.center;
+    // The other texts are the labels of the links.
+    if (!places.any((place) => place.contains(middle))) dots.add(middle);
+  }
+  // The places between each two links of one line, whichever is first there.
+  final between = <Rect>[
+    for (var index = 1; index < places.length; index++)
+      if (places[index - 1].top < places[index].center.dy &&
+          places[index].center.dy < places[index - 1].bottom)
+        places[index - 1].left < places[index].left
+            ? Rect.fromPoints(
+                places[index - 1].topRight,
+                places[index].bottomLeft,
+              )
+            : Rect.fromPoints(
+                places[index].topRight,
+                places[index - 1].bottomLeft,
+              ),
+  ];
+  expect(
+    [
+      for (final dot in dots)
+        between.indexWhere((place) => place.contains(dot)),
+    ],
+    [for (var index = 0; index < between.length; index++) index],
+    reason: '$when, a dot is between each two links that are side by side, '
+        'and nowhere else (-1), such as at the end of a line. The links are at '
+        '$places and the dots at $dots.',
+  );
 }
 
 /// Notes what the paywalls of the app tell the analytics. An app tells it

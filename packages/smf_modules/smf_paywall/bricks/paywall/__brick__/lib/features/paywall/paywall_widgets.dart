@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 /// The colours of Say My Frame, which the paywall keeps in the light and in
@@ -357,12 +358,117 @@ class PaywallLink extends StatelessWidget {
     return TextButton(
       style: TextButton.styleFrom(
         textStyle: Theme.of(context).textTheme.labelLarge,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        // Also above and below the label, so that a large one keeps apart
+        // from the link on the next line.
+        padding: const EdgeInsets.all(8),
         minimumSize: const Size(48, 40),
       ),
       onPressed: _whileBusy(onPressed, busy: busy, spins: spins),
       child: _BusyLabel(label, spins: spins, spinnerSize: 16),
     );
+  }
+}
+
+/// The links below the button of the paywall, side by side with a dot
+/// between them, on more lines where they do not fit one. The dot is only
+/// between two links of one line: none hangs at the end of a line.
+class PaywallLinks extends StatelessWidget {
+  /// Creates the links.
+  const PaywallLinks({required this.links, super.key});
+
+  /// The links, in their order.
+  final List<PaywallLink> links;
+
+  @override
+  Widget build(BuildContext context) => _DottedWrap(
+    dot: TextSpan(
+      text: '\u00B7',
+      style: paintedStyleOf(
+        context,
+        TextStyle(color: Theme.of(context).colorScheme.outline),
+      ),
+    ),
+    textScaler: MediaQuery.textScalerOf(context),
+    children: links,
+  );
+}
+
+/// A [Wrap] whose children are in the middle of their lines, with [dot]
+/// between each two that are side by side.
+class _DottedWrap extends Wrap {
+  const _DottedWrap({
+    required this.dot,
+    required this.textScaler,
+    required super.children,
+  }) : super(
+         alignment: WrapAlignment.center,
+         crossAxisAlignment: WrapCrossAlignment.center,
+       );
+
+  final TextSpan dot;
+  final TextScaler textScaler;
+
+  @override
+  RenderWrap createRenderObject(BuildContext context) {
+    final wrap = _RenderDottedWrap();
+    updateRenderObject(context, wrap);
+    return wrap;
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderDottedWrap renderObject,
+  ) {
+    super.updateRenderObject(context, renderObject);
+    renderObject.setDot(dot, textScaler);
+  }
+}
+
+/// Leaves the width of the dot between two children of a line, and draws the
+/// dot there. Only the layout knows which children share a line.
+class _RenderDottedWrap extends RenderWrap {
+  final _dot = TextPainter(textDirection: TextDirection.ltr);
+
+  /// Draws [dot] in the text size of the device, [textScaler].
+  void setDot(TextSpan dot, TextScaler textScaler) {
+    _dot
+      ..text = dot
+      ..textScaler = textScaler
+      ..layout();
+    spacing = _dot.width;
+    markNeedsPaint();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    super.paint(context, offset);
+    var child = firstChild;
+    while (child != null) {
+      final next = childAfter(child);
+      if (next == null) return;
+      final (one, other) = (_placeOf(child), _placeOf(next));
+      // The children of a line have their middles at one height.
+      if (other.top < one.center.dy && one.center.dy < other.bottom) {
+        // The next one is on the left in a language that is read from the
+        // right.
+        final left = one.left < other.left ? one.right : other.right;
+        _dot.paint(
+          context.canvas,
+          offset + Offset(left, one.center.dy - _dot.height / 2),
+        );
+      }
+      child = next;
+    }
+  }
+
+  Rect _placeOf(RenderBox child) =>
+      (child.parentData! as WrapParentData).offset & child.size;
+
+  @override
+  void dispose() {
+    _dot.dispose();
+    super.dispose();
   }
 }
 

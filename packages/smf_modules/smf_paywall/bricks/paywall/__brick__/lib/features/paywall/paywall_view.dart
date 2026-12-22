@@ -205,7 +205,7 @@ class _PaywallViewState extends State<PaywallView>
           ),
           const SizedBox(height: 12),
         ],
-        _Links(
+        PaywallLinks(
           links: [
             // While the plans load, there is no restore either, so that no
             // plan comes in to be bought while one is on its way.
@@ -388,30 +388,4 @@ class _Skeleton extends StatelessWidget {
       ],
     ),
   );
-}
-
-/// The links below the button of the paywall, side by side with a dot
-/// between them, on more lines where they do not fit one.
-class _Links extends StatelessWidget {
-  const _Links({required this.links});
-
-  final List<Widget> links;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Wrap(
-      alignment: WrapAlignment.center,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        for (final (index, link) in links.indexed) ...[
-          if (index > 0)
-            ExcludeSemantics(
-              child: Text('·', style: TextStyle(color: colors.outline)),
-            ),
-          link,
-        ],
-      ],
-    );
-  }
 }

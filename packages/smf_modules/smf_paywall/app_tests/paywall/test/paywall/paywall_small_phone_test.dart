@@ -26,7 +26,8 @@
 // no room for both, and no word of them breaks. A screen reader hears which
 // plan is selected in the words of its platform.
 //
-// And one more shows a text below a title, which is never the larger one.
+// And two more show the links on their own, whose dots are only between two
+// links of one line, and a text below a title, which is never the larger one.
 import 'dart:async';
 import 'dart:ui' show CheckedState;
 
@@ -430,6 +431,72 @@ void main() {
         reason: 'The price gets smaller only where it would not fit a line of '
             'its own: $heights.',
       );
+    },
+  );
+
+  testWidgets(
+    'the links have a dot between two of one line and nowhere else, and keep '
+    'apart with a large text',
+    (tester) async {
+      // The letters of the font of a test are as wide as they are high, 14 at
+      // the usual size of the text. So the three links are about 114, 86 and
+      // 114 wide, and the widths are far from those at which a line changes.
+      for (final direction in TextDirection.values) {
+        for (final (width, scale, lines) in [
+          (400.0, 1.0, 1),
+          (270.0, 1.0, 2),
+          (170.0, 1.0, 3),
+          (400.0, 3.0, 3),
+        ]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(scale),
+                ),
+                child: Directionality(textDirection: direction, child: child!),
+              ),
+              home: Material(
+                child: Center(
+                  child: SizedBox(
+                    width: width,
+                    child: PaywallLinks(
+                      links: [
+                        for (final label in ['Restore', 'Terms', 'Privacy'])
+                          PaywallLink(label: label, onPressed: () {}),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          final when = 'In a place $width wide with the text at $scale times '
+              'its size, ${direction.name}';
+          final links = find.byType(PaywallLink);
+          expect(
+            {
+              for (var index = 0; index < 3; index++)
+                tester.getCenter(links.at(index)).dy,
+            },
+            hasLength(lines),
+            reason: '$when, the links take $lines lines.',
+          );
+          expectDotsBetweenLinks(tester, links, when: when);
+          final labels = [
+            for (final label in ['Restore', 'Terms', 'Privacy'])
+              tester.getRect(find.text(label)),
+          ];
+          for (var index = 1; index < 3; index++) {
+            if (labels[index].top < labels[index - 1].bottom) continue;
+            expect(
+              labels[index].top - labels[index - 1].bottom,
+              greaterThanOrEqualTo(16),
+              reason: '$when, a link is apart from the one on the line above.',
+            );
+          }
+        }
+      }
     },
   );
 
