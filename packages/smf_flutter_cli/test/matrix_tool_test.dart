@@ -128,188 +128,196 @@ void main() {
       appTests.singleWhere((test) => p.basename(test.directory) == name);
 
   test(
-      'with --app, adds the start check to the app with every module of '
-      'that name, one without the modules whose steps need an external '
-      'service with --without-external-steps, with the probes of the tests '
-      'of the app, the files that they generate for it and their dev '
-      'dependencies', () async {
-    final generated = <bool, Map<String, String>>{};
-    for (final withoutExternalSteps in [true, false]) {
-      final (:apps, :failed) = await everyModuleAppsOf(
-        smfModules,
-        withoutExternalSteps: withoutExternalSteps,
-      );
-      expect(failed, isEmpty);
-      final matrixApp = apps.last;
-      final app = newApp();
-      clearCalls();
+    'with --app, adds the start check to the app with every module of '
+    'that name, one without the modules whose steps need an external '
+    'service with --without-external-steps, with the probes of the tests '
+    'of the app, the files that they generate for it and their dev '
+    'dependencies',
+    () async {
+      final generated = <bool, Map<String, String>>{};
+      for (final withoutExternalSteps in [true, false]) {
+        final (:apps, :failed) = await everyModuleAppsOf(
+          smfModules,
+          withoutExternalSteps: withoutExternalSteps,
+        );
+        expect(failed, isEmpty);
+        final matrixApp = apps.last;
+        final app = newApp();
+        clearCalls();
 
-      final result = await run([
-        '--add-app-tests',
-        if (withoutExternalSteps) '--without-external-steps',
-        '--app',
-        matrixApp.name,
-        app,
-        named('start').directory,
-      ]);
+        final result = await run([
+          '--add-app-tests',
+          if (withoutExternalSteps) '--without-external-steps',
+          '--app',
+          matrixApp.name,
+          app,
+          named('start').directory,
+        ]);
 
-      final reason = '${matrixApp.name}: ${result.stdout}${result.stderr}';
-      expect(result.exitCode, 0, reason: reason);
-      expect(
-        read(app, 'integration_test/start_check.dart'),
-        contains("import 'package:start_app/main.dart' as app;"),
-      );
-      // The probes of the tests of the app, in the order of the tests, those
-      // of the preferences, of the purchases, of the onboarding, of the
-      // notifications and of the ads among them: the apps without external
-      // steps have their modules too. They
-      // lack Firebase, whose configuration needs an account, and so
-      // Firebase Authentication and Firebase Cloud Messaging, which depend
-      // on it, with their probes, Google sign-in, which requires the auth
-      // role that only Firebase Authentication provides there, with its
-      // probe, the push messages, which only Firebase Cloud Messaging
-      // provides, and Firebase Remote Config, with its probe, and so
-      // update_required, which requires the remote config role, with its
-      // probe, which both come before that of the REST role.
-      final list = read(app, startProbesFile);
-      expect(
-        [
-          for (final probe
-              in RegExp(r"\('(\w+)', probe(\d+)\.(\w+)\),").allMatches(list))
-            (probe[1], int.parse(probe[2]!), probe[3]),
-        ],
-        [
-          for (final (index, (name, function)) in [
-            ('sentry', 'probeSentry'),
-            ('posthog', 'probePostHog'),
-            if (!withoutExternalSteps) ('firebase_auth', 'probeFirebaseAuth'),
-            if (!withoutExternalSteps) ('google_sign_in', 'probeGoogleSignIn'),
-            if (!withoutExternalSteps)
-              ('firebase_messaging', 'probeFirebaseMessaging'),
-            ('revenuecat', 'probeRevenueCat'),
-            ('onboarding', 'probeOnboarding'),
-            ('shared_preferences', 'probeSharedPreferences'),
-            ('local_notifications', 'probeLocalNotifications'),
-            ('email_feedback', 'probeEmailFeedback'),
-            ('di_role', 'probeServices'),
-            ('preferences_role', 'probePreferences'),
-            ('notifications_role', 'probeNotifications'),
-            if (!withoutExternalSteps) ('push_role', 'probePush'),
-            ('purchases_role', 'probePurchases'),
-            ('router_walk', 'probeRoutes'),
-            ('localization_role', 'probeLanguages'),
-            ('flavors', 'probeFlavor'),
-            ('review_role', 'probeReview'),
-            ('ads_role', 'probeAds'),
-            ('admob', 'probeAdMob'),
-            if (!withoutExternalSteps)
-              ('firebase_remote_config', 'probeFirebaseRemoteConfig'),
-            if (!withoutExternalSteps)
-              ('update_required', 'probeUpdateRequired'),
-            ('rest_role', 'probeRest'),
-          ].indexed)
-            (name, index, function),
-        ],
-        reason: reason,
-      );
-      // The answers of CI that the probes ask for, in the order of the
-      // tests: that of Sentry and that of PostHog, each with exit-code after
-      // its name, since the exit code of the answer is the verdict on it;
-      // that of Firebase Cloud Messaging, which only the apps with external
-      // steps have; that of RevenueCat; and that of Firebase Remote Config,
-      // which only the apps with external steps have too, each of these three
-      // by its name alone, since the app gives the verdict on each; and the
-      // argument of the provider of the env role, dart_define, that builds
-      // the app with its .env.
-      expect(
-        read(app, startAnswersFile),
-        withoutExternalSteps
-            ? 'sentry exit-code\nposthog exit-code\nrevenuecat\n'
-            : 'sentry exit-code\nposthog exit-code\nfirebase_messaging\n'
-                'revenuecat\nfirebase_remote_config\n',
-        reason: reason,
-      );
-      expect(
-        read(app, startBuildArgumentsFile),
-        '--dart-define-from-file=.env\n',
-        reason: reason,
-      );
-      // What makes the release app that CI starts the one that a user gets,
-      // from the flavor that the app entry role names for a release.
-      expect(
-        read(app, startReleaseArgumentsFile),
-        '--flavor\nprod\n--dart-define=SMF_START_FLAVOR=prod\n',
-        reason: reason,
-      );
-      if (!withoutExternalSteps) {
+        final reason = '${matrixApp.name}: ${result.stdout}${result.stderr}';
+        expect(result.exitCode, 0, reason: reason);
         expect(
-          read(app, 'integration_test/firebase_auth/probe.dart'),
-          contains("import 'package:start_app/core/auth/app_session.dart';"),
+          read(app, 'integration_test/start_check.dart'),
+          contains("import 'package:start_app/main.dart' as app;"),
+        );
+        // The probes of the tests of the app, in the order of the tests, those
+        // of the preferences, of the purchases, of the onboarding, of the
+        // notifications and of the ads among them: the apps without external
+        // steps have their modules too. They
+        // lack Firebase, whose configuration needs an account, and so
+        // Firebase Authentication and Firebase Cloud Messaging, which depend
+        // on it, with their probes, Google sign-in, which requires the auth
+        // role that only Firebase Authentication provides there, with its
+        // probe, the push messages, which only Firebase Cloud Messaging
+        // provides, and Firebase Remote Config, with its probe, and so
+        // update_required, which requires the remote config role, with its
+        // probe, which both come before that of the REST role.
+        final list = read(app, startProbesFile);
+        expect(
+          [
+            for (final probe
+                in RegExp(r"\('(\w+)', probe(\d+)\.(\w+)\),").allMatches(list))
+              (probe[1], int.parse(probe[2]!), probe[3]),
+          ],
+          [
+            for (final (index, (name, function)) in [
+              ('sentry', 'probeSentry'),
+              ('posthog', 'probePostHog'),
+              if (!withoutExternalSteps) ('firebase_auth', 'probeFirebaseAuth'),
+              if (!withoutExternalSteps)
+                ('google_sign_in', 'probeGoogleSignIn'),
+              if (!withoutExternalSteps)
+                ('firebase_messaging', 'probeFirebaseMessaging'),
+              ('revenuecat', 'probeRevenueCat'),
+              ('onboarding', 'probeOnboarding'),
+              ('shared_preferences', 'probeSharedPreferences'),
+              ('local_notifications', 'probeLocalNotifications'),
+              ('email_feedback', 'probeEmailFeedback'),
+              ('di_role', 'probeServices'),
+              ('preferences_role', 'probePreferences'),
+              ('notifications_role', 'probeNotifications'),
+              if (!withoutExternalSteps) ('push_role', 'probePush'),
+              ('purchases_role', 'probePurchases'),
+              ('router_walk', 'probeRoutes'),
+              ('localization_role', 'probeLanguages'),
+              ('flavors', 'probeFlavor'),
+              ('review_role', 'probeReview'),
+              ('ads_role', 'probeAds'),
+              ('admob', 'probeAdMob'),
+              if (!withoutExternalSteps)
+                ('firebase_remote_config', 'probeFirebaseRemoteConfig'),
+              if (!withoutExternalSteps)
+                ('update_required', 'probeUpdateRequired'),
+              ('rest_role', 'probeRest'),
+            ].indexed)
+              (name, index, function),
+          ],
+          reason: reason,
+        );
+        // The answers of CI that the probes ask for, in the order of the
+        // tests: that of Sentry and that of PostHog, each with exit-code after
+        // its name, since the exit code of the answer is the verdict on it;
+        // that of Firebase Cloud Messaging, which only the apps with external
+        // steps have; that of RevenueCat; and that of Firebase Remote Config,
+        // which only the apps with external steps have too, each of these three
+        // by its name alone, since the app gives the verdict on each; and the
+        // argument of the provider of the env role, dart_define, that builds
+        // the app with its .env.
+        expect(
+          read(app, startAnswersFile),
+          withoutExternalSteps
+              ? 'sentry exit-code\nposthog exit-code\nrevenuecat\n'
+              : 'sentry exit-code\nposthog exit-code\nfirebase_messaging\n'
+                  'revenuecat\nfirebase_remote_config\n',
+          reason: reason,
         );
         expect(
-          read(app, 'integration_test/google_sign_in/probe.dart'),
+          read(app, startBuildArgumentsFile),
+          '--dart-define-from-file=.env\n',
+          reason: reason,
+        );
+        // What makes the release app that CI starts the one that a user gets,
+        // from the flavor that the app entry role names for a release.
+        expect(
+          read(app, startReleaseArgumentsFile),
+          '--flavor\nprod\n--dart-define=SMF_START_FLAVOR=prod\n',
+          reason: reason,
+        );
+        if (!withoutExternalSteps) {
+          expect(
+            read(app, 'integration_test/firebase_auth/probe.dart'),
+            contains("import 'package:start_app/core/auth/app_session.dart';"),
+          );
+          expect(
+            read(app, 'integration_test/google_sign_in/probe.dart'),
+            contains(
+              "import 'package:start_app/core/google_sign_in/google_sign_in.dart';",
+            ),
+          );
+        }
+        const status = 'features/onboarding/onboarding_status.dart';
+        expect(
+          read(app, 'integration_test/onboarding/probe.dart'),
+          contains("import 'package:start_app/$status';"),
+        );
+        expect(
+          read(app, 'integration_test/preferences_role/probe.dart'),
           contains(
-            "import 'package:start_app/core/google_sign_in/google_sign_in.dart';",
+            "import 'package:start_app/core/preferences/app_preferences.dart';",
           ),
         );
+        const implementation = 'core/preferences/shared_app_preferences.dart';
+        expect(
+          read(app, 'integration_test/shared_preferences/probe.dart'),
+          contains("import 'package:start_app/$implementation';"),
+        );
+        // The tests of shared_preferences, of Firebase Authentication, of
+        // Google sign-in, of email_feedback, of admob and of Firebase Remote
+        // Config, which come with their probes, each need a dev dependency,
+        // which the tool adds with flutter in the app.
+        final pubAdd = [
+          'flutter pub add',
+          if (!withoutExternalSteps) 'dev:firebase_auth_platform_interface',
+          if (!withoutExternalSteps) 'dev:google_sign_in_platform_interface',
+          'dev:shared_preferences_platform_interface',
+          'dev:url_launcher_platform_interface',
+          'dev:xml',
+          if (!withoutExternalSteps)
+            'dev:firebase_remote_config_platform_interface',
+          'in ',
+        ].join(' ');
+        final call = calls().single;
+        expect(call, startsWith(pubAdd), reason: reason);
+        expect(_resolved(call.substring(pubAdd.length).trim()), _resolved(app));
+        final files = generated[withoutExternalSteps] = {
+          for (final test in [
+            named('di_role'),
+            named('router_walk'),
+            // The test of the onboarding comes with its probe, and so does
+            // that of Firebase Authentication.
+            named('onboarding'),
+            if (!withoutExternalSteps) named('firebase_auth'),
+          ])
+            ...test.generatedFiles!(matrixApp, 'start_app'),
+        };
+        for (final MapEntry(key: path, value: text) in files.entries) {
+          expect(read(app, path), text, reason: '$path of ${matrixApp.name}');
+        }
       }
-      const status = 'features/onboarding/onboarding_status.dart';
+      // Without the modules whose steps need an external service, the app has
+      // no sign-in, whose routes and guards the walk of the other app has, so
+      // the files of the two apps tell them apart.
       expect(
-        read(app, 'integration_test/onboarding/probe.dart'),
-        contains("import 'package:start_app/$status';"),
+        generated[true]![routerWalkFile],
+        isNot(generated[false]![routerWalkFile]),
       );
-      expect(
-        read(app, 'integration_test/preferences_role/probe.dart'),
-        contains(
-          "import 'package:start_app/core/preferences/app_preferences.dart';",
-        ),
-      );
-      const implementation = 'core/preferences/shared_app_preferences.dart';
-      expect(
-        read(app, 'integration_test/shared_preferences/probe.dart'),
-        contains("import 'package:start_app/$implementation';"),
-      );
-      // The tests of shared_preferences, of Firebase Authentication, of
-      // Google sign-in, of email_feedback, of admob and of Firebase Remote
-      // Config, which come with their probes, each need a dev dependency,
-      // which the tool adds with flutter in the app.
-      final pubAdd = [
-        'flutter pub add',
-        if (!withoutExternalSteps) 'dev:firebase_auth_platform_interface',
-        if (!withoutExternalSteps) 'dev:google_sign_in_platform_interface',
-        'dev:shared_preferences_platform_interface',
-        'dev:url_launcher_platform_interface',
-        'dev:xml',
-        if (!withoutExternalSteps)
-          'dev:firebase_remote_config_platform_interface',
-        'in ',
-      ].join(' ');
-      final call = calls().single;
-      expect(call, startsWith(pubAdd), reason: reason);
-      expect(_resolved(call.substring(pubAdd.length).trim()), _resolved(app));
-      final files = generated[withoutExternalSteps] = {
-        for (final test in [
-          named('di_role'),
-          named('router_walk'),
-          // The test of the onboarding comes with its probe, and so does
-          // that of Firebase Authentication.
-          named('onboarding'),
-          if (!withoutExternalSteps) named('firebase_auth'),
-        ])
-          ...test.generatedFiles!(matrixApp, 'start_app'),
-      };
-      for (final MapEntry(key: path, value: text) in files.entries) {
-        expect(read(app, path), text, reason: '$path of ${matrixApp.name}');
-      }
-    }
-    // Without the modules whose steps need an external service, the app has
-    // no sign-in, whose routes and guards the walk of the other app has, so
-    // the files of the two apps tell them apart.
-    expect(
-      generated[true]![routerWalkFile],
-      isNot(generated[false]![routerWalkFile]),
-    );
-  });
+    },
+    // The test renders the apps with every module twice and adds the start
+    // check to each of the two, which takes about as long as the test of
+    // --env-values below: on a busy machine it ran out of the default of
+    // 30 s.
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
   test(
       'without --app, adds the start check without probes, and fails on '
