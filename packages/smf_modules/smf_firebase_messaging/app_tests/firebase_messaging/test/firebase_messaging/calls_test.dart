@@ -11,18 +11,26 @@
 // of the Apple Push Notification service comes. A message in the
 // foreground, a tap on a message that the platform showed, a new token and
 // the message whose tap launched the app reach the service with what they
-// have, with a value of the data that is no text as its JSON.
+// have, with a value of the data that is no text as its JSON. On Android the
+// service asks for the token again after a registration that failed, a few
+// times and then no more.
 //
 // It uses the service of the module and runs none of the start-up of the
 // app but the start of Firebase (service.dart). The matrix sets up the
 // mocks of the platform side of every module of the app before the tests,
 // and each test takes a device of its own, which records what reaches it.
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/core/push/firebase_push_service.dart';
 import 'package:{{app_name}}/core/push/push_service.dart';
 
 import '../firebase_messaging_mocks.dart';
 import 'service.dart';
+
+/// What the plugin tells of any registration that failed on Android, one that
+/// works a moment later and one on a device that never gets a token alike.
+const failedForAMoment = 'java.io.IOException: FCM Registration failed!';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -243,6 +251,129 @@ void main() {
     );
     expect(await service.address(), 'another token of the tests');
   });
+
+  testWidgets(
+    'on Android, the service asks for the registration token again after a '
+    'registration that failed, and the token reaches the address changes, '
+    'while the app stays in the foreground',
+    (tester) async {
+      final service = createFirebasePushService();
+      final changes = <String>[];
+      final subscription = service.addressChanges.listen(changes.add);
+      addTearDown(subscription.cancel);
+      device.failNext('getToken', code: 'unknown', message: failedForAMoment);
+
+      final before = await service.address();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(before, isNull);
+      expect(
+        changes,
+        [tokenOfTests],
+        reason: 'The Firebase SDK does not try a registration again that '
+            'failed for a moment, and tells the app of no token then. The push '
+            'role says that the address changes tell of the first address '
+            'after the address was none: else the app has no address until '
+            'the user comes back to it.',
+      );
+      expect(device.methods, ['getToken', 'getToken']);
+
+      await tester.pump(const Duration(minutes: 10));
+      expect(
+        device.methods,
+        hasLength(2),
+        reason: 'The service asks no more once it has the token.',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  testWidgets(
+    'on Android, the service asks for the registration token less and less '
+    'often while the registration fails, and then no more, until the app asks '
+    'for the address again',
+    (tester) async {
+      /// The seconds, from now on, at which the service asks for the token in
+      /// the next [minutes].
+      Future<List<double>> asksWithin(int minutes) async {
+        final asks = <double>[];
+        const step = Duration(milliseconds: 500);
+        for (var time = step;
+            time <= Duration(minutes: minutes);
+            time += step) {
+          device.calls.clear();
+          await tester.pump(step);
+          asks.addAll([
+            for (final method in device.methods)
+              if (method == 'getToken') time.inMilliseconds / 1000,
+          ]);
+        }
+        return asks;
+      }
+
+      final service = createFirebasePushService();
+      final changes = <String>[];
+      final subscription = service.addressChanges.listen(changes.add);
+      addTearDown(subscription.cancel);
+      device.failAlways(
+        'getToken',
+        code: 'unknown',
+        message: failedForAMoment,
+      );
+
+      await service.address();
+      final asks = await asksWithin(10);
+      // appPush asks for the address when the user comes back to the app.
+      await service.address();
+      final asksOnceBack = await asksWithin(10);
+
+      const expected = [0.5, 1.5, 3.5, 7.5, 15.5, 31.5, 63.5, 95.5, 127.5];
+      expect(
+        asks,
+        expected,
+        reason: 'A device without Google Play services never gets a token, '
+            'and the plugin tells of it as of a registration that failed for '
+            'a moment. So the service waits twice as long each time, at most '
+            'half a minute, and stops after two minutes, which neither loops '
+            'for ever nor drains the battery.',
+      );
+      expect(asksOnceBack, expected);
+      expect(changes, isEmpty);
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  testWidgets(
+    'on Android, the service does not ask for the registration token again '
+    'while nothing listens to the address changes',
+    (tester) async {
+      final service = createFirebasePushService();
+      device.failAlways(
+        'getToken',
+        code: 'unknown',
+        message: failedForAMoment,
+      );
+      await service.address();
+      await tester.pump(const Duration(minutes: 1));
+      final beforeAnyListener = device.methods.length;
+      final subscription = service.addressChanges.listen((_) {});
+      await tester.pump(const Duration(seconds: 2));
+      final whileListened = device.methods.length;
+      // Its future completes outside the fake time of the test.
+      unawaited(subscription.cancel());
+      await tester.pump(const Duration(minutes: 1));
+
+      expect(beforeAnyListener, 1);
+      expect(whileListened, greaterThan(2));
+      expect(
+        device.methods,
+        hasLength(whileListened),
+        reason: 'No timer of the service outlives the listener, so the next '
+            'start of the push messages leaves the service before it alone.',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
   test(
       'on iOS, the first registration token reaches the address changes once '
