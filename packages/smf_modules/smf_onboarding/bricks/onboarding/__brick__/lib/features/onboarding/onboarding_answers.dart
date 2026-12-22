@@ -16,9 +16,13 @@ final onboardingAnswers = OnboardingAnswers._();
 /// app. The app has one, [onboardingAnswers].
 ///
 /// It knows only the ids that the pages of the onboarding give it, so it
-/// keeps an answer also once the app no longer asks its question. The
-/// answers stay when the onboarding starts again, and its pages show them
-/// as chosen.
+/// keeps an answer also once the app no longer asks its question, until
+/// [forget] drops it. The answers stay when the onboarding starts again, and
+/// its pages show them as chosen.
+///
+/// In an app with analytics, each answer is a user property there too, also
+/// that to a question that the app no longer asks: see
+/// [onboardingUserProperties].
 final class OnboardingAnswers implements ValueListenable<Map<String, String>> {
   OnboardingAnswers._();
 
@@ -36,7 +40,7 @@ final class OnboardingAnswers implements ValueListenable<Map<String, String>> {
   final ValueNotifier<Map<String, String>> _answers = ValueNotifier(const {});
 
   /// The id of the chosen answer by the id of its question. The map cannot
-  /// be changed: [choose] sets another one.
+  /// be changed: [choose] and [forget] set another one.
   @override
   Map<String, String> get value => _answers.value;
 
@@ -65,14 +69,34 @@ final class OnboardingAnswers implements ValueListenable<Map<String, String>> {
       '"$question" and "$answer".',
     );
     _set({..._answers.value, question: answer});
-    await _preferences?.setStringList(_key, [
-      for (final entry in value.entries) '${entry.key}=${entry.value}',
-    ]);
+    await _save();
   }
+
+  /// Forgets the answer to the question with the id [question], at once, and
+  /// saves that: the future completes once it is saved. Without such an
+  /// answer it does nothing.
+  ///
+  /// Call it after `bootstrap()`, at each start, for a question that the app
+  /// no longer asks: the users who answered it have the answer saved. In an
+  /// app with analytics, the first of these starts still sends the user
+  /// property, and this call then clears it.
+  ///
+  /// If the preferences fail to save it, the future completes with their
+  /// error, and the next launch of the app has the answer again.
+  Future<void> forget(String question) async {
+    if (!_answers.value.containsKey(question)) return;
+    _set({..._answers.value}..remove(question));
+    await _save();
+  }
+
+  /// Saves the current answers.
+  Future<void> _save() async => _preferences?.setStringList(_key, [
+    for (final entry in value.entries) '${entry.key}=${entry.value}',
+  ]);
 
   /// Takes the answers that [preferences] have saved, and keeps the current
   /// ones when they have nothing saved. An entry of another form is left
-  /// out. It keeps [preferences] for [choose].
+  /// out. It keeps [preferences] for [choose] and [forget].
   void _restore(AppPreferences preferences) {
     _preferences = preferences;
     final saved = preferences.getStringList(_key);
@@ -90,6 +114,19 @@ final class OnboardingAnswers implements ValueListenable<Map<String, String>> {
     _answers.value = Map.unmodifiable(answers);
   }
 }
+
+/// The answers of the user as user properties for the analytics of the app:
+/// the id of the chosen answer under the id of its question, such as
+/// `friend` under `heard_from`. It is the same listenable at each call.
+///
+/// An app with analytics sets each as soon as the user chooses the answer,
+/// also when the user never finishes the onboarding, again when the user
+/// chooses another one, and at each start. It does so for the answer to a
+/// question that the app no longer asks too, until
+/// [OnboardingAnswers.forget] clears it. In an app without analytics nothing
+/// calls this, and the app sends the answers nowhere.
+ValueListenable<Map<String, String>> onboardingUserProperties() =>
+    onboardingAnswers;
 
 /// Restores from [preferences], which the app opened, the answers of the
 /// user, and keeps them for when the user chooses another: the restorer of

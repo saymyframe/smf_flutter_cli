@@ -32,8 +32,7 @@ import 'package:smf_onboarding/src/agents.dart';
 /// they are restored. In debug mode, a page with fewer than two answers, or
 /// with an id that is not in lower snake_case or that Google Analytics keeps
 /// for its own names, says what is wrong, and so does the screen when two
-/// questions have one id. The app only keeps the answers and sends them
-/// nowhere.
+/// questions have one id.
 ///
 /// The module provides the [OnboardingScreenRole]: the screen shows the
 /// steps that the modules of the app add to the onboarding, the list
@@ -103,6 +102,22 @@ import 'package:smf_onboarding/src/agents.dart';
 /// function that the guard asks. The module renders the same files without
 /// a state manager.
 ///
+/// It feeds the [AnalyticsRole] the answers in two ways, through functions
+/// that know nothing of the analytics. [answerProperties] makes each answer a
+/// user property, whose name is the id of the question and whose value is the
+/// id of the answer. [answeredEvents] is the event `onboarding_answered` with
+/// both ids, one for each answer once the user finishes the onboarding, since
+/// a provider may hold the user properties until the app identifies a user.
+/// `complete()` sends the events first, before the router leaves the
+/// onboarding, since a provider may give an event the current screen, and only
+/// when the onboarding was not finished: a second call sends nothing, and
+/// neither does the start of an app, but a user who goes through the
+/// onboarding again sends them again. The module renders the same files
+/// without analytics, where nothing calls the two functions and the app sends
+/// the answers nowhere. The app keeps, and with analytics sends, the answer to
+/// a question that it no longer asks, until `onboardingAnswers.forget()` drops
+/// it.
+///
 /// `onboardingStatus.restart()` starts the onboarding again, at once, and
 /// saves that, for an app that lets its user see the onboarding again. The
 /// guard stops allowing, so the router shows the onboarding in place of the
@@ -166,6 +181,30 @@ final class OnboardingModule extends SmfModule {
         '`onboardingStatus.complete()` and `restart()` change it.',
   );
 
+  /// What the user answered, as an event of the [AnalyticsRole] for each
+  /// answer once the user finishes the onboarding: `onboarding_answered` with
+  /// the ids of the `question` and of the `answer`. It comes from
+  /// `onboardingEvents()` of
+  /// `lib/features/onboarding/onboarding_status.dart`.
+  static const answeredEvents = AnalyticsEvents(
+    stream: FunctionRef('onboardingEvents', import: _status),
+    description: 'the answers to the questions of the onboarding, once it is '
+        'finished, as `onboarding_answered`',
+  );
+
+  /// The answers of the user as user properties of the [AnalyticsRole], the
+  /// id of the answer under the id of its question. They come from
+  /// `onboardingUserProperties()` of
+  /// `lib/features/onboarding/onboarding_answers.dart`.
+  static const answerProperties = AnalyticsUserProperties(
+    listenable: FunctionRef(
+      'onboardingUserProperties',
+      import: ImportRef.app('features/onboarding/onboarding_answers.dart'),
+    ),
+    description: 'the answers to the questions of the onboarding, each under '
+        'the id of its question',
+  );
+
   /// The texts of the screen: what its three pages say, but for the name of
   /// the app, and its buttons. `heardFrom` is the question of the second
   /// page, and the texts after it are its answers. `done` is the label of
@@ -224,8 +263,8 @@ final class OnboardingModule extends SmfModule {
   /// The name of the route of the screen, the target of the guard.
   static const _route = 'onboarding';
 
-  /// The file with `onboardingStatus`, the function of the guard and the
-  /// restorer.
+  /// The file with `onboardingStatus`, the function of the guard, the
+  /// events of the answers and the restorer.
   static const _status = ImportRef.app(
     'features/onboarding/onboarding_status.dart',
   );
@@ -238,7 +277,7 @@ final class OnboardingModule extends SmfModule {
         providers: [RoleProvider.plain(onboardingScreenRole)],
         requires: {preferencesRole},
         uses: {localizationRole},
-        feeds: {stateManagementRole},
+        feeds: {stateManagementRole, analyticsRole},
       );
 
   @override
@@ -285,6 +324,8 @@ final class OnboardingModule extends SmfModule {
         ),
         localizationRole.data(texts),
         stateManagementRole.data(completedState),
+        analyticsRole.data(answeredEvents),
+        analyticsRole.data(answerProperties),
         AppEntryRole.agentSections.entry(agentHeading, AgentNote(agentNote)),
       ];
 }
