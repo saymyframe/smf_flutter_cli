@@ -9,9 +9,10 @@
 /// do, `roleClassNameProblems` that the code of packages of modules takes
 /// the names of the classes of roles from the roles, and `roleNoteProblems`
 /// that what the template of a role says in a socket of notes names nothing
-/// of the modules that provide the roles, and `flutterDeprecationProblems`
-/// that a rendered app ignores what Flutter 3.50 deprecates of its material
-/// and cupertino libraries.
+/// of the modules that provide the roles, `flutterDeprecationProblems` that a
+/// rendered app ignores what Flutter 3.50 deprecates of its material and
+/// cupertino libraries, and `screenHeadingProblems` that a screen reader
+/// announces the titles of a rendered app as headings on each platform.
 ///
 /// It runs without `package:test`, so both the tests of this package and the
 /// contract tests of the CLI can use it.
@@ -46,4 +47,5 @@ export 'src/testing/harness.dart';
 export 'src/testing/module_package.dart';
 export 'src/testing/role_class_names.dart';
 export 'src/testing/role_notes.dart';
+export 'src/testing/screen_headings.dart';
 export 'src/validation.dart' show ValidationResult;
