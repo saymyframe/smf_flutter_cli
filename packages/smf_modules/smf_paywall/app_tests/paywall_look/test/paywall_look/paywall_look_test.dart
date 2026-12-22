@@ -151,6 +151,22 @@ const _yearlyWithoutTrial = Plan(
   period: BillingPeriod(1, BillingUnit.year),
 );
 
+/// A yearly plan with 30 free days, a length that the paywall has no words
+/// for.
+const _yearlyWith30Days = Plan(
+  id: 'yearly_with_30_days',
+  title: 'Yearly of the tests',
+  price: r'$29.99',
+  amount: 29.99,
+  currencyCode: 'USD',
+  period: BillingPeriod(1, BillingUnit.year),
+  introOffer: IntroOffer(
+    price: r'$0.00',
+    amount: 0,
+    period: BillingPeriod(30, BillingUnit.day),
+  ),
+);
+
 /// A yearly plan whose first week costs less, but is not free.
 const _yearlyWithPrice = Plan(
   id: 'yearly_with_price',
@@ -236,6 +252,12 @@ void main() {
           'cards',
           'yearly_with_price',
         ),
+        (
+          'a free trial of a length that the paywall does not name',
+          [monthlyOfTests, _yearlyWith30Days],
+          'cards',
+          'yearly_with_30_days',
+        ),
         ('no plans', <Plan>[], 'cards', null),
       ]) {
         purchases
@@ -246,7 +268,7 @@ void main() {
           ..purchaseAnswer = null;
         await _open(tester);
         expect(
-          (_look(), text('trialHeadline').evaluate().length),
+          (_look(), text('trialHeadline').hitTestable().evaluate().length),
           (look, look == 'trial' ? 1 : 0),
           reason: 'With $what, the look trial shows $look.',
         );

@@ -537,6 +537,29 @@ const _scenarios = r'''
     await next.leave();
   }
 
+  // The plans of a paywall in the look cards do not load at first. Its look
+  // is there before them, so nothing takes it away meanwhile.
+  {
+    final service = Scripted()
+      ..offer = const [monthly, trialYearly]
+      ..plansFailure = const PurchasesFailure(PurchasesFailureReason.network);
+    final purchases = await purchasesOf(service);
+    final paywall = paywallOf(purchases, [], look: () => PaywallLook.cards);
+    await turn();
+    await turn();
+    final looks = [lookOf(paywall.state())];
+    service
+      ..plansFailure = null
+      ..holdPlans = Completer<void>();
+    final load = paywall.load();
+    looks.add(lookOf(paywall.state()));
+    service.holdPlans!.complete();
+    await load;
+    looks.add(lookOf(paywall.state()));
+    result['look cards, failed at first'] = looks;
+    await paywall.leave();
+  }
+
   // A link opens with what the app gives the state.
   {
     final opened = <String>[];
@@ -903,6 +926,16 @@ void main() {
           'trial, yearly',
         ]);
         expect(result['look of the next'], 'compare, yearly');
+      });
+
+      test(
+          'keeps the look cards when the plans do not load, and while they '
+          'load again', () {
+        expect(result['look cards, failed at first'], [
+          'cards, null',
+          'cards, null',
+          'cards, trialYearly',
+        ]);
       });
 
       test('opens a link with what the app gives it', () {
