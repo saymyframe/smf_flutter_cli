@@ -162,6 +162,7 @@ class OnboardingPage extends StatelessWidget {
           children: [
             Semantics(
               header: true,
+              headingLevel: 1,
               // The title is large already, so it grows only by half with
               // the text size of the device.
               child: OnboardingWords(
