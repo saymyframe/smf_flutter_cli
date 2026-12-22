@@ -170,7 +170,7 @@ The app is plain Flutter code that nothing regenerates. Change it by hand, unles
 - The root of the app is a `MaterialApp` of Flutter's own Material library, `package:flutter/material.dart`, and the screens are written for it. Flutter 3.50 deprecates that library, `package:flutter/cupertino.dart` and their localizations, `GlobalMaterialLocalizations` and `GlobalCupertinoLocalizations`, for `package:material_ui` and `package:cupertino_ui`, while the app also allows older Flutter. So each import of the two libraries, and each name of the two localizations, has `// ignore: deprecated_member_use` on the line above it: `flutter analyze` finds no issue on any Flutter that the app allows, and `dart fix` leaves the code as it is. Do the same in new code. Move no file to `package:material_ui` or `package:cupertino_ui`, also not through `dart fix`: their widgets find neither the theme nor the localizations of this root.
 - Put code that features share into `lib/core/<concern>/`, one directory for each concern. Put a feature, with its screens and their state, into `lib/features/<feature>/`.
 - The root of the app asks the system for the icons of the status bar that suit the theme, around every screen, with `StatusBarIcons` of `lib/core/app/status_bar_icons.dart`: dark icons on a light theme, light ones on a dark theme. A screen without an app bar needs no `AnnotatedRegion` for them. Add one only to a screen whose top has another brightness than the theme, such as a picture behind the status bar.
-- Before code moves something, such as a page that slides, it asks `MediaQuery.disableAnimationsOf(context)` and goes to the end at once when that is true. The root of the app makes it true for "Remove animations" of Android and for Reduce Motion of iOS, with `ReducedMotion` of `lib/core/app/reduced_motion.dart` around it, and it follows the setting while the app runs. Do not ask `AccessibilityFeatures` instead, and give no widget a `MediaQuery` with new data of the view: change that of the context with `copyWith`.
+- Before code moves something, such as a page that slides, it asks `MediaQuery.disableAnimationsOf(context)` and goes to the end at once when that is true. The root of the app makes it true for "Remove animations" of Android and for Reduce Motion of iOS, with `ReducedMotion` of `lib/core/app/reduced_motion.dart` around it, and it follows the setting while the app runs. Do not ask `AccessibilityFeatures` instead, nor `MediaQuery.reduceMotionOf`: Flutter before 3.50, which the app allows, does not have it, and it is false for "Remove animations" of Android. A sheet does not ask itself, so on iOS it slides in unless the code that opens it asks and gives `sheetAnimationStyle` of `showModalBottomSheet` the value `AnimationStyle.noAnimation`. An `Image` with frames, such as a GIF, stands still while the user asks for less motion, on its first frame when it opens then: use one whose first frame makes sense on its own, and never as the only sign of progress. Give no widget a `MediaQuery` with new data of the view: change that of the context with `copyWith`.
 - The app has the flavors `dev`, `staging` and `prod`. A `flutter` command without `--flavor` builds `dev`, in release mode too, so a build for a store takes `--flavor prod`. Code reads the flavor from `appFlavor` of `package:flutter/services.dart`. The app has one entry: add no `main_<flavor>.dart`. A new, renamed or removed flavor changes the native projects and each file that a section of this guide names for a new or renamed flavor, and `default-flavor` in `pubspec.yaml` names a flavor that stays.
 
 - The section "Finish the setup" of the README lists the steps of the setup that no command can do, such as a step in the web console of a service that the app uses. Only the developer of the app does them: when a task depends on one of them, point the developer to that section, and do not try to do the step yourself.
@@ -1240,15 +1240,25 @@ import 'package:flutter/widgets.dart';
 /// iOS too.
 ///
 /// Flutter tells of "Remove animations" of Android in
-/// [MediaQueryData.disableAnimations], and of Reduce Motion of iOS only in
-/// `AccessibilityFeatures.reduceMotion`. This widget sets the first for
-/// both, so `MediaQuery.disableAnimationsOf(context)` is all that the code
-/// of the app asks. It follows the setting while the app runs.
+/// [MediaQueryData.disableAnimations], and never of Reduce Motion of iOS
+/// there: Flutter before 3.50 has that one only in
+/// `AccessibilityFeatures.reduceMotion`, and Flutter 3.50 adds
+/// `MediaQuery.reduceMotionOf(context)`. This widget sets
+/// [MediaQueryData.disableAnimations] for both settings, so
+/// `MediaQuery.disableAnimationsOf(context)` is all that the code of the
+/// app asks, on each Flutter that the app allows. It follows the setting
+/// while the app runs.
 ///
 /// `main()` puts it around the root of the app, so it holds for every
 /// screen and for the dialogs and sheets over them. It leaves the
 /// transitions between routes to Flutter, which plays those of iOS with
-/// Reduce Motion on too.
+/// Reduce Motion on too: a sheet slides in unless the code that opens it
+/// asks and gives it no animation.
+///
+/// An [Image] with frames, such as a GIF, stands still while the user asks
+/// for less motion, on its first frame when it opens then. So that frame
+/// must make sense on its own, and such a picture must not be the only sign
+/// of progress.
 class ReducedMotion extends StatefulWidget {
   /// Creates the widget around [child].
   const ReducedMotion({required this.child, super.key});
@@ -1274,9 +1284,9 @@ class _ReducedMotionState extends State<ReducedMotion>
     super.dispose();
   }
 
-  /// Reads the setting again: a change of Reduce Motion alone changes
-  /// nothing in the [MediaQuery] around this widget, so that one does not
-  /// rebuild it.
+  /// Reads the setting again: before Flutter 3.50, a change of Reduce
+  /// Motion alone changes nothing in the [MediaQuery] around this widget,
+  /// so that one does not rebuild it.
   @override
   void didChangeAccessibilityFeatures() => setState(() {});
 
