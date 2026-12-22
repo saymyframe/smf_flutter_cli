@@ -25,6 +25,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/core/purchases/app_purchases.dart';
 import 'package:{{app_name}}/core/router/navigation.dart';
+import 'package:{{app_name}}/features/paywall/paywall_card.dart';
 
 import '../paywall_mocks.dart';
 import 'of_app.dart';
@@ -108,6 +109,27 @@ void main() {
             (1, 1),
             reason: '$when, the screen tells when the plan renews or ends, '
                 'or that the access is for good.',
+          );
+          final title = tester.getSemantics(text('subscriptionTitle'));
+          final card = tester.getSemantics(
+            find
+                .descendant(
+                  of: find.byType(PremiumCard),
+                  matching: find.bySemanticsLabel(
+                    RegExp(RegExp.escape(texts['premium']!)),
+                  ),
+                )
+                .first,
+          );
+          expect(
+            [
+              for (final node in [title, card])
+                (node.flagsCollection.isHeader, node.headingLevel),
+            ],
+            [(true, 1), (true, 2)],
+            reason: '$when, a screen reader announces the title as the '
+                'heading of the screen, and the card of premium access as '
+                'that of a part of it.',
           );
           final plan = switch (access.period) {
             BillingPeriod(unit: BillingUnit.year) => 'planYearly',

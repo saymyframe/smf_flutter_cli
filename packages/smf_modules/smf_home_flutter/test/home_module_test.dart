@@ -819,16 +819,30 @@ void main() {
     });
 
     test(
-        'shows the name of the app as a header for a screen reader, and the '
-        'symbol and the number in the cell of the card', () {
-      final headers = [
+        'shows the name of the app as a heading for a screen reader, the '
+        'titles of its parts as headings below it, and the symbol and the '
+        'number in the cell of the card', () {
+      final headings = [
         for (final semantics in _calls(unit, 'Semantics'))
-          if (_namedArgumentsOf(semantics)['header'] == 'true')
-            _firstArgumentOf(_argument(semantics, 'child') as MethodInvocation),
+          if (_namedArgumentsOf(semantics)
+              case {
+                'header': 'true',
+                'headingLevel': final level,
+              })
+            (
+              level,
+              _firstArgumentOf(
+                _argument(semantics, 'child') as MethodInvocation,
+              ),
+            ),
       ];
 
-      // The name of the app, and the title of the steps.
-      expect(headers, ['_appName', "'Next steps'"]);
+      // The name of the app, the title of the steps and that of the card.
+      expect(headings, [
+        ('1', '_appName'),
+        ('2', "'Next steps'"),
+        ('2', 'title'),
+      ]);
       expect(
         _methodOf(unit, '_ReadyCard', 'build').toSource(),
         contains('const _ElementTile(symbol: _appSymbol, number: _appNumber)'),

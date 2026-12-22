@@ -77,6 +77,20 @@ const appEntryRole = AppEntryRole._();
 /// app, so `flutter test` has a test to run in an app whose modules bring
 /// none.
 ///
+/// A user who asked the device for less motion gets it in the whole app:
+/// the template generates [reducedMotionFile] with the widget
+/// `ReducedMotion`, and [reducedMotionTestFile], a widget test of it, and
+/// puts the widget into [rootWrappers]. So below the root
+/// `MediaQuery.disableAnimationsOf(context)` is true for "Remove
+/// animations" of Android, as Flutter has it, and for Reduce Motion of iOS,
+/// which no Flutter puts there, and it follows both while the app runs.
+/// Code that moves something asks it alone, on every platform. A module
+/// whose own wrapper of the root moves something requires this role, which
+/// puts the wrapper below the widget (see [rootWrappers]). A provider gives
+/// the routes no `MediaQuery` of its own from the view, which would hide that
+/// answer. Only a running app shows it: the CLI keeps the test of the role
+/// that does, `reduced_motion`.
+///
 /// When the start-up fails, the app shows why, in place of the splash
 /// screen of the system, which would otherwise stay: the template of the
 /// role generates [failedStartFile], whose [showFailedStart] runs
@@ -251,6 +265,17 @@ final class AppEntryRole extends Role<AppEntryData> {
   static const statusBarIconsTestFile =
       'test/core/app/status_bar_icons_test.dart';
 
+  /// The path of the file with `ReducedMotion`, the widget that the template
+  /// of the role puts around the root of the app (see [rootWrappers]), which
+  /// makes `MediaQuery.disableAnimationsOf(context)` true for Reduce Motion
+  /// of iOS too.
+  static const reducedMotionFile = 'lib/core/app/reduced_motion.dart';
+
+  /// The path of the widget test of `ReducedMotion` (see
+  /// [reducedMotionFile]), which the template of the role generates in every
+  /// app.
+  static const reducedMotionTestFile = 'test/core/app/reduced_motion_test.dart';
+
   /// The path of the file with [showFailedStart] and [failedStartApp], what
   /// the app shows when its start-up fails, which the template of the role
   /// generates in every app.
@@ -390,7 +415,18 @@ final class AppEntryRole extends Role<AppEntryData> {
   /// [mainFile], around the root widget that `main()` runs. So the widget
   /// that creates the root `MaterialApp` is below the wrappers, and the
   /// expressions of the [appArgs] can read an inherited widget among them
-  /// from `context`.
+  /// from `context`. The template of the role puts one here itself, for less
+  /// motion, in every app: so the templates of every provider have the tags
+  /// of this socket, and the pipeline reports a provider without them.
+  ///
+  /// A wrapper of a module may be outside that widget, `ReducedMotion` of
+  /// [reducedMotionFile]: contributors that nothing else orders are sorted
+  /// by name, a module by its id and the template as `role:app_entry`. What
+  /// is outside does not hear of Reduce Motion of iOS from
+  /// `MediaQuery.disableAnimationsOf(context)`. So a module whose wrapper
+  /// moves something, such as a banner that slides in over the app, has
+  /// [appEntryRole] in [ModuleDescriptor.requires], which puts its wrapper
+  /// inside.
   static const rootWrappers = SocketRef<WrapperSocket>.role(
     appEntryRole,
     'root_wrappers',
@@ -1054,7 +1090,9 @@ final class AppEntryRole extends Role<AppEntryData> {
           claudeFile,
           infoPlistTextsFile,
           failedStartFile,
+          reducedMotionFile,
           statusBarIconsFile,
+          reducedMotionTestFile,
           statusBarIconsTestFile,
         ],
         symbols: [

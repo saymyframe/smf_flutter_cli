@@ -55,6 +55,13 @@ void main() {
           reason: 'The title is the header of the screen for a screen '
               'reader, in $language.',
         );
+        expect(
+          tester.getSemantics(title).headingLevel,
+          1,
+          reason: 'The title has a level, by which TalkBack finds a heading '
+              'outside a list, and VoiceOver from Flutter 3.47 on, in '
+              '$language.',
+        );
       }
     },
     timeout: const Timeout(Duration(minutes: 2)),

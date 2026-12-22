@@ -1,7 +1,10 @@
 import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+
+import '../../core/purchases/app_purchases.dart';
 
 /// The colours of Say My Frame, which the paywall keeps in the light and in
 /// the dark theme, as the start screen of SMF does: the green of its card,
@@ -40,6 +43,7 @@ class PaywallWords extends StatelessWidget {
     this.style,
     this.textAlign,
     this.maxScaleFactor = double.infinity,
+    this.title,
     super.key,
   });
 
@@ -57,55 +61,70 @@ class PaywallWords extends StatelessWidget {
   /// By how much the text grows at most with the text size of the device.
   final double maxScaleFactor;
 
-  @override
-  Widget build(BuildContext context) {
-    final style = paintedStyleOf(context, this.style);
-    final scaler = MediaQuery.textScalerOf(
-      context,
-    ).clamp(maxScaleFactor: maxScaleFactor);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final room = constraints.maxWidth;
-        final painter = TextPainter(
-          textDirection: Directionality.of(context),
-          textScaler: scaler,
-          maxLines: 1,
-        );
-        // How wide the longest word is in a font of [size].
-        double widestAt(double size) {
-          var widest = 0.0;
-          for (final word in text.split(_breaks)) {
-            painter
-              ..text = TextSpan(
-                text: word,
-                style: style.copyWith(fontSize: size),
-              )
-              ..layout();
-            if (painter.width > widest) widest = painter.width;
-          }
-          return widest;
-        }
+  /// The title above the text, as wide as the text and growing as much, or
+  /// `null`. Where a long word makes the title smaller, the text is no larger
+  /// than it.
+  final PaywallWords? title;
 
-        // The size of a text of Flutter whose style gives none.
-        var size = style.fontSize ?? 14;
-        var widest = widestAt(size);
-        // In a few steps: the text size of a device may grow a small font
-        // by more than a large one.
-        for (var step = 0; step < 4 && widest > room && room > 0; step++) {
-          // A little smaller than the width allows, so that the rounding of
-          // the layout breaks no word.
-          size *= room / widest * 0.98;
-          widest = widestAt(size);
-        }
-        painter.dispose();
-        return Text(
-          text,
-          style: style.copyWith(fontSize: size),
-          textAlign: textAlign,
-          textScaler: scaler,
-        );
-      },
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final room = constraints.maxWidth;
+      final size = _sizeIn(context, room);
+      final most = title?._sizeIn(context, room) ?? size;
+      return Text(
+        text,
+        style: paintedStyleOf(
+          context,
+          style,
+        ).copyWith(fontSize: size > most ? most : size),
+        textAlign: textAlign,
+        textScaler: _scalerOf(context),
+      );
+    },
+  );
+
+  /// How the text grows with the text size of the device.
+  TextScaler _scalerOf(BuildContext context) =>
+      MediaQuery.textScalerOf(context).clamp(maxScaleFactor: maxScaleFactor);
+
+  /// The size of the font, before the text size of the device, at which the
+  /// longest word fits [room].
+  double _sizeIn(BuildContext context, double room) {
+    final style = paintedStyleOf(context, this.style);
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: _scalerOf(context),
+      maxLines: 1,
     );
+    // How wide the longest word is in a font of [size].
+    double widestAt(double size) {
+      var widest = 0.0;
+      for (final word in text.split(_breaks)) {
+        painter
+          ..text = TextSpan(
+            text: word,
+            style: style.copyWith(fontSize: size),
+          )
+          ..layout();
+        if (painter.width > widest) widest = painter.width;
+      }
+      return widest;
+    }
+
+    // The size of a text of Flutter whose style gives none.
+    var size = style.fontSize ?? 14;
+    var widest = widestAt(size);
+    // In a few steps: the text size of a device may grow a small font by
+    // more than a large one.
+    for (var step = 0; step < 4 && widest > room && room > 0; step++) {
+      // A little smaller than the width allows, so that the rounding of the
+      // layout breaks no word.
+      size *= room / widest * 0.98;
+      widest = widestAt(size);
+    }
+    painter.dispose();
+    return size;
   }
 }
 
@@ -137,6 +156,7 @@ class PaywallHeadline extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     header: true,
+    headingLevel: 1,
     child: PaywallWords(
       text,
       style: Theme.of(
@@ -341,12 +361,117 @@ class PaywallLink extends StatelessWidget {
     return TextButton(
       style: TextButton.styleFrom(
         textStyle: Theme.of(context).textTheme.labelLarge,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        // Also above and below the label, so that a large one keeps apart
+        // from the link on the next line.
+        padding: const EdgeInsets.all(8),
         minimumSize: const Size(48, 40),
       ),
       onPressed: _whileBusy(onPressed, busy: busy, spins: spins),
       child: _BusyLabel(label, spins: spins, spinnerSize: 16),
     );
+  }
+}
+
+/// The links below the button of the paywall, side by side with a dot
+/// between them, on more lines where they do not fit one. The dot is only
+/// between two links of one line: none hangs at the end of a line.
+class PaywallLinks extends StatelessWidget {
+  /// Creates the links.
+  const PaywallLinks({required this.links, super.key});
+
+  /// The links, in their order.
+  final List<PaywallLink> links;
+
+  @override
+  Widget build(BuildContext context) => _DottedWrap(
+    dot: TextSpan(
+      text: '\u00B7',
+      style: paintedStyleOf(
+        context,
+        TextStyle(color: Theme.of(context).colorScheme.outline),
+      ),
+    ),
+    textScaler: MediaQuery.textScalerOf(context),
+    children: links,
+  );
+}
+
+/// A [Wrap] whose children are in the middle of their lines, with [dot]
+/// between each two that are side by side.
+class _DottedWrap extends Wrap {
+  const _DottedWrap({
+    required this.dot,
+    required this.textScaler,
+    required super.children,
+  }) : super(
+         alignment: WrapAlignment.center,
+         crossAxisAlignment: WrapCrossAlignment.center,
+       );
+
+  final TextSpan dot;
+  final TextScaler textScaler;
+
+  @override
+  RenderWrap createRenderObject(BuildContext context) {
+    final wrap = _RenderDottedWrap();
+    updateRenderObject(context, wrap);
+    return wrap;
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderDottedWrap renderObject,
+  ) {
+    super.updateRenderObject(context, renderObject);
+    renderObject.setDot(dot, textScaler);
+  }
+}
+
+/// Leaves the width of the dot between two children of a line, and draws the
+/// dot there. Only the layout knows which children share a line.
+class _RenderDottedWrap extends RenderWrap {
+  final _dot = TextPainter(textDirection: TextDirection.ltr);
+
+  /// Draws [dot] in the text size of the device, [textScaler].
+  void setDot(TextSpan dot, TextScaler textScaler) {
+    _dot
+      ..text = dot
+      ..textScaler = textScaler
+      ..layout();
+    spacing = _dot.width;
+    markNeedsPaint();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    super.paint(context, offset);
+    var child = firstChild;
+    while (child != null) {
+      final next = childAfter(child);
+      if (next == null) return;
+      final (one, other) = (_placeOf(child), _placeOf(next));
+      // The children of a line have their middles at one height.
+      if (other.top < one.center.dy && one.center.dy < other.bottom) {
+        // The next one is on the left in a language that is read from the
+        // right.
+        final left = one.left < other.left ? one.right : other.right;
+        _dot.paint(
+          context.canvas,
+          offset + Offset(left, one.center.dy - _dot.height / 2),
+        );
+      }
+      child = next;
+    }
+  }
+
+  Rect _placeOf(RenderBox child) =>
+      (child.parentData! as WrapParentData).offset & child.size;
+
+  @override
+  void dispose() {
+    _dot.dispose();
+    super.dispose();
   }
 }
 
@@ -527,15 +652,20 @@ class _MessageCard extends StatelessWidget {
 }
 
 /// A note for the developer of the app, which only a debug build shows, in
-/// English: what the provider of purchases says is missing, and the keys of
-/// `.env` that the paywall cannot link to, each of which a tap copies.
+/// English: what the provider of purchases says of plans that did not load,
+/// such as the key that it lacks, and the keys of `.env` that the paywall
+/// cannot link to, each of which a tap copies.
 class DeveloperNote extends StatelessWidget {
-  /// Creates the note, which shows nothing without a [hint] and [keys].
-  const DeveloperNote({required this.hint, required this.keys, super.key});
+  /// Creates the note, which shows nothing without a hint of [loadFailure]
+  /// and [keys].
+  const DeveloperNote({
+    required this.loadFailure,
+    required this.keys,
+    super.key,
+  });
 
-  /// What the provider of purchases says to the developer of the app, such
-  /// as the key that it lacks, or `null`.
-  final String? hint;
+  /// Why the plans did not load, or `null`.
+  final PurchasesFailure? loadFailure;
 
   /// The keys of `.env` whose values the paywall cannot link to.
   final List<String> keys;
@@ -551,7 +681,7 @@ class DeveloperNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hint = this.hint;
+    final hint = loadFailure?.developerHint;
     if (!kDebugMode || (hint == null && keys.isEmpty)) {
       return const SizedBox.shrink();
     }
@@ -576,16 +706,25 @@ class DeveloperNote extends StatelessWidget {
               Icon(Icons.code_rounded, size: 18, color: colors.onSurfaceVariant),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  'For the developer',
-                  style: theme.textTheme.titleSmall,
+                child: Semantics(
+                  header: true,
+                  headingLevel: 2,
+                  child: Text(
+                    'For the developer',
+                    style: theme.textTheme.titleSmall,
+                  ),
                 ),
               ),
             ],
           ),
           if (hint != null) ...[
             const SizedBox(height: 10),
-            Text('Purchases are not set up yet:', style: small),
+            Text(
+              loadFailure?.reason == PurchasesFailureReason.notConfigured
+                  ? 'Purchases are not set up yet:'
+                  : 'The plans did not load:',
+              style: small,
+            ),
             const SizedBox(height: 4),
             MediaQuery.withClampedTextScaling(
               maxScaleFactor: 1.5,

@@ -20,7 +20,7 @@ Future<void> main() async {
     showFailedStart(error, stackTrace);
     return;
   }
-  runApp(ProviderScope(child: const App()));
+  runApp(ProviderScope(child: ReducedMotion(child: const App())));
 }
 ```
 

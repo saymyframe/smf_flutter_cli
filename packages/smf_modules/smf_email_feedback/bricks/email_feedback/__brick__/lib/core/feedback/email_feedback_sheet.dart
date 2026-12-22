@@ -59,6 +59,7 @@ class _AddressSheetState extends State<_AddressSheet> {
           children: [
             Semantics(
               header: true,
+              headingLevel: 1,
               child: _WholeWords(
                 {{{text_no_mail_title}}},
                 style: theme.textTheme.headlineSmall,

@@ -14,7 +14,8 @@ const _names = <String, String>{
 /// The setting of the language of the app, an entry of the settings screen:
 /// it shows the language that the user chose, and opens a sheet in which
 /// the user chooses one of the languages of the app, or follows the
-/// languages of the device.
+/// languages of the device. The sheet comes at once in an app that asks for
+/// less motion.
 ///
 /// The entry does not wait until a choice is saved. If the preferences fail
 /// to save it, the app is in the chosen language while it runs, its next
@@ -60,6 +61,9 @@ class LanguageSetting extends StatelessWidget {
         // Over the main navigation of the app too.
         useRootNavigator: true,
         showDragHandle: true,
+        sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+            ? AnimationStyle.noAnimation
+            : null,
         builder: (context) => const _LanguageSheet(),
       ),
     );
@@ -114,6 +118,7 @@ class _LanguageSheet extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
             child: Semantics(
               header: true,
+              headingLevel: 1,
               child: DefaultTextStyle.merge(
                 style: theme.textTheme.headlineSmall,
                 child: _WholeWords({{{text_language}}}),

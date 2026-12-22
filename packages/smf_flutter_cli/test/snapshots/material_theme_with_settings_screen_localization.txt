@@ -58,6 +58,7 @@ The app is plain Flutter code that nothing regenerates. Change it by hand, unles
 - The root of the app is a `MaterialApp` of Flutter's own Material library, `package:flutter/material.dart`, and the screens are written for it. Flutter 3.50 deprecates that library, `package:flutter/cupertino.dart` and their localizations, `GlobalMaterialLocalizations` and `GlobalCupertinoLocalizations`, for `package:material_ui` and `package:cupertino_ui`, while the app also allows older Flutter. So each import of the two libraries, and each name of the two localizations, has `// ignore: deprecated_member_use` on the line above it: `flutter analyze` finds no issue on any Flutter that the app allows, and `dart fix` leaves the code as it is. Do the same in new code. Move no file to `package:material_ui` or `package:cupertino_ui`, also not through `dart fix`: their widgets find neither the theme nor the localizations of this root.
 - Put code that features share into `lib/core/<concern>/`, one directory for each concern. Put a feature, with its screens and their state, into `lib/features/<feature>/`.
 - The root of the app asks the system for the icons of the status bar that suit the theme, around every screen, with `StatusBarIcons` of `lib/core/app/status_bar_icons.dart`: dark icons on a light theme, light ones on a dark theme. A screen without an app bar needs no `AnnotatedRegion` for them. Add one only to a screen whose top has another brightness than the theme, such as a picture behind the status bar.
+- Before code moves something, such as a page that slides, it asks `MediaQuery.disableAnimationsOf(context)` and goes to the end at once when that is true. The root of the app makes it true for "Remove animations" of Android and for Reduce Motion of iOS, with `ReducedMotion` of `lib/core/app/reduced_motion.dart` around it, and it follows the setting while the app runs. Do not ask `AccessibilityFeatures` instead, nor `MediaQuery.reduceMotionOf`: Flutter before 3.50, which the app allows, does not have it, and it is false for "Remove animations" of Android. A sheet does not ask itself, so on iOS it slides in unless the code that opens it asks and gives `sheetAnimationStyle` of `showModalBottomSheet` the value `AnimationStyle.noAnimation`. An `Image` with frames, such as a GIF, stands still while the user asks for less motion, on its first frame when it opens then: use one whose first frame makes sense on its own, and never as the only sign of progress. Give no widget a `MediaQuery` with new data of the view: change that of the context with `copyWith`.
 - The app has the flavors `dev`, `staging` and `prod`. A `flutter` command without `--flavor` builds `dev`, in release mode too, so a build for a store takes `--flavor prod`. Code reads the flavor from `appFlavor` of `package:flutter/services.dart`. The app has one entry: add no `main_<flavor>.dart`. A new, renamed or removed flavor changes the native projects and each file that a section of this guide names for a new or renamed flavor, and `default-flavor` in `pubspec.yaml` names a flavor that stays.
 
 After a change, run:
@@ -118,6 +119,7 @@ With `gen-l10n` of Flutter:
 
 - `_themeOf` in `lib/core/theme/app_theme.dart` creates both themes: a Material 3 `ThemeData` with the colours of `_schemeOf`, the text styles of `_textThemeOf` and the themes of the components, such as `cardTheme` and `inputDecorationTheme`. Give that `ThemeData` what both themes share. For what differs between the two, use the `brightness` that `_themeOf` gets.
 - A text field takes its border, its fill and its padding from `inputDecorationTheme`, in both themes. Give a field of a screen a decoration only for what that field alone has, such as its hint or an icon.
+- A filled button keeps space above and below its label with `_withRoom`, also where the label takes two lines or the user has a large text. So give a filled button of a screen no `foregroundBuilder` of its own and no fixed height.
 - `_schemeOf` has the colours of each theme. It sets most of them itself, and `ColorScheme.fromSeed` derives the others from `seedColor`. For another look, change the colours there. Keep the colour of what stands on a colour readable on it, such as `onPrimary` on `primary`.
 - The font of the themes is the family `_fontFamily`, which `pubspec.yaml` declares with the files in `assets/fonts/geist/`, in the weights 400, 500 and 600. For another font, add its files, declare its family in `pubspec.yaml` and name it in `_fontFamily`. `assets/fonts/geist/OFL.txt` is the licence of the font, which the app bundles as an asset: keep it while the app has the font.
 - Keep `brightness: brightness` in the colour scheme: `createLightTheme(context)` must return a light theme and `createDarkTheme(context)` a dark one.
@@ -661,6 +663,7 @@ import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'reduced_motion.dart';
 import 'status_bar_icons.dart';
 
 /// Shows why the app could not start, in place of the splash screen of the
@@ -712,15 +715,17 @@ class FailedStartApp extends StatelessWidget {
   final bool showsError;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData(),
-    darkTheme: ThemeData(brightness: Brightness.dark),
-    builder: (context, child) => StatusBarIcons(child: child!),
-    home: _FailedStartScreen(
-      error: error,
-      stackTrace: stackTrace,
-      showsError: showsError,
+  Widget build(BuildContext context) => ReducedMotion(
+    child: MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(),
+      darkTheme: ThemeData(brightness: Brightness.dark),
+      builder: (context, child) => StatusBarIcons(child: child!),
+      home: _FailedStartScreen(
+        error: error,
+        stackTrace: stackTrace,
+        showsError: showsError,
+      ),
     ),
   );
 }
@@ -752,6 +757,7 @@ class _FailedStartScreen extends StatelessWidget {
           children: [
             Semantics(
               header: true,
+              headingLevel: 1,
               child: Text(
                 'The app could not start',
                 style: texts.headlineSmall,
@@ -939,6 +945,7 @@ class FallbackStartView extends StatelessWidget {
                   const SizedBox(height: 28),
                   Semantics(
                     header: true,
+                    headingLevel: 1,
                     child: Text(
                       'My App',
                       textAlign: TextAlign.center,
@@ -1018,6 +1025,75 @@ class FallbackStartView extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+=== lib/core/app/reduced_motion.dart (role:app_entry) ===
+import 'package:flutter/widgets.dart';
+
+/// Asks [child] for less motion when the user asked the device for it, on
+/// iOS too.
+///
+/// Flutter tells of "Remove animations" of Android in
+/// [MediaQueryData.disableAnimations], and never of Reduce Motion of iOS
+/// there: Flutter before 3.50 has that one only in
+/// `AccessibilityFeatures.reduceMotion`, and Flutter 3.50 adds
+/// `MediaQuery.reduceMotionOf(context)`. This widget sets
+/// [MediaQueryData.disableAnimations] for both settings, so
+/// `MediaQuery.disableAnimationsOf(context)` is all that the code of the
+/// app asks, on each Flutter that the app allows. It follows the setting
+/// while the app runs.
+///
+/// `main()` puts it around the root of the app, so it holds for every
+/// screen and for the dialogs and sheets over them. It leaves the
+/// transitions between routes to Flutter, which plays those of iOS with
+/// Reduce Motion on too: a sheet slides in unless the code that opens it
+/// asks and gives it no animation.
+///
+/// An [Image] with frames, such as a GIF, stands still while the user asks
+/// for less motion, on its first frame when it opens then. So that frame
+/// must make sense on its own, and such a picture must not be the only sign
+/// of progress.
+class ReducedMotion extends StatefulWidget {
+  /// Creates the widget around [child].
+  const ReducedMotion({required this.child, super.key});
+
+  /// What is asked for less motion: the root of the app.
+  final Widget child;
+
+  @override
+  State<ReducedMotion> createState() => _ReducedMotionState();
+}
+
+class _ReducedMotionState extends State<ReducedMotion>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Reads the setting again: before Flutter 3.50, a change of Reduce
+  /// Motion alone changes nothing in the [MediaQuery] around this widget,
+  /// so that one does not rebuild it.
+  @override
+  void didChangeAccessibilityFeatures() => setState(() {});
+
+  @override
+  Widget build(BuildContext context) {
+    final data = MediaQuery.of(context);
+    final features = View.of(context).platformDispatcher.accessibilityFeatures;
+    return MediaQuery(
+      data: data.copyWith(
+        disableAnimations: data.disableAnimations || features.reduceMotion,
+      ),
+      child: widget.child,
     );
   }
 }
@@ -1213,7 +1289,8 @@ const _names = <String, String>{'en': 'English', 'uk': 'Українська'};
 /// The setting of the language of the app, an entry of the settings screen:
 /// it shows the language that the user chose, and opens a sheet in which
 /// the user chooses one of the languages of the app, or follows the
-/// languages of the device.
+/// languages of the device. The sheet comes at once in an app that asks for
+/// less motion.
 ///
 /// The entry does not wait until a choice is saved. If the preferences fail
 /// to save it, the app is in the chosen language while it runs, its next
@@ -1261,6 +1338,9 @@ class LanguageSetting extends StatelessWidget {
         // Over the main navigation of the app too.
         useRootNavigator: true,
         showDragHandle: true,
+        sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+            ? AnimationStyle.noAnimation
+            : null,
         builder: (context) => const _LanguageSheet(),
       ),
     );
@@ -1315,6 +1395,7 @@ class _LanguageSheet extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
             child: Semantics(
               header: true,
+              headingLevel: 1,
               child: DefaultTextStyle.merge(
                 style: theme.textTheme.headlineSmall,
                 child: _WholeWords(context.l10n.localizationLanguage),
@@ -2274,6 +2355,7 @@ class NotFoundScreen extends StatelessWidget {
                   const SizedBox(height: 28),
                   Semantics(
                     header: true,
+                    headingLevel: 1,
                     namesRoute: true,
                     // The title grows at most by half with a larger text.
                     child: MediaQuery.withClampedTextScaling(
@@ -2619,6 +2701,19 @@ TextTheme _textThemeOf(ColorScheme scheme) {
   );
 }
 
+/// The label of a filled button with room above and below it: Material gives
+/// the button none, so a label that is higher than the least height of the
+/// button would touch its edges.
+///
+/// It is no `padding` of the button, which would replace the one that Material
+/// gives the button at the sides, narrower for a larger text, and which a
+/// button with a padding of its own would not have.
+Widget _withRoom(
+  BuildContext context,
+  Set<WidgetState> states,
+  Widget? label,
+) => Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: label);
+
 /// The theme of [brightness]. What both themes of the app share goes here:
 /// its colours, its font and text styles, and the look of its components.
 ThemeData _themeOf(Brightness brightness) {
@@ -2692,6 +2787,7 @@ ThemeData _themeOf(Brightness brightness) {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size(64, 60),
+        foregroundBuilder: _withRoom,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         textStyle: const TextStyle(
           fontFamily: _fontFamily,
@@ -3070,6 +3166,7 @@ class SettingsScreen extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Semantics(
         header: true,
+        headingLevel: 1,
         // A title that is too long for its line, as with a large text
         // size, gets smaller rather than break inside a word.
         child: FittedBox(
@@ -3156,6 +3253,7 @@ class _Group extends StatelessWidget {
 }
 === lib/main.dart (flutter_core) ===
 import 'package:flutter/widgets.dart';
+import 'package:my_app/core/app/reduced_motion.dart';
 import 'package:my_app/core/l10n/app_locale.dart';
 import 'package:my_app/core/theme/theme_mode.dart';
 
@@ -3174,9 +3272,11 @@ Future<void> main() async {
     return;
   }
   runApp(
-    AppLocaleScope(
-      notifier: appLocale,
-      child: AppThemeModeScope(notifier: appThemeMode, child: const App()),
+    ReducedMotion(
+      child: AppLocaleScope(
+        notifier: appLocale,
+        child: AppThemeModeScope(notifier: appThemeMode, child: const App()),
+      ),
     ),
   );
 }
@@ -3259,6 +3359,7 @@ void main() {
     expect(find.bySemanticsLabel('5'), findsNothing);
     final name = find.bySemanticsLabel('My App');
     expect(tester.getSemantics(name), isSemantics(isHeader: true));
+    expect(tester.getSemantics(name).headingLevel, 1);
     expect(find.text('A hint'), findsOneWidget);
     expect(
       tester.getSemantics(find.text(_file)),
@@ -3319,6 +3420,56 @@ void main() {
     expect(scalerOf(find.text('Ma').first), TextScaler.noScaling);
     expect(scalerOf(find.text(_file)).scale(10), 15);
     expect(scalerOf(find.text('A hint')).scale(10), 30);
+  });
+}
+=== test/core/app/reduced_motion_test.dart (role:app_entry) ===
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:my_app/core/app/reduced_motion.dart';
+
+/// Whether the content of the widget is asked for less motion on a device
+/// with [features], which it gets while the widget is shown.
+Future<bool> _asksWith(
+  WidgetTester tester,
+  FakeAccessibilityFeatures features,
+) async {
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+  await tester.pumpWidget(
+    const ReducedMotion(child: SizedBox(key: ValueKey('content'))),
+  );
+  tester.platformDispatcher.accessibilityFeaturesTestValue = features;
+  await tester.pump();
+  return MediaQuery.disableAnimationsOf(
+    tester.element(find.byKey(const ValueKey('content'))),
+  );
+}
+
+void main() {
+  testWidgets('asks for less motion with Reduce Motion of iOS on', (
+    tester,
+  ) async {
+    const on = FakeAccessibilityFeatures(reduceMotion: true);
+    expect(await _asksWith(tester, on), isTrue);
+    // And no longer once the user turns it off.
+    const off = FakeAccessibilityFeatures();
+    expect(await _asksWith(tester, off), isFalse);
+  });
+
+  testWidgets('asks for less motion with "Remove animations" of Android on', (
+    tester,
+  ) async {
+    const on = FakeAccessibilityFeatures(disableAnimations: true);
+    expect(await _asksWith(tester, on), isTrue);
+  });
+
+  testWidgets('leaves the rest of the MediaQuery as it is', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _asksWith(tester, const FakeAccessibilityFeatures(boldText: true));
+
+    final content = tester.element(find.byKey(const ValueKey('content')));
+    expect(MediaQuery.boldTextOf(content), isTrue);
+    expect(MediaQuery.textScalerOf(content).scale(10), 20);
   });
 }
 === test/core/app/status_bar_icons_test.dart (role:app_entry) ===

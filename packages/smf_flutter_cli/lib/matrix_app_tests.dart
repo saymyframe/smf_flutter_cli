@@ -20,6 +20,7 @@ import 'package:smf_home_flutter/smf_home_flutter.dart';
 import 'package:smf_in_app_review/smf_in_app_review.dart';
 import 'package:smf_launcher_icons/smf_launcher_icons.dart';
 import 'package:smf_local_notifications/smf_local_notifications.dart';
+import 'package:smf_material_theme/smf_material_theme.dart';
 import 'package:smf_native_splash/smf_native_splash.dart';
 import 'package:smf_onboarding/smf_onboarding.dart';
 import 'package:smf_paywall/smf_paywall.dart';
@@ -59,6 +60,7 @@ Future<MatrixAppTests> smfAppTests() async {
   final localNotifications = await appTestsDirectoryOf(
     'smf_local_notifications',
   );
+  final materialTheme = await appTestsDirectoryOf('smf_material_theme');
   final nativeSplash = await appTestsDirectoryOf('smf_native_splash');
   final onboarding = await appTestsDirectoryOf('smf_onboarding');
   final paywall = await appTestsDirectoryOf('smf_paywall');
@@ -856,6 +858,15 @@ Future<MatrixAppTests> smfAppTests() async {
         generatedFiles: _themeSettingOf,
         roles: {themeRole},
       ),
+      // The buttons of the themes of the module, on their own: a filled button
+      // leaves room above and below its label, whatever the text size of the
+      // device and the lines of the label, and one whose label has the room
+      // keeps its height. Only the real Flutter tells the height of a button,
+      // which the tests of the package run without.
+      MatrixAppTest(
+        '$materialTheme/material_theme',
+        appliesTo: _has(MaterialThemeModule.id),
+      ),
       // The languages and the texts of the apps with the localization
       // role, whichever module provides it: the root supports the languages
       // of the app, with a delegate of each kind for each of them, the app
@@ -871,6 +882,13 @@ Future<MatrixAppTests> smfAppTests() async {
       // start. Only in the apps with every module, which run flutter test
       // for other tests already.
       await flavorsAppTest(among: (app) => app.everyModuleWith != null),
+      // Less motion in the whole app for a user who asked the device for it,
+      // whichever module provides the app entry: Reduce Motion of iOS, which
+      // Flutter does not tell of where the code of the app asks, does as
+      // "Remove animations" of Android, on every screen and over them, also
+      // when it changes while the app runs. Only in the apps with every
+      // module, which run flutter test for other tests already.
+      await reducedMotionAppTest(among: (app) => app.everyModuleWith != null),
       // The setting of the language on the settings screen of the apps
       // with the localization role and the settings screen role, whichever
       // modules provide them: its sheet chooses a language of the app,
@@ -3192,6 +3210,30 @@ Future<MatrixAppTest> flavorsAppTest({
         'integration_test/flavors/probe.dart',
         'probeFlavor',
       ),
+    );
+
+/// The test of less motion that the CLI keeps in its
+/// `app_tests/reduced_motion`, for the apps that [among] accepts, or all of
+/// them, whichever module provides the app entry: once the app started with
+/// `main()`, `MediaQuery.disableAnimationsOf` is true below its root while
+/// Reduce Motion of iOS is on, which no Flutter puts there itself, or
+/// "Remove animations" of Android.
+///
+/// The test starts the app with Reduce Motion on, turns it off and on again
+/// while the app runs, and looks at a page, a dialog and a sheet over the
+/// screens, and at the screen of a failed start. So a provider whose root
+/// gives the screens a `MediaQuery` of its own from the view, which hides
+/// what the template of the role puts around the root, fails it.
+///
+/// It has no mocks and no values. It has no probe for the start check: no
+/// code of an app can change the setting of a device.
+Future<MatrixAppTest> reducedMotionAppTest({
+  bool Function(MatrixApp app)? among,
+}) async =>
+    MatrixAppTest(
+      '${await appTestsDirectoryOf('smf_flutter_cli')}/reduced_motion',
+      appliesTo: among ?? (_) => true,
+      roles: {appEntryRole},
     );
 
 /// The test of the theme role that the CLI keeps in its

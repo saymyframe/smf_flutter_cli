@@ -236,6 +236,13 @@ void _expectTitle(
     reason: 'A screen reader announces the title of a page of the sign-in, '
         'and that of the sheet, as a header: "$title", in $language.',
   );
+  expect(
+    tester.getSemantics(shown.first).headingLevel,
+    1,
+    reason: 'TalkBack announces the title of a page of the sign-in, and that '
+        'of the sheet, as a heading only by its level: "$title", in '
+        '$language.',
+  );
   final theme = Theme.of(tester.element(shown.first)).textTheme;
   final base = inSheet ? theme.headlineSmall! : theme.headlineLarge!;
   expectWholeWords(
