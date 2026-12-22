@@ -58,6 +58,7 @@ The app is plain Flutter code that nothing regenerates. Change it by hand, unles
 - The root of the app is a `MaterialApp` of Flutter's own Material library, `package:flutter/material.dart`, and the screens are written for it. Flutter 3.50 deprecates that library, `package:flutter/cupertino.dart` and their localizations, `GlobalMaterialLocalizations` and `GlobalCupertinoLocalizations`, for `package:material_ui` and `package:cupertino_ui`, while the app also allows older Flutter. So each import of the two libraries, and each name of the two localizations, has `// ignore: deprecated_member_use` on the line above it: `flutter analyze` finds no issue on any Flutter that the app allows, and `dart fix` leaves the code as it is. Do the same in new code. Move no file to `package:material_ui` or `package:cupertino_ui`, also not through `dart fix`: their widgets find neither the theme nor the localizations of this root.
 - Put code that features share into `lib/core/<concern>/`, one directory for each concern. Put a feature, with its screens and their state, into `lib/features/<feature>/`.
 - The root of the app asks the system for the icons of the status bar that suit the theme, around every screen, with `StatusBarIcons` of `lib/core/app/status_bar_icons.dart`: dark icons on a light theme, light ones on a dark theme. A screen without an app bar needs no `AnnotatedRegion` for them. Add one only to a screen whose top has another brightness than the theme, such as a picture behind the status bar.
+- Before code moves something, such as a page that slides, it asks `MediaQuery.disableAnimationsOf(context)` and goes to the end at once when that is true. The root of the app makes it true for "Remove animations" of Android and for Reduce Motion of iOS, with `ReducedMotion` of `lib/core/app/reduced_motion.dart` around it, and it follows the setting while the app runs. Do not ask `AccessibilityFeatures` instead, and give no widget a `MediaQuery` with new data of the view: change that of the context with `copyWith`.
 - The app has the flavors `dev`, `staging` and `prod`. A `flutter` command without `--flavor` builds `dev`, in release mode too, so a build for a store takes `--flavor prod`. Code reads the flavor from `appFlavor` of `package:flutter/services.dart`. The app has one entry: add no `main_<flavor>.dart`. A new, renamed or removed flavor changes the native projects and each file that a section of this guide names for a new or renamed flavor, and `default-flavor` in `pubspec.yaml` names a flavor that stays.
 
 After a change, run:
@@ -590,6 +591,7 @@ import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'reduced_motion.dart';
 import 'status_bar_icons.dart';
 
 /// Shows why the app could not start, in place of the splash screen of the
@@ -641,15 +643,17 @@ class FailedStartApp extends StatelessWidget {
   final bool showsError;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData(),
-    darkTheme: ThemeData(brightness: Brightness.dark),
-    builder: (context, child) => StatusBarIcons(child: child!),
-    home: _FailedStartScreen(
-      error: error,
-      stackTrace: stackTrace,
-      showsError: showsError,
+  Widget build(BuildContext context) => ReducedMotion(
+    child: MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(),
+      darkTheme: ThemeData(brightness: Brightness.dark),
+      builder: (context, child) => StatusBarIcons(child: child!),
+      home: _FailedStartScreen(
+        error: error,
+        stackTrace: stackTrace,
+        showsError: showsError,
+      ),
     ),
   );
 }
@@ -947,6 +951,65 @@ class FallbackStartView extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+=== lib/core/app/reduced_motion.dart (role:app_entry) ===
+import 'package:flutter/widgets.dart';
+
+/// Asks [child] for less motion when the user asked the device for it, on
+/// iOS too.
+///
+/// Flutter tells of "Remove animations" of Android in
+/// [MediaQueryData.disableAnimations], and of Reduce Motion of iOS only in
+/// `AccessibilityFeatures.reduceMotion`. This widget sets the first for
+/// both, so `MediaQuery.disableAnimationsOf(context)` is all that the code
+/// of the app asks. It follows the setting while the app runs.
+///
+/// `main()` puts it around the root of the app, so it holds for every
+/// screen and for the dialogs and sheets over them. It leaves the
+/// transitions between routes to Flutter, which plays those of iOS with
+/// Reduce Motion on too.
+class ReducedMotion extends StatefulWidget {
+  /// Creates the widget around [child].
+  const ReducedMotion({required this.child, super.key});
+
+  /// What is asked for less motion: the root of the app.
+  final Widget child;
+
+  @override
+  State<ReducedMotion> createState() => _ReducedMotionState();
+}
+
+class _ReducedMotionState extends State<ReducedMotion>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Reads the setting again: a change of Reduce Motion alone changes
+  /// nothing in the [MediaQuery] around this widget, so that one does not
+  /// rebuild it.
+  @override
+  void didChangeAccessibilityFeatures() => setState(() {});
+
+  @override
+  Widget build(BuildContext context) {
+    final data = MediaQuery.of(context);
+    final features = View.of(context).platformDispatcher.accessibilityFeatures;
+    return MediaQuery(
+      data: data.copyWith(
+        disableAnimations: data.disableAnimations || features.reduceMotion,
+      ),
+      child: widget.child,
     );
   }
 }
@@ -2659,6 +2722,7 @@ class _Group extends StatelessWidget {
 }
 === lib/main.dart (flutter_core) ===
 import 'package:flutter/widgets.dart';
+import 'package:my_app/core/app/reduced_motion.dart';
 import 'package:my_app/core/theme/theme_mode.dart';
 
 import 'app.dart';
@@ -2675,7 +2739,11 @@ Future<void> main() async {
     showFailedStart(error, stackTrace);
     return;
   }
-  runApp(AppThemeModeScope(notifier: appThemeMode, child: const App()));
+  runApp(
+    ReducedMotion(
+      child: AppThemeModeScope(notifier: appThemeMode, child: const App()),
+    ),
+  );
 }
 === pubspec.yaml (flutter_core) ===
 name: my_app
@@ -2812,6 +2880,56 @@ void main() {
     expect(scalerOf(find.text('Ma').first), TextScaler.noScaling);
     expect(scalerOf(find.text(_file)).scale(10), 15);
     expect(scalerOf(find.text('A hint')).scale(10), 30);
+  });
+}
+=== test/core/app/reduced_motion_test.dart (role:app_entry) ===
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:my_app/core/app/reduced_motion.dart';
+
+/// Whether the content of the widget is asked for less motion on a device
+/// with [features], which it gets while the widget is shown.
+Future<bool> _asksWith(
+  WidgetTester tester,
+  FakeAccessibilityFeatures features,
+) async {
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+  await tester.pumpWidget(
+    const ReducedMotion(child: SizedBox(key: ValueKey('content'))),
+  );
+  tester.platformDispatcher.accessibilityFeaturesTestValue = features;
+  await tester.pump();
+  return MediaQuery.disableAnimationsOf(
+    tester.element(find.byKey(const ValueKey('content'))),
+  );
+}
+
+void main() {
+  testWidgets('asks for less motion with Reduce Motion of iOS on', (
+    tester,
+  ) async {
+    const on = FakeAccessibilityFeatures(reduceMotion: true);
+    expect(await _asksWith(tester, on), isTrue);
+    // And no longer once the user turns it off.
+    const off = FakeAccessibilityFeatures();
+    expect(await _asksWith(tester, off), isFalse);
+  });
+
+  testWidgets('asks for less motion with "Remove animations" of Android on', (
+    tester,
+  ) async {
+    const on = FakeAccessibilityFeatures(disableAnimations: true);
+    expect(await _asksWith(tester, on), isTrue);
+  });
+
+  testWidgets('leaves the rest of the MediaQuery as it is', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _asksWith(tester, const FakeAccessibilityFeatures(boldText: true));
+
+    final content = tester.element(find.byKey(const ValueKey('content')));
+    expect(MediaQuery.boldTextOf(content), isTrue);
+    expect(MediaQuery.textScalerOf(content).scale(10), 20);
   });
 }
 === test/core/app/status_bar_icons_test.dart (role:app_entry) ===
