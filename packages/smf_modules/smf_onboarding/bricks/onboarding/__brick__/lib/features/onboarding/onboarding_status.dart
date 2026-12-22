@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../core/preferences/app_preferences.dart';
@@ -27,6 +29,17 @@ final class OnboardingStatus {
 
   final ValueNotifier<bool> _completed = ValueNotifier(false);
 
+  /// Tells who listens to [onboardingEvents] what the user answered, before
+  /// `add()` returns, so that [complete] goes on only once they know. It
+  /// keeps nothing: without a listener, as in an app without analytics, an
+  /// event goes nowhere.
+  final StreamController<({String name, Map<String, Object> parameters})>
+  _events = StreamController.broadcast(sync: true);
+
+  /// The stream of [_events], which has another object for it at each read.
+  late final Stream<({String name, Map<String, Object> parameters})> _answered =
+      _events.stream;
+
   /// Whether the user has finished the onboarding. It notifies its
   /// listeners when that changes.
   ValueListenable<bool> get completed => _completed;
@@ -38,12 +51,31 @@ final class OnboardingStatus {
   /// The router leaves the onboarding as soon as this is called, so call it
   /// outside the build of a frame, such as in the handler of a tap.
   ///
+  /// When the onboarding was not finished before, it first tells
+  /// [onboardingEvents] each answer of the user. The app is still on the
+  /// onboarding then, so analytics that give an event the current screen
+  /// give it that one. A listener of [onboardingEvents] does not call this:
+  /// the onboarding is not finished yet, so the call would tell it the same
+  /// answers again.
+  ///
   /// If the preferences fail to save it, the future completes with their
   /// error. The app has left the onboarding by then, and its next launch
   /// shows the onboarding again.
   Future<void> complete() async {
+    if (!_completed.value) _tellAnswers();
     _completed.value = true;
     await _preferences?.setBool(_key, true);
+  }
+
+  /// Tells who listens to [onboardingEvents] each answer of the user.
+  void _tellAnswers() {
+    for (final MapEntry(key: question, value: answer)
+        in onboardingAnswers.value.entries) {
+      _events.add((
+        name: 'onboarding_answered',
+        parameters: {'question': question, 'answer': answer},
+      ));
+    }
   }
 
   /// Starts the onboarding again, at once, and saves that: the future
@@ -89,6 +121,22 @@ final class OnboardingStatus {
 /// of the onboarding asks it: while the value is `false`, the router shows
 /// the onboarding in place of every other screen.
 ValueListenable<bool> onboardingCompleted() => onboardingStatus.completed;
+
+/// What the onboarding tells the analytics of the app: the event
+/// `onboarding_answered` for each answer of the user, with the ids of its
+/// `question` and of the `answer`, once the user finishes the onboarding,
+/// with the button on its last page or with Skip. It is the same broadcast
+/// stream at each call.
+///
+/// A listener gets the events at once, while the app is still on the
+/// onboarding, and does not call [OnboardingStatus.complete].
+///
+/// A user who goes through the onboarding again, after
+/// [OnboardingStatus.restart], sends them again. A start of an app whose
+/// onboarding is finished sends nothing. An app with analytics logs the
+/// events. In an app without analytics nothing listens, and they go nowhere.
+Stream<({String name, Map<String, Object> parameters})> onboardingEvents() =>
+    onboardingStatus._answered;
 
 /// Restores from [preferences], which the app opened, whether the user has
 /// finished the onboarding and the answers that the user chose in it, and

@@ -63,10 +63,11 @@ class OnboardingQuestionPage extends StatelessWidget {
   /// earlier only by this id. A page that asks something else has an id of
   /// its own.
   ///
-  /// The limits of Google Analytics for a property of a user hold for the
-  /// ids too, so that an app can send it the answers as they are: the
-  /// lengths, and no name of a property, which [id] is, that starts with
-  /// `firebase_`, `google_` or `ga_`, or with anything but a letter.
+  /// In an app with analytics, an answer is a user property, whose name is
+  /// this id and whose value is the id of the answer. So the ids keep to the
+  /// limits of Google Analytics for a user property: the lengths, and no
+  /// name that starts with `firebase_`, `google_` or `ga_`, or with anything
+  /// but a letter.
   final String id;
 
   /// The question, which is the title of the page.

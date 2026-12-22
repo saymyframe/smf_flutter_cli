@@ -67,15 +67,32 @@ The app reads the answer by the id of the question:
 final goal = onboardingAnswers.value['goal'];
 ```
 
-It is the id of the chosen answer, such as `learn`, or `null` while the user has chosen none. `onboardingAnswers` is a `ValueListenable`, so a widget or a service can follow it. The answers stay on the device: the app sends them nowhere unless your code does.
+It is the id of the chosen answer, such as `learn`, or `null` while the user has chosen none. `onboardingAnswers` is a `ValueListenable`, so a widget or a service can follow it.
 
 - Give each question an id of its own: two questions with one id would share their answer.
 - Keep the ids of a question and of its answers when you reword or translate their texts. The app finds the answers that its users chose earlier only by these ids. A question that asks something else gets a new id.
-- An id is in lower snake_case. That of a question starts with a letter, has 24 characters at most and does not start with `firebase_`, `google_` or `ga_`. That of an answer has 36 at most and may start with a digit, such as `18_24`. So you can send an answer to Google Analytics as a property of the user.
+- An id is in lower snake_case. That of a question starts with a letter, has 24 characters at most and does not start with `firebase_`, `google_` or `ga_`. That of an answer has 36 at most and may start with a digit, such as `18_24`. These are the limits of a user property of Google Analytics, which an answer is in an app with analytics.
 - A question has two answers or more.
 - The app checks these rules in debug mode, and shows what is wrong in place of the page or of the onboarding.
 - Ask nothing about health, religion, politics or other sensitive data.
 - Name each question in the privacy policy of the app, with what you use its answers for.
+
+### The answers in your analytics
+
+In an app with a module that provides analytics, the app sends the answers there on its own:
+
+- Each answer is a user property. Its name is the id of the question and its value is the id of the answer, such as `heard_from` with the value `friend`. The app sets it as soon as the user chooses an answer, also when the user never finishes the onboarding, sets it again when the user chooses another one, and at each start.
+- Once the user finishes the onboarding, with Get started or with Skip, the app logs the event `onboarding_answered` for each answer, with the parameters `question` and `answer`. A provider may hold user properties until your code tells it who the user is, but the event does not wait for that. A user who goes through the onboarding again after `restart()` sends the events again.
+
+While the collection of analytics is off, the app sends neither. It sets the user properties once your code turns collection on, but an event from before that is lost. So in an app that asks for consent, ask before the onboarding is finished, such as on a page of it, and go on only once collection is on. The section Analytics of the README of the app lists what the app sends, for your privacy policy.
+
+The app keeps the answers to a question that you delete, and still sends them for the users who gave them. Drop them with a call at each start, after `bootstrap()`, or keep the question in your privacy policy:
+
+```dart
+await onboardingAnswers.forget('heard_from');
+```
+
+An app without such a module sends the answers nowhere. They are in its preferences, which a backup of the device carries. The module generates the same files either way: `onboardingEvents()` and `onboardingUserProperties()` have the events and the answers for whoever listens, and know nothing of analytics.
 
 ## Use with the SMF CLI
 
