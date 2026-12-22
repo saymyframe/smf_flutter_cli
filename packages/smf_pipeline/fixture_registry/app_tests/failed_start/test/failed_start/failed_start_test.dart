@@ -106,6 +106,12 @@ void main() {
         reason: 'A screen reader reads the title as a header.',
       );
       expect(
+        tester.getSemantics(find.text(_title)).headingLevel,
+        1,
+        reason: 'TalkBack announces the title as a heading only by its '
+            'level.',
+      );
+      expect(
         find.text('$fixtureStartError'),
         findsOneWidget,
         reason: 'A debug build shows the error on the screen.',

@@ -114,6 +114,7 @@ class _StepPage extends StatelessWidget {
           Semantics(
             container: true,
             header: true,
+            headingLevel: 1,
             child: Text(step.title(context)),
           ),
           const SizedBox(height: 8),

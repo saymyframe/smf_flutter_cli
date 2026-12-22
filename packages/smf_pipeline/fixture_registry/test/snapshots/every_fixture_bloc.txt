@@ -2385,6 +2385,7 @@ class _FailedStartScreen extends StatelessWidget {
           children: [
             Semantics(
               header: true,
+              headingLevel: 1,
               child: Text(
                 'The app could not start',
                 style: texts.headlineSmall,
@@ -12399,6 +12400,7 @@ class NotFoundScreen extends StatelessWidget {
                   const SizedBox(height: 28),
                   Semantics(
                     header: true,
+                    headingLevel: 1,
                     namesRoute: true,
                     // The title grows at most by half with a larger text.
                     child: MediaQuery.withClampedTextScaling(
@@ -13233,6 +13235,7 @@ class _StepPage extends StatelessWidget {
           Semantics(
             container: true,
             header: true,
+            headingLevel: 1,
             child: Text(step.title(context)),
           ),
           const SizedBox(height: 8),
