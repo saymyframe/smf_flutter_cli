@@ -5800,6 +5800,7 @@ class OnboardingWords extends StatelessWidget {
     this.text, {
     this.style,
     this.maxScaleFactor = double.infinity,
+    this.textAlign,
     this.width,
     super.key,
   });
@@ -5814,6 +5815,10 @@ class OnboardingWords extends StatelessWidget {
 
   /// By how much the text grows at most with the text size of the device.
   final double maxScaleFactor;
+
+  /// Where the lines of the text stand in its width. With none, they are as
+  /// those of the text around it.
+  final TextAlign? textAlign;
 
   /// The width that the text has. Without it, the text takes the width
   /// that its parent gives it, which a parent that asks for the size of
@@ -5879,6 +5884,7 @@ class OnboardingWords extends StatelessWidget {
     return Text(
       text,
       style: style.copyWith(fontSize: size),
+      textAlign: textAlign,
       textScaler: scaler,
     );
   }
@@ -6770,7 +6776,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     for (final other in withLater)
                       TextButton(
                         onPressed: _running ? null : _onPage(_page, _next),
-                        child: OnboardingWords(other.later!(context)),
+                        child: OnboardingWords(
+                          other.later!(context),
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                     const SizedBox.shrink(),
                   ],
@@ -6853,7 +6862,11 @@ class _ButtonLabel extends StatelessWidget {
     alignment: Alignment.center,
     children: [
       // The label keeps its place, so that the button keeps its size.
-      Visibility.maintain(visible: !spins, child: OnboardingWords(label)),
+      // It may take two lines, as beside the page of a low screen.
+      Visibility.maintain(
+        visible: !spins,
+        child: OnboardingWords(label, textAlign: TextAlign.center),
+      ),
       if (spins)
         // In the colour that the button gives its label.
         SizedBox.square(

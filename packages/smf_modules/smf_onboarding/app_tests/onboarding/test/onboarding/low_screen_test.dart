@@ -11,6 +11,7 @@
 // gives its reason.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/features/onboarding/onboarding_pages.dart';
 import 'package:{{app_name}}/features/onboarding/onboarding_question_page.dart';
@@ -139,6 +140,30 @@ void main() {
                   tester.getRect(control).overlaps(tester.getRect(pages)),
                   isFalse,
                   reason: '$what is beside the page and not on it, on $page.',
+                );
+              }
+              // The labels of the button and of the second one of a step,
+              // which may take two lines in the narrow column.
+              for (final label in find
+                  .descendant(
+                    of: within(
+                      find.byWidgetPredicate(
+                        (widget) =>
+                            widget is FilledButton ||
+                            widget is TextButton && widget.onPressed != null,
+                      ),
+                    ),
+                    matching: find.byType(RichText),
+                  )
+                  .evaluate()) {
+                final paragraph = label.renderObject! as RenderParagraph;
+                final text = paragraph.text.toPlainText();
+                if (text == texts['skip']) continue;
+                expect(
+                  paragraph.textAlign,
+                  TextAlign.center,
+                  reason: 'The lines of "$text" are in the middle of its '
+                      'button, on $page.',
                 );
               }
 

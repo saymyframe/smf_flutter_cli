@@ -341,7 +341,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         onPressed: _running
                             ? null
                             : _onPage(_page, _next),
-                        child: OnboardingWords(other.later!(context)),
+                        child: OnboardingWords(
+                          other.later!(context),
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                     const SizedBox.shrink(),
                   ],
@@ -418,7 +421,11 @@ class _ButtonLabel extends StatelessWidget {
     alignment: Alignment.center,
     children: [
       // The label keeps its place, so that the button keeps its size.
-      Visibility.maintain(visible: !spins, child: OnboardingWords(label)),
+      // It may take two lines, as beside the page of a low screen.
+      Visibility.maintain(
+        visible: !spins,
+        child: OnboardingWords(label, textAlign: TextAlign.center),
+      ),
       if (spins)
         // In the colour that the button gives its label.
         SizedBox.square(

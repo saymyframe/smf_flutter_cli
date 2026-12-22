@@ -270,6 +270,7 @@ class OnboardingWords extends StatelessWidget {
     this.text, {
     this.style,
     this.maxScaleFactor = double.infinity,
+    this.textAlign,
     this.width,
     super.key,
   });
@@ -284,6 +285,10 @@ class OnboardingWords extends StatelessWidget {
 
   /// By how much the text grows at most with the text size of the device.
   final double maxScaleFactor;
+
+  /// Where the lines of the text stand in its width. With none, they are as
+  /// those of the text around it.
+  final TextAlign? textAlign;
 
   /// The width that the text has. Without it, the text takes the width
   /// that its parent gives it, which a parent that asks for the size of
@@ -346,6 +351,7 @@ class OnboardingWords extends StatelessWidget {
     return Text(
       text,
       style: style.copyWith(fontSize: size),
+      textAlign: textAlign,
       textScaler: scaler,
     );
   }

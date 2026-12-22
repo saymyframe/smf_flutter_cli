@@ -2547,7 +2547,8 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       );
       expect(
         _calls(label, 'maintain').single.toSource(),
-        'Visibility.maintain(visible: !spins, child: OnboardingWords(label))',
+        'Visibility.maintain(visible: !spins, '
+        'child: OnboardingWords(label, textAlign: TextAlign.center))',
       );
     });
 
@@ -2644,7 +2645,8 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       // The labels of Skip, of the later of a step and of the button below
       // the pages: with no style of their own, so each is as the theme has
       // the label of its button, and it grows as the text size of its
-      // place asks.
+      // place asks. Those below the pages may take two lines beside the page
+      // of a low screen, so they are centred.
       final [skip, button, later] = _buttonCalls(unit);
       expect(
         [
@@ -2653,8 +2655,8 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
         ],
         [
           {'0': "'Skip'"},
-          {'0': 'other.later!(context)'},
-          {'0': 'label'},
+          {'0': 'other.later!(context)', 'textAlign': 'TextAlign.center'},
+          {'0': 'label', 'textAlign': 'TextAlign.center'},
         ],
       );
       expect(_wordsOf(_argument(skip, 'child')), ["'Skip'"]);
@@ -2681,6 +2683,7 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       expect(_argumentsOf(_calls(words, 'Text').single).keys, [
         '0',
         'style',
+        'textAlign',
         'textScaler',
       ]);
     });
