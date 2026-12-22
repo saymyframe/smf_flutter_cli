@@ -20,6 +20,7 @@ import 'package:smf_home_flutter/smf_home_flutter.dart';
 import 'package:smf_in_app_review/smf_in_app_review.dart';
 import 'package:smf_launcher_icons/smf_launcher_icons.dart';
 import 'package:smf_local_notifications/smf_local_notifications.dart';
+import 'package:smf_material_theme/smf_material_theme.dart';
 import 'package:smf_native_splash/smf_native_splash.dart';
 import 'package:smf_onboarding/smf_onboarding.dart';
 import 'package:smf_paywall/smf_paywall.dart';
@@ -59,6 +60,7 @@ Future<MatrixAppTests> smfAppTests() async {
   final localNotifications = await appTestsDirectoryOf(
     'smf_local_notifications',
   );
+  final materialTheme = await appTestsDirectoryOf('smf_material_theme');
   final nativeSplash = await appTestsDirectoryOf('smf_native_splash');
   final onboarding = await appTestsDirectoryOf('smf_onboarding');
   final paywall = await appTestsDirectoryOf('smf_paywall');
@@ -853,6 +855,15 @@ Future<MatrixAppTests> smfAppTests() async {
         values: _themeValuesOf,
         generatedFiles: _themeSettingOf,
         roles: {themeRole},
+      ),
+      // The buttons of the themes of the module, on their own: a filled button
+      // leaves room above and below its label, whatever the text size of the
+      // device and the lines of the label, and one whose label has the room
+      // keeps its height. Only the real Flutter tells the height of a button,
+      // which the tests of the package run without.
+      MatrixAppTest(
+        '$materialTheme/material_theme',
+        appliesTo: _has(MaterialThemeModule.id),
       ),
       // The languages and the texts of the apps with the localization
       // role, whichever module provides it: the root supports the languages
