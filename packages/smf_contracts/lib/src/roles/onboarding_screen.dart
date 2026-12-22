@@ -60,6 +60,10 @@ const onboardingScreenRole = OnboardingScreenRole._();
 ///   error uncaught or reports it with `FlutterError.reportError`, so that
 ///   it reaches the handlers of the errors of the app. The button of `later`
 ///   goes on without calling the function;
+/// - shows, says to a screen reader and does on a tap what belongs to one
+///   page whenever its pages rest, whatever the size and the insets of the
+///   screen and however they changed: a `PageView` that is covered may have
+///   no width at all, and then turns without a call of its `onPageChanged`;
 /// - turns its pages with a swipe too, and calls no [OnboardingStep.run]
 ///   when the user swipes past a step or skips the onboarding;
 /// - works also when code pushes it over the app as a new screen, as a

@@ -15,7 +15,10 @@
 // when a guard of a condition stops and starts allowing (OnboardingScreenRole
 // and RouterRole.guardedNavigation). The onboarding goes on to the page after
 // the step also when the user turned the phone while that screen covered it,
-// or turns the phone while the next page comes in.
+// or turns the phone while the next page comes in, whatever the size of the
+// phone and the insets of its cut-out. The page that the user sees is then
+// the one that a screen reader finds, and the one whose button takes the next
+// tap.
 //
 // It uses the step `ask` of the fixture steps, whose action notes each call
 // in fixtureStepCalls, fails when fixtureAskFails, and otherwise shows
@@ -35,6 +38,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart' show CloseButton;
+import 'package:flutter/semantics.dart' show SemanticsNode;
 import 'package:flutter/widgets.dart' show Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/core/fixture_steps/fixture_steps.dart';
@@ -42,6 +46,38 @@ import 'package:{{app_name}}/core/fixture_steps/fixture_steps.dart';
 import 'guards_of_app.dart';
 import 'of_app.dart';
 import 'steps.dart';
+
+/// Which of the steps [ask] and [confirm] the onboarding screen shows in
+/// [language] once its pages rest: those whose title a screen reader finds as
+/// a heading, which it does not for a title that is transparent, those whose
+/// title it finds in any text, such as one that tells the place of the page,
+/// and those whose button of the action takes a tap.
+Map<String, List<String>> _stepsOnScreen(String language) {
+  List<String> where(bool Function(StepTexts texts) shows) => [
+        for (final step in [ask, confirm])
+          if (shows(textsOf(step, language))) appSteps[step].name,
+      ];
+  bool finds(bool Function(SemanticsNode node) matches) =>
+      find.semantics.byPredicate(matches).evaluate().isNotEmpty;
+  return {
+    'heading': where(
+      (texts) => finds(
+        (node) => node.headingLevel > 0 && node.label == texts.title,
+      ),
+    ),
+    'text': where((texts) => finds((node) => node.label.contains(texts.title))),
+    'button': where(
+      (texts) =>
+          shown(find.text(texts.action)).hitTestable().evaluate().isNotEmpty,
+    ),
+  };
+}
+
+/// What [_stepsOnScreen] returns while the page of the step at [index] shows.
+Map<String, List<String>> _only(int index) => {
+      for (final what in ['heading', 'text', 'button'])
+        what: [appSteps[index].name],
+    };
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -256,54 +292,123 @@ void main() {
       // while the next page comes in. In an app that asks for less motion
       // too. The onboarding goes on to the page after the step, not to one
       // that is as many pixels away as that page was before the turn.
-      const portrait = Size(400, 800);
-      const landscape = Size(800, 400);
+      //
+      // The insets of a cut-out are at both sides of a phone on its side. An
+      // onboarding that is covered gets them while it still has the width of
+      // the upright phone, which may leave its pages no width at all: then
+      // they do not scroll to the next page, they are only laid out on it.
+      const phones = [
+        (name: 'a phone without a cut-out', size: Size(400, 800), cutout: 0.0),
+        (name: 'an iPhone SE', size: Size(375, 667), cutout: 0.0),
+        (name: 'an iPhone 13 mini', size: Size(375, 812), cutout: 50.0),
+        (name: 'an iPhone 14', size: Size(390, 844), cutout: 47.0),
+        (name: 'an iPhone 16', size: Size(393, 852), cutout: 59.0),
+        (name: 'an iPhone 17', size: Size(402, 874), cutout: 62.0),
+        (name: 'an iPhone Air', size: Size(420, 912), cutout: 68.0),
+        (name: 'an iPhone 16 Plus', size: Size(430, 932), cutout: 59.0),
+        (name: 'an iPhone 17 Pro Max', size: Size(440, 956), cutout: 62.0),
+      ];
+      const upright = false;
+      const onItsSide = true;
+      final semantics = tester.ensureSemantics();
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       addTearDown(tester.platformDispatcher.clearAllTestValues);
       for (final lessMotion in [false, true]) {
         tester.platformDispatcher.accessibilityFeaturesTestValue =
             FakeAccessibilityFeatures(disableAnimations: lessMotion);
-        for (final (from, covered, comingIn) in [
-          (portrait, [landscape], <Size>[]),
-          (landscape, [portrait], <Size>[]),
-          (portrait, [landscape, portrait], <Size>[]),
-          (portrait, <Size>[], [landscape]),
-          (landscape, <Size>[], [portrait]),
-          (portrait, <Size>[], [landscape, portrait]),
-          (portrait, [landscape], [portrait]),
-        ]) {
-          tester.view.physicalSize = from;
-          await showNewScreen(tester);
-          await swipeToStep(tester, ask, language);
-          await tester.tap(shown(find.text(texts.action)));
-          await pumpFor(tester, const Duration(seconds: 1));
-          expect(askScreen, findsOneWidget);
-          for (final size in covered) {
-            tester.view.physicalSize = size;
-            await pumpFor(tester, const Duration(milliseconds: 200));
+        for (final (:name, :size, :cutout) in phones) {
+          void turn(bool side) {
+            final insets = side
+                ? FakeViewPadding(left: cutout, right: cutout, bottom: 20)
+                : FakeViewPadding(top: cutout, bottom: 34);
+            tester.view
+              ..physicalSize = side ? size.flipped : size
+              ..padding = insets
+              ..viewPadding = insets;
           }
-          await tester.tap(
-            find.descendant(of: askScreen, matching: find.byType(CloseButton)),
-          );
-          for (final size in comingIn) {
-            await pumpFor(tester, const Duration(milliseconds: 100));
-            tester.view.physicalSize = size;
+
+          for (final (from, covered, comingIn) in [
+            (upright, [onItsSide], <bool>[]),
+            (onItsSide, [upright], <bool>[]),
+            (upright, [onItsSide, upright], <bool>[]),
+            (upright, <bool>[], [onItsSide]),
+            (onItsSide, <bool>[], [upright]),
+            (upright, <bool>[], [onItsSide, upright]),
+            (upright, [onItsSide], [upright]),
+          ]) {
+            turn(from);
+            await showNewScreen(tester);
+            await swipeToStep(tester, ask, language);
+            await tester.tap(shown(find.text(texts.action)));
+            await pumpFor(tester, const Duration(seconds: 1));
+            expect(askScreen, findsOneWidget);
+            for (final side in covered) {
+              turn(side);
+              await pumpFor(tester, const Duration(milliseconds: 200));
+            }
+            await tester.tap(
+              find.descendant(
+                of: askScreen,
+                matching: find.byType(CloseButton),
+              ),
+            );
+            for (final side in comingIn) {
+              await pumpFor(tester, const Duration(milliseconds: 100));
+              turn(side);
+            }
+            await pumpFor(tester, const Duration(seconds: 2));
+
+            String named(bool side) => side ? 'on its side' : 'upright';
+            final where = 'on $name that was ${named(from)}, then '
+                '${covered.map(named)} while that screen showed and '
+                '${comingIn.map(named)} while the page came in'
+                '${lessMotion ? ', in an app that asks for less motion' : ''}';
+            expect(
+              stepShown(tester, language),
+              confirm,
+              reason: 'Once the screen that the action of a step showed '
+                  'closes, the onboarding shows the page after the step, also '
+                  'when the phone turned: $where.',
+            );
+            expect(
+              _stepsOnScreen(language),
+              _only(confirm),
+              reason: 'After a turn of the phone, the title that the screen '
+                  'shows, what a screen reader says and the button of the '
+                  'action are those of the page after the step: $where.',
+            );
+            // Back and on again, as the user turns the pages: what the
+            // screen keeps of the page that it showed last must be right.
+            final width = tester.getSize(onboarding).width;
+            for (final (step, to) in [(ask, 0.7), (confirm, -0.7)]) {
+              await tester.drag(onboarding, Offset(width * to, 0));
+              await tester.pumpAndSettle();
+              expect(
+                _stepsOnScreen(language),
+                _only(step),
+                reason: 'After a turn of the phone and a swipe, the title '
+                    'that the screen shows, what a screen reader says and '
+                    'the button of the action are those of the page that the '
+                    'user swiped to: $where.',
+              );
+            }
+            fixtureStepCalls.clear();
+            await tester.tap(
+              shown(find.text(textsOf(confirm, language).action)),
+            );
+            await tester.pump();
+            expect(
+              fixtureStepCalls,
+              ['confirm'],
+              reason: 'After a turn of the phone, a tap on the button of the '
+                  'action calls that of the page that shows: $where.',
+            );
+            await closeScreen(tester);
           }
-          await pumpFor(tester, const Duration(seconds: 2));
-          expect(
-            stepShown(tester, language),
-            confirm,
-            reason: 'Once the screen that the action of a step showed closes, '
-                'the onboarding shows the page after the step, also when the '
-                'phone turned: from $from to $covered while that screen '
-                'showed and to $comingIn while the page came in'
-                '${lessMotion ? ', in an app that asks for less motion' : ''}'
-                '.',
-          );
-          await closeScreen(tester);
         }
       }
+      semantics.dispose();
       tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
       tester.view.reset();
       await tester.pumpAndSettle();
