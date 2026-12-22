@@ -253,6 +253,9 @@ With `--dart-define-from-file`:
 - Before the last page of that list, the screen shows the steps of `appOnboardingSteps` in `lib/core/onboarding/onboarding_steps.dart`, each on an `OnboardingPage` with the icon of the step. On the page of a step, the button below the pages is the action of the step. It spins while its `run` runs, or is disabled then in an app that asks for less motion. The `later` of the step is a second button below it, and Skip skips the steps too.
 - An `OnboardingQuestionPage` of `lib/features/onboarding/onboarding_question_page.dart` asks a question with two or more answers, of which the user chooses one or none. The question `heard_from` is an example: edit it, delete it, or add another one with an `id` of its own. The app reads an answer with `onboardingAnswers.value['heard_from']` of `lib/features/onboarding/onboarding_answers.dart`, which is `null` without one and notifies its listeners of a change. It saves the answers in the preferences under `onboarding.answers`, and `restart()` keeps them.
 - Keep the ids of a question and of its answers when their texts change, since the app knows the answers of its users by them, and give a question that asks something else a new id. An id is in lower snake_case. That of a question starts with a letter and has 24 characters at most, and that of an answer has 36 at most and may start with a digit. Ask nothing about health, religion, politics or other sensitive data, and name each question in the privacy policy of the app.
+- In an app with analytics, each answer goes there on its own: as a user property with the id of the question as its name and that of the answer as its value, as soon as the user chooses it and at each start, and, once the onboarding is finished, as the event `onboarding_answered` with the parameters `question` and `answer`. So never log an answer a second time. `onboardingUserProperties()` of `lib/features/onboarding/onboarding_answers.dart` and `onboardingEvents()` of `lib/features/onboarding/onboarding_status.dart` give them to whoever listens. In an app without analytics nobody does, and the app sends the answers nowhere.
+- While the collection of analytics is off, the event is lost, not kept. In an app that asks for consent, ask before the onboarding is finished, such as on a page of it, and go on only once the call that turns collection on completed.
+- The app keeps the answers to a question that you delete, and with analytics still sends them. Drop them with `onboardingAnswers.forget('<id>')` after `bootstrap()`, or keep the question in the privacy policy.
 - The pages animate when they are first shown and while they turn, and each of these animations ends. Keep it so in a page of your own: a test that waits for the app to settle with `pumpAndSettle()` never ends on a screen that animates without end.
 - `onboardingStatus` in `lib/features/onboarding/onboarding_status.dart` has what the guard reads, and saves it in the preferences under `onboarding.completed`. Its `complete()`, which Skip and the button on the last page call, finishes the onboarding, and its `restart()` starts it again. Nothing else shows the onboarding again: call `restart()` where the user asks to see it, and do not navigate. The router shows the onboarding and, once it is finished, the screen that the user was on, or the screen below the pages pushed over it.
 - In a test that starts the app to check another screen, call `onboardingStatus.complete()` before the app starts. It saves nothing then, and the app does not show the onboarding.
@@ -269,7 +272,8 @@ With `--dart-define-from-file`:
 - No screen of the paywall closes itself or navigates after a purchase or a restore. The access changes, and the router closes the paywall and shows the route that was asked for. To sell from a button, navigate to a route that needs premium access, such as `context.nav.paywall.subscription().push<void>()`. For a user without the access, the router opens the paywall over the page first. A route of your own needs the access when a module lists `PurchasesRole.premium` in its `conditions`, or when its full name is among the `routes` of `paywall.hasPremium` in `routeGuards`.
 - Never push `/paywall` for a user with premium access: the flow of the guard is over, so the router shows the screen that the app starts on.
 - The views and the state are in different files. The views are `PaywallView` of `lib/features/paywall/paywall_view.dart` and `SubscriptionView` of `lib/features/paywall/subscription_view.dart`, with the widgets of `lib/features/paywall/paywall_widgets.dart`, the cards of the plans in `lib/features/paywall/paywall_plans.dart` and the card of `lib/features/paywall/paywall_card.dart`. They are plain Flutter widgets: a view gets the state and callbacks, and imports nothing that manages state. Its state is a `PaywallState` of `lib/features/paywall/paywall_state.dart`, which stays busy after a purchase or a restore for as long as the user has premium access.
-- `PaywallView` is the frame of the paywall, and the part between its close button and its button to buy is one of the looks of `PaywallLook` in `lib/features/paywall/paywall_look.dart`, each in a file of its own: `CardsLook` of `lib/features/paywall/paywall_look_cards.dart`, `CompareLook` of `lib/features/paywall/paywall_look_compare.dart` and `TrialLook` of `lib/features/paywall/paywall_look_trial.dart`. `currentPaywallLook()` returns the look that the app asks for: the parameter `paywall_look` in an app with remote config, where an unknown value is `cards`, and otherwise the value written there. A paywall reads it once, when it opens, and the first plans that arrive decide the look that shows (`shownLookOf()` of `lib/features/paywall/paywall_state.dart`): `cards` in place of `trial` when no plan has a free trial of a length in `OfferLength` there, as for a user who had the trial already or for a trial of 30 days. `PaywallState.look` keeps it, and every state names it. Until the plans arrive, `compare` and `trial` show the same grey shapes.
+- `PaywallView` is the frame of the paywall, and the part between its close button and its button to buy is one of the looks of `PaywallLook` in `lib/features/paywall/paywall_look.dart`, each in a file of its own: `CardsLook` of `lib/features/paywall/paywall_look_cards.dart`, `CompareLook` of `lib/features/paywall/paywall_look_compare.dart` and `TrialLook` of `lib/features/paywall/paywall_look_trial.dart`. `currentPaywallLook()` returns the look that the app asks for: the parameter `paywall_look` in an app with remote config, where an unknown value is `cards`, and otherwise the value written there. A paywall reads it when its first plans arrive, and these plans decide the look that shows (`shownLookOf()` of `lib/features/paywall/paywall_state.dart`): `cards` in place of `trial` when no plan has a free trial of a length in `OfferLength` there, as for a user who had the trial already or for a trial of 30 days. `PaywallState.look` keeps it for as long as the paywall is open, and every state names it. Until the plans arrive, `compare` and `trial` show the same grey shapes.
+- In an app with analytics, the paywall logs `paywall_shown` once for each paywall, when its first plans arrive while the user has no premium access, and `paywall_purchased` when a purchase on it gave premium access, but not for a restore or for a purchase that the store approves later. Both have the parameters `look`, which the app asked for, and `shown_look`, which the user sees, and the purchase has `plan`, how often the plan renews, such as `year`, `two_months` or `lifetime`, never its id. The paywall closes as soon as the access arrives, so analytics that give an event the current screen may give the purchase the screen that comes after the paywall: tell the looks apart by `look`, not by the screen. They come from `paywallEvents()` of `lib/features/paywall/paywall_events.dart`, which the state of the paywall tells, so never log them a second time. In an app without analytics nobody listens to it.
 - The look `trial` never tells of a trial that the selected plan has not, and it promises no reminder, since the app sends none. Keep it so, and add neither a switch that turns the free trial on nor the price of a month to a yearly plan: a review of the stores may refuse them.
 - The benefits on the paywall are the list `paywallBenefits()` of `lib/features/paywall/paywall_benefits.dart`, for all looks. They are texts of the module, `benefitBasics`, `benefitAll`, `benefitNew` and `benefitSupport`: change them to what your app has, together with `trialTodayText`, the text of the look `trial` that says what opens today, and mark with `alsoFree` what a user has without premium access too, which only the table of `compare` shows. With localization, that file reads them as `context.l10n.paywallBenefitAll` and so on: change them where the provider of the localization keeps the texts of the app, in each language. Without it, they are English texts in that file, and `trialTodayText` is one in `lib/features/paywall/paywall_look_trial.dart`.
 - A plan gets its name, the suffix of its price and the length of its intro offer in `lib/features/paywall/paywall_texts.dart`, from the `period` of the plan and of its `introOffer`. A text has no parameters, so the file has a text for each period that the stores have, and the price is the one that the store gives. A failure gets its text in `failureTextOf()` there, which has a text for every `PurchasesFailureReason`, and `PaywallMessage` shows the `developerHint` of a failure in debug mode only.
@@ -279,7 +283,7 @@ With `--dart-define-from-file`:
 
 - The onboarding offers premium access on a page of its own, the step `paywall.offer`, while the user has none: `paywallStepShows()` of `lib/features/paywall/paywall_step.dart`. Its button calls `showPaywall()` there, which pushes `PaywallScreen` on the navigator at the root of the app, over the onboarding. It does so because a guard of the routes may keep the router from showing `/paywall` while the onboarding is on. The router does not know that route, so `showPaywall()` closes it itself once the user has premium access. The onboarding goes on once the paywall is closed. The texts of the page are the texts `stepTitle`, `stepText`, `stepAction` and `stepLater` of the module.
 
-- The state of each screen is a cubit in a file next to it: `PaywallCubit` and `SubscriptionCubit`. The screen provides its cubit and builds its view from the state. A cubit takes the purchases through its constructor, and `PaywallCubit` the look that the app asks for, so a test creates one with an `AppPurchasesController` and a look of its own. `lib/features/paywall/paywall_composition.dart` creates the cubits with `appPurchases`.
+- The state of each screen is a cubit in a file next to it: `PaywallCubit` and `SubscriptionCubit`. The screen provides its cubit and builds its view from the state. A cubit takes the purchases through its constructor, and `PaywallCubit` also a function that tells the look that the app asks for, so a test creates one with an `AppPurchasesController` and a look of its own. `lib/features/paywall/paywall_composition.dart` creates the cubits with `appPurchases`.
 - A widget reads the access of the user with `context.watch<PremiumCubit>().state`, an `AppAccess`. The root of the app provides the `PremiumCubit` of `lib/features/paywall/premium_cubit.dart`, which follows `appPurchases`.
 
 ## Preferences
@@ -490,7 +494,14 @@ The paywall has three looks, the values of `PaywallLook` in `lib/features/paywal
 - `compare`: a table of what the app has without premium access and with it, and the plans below it.
 - `trial`: how the free trial of a plan goes, step by step, with that plan and a button that shows the other plans. It selects the first yearly plan with a free trial of a length that the paywall names, or else the first plan with one. When no plan has such a trial, the paywall shows `cards`: for a user who had the trial already, since the stores offer one only once to a user, and for a trial of another length, such as 5 or 30 days. The lengths are listed below.
 
-In an app with remote config, the parameter `paywall_look` names the look, and a value that is none of the three is `cards`. In an app without it, change the look in `currentPaywallLook()` of that file. The paywall reads the look once, when it opens. So a value that arrives while the paywall is open shows the next time, and a paywall that opens before the app got its first values shows the default. The app does not remind the user that a free trial ends, so do not promise it in the texts of `trial`.
+In an app with remote config, the parameter `paywall_look` names the look, and a value that is none of the three is `cards`. In an app without it, change the look in `currentPaywallLook()` of that file. The paywall reads the look when its first plans arrive, and keeps it for as long as it is open. So a value that arrives while the plans load still counts, a later one shows the next time, and a paywall whose plans arrive before the app got its first values has the default. The app does not remind the user that a free trial ends, so do not promise it in the texts of `trial`.
+
+In an app with analytics, the paywall logs two events on its own, wherever it opens, so that you can compare the looks. In an app without analytics they go nowhere:
+
+- `paywall_shown`, once for each paywall, when its plans arrive while the user has no premium access. Its parameter `look` is the look that the app asked for, and `shown_look` is the one that the user sees: `cards` for a user of `trial` whose plans have no free trial.
+- `paywall_purchased`, when the button of the paywall bought a plan that gave the user premium access. It has the same two parameters, and `plan`: `week`, `month`, `two_months`, `three_months`, `six_months`, `year`, `lifetime` for a plan paid once, or `other` for another period. It is never the id of the product.
+
+In an A/B test, `look` is the group of a user, also of one who saw `cards` in its place. Count a user from `paywall_shown` on, so that users who never saw the paywall do not count. `look` is `cards` also for a user whose app got no value of remote config yet, which the event does not tell from a value that you set. Compare purchases by `look` and not by the screen: the paywall closes as soon as the access arrives, so analytics that give an event the current screen may give `paywall_purchased` the screen that comes after the paywall. That event leaves out a restore, and a purchase that the store approves later, such as one that a parent approves: the access comes without the paywall then. So it compares looks, and the provider of purchases counts the sales.
 
 The paywall shows what the App Store and Google Play ask of a screen that sells a plan: the full price of each plan most clearly, the length of a free trial and the price after it right below the button, that the plan renews until the user cancels it in the store, a way to restore purchases, the links to the terms of use and the privacy policy, and a close button that stays in sight. A plan paid once says that it is no subscription. The close button is there only when a page is below the paywall, so push `/paywall` rather than go to it: a paywall that `go()` shows alone has no close button.
 
@@ -4750,9 +4761,13 @@ final onboardingAnswers = OnboardingAnswers._();
 /// app. The app has one, [onboardingAnswers].
 ///
 /// It knows only the ids that the pages of the onboarding give it, so it
-/// keeps an answer also once the app no longer asks its question. The
-/// answers stay when the onboarding starts again, and its pages show them
-/// as chosen.
+/// keeps an answer also once the app no longer asks its question, until
+/// [forget] drops it. The answers stay when the onboarding starts again, and
+/// its pages show them as chosen.
+///
+/// In an app with analytics, each answer is a user property there too, also
+/// that to a question that the app no longer asks: see
+/// [onboardingUserProperties].
 final class OnboardingAnswers implements ValueListenable<Map<String, String>> {
   OnboardingAnswers._();
 
@@ -4770,7 +4785,7 @@ final class OnboardingAnswers implements ValueListenable<Map<String, String>> {
   final ValueNotifier<Map<String, String>> _answers = ValueNotifier(const {});
 
   /// The id of the chosen answer by the id of its question. The map cannot
-  /// be changed: [choose] sets another one.
+  /// be changed: [choose] and [forget] set another one.
   @override
   Map<String, String> get value => _answers.value;
 
@@ -4799,14 +4814,34 @@ final class OnboardingAnswers implements ValueListenable<Map<String, String>> {
       '"$question" and "$answer".',
     );
     _set({..._answers.value, question: answer});
-    await _preferences?.setStringList(_key, [
-      for (final entry in value.entries) '${entry.key}=${entry.value}',
-    ]);
+    await _save();
   }
+
+  /// Forgets the answer to the question with the id [question], at once, and
+  /// saves that: the future completes once it is saved. Without such an
+  /// answer it does nothing.
+  ///
+  /// Call it after `bootstrap()`, at each start, for a question that the app
+  /// no longer asks: the users who answered it have the answer saved. In an
+  /// app with analytics, the first of these starts still sends the user
+  /// property, and this call then clears it.
+  ///
+  /// If the preferences fail to save it, the future completes with their
+  /// error, and the next launch of the app has the answer again.
+  Future<void> forget(String question) async {
+    if (!_answers.value.containsKey(question)) return;
+    _set({..._answers.value}..remove(question));
+    await _save();
+  }
+
+  /// Saves the current answers.
+  Future<void> _save() async => _preferences?.setStringList(_key, [
+    for (final entry in value.entries) '${entry.key}=${entry.value}',
+  ]);
 
   /// Takes the answers that [preferences] have saved, and keeps the current
   /// ones when they have nothing saved. An entry of another form is left
-  /// out. It keeps [preferences] for [choose].
+  /// out. It keeps [preferences] for [choose] and [forget].
   void _restore(AppPreferences preferences) {
     _preferences = preferences;
     final saved = preferences.getStringList(_key);
@@ -4824,6 +4859,19 @@ final class OnboardingAnswers implements ValueListenable<Map<String, String>> {
     _answers.value = Map.unmodifiable(answers);
   }
 }
+
+/// The answers of the user as user properties for the analytics of the app:
+/// the id of the chosen answer under the id of its question, such as
+/// `friend` under `heard_from`. It is the same listenable at each call.
+///
+/// An app with analytics sets each as soon as the user chooses the answer,
+/// also when the user never finishes the onboarding, again when the user
+/// chooses another one, and at each start. It does so for the answer to a
+/// question that the app no longer asks too, until
+/// [OnboardingAnswers.forget] clears it. In an app without analytics nothing
+/// calls this, and the app sends the answers nowhere.
+ValueListenable<Map<String, String>> onboardingUserProperties() =>
+    onboardingAnswers;
 
 /// Restores from [preferences], which the app opened, the answers of the
 /// user, and keeps them for when the user chooses another: the restorer of
@@ -4853,7 +4901,13 @@ import 'onboarding_question_page.dart';
 /// `onboardingAnswers.value['heard_from']`. Keep the ids when the texts
 /// change, and give a question that asks something else a new id. Ask for no
 /// sensitive data, such as the health, the religion or the politics of the
-/// user, and name each question in the privacy policy of the app.
+/// user, and name each question in the privacy policy of the app. In an app
+/// with analytics, the answers go there too.
+///
+/// The app keeps the answers to a question that you delete, and in an app
+/// with analytics still sends them. Drop them with
+/// `onboardingAnswers.forget('heard_from')` after `bootstrap()`, or keep the
+/// question in the privacy policy.
 List<Widget> onboardingPages(BuildContext context) => [
   OnboardingPage(
     symbol: 'Ma',
@@ -5508,10 +5562,11 @@ class OnboardingQuestionPage extends StatelessWidget {
   /// earlier only by this id. A page that asks something else has an id of
   /// its own.
   ///
-  /// The limits of Google Analytics for a property of a user hold for the
-  /// ids too, so that an app can send it the answers as they are: the
-  /// lengths, and no name of a property, which [id] is, that starts with
-  /// `firebase_`, `google_` or `ga_`, or with anything but a letter.
+  /// In an app with analytics, an answer is a user property, whose name is
+  /// this id and whose value is the id of the answer. So the ids keep to the
+  /// limits of Google Analytics for a user property: the lengths, and no
+  /// name that starts with `firebase_`, `google_` or `ga_`, or with anything
+  /// but a letter.
   final String id;
 
   /// The question, which is the title of the page.
@@ -6096,6 +6151,8 @@ class _PageMarks extends StatelessWidget {
   );
 }
 === lib/features/onboarding/onboarding_status.dart (onboarding) ===
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../core/preferences/app_preferences.dart';
@@ -6125,6 +6182,17 @@ final class OnboardingStatus {
 
   final ValueNotifier<bool> _completed = ValueNotifier(false);
 
+  /// Tells who listens to [onboardingEvents] what the user answered, before
+  /// `add()` returns, so that [complete] goes on only once they know. It
+  /// keeps nothing: without a listener, as in an app without analytics, an
+  /// event goes nowhere.
+  final StreamController<({String name, Map<String, Object> parameters})>
+  _events = StreamController.broadcast(sync: true);
+
+  /// The stream of [_events], which has another object for it at each read.
+  late final Stream<({String name, Map<String, Object> parameters})> _answered =
+      _events.stream;
+
   /// Whether the user has finished the onboarding. It notifies its
   /// listeners when that changes.
   ValueListenable<bool> get completed => _completed;
@@ -6136,12 +6204,31 @@ final class OnboardingStatus {
   /// The router leaves the onboarding as soon as this is called, so call it
   /// outside the build of a frame, such as in the handler of a tap.
   ///
+  /// When the onboarding was not finished before, it first tells
+  /// [onboardingEvents] each answer of the user. The app is still on the
+  /// onboarding then, so analytics that give an event the current screen
+  /// give it that one. A listener of [onboardingEvents] does not call this:
+  /// the onboarding is not finished yet, so the call would tell it the same
+  /// answers again.
+  ///
   /// If the preferences fail to save it, the future completes with their
   /// error. The app has left the onboarding by then, and its next launch
   /// shows the onboarding again.
   Future<void> complete() async {
+    if (!_completed.value) _tellAnswers();
     _completed.value = true;
     await _preferences?.setBool(_key, true);
+  }
+
+  /// Tells who listens to [onboardingEvents] each answer of the user.
+  void _tellAnswers() {
+    for (final MapEntry(key: question, value: answer)
+        in onboardingAnswers.value.entries) {
+      _events.add((
+        name: 'onboarding_answered',
+        parameters: {'question': question, 'answer': answer},
+      ));
+    }
   }
 
   /// Starts the onboarding again, at once, and saves that: the future
@@ -6187,6 +6274,22 @@ final class OnboardingStatus {
 /// of the onboarding asks it: while the value is `false`, the router shows
 /// the onboarding in place of every other screen.
 ValueListenable<bool> onboardingCompleted() => onboardingStatus.completed;
+
+/// What the onboarding tells the analytics of the app: the event
+/// `onboarding_answered` for each answer of the user, with the ids of its
+/// `question` and of the `answer`, once the user finishes the onboarding,
+/// with the button on its last page or with Skip. It is the same broadcast
+/// stream at each call.
+///
+/// A listener gets the events at once, while the app is still on the
+/// onboarding, and does not call [OnboardingStatus.complete].
+///
+/// A user who goes through the onboarding again, after
+/// [OnboardingStatus.restart], sends them again. A start of an app whose
+/// onboarding is finished sends nothing. An app with analytics logs the
+/// events. In an app without analytics nothing listens, and they go nowhere.
+Stream<({String name, Map<String, Object> parameters})> onboardingEvents() =>
+    onboardingStatus._answered;
 
 /// Restores from [preferences], which the app opened, whether the user has
 /// finished the onboarding and the answers that the user chose in it, and
@@ -6634,14 +6737,14 @@ import 'paywall_look.dart';
 import 'premium_cubit.dart';
 import 'subscription_cubit.dart';
 
-/// Creates the cubit of the paywall, which loads the plans at once, with
-/// the look that the app asks for now.
+/// Creates the cubit of the paywall, which loads the plans at once, and
+/// reads the look that the app asks for when they arrive.
 ///
 /// The cubits of the paywall get the purchases of the app here, and no
 /// other file of the screens names them: a test creates a cubit with an
 /// `AppPurchasesController` and a look of its own.
 PaywallCubit createPaywallCubit() =>
-    PaywallCubit(appPurchases, openPaywallLink, currentPaywallLook());
+    PaywallCubit(appPurchases, openPaywallLink, currentPaywallLook);
 
 /// Creates the cubit of the screen of the subscription.
 SubscriptionCubit createSubscriptionCubit() =>
@@ -6656,6 +6759,7 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/purchases/app_purchases.dart';
+import 'paywall_events.dart';
 import 'paywall_look.dart';
 import 'paywall_state.dart';
 
@@ -6665,33 +6769,35 @@ import 'paywall_state.dart';
 /// with.
 class PaywallCubit extends Cubit<PaywallState> {
   /// Creates the cubit that buys through [_purchases] and opens a link with
-  /// [_openLink], and loads the plans. The app asks for [_askedLook], which
-  /// stays the same for as long as the paywall is open.
+  /// [_openLink], and loads the plans. [_askedLook] tells the look that the
+  /// app asks for at the moment, which counts once the first plans arrive.
   PaywallCubit(this._purchases, this._openLink, this._askedLook)
-    : super(PaywallState(look: lookBeforePlans(_askedLook))) {
+    : super(PaywallState(look: lookBeforePlans(_askedLook()))) {
     _purchases.hasPremium.addListener(_follow);
     unawaited(load());
   }
 
   final AppPurchasesController _purchases;
   final Future<void> Function(Uri url) _openLink;
-  final PaywallLook _askedLook;
+  final PaywallLook Function() _askedLook;
 
-  /// The look that the paywall shows, once the first plans decided it.
-  PaywallLook? _shownLook;
+  /// The look that the app asked for when the first plans arrived and the
+  /// one that the paywall shows, once these plans decided them.
+  PaywallLooks? _looks;
 
   /// Whether a purchase or a restore of this cubit is on its way.
   var _calling = false;
 
   /// Loads the plans of the current offer, and selects the plan that the
-  /// paywall selects first. The first plans also decide the look.
+  /// paywall selects first. The first plans that arrive also decide the look
+  /// for as long as the paywall is open.
   Future<void> load() async {
     if (state.busy != null) return;
-    emit(PaywallState(look: state.look));
+    emit(PaywallState(look: _looks?.shown ?? lookBeforePlans(_askedLook())));
     try {
       final plans = await _purchases.plans();
       if (isClosed) return;
-      final look = _shownLook ??= shownLookOf(_askedLook, plans);
+      final look = (_looks ??= _decideLooks(plans)).shown;
       emit(
         PaywallState(
           look: look,
@@ -6702,6 +6808,17 @@ class PaywallCubit extends Cubit<PaywallState> {
     } on PurchasesFailure catch (failure) {
       if (!isClosed) emit(PaywallState(look: state.look, loadFailure: failure));
     }
+  }
+
+  /// Reads the look that the app asks for, now that the first [plans] of the
+  /// paywall are there, decides with them which one it shows, and tells
+  /// [paywallEvents] both, unless the user has premium access by now: the
+  /// paywall is about to close then, though it is open still.
+  PaywallLooks _decideLooks(List<Plan> plans) {
+    final asked = _askedLook();
+    final looks = (asked: asked, shown: shownLookOf(asked, plans));
+    if (!_purchases.hasPremium.value) tellPaywallShown(looks);
+    return looks;
   }
 
   /// Selects [plan], unless a call is on its way.
@@ -6718,8 +6835,15 @@ class PaywallCubit extends Cubit<PaywallState> {
   /// approval tells the user so.
   Future<void> purchase() async {
     final plan = state.selected;
-    if (plan == null) return;
-    await _run(PaywallAction.purchase, () => _purchases.purchase(plan));
+    final looks = _looks;
+    if (plan == null || looks == null) return;
+    await _run(PaywallAction.purchase, () async {
+      final bought = await _purchases.purchase(plan);
+      // Also when the paywall is closed by now, as by the router, which
+      // hears of the access first.
+      if (bought) tellPaywallPurchased(looks, plan);
+      return bought;
+    });
   }
 
   /// Restores what the store account of the user bought.
@@ -6785,6 +6909,83 @@ class PaywallCubit extends Cubit<PaywallState> {
     return super.close();
   }
 }
+=== lib/features/paywall/paywall_events.dart (paywall) ===
+import 'dart:async';
+
+import '../../core/purchases/app_purchases.dart';
+import 'paywall_look.dart';
+import 'paywall_state.dart';
+
+/// The look that the app asked for when the first plans of a paywall arrived,
+/// and the one that the paywall shows (see [shownLookOf]). They differ for a
+/// user of the look `trial` whose plans have no free trial, who sees `cards`
+/// and yet does not count as a user of `cards`.
+typedef PaywallLooks = ({PaywallLook asked, PaywallLook shown});
+
+/// Tells who listens to [paywallEvents] what the user did. It keeps nothing:
+/// without a listener, as in an app without analytics, an event goes nowhere.
+final StreamController<({String name, Map<String, Object> parameters})>
+_events = StreamController.broadcast();
+
+/// The stream of [_events], which has another object for it at each read.
+final Stream<({String name, Map<String, Object> parameters})> _stream =
+    _events.stream;
+
+/// What the paywall tells the analytics of the app, wherever it opens, so that
+/// its looks can be compared. It is the same broadcast stream at each call.
+///
+/// - `paywall_shown`, once for each paywall, when its first plans arrive: the
+///   `look` that the app asked for, and the `shown_look` that the user sees.
+///   A paywall whose user got premium access before the plans does not count:
+///   it is about to close.
+/// - `paywall_purchased`, when the button of the paywall bought a plan that
+///   gave the user premium access: the same two, and the `plan` by how often
+///   it renews: `week`, `month`, `two_months`, `three_months`, `six_months`,
+///   `year`, `lifetime` or `other`. A restore sends nothing, and neither does
+///   a purchase that the store approves later, since the access comes without
+///   the paywall then. The paywall closes as soon as the access arrives, which
+///   is before the purchase returns, so analytics that give an event the
+///   current screen may give this one the screen that comes after the paywall.
+///
+/// An app with analytics logs them. In an app without analytics nothing
+/// listens, and they go nowhere.
+Stream<({String name, Map<String, Object> parameters})> paywallEvents() =>
+    _stream;
+
+/// Tells that the user sees the plans of a paywall in one of its [looks].
+void tellPaywallShown(PaywallLooks looks) =>
+    _events.add((name: 'paywall_shown', parameters: _parametersOf(looks)));
+
+/// Tells that the user bought [plan] on a paywall with [looks].
+void tellPaywallPurchased(PaywallLooks looks, Plan plan) => _events.add((
+  name: 'paywall_purchased',
+  parameters: {..._parametersOf(looks), 'plan': _planOf(plan)},
+));
+
+/// The parameters that both events have.
+Map<String, Object> _parametersOf(PaywallLooks looks) => {
+  'look': looks.asked.name,
+  'shown_look': looks.shown.name,
+};
+
+/// How an event names [plan]: by its [PlanTerm] in snake_case, such as `year`
+/// or `two_months`, `lifetime` for a plan paid once, and `other` for a period
+/// that the paywall has no words for.
+///
+/// It is never the id of the plan, which differs between the stores and may
+/// change with the offer, so the events of all of them add up.
+String _planOf(Plan plan) => switch (plan.period) {
+  null => 'lifetime',
+  final period => switch (termOf(period)) {
+    PlanTerm.week => 'week',
+    PlanTerm.month => 'month',
+    PlanTerm.twoMonths => 'two_months',
+    PlanTerm.threeMonths => 'three_months',
+    PlanTerm.sixMonths => 'six_months',
+    PlanTerm.year => 'year',
+    null => 'other',
+  },
+};
 === lib/features/paywall/paywall_guards.dart (paywall) ===
 import 'package:flutter/foundation.dart';
 
@@ -6867,8 +7068,8 @@ enum PaywallLook {
   trial,
 }
 
-/// The look that the app asks for, which a paywall reads once, when it
-/// opens. Change it here to another value of [PaywallLook].
+/// The look that the app asks for, which counts for a paywall when its first
+/// plans arrive. Change it here to another value of [PaywallLook].
 PaywallLook currentPaywallLook() => PaywallLook.cards;
 === lib/features/paywall/paywall_look_cards.dart (paywall) ===
 // ignore: deprecated_member_use
@@ -8114,9 +8315,11 @@ final class PaywallState {
     this.notice,
   });
 
-  /// The look that the paywall shows, or `null` until the first plans decide
-  /// it (see [shownLookOf]). From then on it stays as it is, also while the
-  /// plans load again.
+  /// The look that the paywall shows, which the first plans decide with the
+  /// look that the app asks for when they arrive (see [shownLookOf]). From
+  /// then on it stays as it is, also while the plans load again. Until then
+  /// it is what the paywall shows while they load (see [lookBeforePlans]),
+  /// and `null` is for no look yet.
   ///
   /// Every state names it, since a state without it would take the look away
   /// from the user.
@@ -8299,17 +8502,18 @@ Plan? trialPlanOf(List<Plan> plans) {
   return _firstYearlyOr(trials);
 }
 
-/// The look that a paywall shows before its first plans, when the app asks
-/// for [asked]: `cards`, which shows more than the plans and is the same
-/// whatever they are, and otherwise `null`, for no look yet.
+/// The look that a paywall shows while its first plans load, when the app
+/// asks for [asked] as the load starts: `cards`, which shows more than the
+/// plans and is the same whatever they are, and otherwise `null`, for no look
+/// yet. The look that the app asks for once they arrive may be another one.
 PaywallLook? lookBeforePlans(PaywallLook asked) =>
     asked == PaywallLook.cards ? asked : null;
 
-/// The look that a paywall shows, when the app asks for [asked] and [plans]
-/// are the first plans that arrive: [asked], but `cards` in place of
-/// `trial` when no plan has a free trial of a length that the paywall has
-/// words for ([trialPlanOf]). The stores offer a trial only once to a user,
-/// so the paywall promises none then.
+/// The look that a paywall shows, when the app asks for [asked] as [plans],
+/// its first plans, arrive: [asked], but `cards` in place of `trial` when no
+/// plan has a free trial of a length that the paywall has words for
+/// ([trialPlanOf]). The stores offer a trial only once to a user, so the
+/// paywall promises none then.
 PaywallLook shownLookOf(PaywallLook asked, List<Plan> plans) =>
     asked == PaywallLook.trial && trialPlanOf(plans) == null
     ? PaywallLook.cards

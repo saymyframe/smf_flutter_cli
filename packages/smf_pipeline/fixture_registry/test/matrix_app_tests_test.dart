@@ -2563,6 +2563,7 @@ void main() {
           'purchases_setting',
           'paywall',
           'paywall_look',
+          'paywall_analytics',
           'email_feedback',
           'feedback_role',
           'feedback_setting',

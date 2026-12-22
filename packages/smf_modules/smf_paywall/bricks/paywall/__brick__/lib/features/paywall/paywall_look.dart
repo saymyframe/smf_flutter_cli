@@ -15,8 +15,8 @@ enum PaywallLook {
   trial,
 }
 
-{{#has_remote_config}}/// The look that the app asks for now, which a paywall reads once, when it
-/// opens: the value of the parameter `paywall_look` of remote config, and
-/// [PaywallLook.cards] for a value that is no look of this app.{{/has_remote_config}}{{^has_remote_config}}/// The look that the app asks for, which a paywall reads once, when it
-/// opens. Change it here to another value of [PaywallLook].{{/has_remote_config}}
+{{#has_remote_config}}/// The look that the app asks for now, which counts for a paywall when its
+/// first plans arrive: the value of the parameter `paywall_look` of remote
+/// config, and [PaywallLook.cards] for a value that is no look of this app.{{/has_remote_config}}{{^has_remote_config}}/// The look that the app asks for, which counts for a paywall when its first
+/// plans arrive. Change it here to another value of [PaywallLook].{{/has_remote_config}}
 PaywallLook currentPaywallLook() => {{{asked_look}}};

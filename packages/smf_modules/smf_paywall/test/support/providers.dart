@@ -216,3 +216,88 @@ final class MemoryRemoteConfigService implements RemoteConfigService {
 }
 ''';
 }
+
+/// A provider of the analytics role for the tests, whose service only notes
+/// each call that reaches it in `analyticsCalls`, as the name of its method
+/// followed by its arguments, in plain Dart.
+///
+/// So a test reads what the app gives the analytics on its own, whichever
+/// module provides the role in the app of a user.
+final class MemoryAnalyticsModule extends SmfModule {
+  /// Creates the module.
+  const MemoryAnalyticsModule();
+
+  /// The id of the module.
+  static const id = ModuleId('memory_analytics');
+
+  /// The path below `lib/` of the file of the service.
+  static const file = 'core/analytics/memory_analytics_service.dart';
+
+  static const _file = ImportRef.app(file);
+
+  @override
+  ModuleDescriptor get descriptor => const ModuleDescriptor(
+        id: id,
+        description: 'Analytics in memory (test)',
+        kind: ModuleKinds.infrastructure,
+        providers: [RoleProvider.plain(analyticsRole)],
+      );
+
+  @override
+  List<Contribution> contribute(ModuleContext context) => [
+        BrickContribution(_bundle('memory_analytics', {'lib/$file': _code})),
+        analyticsRole.data(
+          const AnalyticsImplementation(
+            type: TypeRef('MemoryAnalyticsService', import: _file),
+            create: FactoryRef('createMemoryAnalyticsService', import: _file),
+          ),
+        ),
+      ];
+
+  static const _code = '''
+import 'analytics_service.dart';
+
+/// Each call that reached the service: its method and its arguments.
+final List<List<Object?>> analyticsCalls = [];
+
+/// Creates the service.
+AnalyticsService createMemoryAnalyticsService() =>
+    const MemoryAnalyticsService();
+
+/// The analytics of the tests, which note each call in [analyticsCalls].
+final class MemoryAnalyticsService implements AnalyticsService {
+  /// Creates the service.
+  const MemoryAnalyticsService();
+
+  @override
+  Future<void> logEvent(String name, {Map<String, Object>? parameters}) async =>
+      analyticsCalls.add(['logEvent', name, parameters]);
+
+  @override
+  Future<void> logSignIn({
+    String? method,
+    Map<String, Object>? parameters,
+  }) async => analyticsCalls.add(['logSignIn', method, parameters]);
+
+  @override
+  Future<void> logSignUp({
+    required String method,
+    Map<String, Object>? parameters,
+  }) async => analyticsCalls.add(['logSignUp', method, parameters]);
+
+  @override
+  Future<void> setAnalyticsCollectionEnabled(bool enabled) async =>
+      analyticsCalls.add(['setAnalyticsCollectionEnabled', enabled]);
+
+  @override
+  Future<void> setUserId(String? userId) async =>
+      analyticsCalls.add(['setUserId', userId]);
+
+  @override
+  Future<void> setUserProperty({
+    required String name,
+    required String? value,
+  }) async => analyticsCalls.add(['setUserProperty', name, value]);
+}
+''';
+}

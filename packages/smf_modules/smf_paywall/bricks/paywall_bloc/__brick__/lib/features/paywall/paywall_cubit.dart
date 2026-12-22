@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/purchases/app_purchases.dart';
+import 'paywall_events.dart';
 import 'paywall_look.dart';
 import 'paywall_state.dart';
 
@@ -12,33 +13,35 @@ import 'paywall_state.dart';
 /// with.
 class PaywallCubit extends Cubit<PaywallState> {
   /// Creates the cubit that buys through [_purchases] and opens a link with
-  /// [_openLink], and loads the plans. The app asks for [_askedLook], which
-  /// stays the same for as long as the paywall is open.
+  /// [_openLink], and loads the plans. [_askedLook] tells the look that the
+  /// app asks for at the moment, which counts once the first plans arrive.
   PaywallCubit(this._purchases, this._openLink, this._askedLook)
-    : super(PaywallState(look: lookBeforePlans(_askedLook))) {
+    : super(PaywallState(look: lookBeforePlans(_askedLook()))) {
     _purchases.hasPremium.addListener(_follow);
     unawaited(load());
   }
 
   final AppPurchasesController _purchases;
   final Future<void> Function(Uri url) _openLink;
-  final PaywallLook _askedLook;
+  final PaywallLook Function() _askedLook;
 
-  /// The look that the paywall shows, once the first plans decided it.
-  PaywallLook? _shownLook;
+  /// The look that the app asked for when the first plans arrived and the
+  /// one that the paywall shows, once these plans decided them.
+  PaywallLooks? _looks;
 
   /// Whether a purchase or a restore of this cubit is on its way.
   var _calling = false;
 
   /// Loads the plans of the current offer, and selects the plan that the
-  /// paywall selects first. The first plans also decide the look.
+  /// paywall selects first. The first plans that arrive also decide the look
+  /// for as long as the paywall is open.
   Future<void> load() async {
     if (state.busy != null) return;
-    emit(PaywallState(look: state.look));
+    emit(PaywallState(look: _looks?.shown ?? lookBeforePlans(_askedLook())));
     try {
       final plans = await _purchases.plans();
       if (isClosed) return;
-      final look = _shownLook ??= shownLookOf(_askedLook, plans);
+      final look = (_looks ??= _decideLooks(plans)).shown;
       emit(
         PaywallState(
           look: look,
@@ -49,6 +52,17 @@ class PaywallCubit extends Cubit<PaywallState> {
     } on PurchasesFailure catch (failure) {
       if (!isClosed) emit(PaywallState(look: state.look, loadFailure: failure));
     }
+  }
+
+  /// Reads the look that the app asks for, now that the first [plans] of the
+  /// paywall are there, decides with them which one it shows, and tells
+  /// [paywallEvents] both, unless the user has premium access by now: the
+  /// paywall is about to close then, though it is open still.
+  PaywallLooks _decideLooks(List<Plan> plans) {
+    final asked = _askedLook();
+    final looks = (asked: asked, shown: shownLookOf(asked, plans));
+    if (!_purchases.hasPremium.value) tellPaywallShown(looks);
+    return looks;
   }
 
   /// Selects [plan], unless a call is on its way.
@@ -65,8 +79,15 @@ class PaywallCubit extends Cubit<PaywallState> {
   /// approval tells the user so.
   Future<void> purchase() async {
     final plan = state.selected;
-    if (plan == null) return;
-    await _run(PaywallAction.purchase, () => _purchases.purchase(plan));
+    final looks = _looks;
+    if (plan == null || looks == null) return;
+    await _run(PaywallAction.purchase, () async {
+      final bought = await _purchases.purchase(plan);
+      // Also when the paywall is closed by now, as by the router, which
+      // hears of the access first.
+      if (bought) tellPaywallPurchased(looks, plan);
+      return bought;
+    });
   }
 
   /// Restores what the store account of the user bought.

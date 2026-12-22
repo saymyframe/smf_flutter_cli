@@ -4,7 +4,8 @@
 // in the language that the device asks for, the way to them through the
 // navigation of the router role, a service of purchases of the test, which
 // a test gives the purchases of the app to script what a provider answers,
-// and what records the links that the app opens.
+// and what records the links that the app opens and what the paywall tells
+// the analytics, also in an app without them.
 //
 // They know the module, and of the rest of the app only its roles: the
 // purchases of the purchases role, whichever module provides them, and the
@@ -31,6 +32,7 @@ import 'package:{{app_name}}/core/purchases/app_purchases.dart';
 import 'package:{{app_name}}/core/purchases/purchases_service.dart';
 import 'package:{{app_name}}/core/router/app_router.dart';
 import 'package:{{app_name}}/core/router/navigation.dart';
+import 'package:{{app_name}}/features/paywall/paywall_events.dart';
 import 'package:{{app_name}}/features/paywall/paywall_plans.dart';
 import 'package:{{app_name}}/features/paywall/paywall_screen.dart';
 import 'package:{{app_name}}/features/paywall/paywall_widgets.dart';
@@ -269,6 +271,58 @@ void expectWholeWords(
     );
   }
 }
+
+/// Notes what the paywalls of the app tell the analytics. An app tells it
+/// also without analytics, where nobody but the test listens.
+final class PaywallEventRecorder {
+  final List<List<Object>> _events = [];
+
+  /// The events since the last call, each as its name and its parameters.
+  Future<List<List<Object>>> take(WidgetTester tester) async {
+    await tester.pump();
+    final events = [..._events];
+    _events.clear();
+    return events;
+  }
+}
+
+/// Listens to what the paywalls of the app tell for the rest of the test.
+PaywallEventRecorder recordPaywallEvents() {
+  final recorder = PaywallEventRecorder();
+  final subscription = paywallEvents().listen(
+    (event) => recorder._events.add([event.name, event.parameters]),
+  );
+  addTearDown(subscription.cancel);
+  return recorder;
+}
+
+/// The event of a paywall whose plans arrived, which the app asked to be
+/// [look] and which shows [shown], or [look].
+List<Object> shownEvent([String look = 'cards', String? shown]) => [
+      'paywall_shown',
+      {'look': look, 'shown_look': shown ?? look},
+    ];
+
+/// The event of a purchase of [plan], or of any plan by the name of its
+/// period, on the paywall of [shownEvent].
+List<Object> purchasedEvent({String look = 'cards', String? plan}) => [
+      'paywall_purchased',
+      {
+        'look': look,
+        'shown_look': look,
+        'plan': plan ??
+            isIn(const [
+              'week',
+              'month',
+              'two_months',
+              'three_months',
+              'six_months',
+              'year',
+              'lifetime',
+              'other',
+            ]),
+      },
+    ];
 
 /// How many ids of users the tests of the file made.
 int _users = 0;

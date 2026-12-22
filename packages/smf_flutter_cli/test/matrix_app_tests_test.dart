@@ -18,6 +18,7 @@ import 'package:smf_flutter_cli/matrix_env.dart';
 import 'package:smf_flutter_cli/smf_flutter_cli.dart';
 import 'package:smf_flutter_core/smf_flutter_core.dart';
 import 'package:smf_launcher_icons/smf_launcher_icons.dart';
+import 'package:smf_onboarding/smf_onboarding.dart';
 import 'package:smf_paywall/smf_paywall.dart';
 import 'package:smf_pipeline/smf_pipeline.dart' show GeneratedApp;
 import 'package:smf_pipeline/testing.dart';
@@ -6211,6 +6212,72 @@ void main() {
         ),
       ),
     );
+  });
+
+  test(
+      'the test of the answers of the onboarding applies to the apps with the '
+      'module and the analytics role, whichever modules provide it, where the '
+      'test of the onboarding runs too, which are only those with every '
+      'module, and has the name of the screen that they start on', () {
+    final test = named('onboarding_analytics');
+    final applies = apps.where(test.appliesTo).toList();
+
+    expect(
+      [for (final app in applies) app.name],
+      [
+        for (final app in apps)
+          if (app.modules.contains(OnboardingModule.id) &&
+              app.hook!.presentRoles.contains(analyticsRole))
+            app.name,
+      ],
+    );
+    // The module only feeds the role, which adds no app to the matrix.
+    expect([for (final app in applies) app.name], _everyModule);
+    // It uses the helpers, the texts and the mocks of the test of the
+    // onboarding.
+    expect(applies.where(named('onboarding').appliesTo), applies);
+    // The screen that the app shows once the onboarding is finished, by the
+    // name of its route, under which the analytics record it.
+    for (final app in applies) {
+      expect(test.values!(app), {'start_screen': 'home.home'});
+    }
+    expect(test.roles, isEmpty);
+    expect(test.mocks, isNull);
+    expect(test.envValues, isNull);
+    expect(test.generatedFiles, isNull);
+    expect(test.devDependencies, isEmpty);
+    expect(test.startProbe, isNull);
+  });
+
+  test(
+      'the test of what the paywall tells the analytics applies to the apps '
+      'with the module and the analytics role, whichever modules provide the '
+      'role, none of which was made for it, and needs nothing of the matrix',
+      () {
+    final test = named('paywall_analytics');
+    final applies = apps.where(test.appliesTo).toList();
+
+    expect(
+      [for (final app in applies) app.name],
+      [
+        for (final app in apps)
+          if (app.modules.contains(PaywallModule.id) &&
+              app.hook!.presentRoles.contains(analyticsRole))
+            app.name,
+      ],
+    );
+    // The module only feeds the role, which adds no app to the matrix.
+    expect([for (final app in applies) app.name], _everyModule);
+    // It uses the helpers, the texts and the mocks of the test of the
+    // paywall.
+    expect(applies.where(named('paywall').appliesTo), applies);
+    expect(test.roles, isEmpty);
+    expect(test.mocks, isNull);
+    expect(test.envValues, isNull);
+    expect(test.values, isNull);
+    expect(test.generatedFiles, isNull);
+    expect(test.devDependencies, isEmpty);
+    expect(test.startProbe, isNull);
   });
 
   test(
