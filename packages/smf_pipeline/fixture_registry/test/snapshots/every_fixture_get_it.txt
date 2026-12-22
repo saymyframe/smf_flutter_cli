@@ -503,7 +503,7 @@ Apple's App Review Guideline 5.1.1(ii) asks for an easily accessible and underst
 
 The App Store and Google Play ask for a link to a privacy policy in the listing of the app and inside the app. Say there what the analytics of the app collect.
 
-Besides what its code logs through the analytics service, and what an SDK records itself, the app sends this by itself. Name it in the privacy policy too:
+Besides what its code logs through the analytics service, and what an SDK records itself, the app sends this on its own. Name it in the privacy policy too:
 
 - Events: what the user does with the fixture.
 - User properties: how the user set the fixture up.

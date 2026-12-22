@@ -277,7 +277,7 @@ final class AnalyticsImplementation extends AnalyticsData {
   String toString() => 'implementation $type';
 }
 
-/// Events that the app logs by itself: those of a stream of a module or of
+/// Events that the app logs on its own: those of a stream of a module or of
 /// the template of a role, which knows nothing of the analytics.
 ///
 /// ```dart
@@ -337,7 +337,7 @@ final class AnalyticsEvents extends AnalyticsData {
   String toString() => 'source of analytics events ${stream.name}';
 }
 
-/// User properties that the app sets by itself: those of a listenable of a
+/// User properties that the app sets on its own: those of a listenable of a
 /// module or of the template of a role, which knows nothing of the
 /// analytics.
 ///
@@ -462,8 +462,8 @@ const _collectionOffMessage = 'Analytics: this app collects nothing on a '
 /// switch that withdraws consent, the privacy policy, and what the setting
 /// does not cover. It holds with every provider and names none.
 ///
-/// In an app with [events] or user [properties] that the app sends by
-/// itself, it also lists them for the privacy policy, and tells what becomes
+/// In an app with [events] or user [properties] that the app sends on
+/// its own, it also lists them for the privacy policy, and tells what becomes
 /// of them while collection is off and without the id of a user.
 String _analyticsReadmeSection(
   AnalyticsCollection collection, {
@@ -486,7 +486,7 @@ String _analyticsReadmeSection(
   if (events.isNotEmpty || properties.isNotEmpty) {
     sources.writeln(
       'Besides what its code logs through the analytics service, and what an '
-      'SDK records itself, the app sends this by itself. Name it in the '
+      'SDK records itself, the app sends this on its own. Name it in the '
       'privacy policy too:\n',
     );
     for (final source in events) {
@@ -535,7 +535,7 @@ This is not legal advice.
 }
 
 /// What the role adds to its note in an app that sends [events] or user
-/// [properties] by itself: where the app does so, and how a source is added.
+/// [properties] on its own: where the app does so, and how a source is added.
 String _analyticsSourcesNote({required bool events, required bool properties}) {
   const ofEvents = "`_connectEvents('<name>', <function>)` for a function that "
       'returns a broadcast `Stream` of events';

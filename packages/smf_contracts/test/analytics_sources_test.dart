@@ -579,7 +579,7 @@ void main() {
       expect(
         _readmeOf(rendered),
         allOf(
-          isNot(contains('by itself')),
+          isNot(contains('sends this on its own')),
           isNot(contains('connectAnalytics')),
           isNot(contains('is lost')),
         ),
@@ -627,7 +627,7 @@ void main() {
     });
 
     test(
-        'tells in the README what the app sends by itself, that an event is '
+        'tells in the README what the app sends on its own, that an event is '
         'lost while collection is off, and when the user properties are set '
         'and may be held', () async {
       const lost = 'An event that comes while collection is off is lost';
@@ -637,6 +637,7 @@ void main() {
       expect(
         both,
         allOf([
+          contains('the app sends this on its own'),
           contains(
             '- Events: the steps of the checkout, with the number of items.\n'
             '- User properties: the kind of shop that the user looks at.\n'
