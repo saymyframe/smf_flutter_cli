@@ -546,7 +546,11 @@ void main() {
         PreferencesRole.restorers,
       ]) {
         expect(
-          _contributionsTo(result, socket),
+          [
+            for (final contribution in _contributionsTo(result, socket))
+              // What the app entry role puts around the root of every app.
+              if (!contribution.startsWith('role:app_entry: ')) contribution,
+          ],
           [startsWith('role:theme: ')],
           reason: '$socket',
         );
