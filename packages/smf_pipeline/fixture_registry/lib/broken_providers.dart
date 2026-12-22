@@ -1678,6 +1678,22 @@ List<BrokenProvider> brokenProviders() => const [
         ],
       ),
       BrokenProvider(
+        BrokenSettingsUnreadModule(),
+        role: settingsScreenRole,
+        bug: 'Its screen keeps every entry out of the semantics tree, so a '
+            'screen reader reads none of them.',
+        // A feature with a setting.
+        app: [FakeRouterModule.id, FakeSecondModule.id],
+        failures: [
+          MatrixExpectedFailure(
+            'test/settings_screen_role/settings_entries_test.dart',
+            _settingsEntriesTest,
+            'A screen reader reads each entry, but it finds nothing to read '
+                'in ',
+          ),
+        ],
+      ),
+      BrokenProvider(
         BrokenOnboardingModule(),
         role: onboardingScreenRole,
         bug: 'Its screen shows a page for each step of the onboarding, also '

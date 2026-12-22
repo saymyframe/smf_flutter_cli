@@ -19,6 +19,7 @@ import 'package:fake_broken/bundles/broken_onboarding_bundle.dart';
 import 'package:fake_broken/bundles/broken_settings_bundle.dart';
 import 'package:fake_broken/bundles/broken_settings_read_as_one_bundle.dart';
 import 'package:fake_broken/bundles/broken_settings_shows_hidden_bundle.dart';
+import 'package:fake_broken/bundles/broken_settings_unread_bundle.dart';
 import 'package:fake_di/fake_di.dart';
 import 'package:fake_infra/fake_infra.dart';
 import 'package:fake_router/fake_router.dart';
@@ -2020,6 +2021,38 @@ final class BrokenSettingsReadAsOneModule extends SmfModule {
         BrickContribution(brokenSettingsReadAsOneBundle),
         ..._screenOf(
           'features/broken_settings_read_as_one/broken_settings_screen.dart',
+        ),
+      ];
+}
+
+/// A provider of the settings screen role with one known bug: a feature
+/// whose screen keeps every entry out of the semantics tree, so a screen
+/// reader reads none of them.
+///
+/// The screen shows every entry in the order of the role, and each has a
+/// node around it that holds no other entry: only what a screen reader stops
+/// at in a running app shows the bug.
+final class BrokenSettingsUnreadModule extends SmfModule {
+  /// Creates the module.
+  const BrokenSettingsUnreadModule();
+
+  /// The id of the module.
+  static const id = ModuleId('broken_settings_unread');
+
+  @override
+  ModuleDescriptor get descriptor => const ModuleDescriptor(
+        id: id,
+        description: 'A settings screen that a screen reader does not read '
+            '(fixture)',
+        kind: ModuleKinds.feature,
+        providers: [_BrokenSettingsProvider(asksFunctions: true)],
+      );
+
+  @override
+  List<Contribution> contribute(ModuleContext context) => [
+        BrickContribution(brokenSettingsUnreadBundle),
+        ..._screenOf(
+          'features/broken_settings_unread/broken_settings_screen.dart',
         ),
       ];
 }

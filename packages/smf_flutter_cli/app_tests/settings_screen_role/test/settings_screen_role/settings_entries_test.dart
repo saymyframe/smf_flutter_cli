@@ -9,7 +9,7 @@
 // entries.
 //
 // For a screen reader, each entry has a node of the semantics tree of its
-// own, which holds nothing of another entry, and the entries are read in
+// own, which holds nothing of another entry, and every entry is read, in
 // the order in which the screen shows them. So a text of an entry that has
 // no node of its own, such as a title above a control, is read with its
 // entry and in its place, rather than as the name of the whole group.
@@ -90,7 +90,7 @@ bool _holds(SemanticsNode node, SemanticsNode other) {
 }
 
 /// Checks that a screen reader finds each of [entries] on its own, and
-/// reads them in their order.
+/// reads all of them in their order.
 ///
 /// The node of an entry is the one that its widget makes, or else the
 /// closest one around it, which takes in each text of the entry that has
@@ -121,7 +121,12 @@ void _expectReadInOrder(WidgetTester tester, List<Finder> entries) {
       for (final (place, stop) in read.indexed)
         if (_holds(node, stop)) place,
     ];
-    if (places.isEmpty) continue;
+    expect(
+      places,
+      isNotEmpty,
+      reason: 'A screen reader reads each entry, but it finds nothing to read '
+          'in ${settingsEntries[index]}.',
+    );
     expect(
       places.first,
       greaterThan(last),
