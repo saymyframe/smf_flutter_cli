@@ -24,13 +24,17 @@
 // - while it is opted out, it records no event and no property. identify()
 //   still makes the user its distinct id then, as the SDKs for Android and
 //   iOS do, and only its event is dropped.
-// It keeps to both SDKs in two more ways:
+// It keeps to both SDKs in three more ways:
 // - once it identified a user, it ignores an identify of another id until a
 //   reset, and keeps that user across starts: PostHog for Android and iOS
 //   log "already identified" and change nothing then, so that the events of
 //   the next user would join the user before;
 // - it ignores a second setup in the same start: only the next start reads
-//   the config again.
+//   the config again;
+// - it adds the name of the screen that it recorded last to every event that
+//   has none of its own, over a registered property. It has that name in
+//   memory only, and reset() forgets it. While it is opted out, it takes no
+//   name of a screen, as the SDK for iOS: the one for Android does.
 //
 // ignore_for_file: implementation_imports
 import 'package:posthog_flutter/posthog_flutter.dart';
@@ -76,6 +80,11 @@ final class MockPostHog extends PosthogFlutterPlatformInterface {
   /// Whether the SDK is opted out in this start.
   bool optedOut = false;
 
+  /// The name of the screen that the SDK recorded last in this start, which
+  /// every event without one of its own gets, or `null` before the first
+  /// screen and after a reset.
+  String? screenName;
+
   /// The properties that every event gets, which the device keeps.
   final Map<String, Object> registered = {};
 
@@ -116,13 +125,18 @@ final class MockPostHog extends PosthogFlutterPlatformInterface {
   void startAgain() {
     config = null;
     optedOut = false;
+    screenName = null;
   }
 
   void _record(String event, Map<String, Object?>? properties) {
     if (optedOut) return;
     events.add((
       event: event,
-      properties: {...registered, ...?properties},
+      properties: {
+        ...registered,
+        if (screenName != null) r'$screen_name': screenName,
+        ...?properties,
+      },
       distinctId: distinctId,
     ));
   }
@@ -161,7 +175,9 @@ final class MockPostHog extends PosthogFlutterPlatformInterface {
   @override
   Future<void> reset() async {
     calls.add(['reset']);
+    if (held.contains('reset')) await hold;
     storedOptOut = null;
+    screenName = null;
     identified = false;
     registered.clear();
     distinctId = 'anonymous-${++_anonymous}';
@@ -202,6 +218,7 @@ final class MockPostHog extends PosthogFlutterPlatformInterface {
     Map<String, Object>? properties,
   }) async {
     calls.add(['screen', screenName]);
+    if (!optedOut) this.screenName = screenName;
     _record(r'$screen', {r'$screen_name': screenName, ...?properties});
   }
 
@@ -267,5 +284,6 @@ final class MockPostHog extends PosthogFlutterPlatformInterface {
   Future<void> close() async {
     calls.add(['close']);
     config = null;
+    screenName = null;
   }
 }

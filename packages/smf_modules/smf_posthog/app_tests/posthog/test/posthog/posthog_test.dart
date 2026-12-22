@@ -283,6 +283,12 @@ void main() {
         '{{default_flavor}}',
         reason: 'Every event has the flavor of the build, after a reset too.',
       );
+      expect(
+        postHogDevice.events.last.properties.keys,
+        ['app_flavor'],
+        reason: 'The app showed no screen, as an app without a router never '
+            'does for PostHog, so the event names none.',
+      );
       await _startAgain();
       expect(
         postHogDevice.optedOut,
