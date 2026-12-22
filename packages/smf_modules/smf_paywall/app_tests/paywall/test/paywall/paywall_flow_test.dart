@@ -13,6 +13,10 @@
 // it, and for a user with premium access the router shows the screen that
 // the app starts on in place of the paywall.
 //
+// Each paywall tells the analytics once that it was shown, and what the user
+// bought there, also when the router closes it before the purchase returns,
+// but no restore. The app does so whether it has analytics or not.
+//
 // The paywall never closes itself after a purchase: the router closes it.
 // A paywall that closed itself too would close the page below it, which
 // the test sees. The test starts the app once, since the start-up of an app
@@ -46,6 +50,7 @@ void main() {
         isFalse,
         reason: 'On a first launch, the user has bought nothing.',
       );
+      final events = recordPaywallEvents();
 
       // A request for the screen of the subscription opens the paywall.
       final first = navigatorOf(
@@ -106,6 +111,12 @@ void main() {
         reason: 'The request that opened the paywall is dropped: its push '
             'completes with null.',
       );
+      expect(
+        await events.take(tester),
+        [shownEvent()],
+        reason: 'The paywall that the guard showed tells the analytics once '
+            'that it was shown, and nothing of a restore or of its close.',
+      );
 
       // A purchase: the router closes the paywall and shows the route.
       final second = navigatorOf(
@@ -151,6 +162,13 @@ void main() {
         reason: 'Back leads from the screen of the subscription to the page '
             'that it was asked for on, and its push completes.',
       );
+      expect(
+        await events.take(tester),
+        [shownEvent(), purchasedEvent()],
+        reason: 'The next paywall tells the analytics that it was shown, and '
+            'once that the user bought a plan there, by the name of its '
+            'period, though the router closed the paywall.',
+      );
 
       // The paywall that code pushes itself closes once the user has
       // premium access.
@@ -159,6 +177,11 @@ void main() {
         appPurchases.hasPremium.value,
         isFalse,
         reason: 'A fresh user has bought nothing.',
+      );
+      expect(
+        await events.take(tester),
+        isEmpty,
+        reason: 'A purchase of other code is none of the paywall.',
       );
       unawaited(
         navigatorOf(tester).push<Object?>(const PaywallPaywallLocation()),
@@ -185,6 +208,11 @@ void main() {
         reason: 'Once the user bought a plan, the router closes the paywall '
             'that code pushed, and the user is on the page below it.',
       );
+      expect(
+        await events.take(tester),
+        [shownEvent(), purchasedEvent()],
+        reason: 'The paywall that code pushed tells the analytics the same.',
+      );
 
       // For a user with premium access, the flow of the guard is over.
       unawaited(
@@ -196,6 +224,11 @@ void main() {
         (0, 1),
         reason: 'For a user with premium access, the router shows the '
             'screen that the app starts on in place of the paywall.',
+      );
+      expect(
+        await events.take(tester),
+        isEmpty,
+        reason: 'A paywall that the user does not see is not shown.',
       );
     },
     timeout: const Timeout(Duration(minutes: 2)),

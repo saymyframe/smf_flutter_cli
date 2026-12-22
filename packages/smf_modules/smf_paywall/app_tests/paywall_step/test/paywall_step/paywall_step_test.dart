@@ -18,6 +18,10 @@
 // pages as they are while the guard of premium access notifies. Then a new
 // onboarding screen leaves the step out, and its action shows nothing.
 //
+// The paywall of the step tells the analytics each time that it was shown,
+// and once that the user bought a plan with its button, though the step
+// closes it by then, but nothing of a purchase of other code.
+//
 // The test knows the module, and of the rest of the app only its roles. It
 // pushes a new onboarding screen over the app, as the test of the
 // onboarding screen role does, rather than go to the route of the screen,
@@ -277,6 +281,7 @@ void main() {
         isFalse,
         reason: 'On a first launch, the user has bought nothing.',
       );
+      final events = recordPaywallEvents();
 
       // The list of the steps of the app has the step once.
       final steps = [
@@ -356,6 +361,12 @@ void main() {
       }
       await useLanguage(tester, paywallTexts.keys.first);
 
+      expect(
+        await events.take(tester),
+        isEmpty,
+        reason: 'The step is no paywall before the user taps its button.',
+      );
+
       // The action of the step completes only once the paywall closes.
       await _showNewOnboarding(tester);
       await _swipeToStep(tester);
@@ -381,6 +392,12 @@ void main() {
         (0, null),
         reason: 'The action of the step completes once its paywall is '
             'closed.',
+      );
+      expect(
+        await events.take(tester),
+        [shownEvent()],
+        reason: 'The paywall of the step tells the analytics once that it '
+            'was shown.',
       );
       await _closeOnboarding(tester);
 
@@ -426,6 +443,11 @@ void main() {
         reason: 'The app handles back on the paywall that the step showed.',
       );
       _expectOnboardingGoesOn(tester, 'with back');
+      expect(
+        await events.take(tester),
+        [shownEvent(), shownEvent()],
+        reason: 'Each paywall that the step shows is one of its own.',
+      );
       await _closeOnboarding(tester);
 
       // A dialog over the paywall when the user gets premium access: the
@@ -464,6 +486,12 @@ void main() {
         reason: 'Once the step closed its paywall below a dialog, the '
             'onboarding goes on to the page after the step.',
       );
+      expect(
+        await events.take(tester),
+        [shownEvent()],
+        reason: 'A purchase of other code while the paywall is open is none '
+            'of the paywall.',
+      );
       Navigator.of(tester.element(find.text(_dialogText))).pop();
       await tester.pumpAndSettle();
       await _closeOnboarding(tester);
@@ -501,6 +529,12 @@ void main() {
       );
       await _framesFor(tester, const Duration(seconds: 1));
       _expectOnboardingGoesOn(tester, 'once the user bought a plan');
+      expect(
+        await events.take(tester),
+        [shownEvent(), purchasedEvent()],
+        reason: 'The paywall of the step tells the analytics once that the '
+            'user bought a plan there, though the step closed it.',
+      );
       await _closeOnboarding(tester);
 
       // With premium access, the onboarding leaves the step out.
@@ -529,6 +563,11 @@ void main() {
         (0, null),
         reason: 'The action of the step shows nothing for a user with '
             'premium access, and completes at once.',
+      );
+      expect(
+        await events.take(tester),
+        isEmpty,
+        reason: 'The step shows no paywall to a user with premium access.',
       );
       await _closeOnboarding(tester);
     },

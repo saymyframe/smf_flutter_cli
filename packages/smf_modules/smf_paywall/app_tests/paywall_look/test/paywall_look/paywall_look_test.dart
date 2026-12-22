@@ -11,10 +11,17 @@
 // also a monthly one alone, and gives way to `cards` when no plan has a trial,
 // as for a user who had it before.
 //
-// A value that the backend publishes while a paywall is open, also while its
-// plans load, before they load again or after a purchase that failed, leaves
-// that paywall as it is, and the next one has it. Plans that do not load show
-// that they are not available, whichever look was asked for.
+// The value that counts is the one of the moment when the first plans of the
+// paywall arrive: one that the backend publishes while they load, or before
+// they load again after a failure, is for that paywall, and one that it
+// publishes later leaves the paywall as it is, also after a purchase that
+// failed, and is for the next one. Plans that do not load show that they are
+// not available, whichever look was asked for.
+//
+// Each paywall tells the analytics the look that remote config asked for and
+// the one that the user sees, so that they differ exactly for a user of
+// `trial` whose plans have no trial. The app does so with and without
+// analytics.
 //
 // The test knows the module, and of the rest of the app only its roles. It
 // uses the helpers, the texts and the mocks of the test of the paywall. The
@@ -188,8 +195,8 @@ void main() {
   paywallIsUnderTest = true;
 
   testWidgets(
-    'the paywall has the look that remote config asks for when it opens, '
-    'cards for a value that is no look and for a trial that no plan has, and '
+    'the paywall has the look that remote config asks for when its plans '
+    'arrive, cards for a value that is no look and for a trial that no plan has, and '
     'keeps it while it is open',
     (tester) async {
       addTearDown(tester.platformDispatcher.clearAllTestValues);
@@ -203,6 +210,7 @@ void main() {
         await appRemoteConfig.start(_remoteConfig);
         await Future<void>.delayed(const Duration(milliseconds: 20));
       });
+      final events = recordPaywallEvents();
 
       // Each value, as the paywall opens.
       for (final (value, look) in [
@@ -220,6 +228,12 @@ void main() {
           _look(),
           look,
           reason: 'For the value $value of remote config, the paywall has the '
+              'look $look.',
+        );
+        expect(
+          await events.take(tester),
+          [shownEvent(look)],
+          reason: 'For the value $value, the paywall tells the analytics the '
               'look $look.',
         );
         await _close(tester);
@@ -272,6 +286,12 @@ void main() {
           (look, look == 'trial' ? 1 : 0),
           reason: 'With $what, the look trial shows $look.',
         );
+        expect(
+          await events.take(tester),
+          [shownEvent('trial', look)],
+          reason: 'With $what, the paywall tells the analytics that the app '
+              'asked for trial and that the user sees $look.',
+        );
         if (selected != null) {
           await tester.tap(purchaseButton);
           await tester.pumpAndSettle();
@@ -287,16 +307,26 @@ void main() {
             reason: 'With $what, a purchase that the user cancelled leaves '
                 'the look as it is.',
           );
+          expect(
+            await events.take(tester),
+            isEmpty,
+            reason: 'A purchase that the user cancelled is none for the '
+                'analytics.',
+          );
         }
         await _close(tester);
       }
 
       // A value that comes while the plans load.
       purchases.offer = const [yearlyOfTests, monthlyOfTests];
-      for (final (asked, published) in [
-        ('compare', 'trial'),
-        ('trial', 'compare'),
+      for (final (asked, published, loading) in [
+        ('compare', 'trial', ''),
+        ('trial', 'compare', ''),
+        ('cards', 'trial', 'cards'),
+        ('trial', 'cards', ''),
       ]) {
+        // The look of the next paywall.
+        final next = published == 'cards' ? 'compare' : 'cards';
         await _publish(tester, asked);
         final plans = purchases.hold('plans');
         await _open(tester);
@@ -306,22 +336,30 @@ void main() {
             find.byType(PlanSkeleton).evaluate().length,
             tester.widget<PurchaseButton>(purchaseButton).onPressed,
           ),
-          ('', 2, null),
+          (loading, 2, null),
           reason: 'While the plans load, the paywall that has to be $asked '
-              'shows no look, but grey shapes, and nothing to buy.',
+              'by then shows grey shapes and nothing to buy, and no look but '
+              'cards, which is the same whatever the plans are.',
         );
         await _publish(tester, published);
         await inRealTime(tester, 'the plans', () async => plans.complete());
         await tester.pumpAndSettle();
         expect(
           _look(),
-          asked,
-          reason: 'A paywall reads the look once, when it opens, so $published '
-              'comes too late for it.',
+          published,
+          reason: 'A paywall reads the look when its plans arrive, so '
+              '$published, which came while they loaded, counts.',
+        );
+        expect(
+          await events.take(tester),
+          [shownEvent(published)],
+          reason: 'The paywall tells the analytics the look that the user '
+              'sees, $published, and not $asked, which nobody saw with '
+              'plans.',
         );
 
         // A value that comes while the plans are there.
-        await _publish(tester, 'cards');
+        await _publish(tester, next);
         purchases.failure = const PurchasesFailure(
           PurchasesFailureReason.network,
         );
@@ -331,18 +369,24 @@ void main() {
         expect(text('failureNetwork'), findsOneWidget);
         expect(
           _look(),
-          asked,
-          reason: 'The look $asked stays while the paywall is open, also '
+          published,
+          reason: 'The look $published stays while the paywall is open, also '
               'after a purchase that failed.',
+        );
+        expect(
+          await events.take(tester),
+          isEmpty,
+          reason: 'A purchase that failed is none for the analytics.',
         );
         await _close(tester);
         await _open(tester);
         expect(
           _look(),
-          'cards',
+          next,
           reason: 'The next paywall has the look that remote config asks for '
               'by then.',
         );
+        expect(await events.take(tester), [shownEvent(next)]);
         await _close(tester);
 
         // Plans that do not load at first.
@@ -357,15 +401,22 @@ void main() {
           reason: 'Plans that did not load say so, also when the paywall has '
               'to be $asked.',
         );
+        expect(
+          await events.take(tester),
+          isEmpty,
+          reason: 'A paywall without plans was not shown.',
+        );
         await _publish(tester, published);
         purchases.plansFailure = null;
         await tester.tap(text('tryAgain'));
         await tester.pumpAndSettle();
         expect(
           _look(),
-          asked,
-          reason: 'Try again asks remote config for nothing anew.',
+          published,
+          reason: 'The first plans arrive after Try again, so $published, '
+              'which came before them, counts.',
         );
+        expect(await events.take(tester), [shownEvent(published)]);
         await _close(tester);
       }
     },

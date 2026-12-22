@@ -6214,6 +6214,37 @@ void main() {
   });
 
   test(
+      'the test of what the paywall tells the analytics applies to the apps '
+      'with the module and the analytics role, whichever modules provide the '
+      'role, none of which was made for it, and needs nothing of the matrix',
+      () {
+    final test = named('paywall_analytics');
+    final applies = apps.where(test.appliesTo).toList();
+
+    expect(
+      [for (final app in applies) app.name],
+      [
+        for (final app in apps)
+          if (app.modules.contains(PaywallModule.id) &&
+              app.hook!.presentRoles.contains(analyticsRole))
+            app.name,
+      ],
+    );
+    // The module only feeds the role, which adds no app to the matrix.
+    expect([for (final app in applies) app.name], _everyModule);
+    // It uses the helpers, the texts and the mocks of the test of the
+    // paywall.
+    expect(applies.where(named('paywall').appliesTo), applies);
+    expect(test.roles, isEmpty);
+    expect(test.mocks, isNull);
+    expect(test.envValues, isNull);
+    expect(test.values, isNull);
+    expect(test.generatedFiles, isNull);
+    expect(test.devDependencies, isEmpty);
+    expect(test.startProbe, isNull);
+  });
+
+  test(
       'the test of the step of the paywall in the onboarding applies to the '
       'apps with the module and the onboarding screen role, whichever module '
       'provides it, where the test of the paywall runs too, has neither '
