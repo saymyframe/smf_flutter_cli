@@ -661,6 +661,7 @@ class _FailedStartScreen extends StatelessWidget {
           children: [
             Semantics(
               header: true,
+              headingLevel: 1,
               child: Text(
                 'The app could not start',
                 style: texts.headlineSmall,
@@ -848,6 +849,7 @@ class FallbackStartView extends StatelessWidget {
                   const SizedBox(height: 28),
                   Semantics(
                     header: true,
+                    headingLevel: 1,
                     child: Text(
                       'Fixture App',
                       textAlign: TextAlign.center,
@@ -1399,6 +1401,7 @@ void main() {
     expect(find.bySemanticsLabel('10'), findsNothing);
     final name = find.bySemanticsLabel('Fixture App');
     expect(tester.getSemantics(name), isSemantics(isHeader: true));
+    expect(tester.getSemantics(name).headingLevel, 1);
     expect(find.text('A hint'), findsOneWidget);
     expect(
       tester.getSemantics(find.text(_file)),

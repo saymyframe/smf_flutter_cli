@@ -114,6 +114,7 @@ class _LanguageSheet extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
             child: Semantics(
               header: true,
+              headingLevel: 1,
               child: DefaultTextStyle.merge(
                 style: theme.textTheme.headlineSmall,
                 child: _WholeWords({{{text_language}}}),

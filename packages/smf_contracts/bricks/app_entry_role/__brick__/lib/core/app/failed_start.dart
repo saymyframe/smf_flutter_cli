@@ -93,6 +93,7 @@ class _FailedStartScreen extends StatelessWidget {
           children: [
             Semantics(
               header: true,
+              headingLevel: 1,
               child: Text(
                 'The app could not start',
                 style: texts.headlineSmall,

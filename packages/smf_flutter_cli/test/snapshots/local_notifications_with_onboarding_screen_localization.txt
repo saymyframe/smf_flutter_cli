@@ -736,6 +736,7 @@ class _FailedStartScreen extends StatelessWidget {
           children: [
             Semantics(
               header: true,
+              headingLevel: 1,
               child: Text(
                 'The app could not start',
                 style: texts.headlineSmall,
@@ -923,6 +924,7 @@ class FallbackStartView extends StatelessWidget {
                   const SizedBox(height: 28),
                   Semantics(
                     header: true,
+                    headingLevel: 1,
                     child: Text(
                       'My App',
                       textAlign: TextAlign.center,
@@ -3691,6 +3693,7 @@ class NotFoundScreen extends StatelessWidget {
                   const SizedBox(height: 28),
                   Semantics(
                     header: true,
+                    headingLevel: 1,
                     namesRoute: true,
                     // The title grows at most by half with a larger text.
                     child: MediaQuery.withClampedTextScaling(
@@ -4191,6 +4194,7 @@ class OnboardingPage extends StatelessWidget {
           children: [
             Semantics(
               header: true,
+              headingLevel: 1,
               // The title is large already, so it grows only by half with
               // the text size of the device.
               child: OnboardingWords(
@@ -4798,6 +4802,7 @@ class OnboardingQuestionPage extends StatelessWidget {
         children: [
           Semantics(
             header: true,
+            headingLevel: 1,
             // As large as the title of the other pages, which grows only by
             // half with the text size of the device.
             child: OnboardingWords(
@@ -5732,6 +5737,7 @@ void main() {
     expect(find.bySemanticsLabel('5'), findsNothing);
     final name = find.bySemanticsLabel('My App');
     expect(tester.getSemantics(name), isSemantics(isHeader: true));
+    expect(tester.getSemantics(name).headingLevel, 1);
     expect(find.text('A hint'), findsOneWidget);
     expect(
       tester.getSemantics(find.text(_file)),

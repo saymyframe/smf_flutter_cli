@@ -333,6 +333,16 @@ void main() {
       );
     });
 
+    test('gives each header of every app a heading level', () {
+      expect(
+        {
+          for (final result in results)
+            if (result.app case final app?) ...screenHeadingProblems(app),
+        },
+        isEmpty,
+      );
+    });
+
     test(
         'checks each fixture with every provider of each role it requires or '
         'uses', () async {

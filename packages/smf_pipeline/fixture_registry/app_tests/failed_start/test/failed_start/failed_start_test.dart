@@ -106,6 +106,12 @@ void main() {
         reason: 'A screen reader reads the title as a header.',
       );
       expect(
+        tester.getSemantics(find.text(_title)).headingLevel,
+        1,
+        reason: 'The title has a level, by which TalkBack finds a heading '
+            'outside a list, and VoiceOver from Flutter 3.47 on.',
+      );
+      expect(
         find.text('$fixtureStartError'),
         findsOneWidget,
         reason: 'A debug build shows the error on the screen.',

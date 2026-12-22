@@ -44,10 +44,11 @@ const onboardingScreenRole = OnboardingScreenRole._();
 ///   would return `false`;
 /// - shows each step that it kept on a page of its own, in the order of the
 ///   list, with no other page between two steps: the icon, the title as a
-///   header for a screen reader, the text, the button of the action and,
-///   if the step has one, the button of [OnboardingStep.later]. It calls
-///   the functions of the labels in the `build` of the widget that shows
-///   them, so that they follow the language of the app;
+///   heading for a screen reader, a header with the heading level 1, the
+///   text, the button of the action and, if the step has one, the button of
+///   [OnboardingStep.later]. It calls the functions of the labels in the
+///   `build` of the widget that shows them, so that they follow the language
+///   of the app;
 /// - calls [OnboardingStep.run] once when the user taps the button of the
 ///   action, with the `BuildContext` of the screen, also for two taps
 ///   before the next frame, and takes no tap on the buttons of the step

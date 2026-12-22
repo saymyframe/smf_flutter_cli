@@ -1037,6 +1037,7 @@ class _FailedStartScreen extends StatelessWidget {
           children: [
             Semantics(
               header: true,
+              headingLevel: 1,
               child: Text(
                 'The app could not start',
                 style: texts.headlineSmall,
@@ -1224,6 +1225,7 @@ class FallbackStartView extends StatelessWidget {
                   const SizedBox(height: 28),
                   Semantics(
                     header: true,
+                    headingLevel: 1,
                     child: Text(
                       'My App',
                       textAlign: TextAlign.center,
@@ -5148,6 +5150,7 @@ class NotFoundScreen extends StatelessWidget {
                   const SizedBox(height: 28),
                   Semantics(
                     header: true,
+                    headingLevel: 1,
                     namesRoute: true,
                     // The title grows at most by half with a larger text.
                     child: MediaQuery.withClampedTextScaling(
@@ -5538,13 +5541,14 @@ const _tableInset = 20.0;
 /// the table unlocks.
 ///
 /// With [badge], such as `Unlocked`, it shows the badge next to `Premium`.
-/// A screen reader reads the name with `Premium` as a header.
+/// A screen reader reads the name with `Premium` as a heading.
 class PremiumCard extends StatelessWidget {
   /// Creates the card.
   const PremiumCard({
     required this.animation,
     required this.premium,
     this.badge,
+    this.headingLevel = 1,
     super.key,
   });
 
@@ -5556,6 +5560,10 @@ class PremiumCard extends StatelessWidget {
 
   /// The text of the badge next to `Premium`, or `null`.
   final String? badge;
+
+  /// The level of the heading: 1 where the card is the title of the screen,
+  /// and 2 on a screen with a title of its own.
+  final int headingLevel;
 
   @override
   Widget build(BuildContext context) {
@@ -5589,6 +5597,7 @@ class PremiumCard extends StatelessWidget {
                   const SizedBox(height: 40),
                   Semantics(
                     header: true,
+                    headingLevel: headingLevel,
                     label: '$_appName $premium',
                     excludeSemantics: true,
                     child: Column(
@@ -8310,6 +8319,7 @@ class _Skeleton extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     container: true,
     header: true,
+    headingLevel: 1,
     label: context.l10n.paywallPremium,
     child: const Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -8496,6 +8506,7 @@ class PaywallHeadline extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     header: true,
+    headingLevel: 1,
     child: PaywallWords(
       text,
       style: Theme.of(
@@ -8945,9 +8956,13 @@ class DeveloperNote extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  'For the developer',
-                  style: theme.textTheme.titleSmall,
+                child: Semantics(
+                  header: true,
+                  headingLevel: 2,
+                  child: Text(
+                    'For the developer',
+                    style: theme.textTheme.titleSmall,
+                  ),
                 ),
               ),
             ],
@@ -9235,6 +9250,7 @@ class _SubscriptionViewState extends State<SubscriptionView>
                       children: [
                         Semantics(
                           header: true,
+                          headingLevel: 1,
                           // The title is large already, so it grows only by
                           // half with the text size of the device.
                           child: PaywallWords(
@@ -9261,6 +9277,7 @@ class _SubscriptionViewState extends State<SubscriptionView>
                       animation: _entrance,
                       premium: context.l10n.paywallPremium,
                       badge: context.l10n.paywallUnlocked,
+                      headingLevel: 2,
                     ),
                   ),
                   if (access != null) ...[
@@ -9857,6 +9874,7 @@ void main() {
     expect(find.bySemanticsLabel('5'), findsNothing);
     final name = find.bySemanticsLabel('My App');
     expect(tester.getSemantics(name), isSemantics(isHeader: true));
+    expect(tester.getSemantics(name).headingLevel, 1);
     expect(find.text('A hint'), findsOneWidget);
     expect(
       tester.getSemantics(find.text(_file)),
