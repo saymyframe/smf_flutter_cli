@@ -94,6 +94,35 @@ void main() {
     });
 
     test(
+        'the service itself remembers the screen: the events after a reset '
+        'have its name also once posthog_flutter has none', () async {
+      final service = await _start();
+      await service.setUserId('user-a');
+      logPostHogScreen('home.home', '/home');
+      await service.setUserId(null);
+      // posthog_flutter keeps a copy of the name, which a reset leaves, and
+      // adds it to an event with properties, but documents neither. Only
+      // close() makes it forget the copy, so PostHog closes here and starts
+      // again with its config, while the service and the screen stay.
+      final config = postHogDevice.config!;
+      await Posthog().close();
+      await Posthog().setup(config);
+
+      await service.logEvent('without_parameters');
+      await service.logEvent('with_parameters', parameters: {'count': 1});
+      await service.logSignIn(method: 'email');
+      await service.logSignUp(method: 'email');
+
+      expect(_screensOfEvents(), [
+        (r'$screen', 'home.home'),
+        ('without_parameters', 'home.home'),
+        ('with_parameters', 'home.home'),
+        ('login', 'home.home'),
+        ('sign_up', 'home.home'),
+      ]);
+    });
+
+    test(
         'before the first screen, the events name none, after a reset too, '
         'and an event that names a screen itself keeps it', () async {
       final service = await _start();
