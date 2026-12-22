@@ -257,8 +257,9 @@ With `--dart-define-from-file`:
 ## Onboarding
 
 - On the first launch, the guard `onboarding.firstRun` of `routeGuards` shows `OnboardingScreen` of `lib/features/onboarding/onboarding_screen.dart`, the route `onboarding.onboarding` at `/onboarding`, in place of every other screen. So no code navigates to the onboarding or away from it. Once the onboarding is finished, a navigation to that route, such as a link, shows the screen that the app starts on, or the `redirectTo` of another guard while that one does not allow.
-- The pages of the onboarding are the list that `onboardingPages()` returns in `lib/features/onboarding/onboarding_pages.dart`, in the order the user goes through them. To add or reorder a page, change that list. A page is any widget, such as an `OnboardingPage` with a `symbol` or an `icon` for its cell, or an `OnboardingQuestionPage`. The screen keeps Skip above the pages, and below them a mark for each page and its button, which is Next and, on the last page, Get started.
+- The pages of the onboarding are the list that `onboardingPages()` returns in `lib/features/onboarding/onboarding_pages.dart`, in the order the user goes through them. To add or reorder a page, change that list. A page is any widget, such as an `OnboardingPage` with a `symbol` or an `icon` for its cell, or an `OnboardingQuestionPage`. The screen keeps Skip above the pages, and below them a mark for each page and its button, which is Next and, on the last page, Get started. On a low screen, such as that of a phone on its side, they are beside the pages, so a page of your own scrolls when it needs more than about 300 points of height.
 - Before the last page of that list, the screen shows the steps of `appOnboardingSteps` in `lib/core/onboarding/onboarding_steps.dart`, each on an `OnboardingPage` with the icon of the step. On the page of a step, the button below the pages is the action of the step. It spins while its `run` runs, or is disabled then in an app that asks for less motion. The `later` of the step is a second button below it, and Skip skips the steps too.
+- The marks tell a screen reader which page shows: the title of an `OnboardingPage` or the question of an `OnboardingQuestionPage`, and the place of the page among the pages. A page of another kind has its place alone. They are a live region, which the screen reader reads aloud when the page changes. So announce no page a second time with `SemanticsService`, and do not move the focus to it.
 - An `OnboardingQuestionPage` of `lib/features/onboarding/onboarding_question_page.dart` asks a question with two or more answers, of which the user chooses one or none. The question `heard_from` is an example: edit it, delete it, or add another one with an `id` of its own. The app reads an answer with `onboardingAnswers.value['heard_from']` of `lib/features/onboarding/onboarding_answers.dart`, which is `null` without one and notifies its listeners of a change. It saves the answers in the preferences under `onboarding.answers`, and `restart()` keeps them.
 - Keep the ids of a question and of its answers when their texts change, since the app knows the answers of its users by them, and give a question that asks something else a new id. An id is in lower snake_case. That of a question starts with a letter and has 24 characters at most, and that of an answer has 36 at most and may start with a digit. Ask nothing about health, religion, politics or other sensitive data, and name each question in the privacy policy of the app.
 - In an app with analytics, each answer goes there on its own: as a user property with the id of the question as its name and that of the answer as its value, as soon as the user chooses it and at each start, and, once the onboarding is finished, as the event `onboarding_answered` with the parameters `question` and `answer`. So never log an answer a second time. `onboardingUserProperties()` of `lib/features/onboarding/onboarding_answers.dart` and `onboardingEvents()` of `lib/features/onboarding/onboarding_status.dart` give them to whoever listens. In an app without analytics nobody does, and the app sends the answers nowhere.
@@ -568,7 +569,7 @@ A text of the app has no parameters, so the paywall names the periods and the le
 
 The benefits on the paywall are one list for all looks, `paywallBenefits()` in `lib/features/paywall/paywall_benefits.dart`, and texts of the module: `benefitBasics`, `benefitAll`, `benefitNew` and `benefitSupport`. Change them to what your app has. The first step of `trial` also says what opens with premium access, in the text `trialTodayText`, so change it together with them. A benefit marked `alsoFree`, such as `benefitBasics`, is one that a user has without premium access too: the table of `compare` shows it in both columns, and the other looks leave it out. In an app with localization, they are texts of the app, which that file reads as `context.l10n.paywallBenefitAll` and so on: change them where the provider of the localization keeps the texts of the app, in each language. In an app without it, they are the English texts in that file, and `trialTodayText` is the one in `lib/features/paywall/paywall_look_trial.dart`.
 
-Put the addresses of your terms of use and of your privacy policy into `PAYWALL_TERMS_URL` and `PAYWALL_PRIVACY_URL` in `.env` (see the section Values in .env). The App Store asks a paywall to link to both. While a value is empty or is no web address, the paywall leaves its link out, but on iOS the terms of use then lead to the standard license agreement of Apple. A debug build shows a note for you at the bottom of the paywall, which names the keys that are empty and what the provider of purchases says is missing, such as its key.
+Put the addresses of your terms of use and of your privacy policy into `PAYWALL_TERMS_URL` and `PAYWALL_PRIVACY_URL` in `.env` (see the section Values in .env). The App Store asks a paywall to link to both. While a value is empty or is no web address, the paywall leaves its link out, but on iOS the terms of use then lead to the standard license agreement of Apple. A debug build shows a note for you at the bottom of the paywall, which names the keys that are empty and, when the plans did not load, what the provider of purchases says about it, such as that its key is missing.
 
 In an app with an onboarding, the onboarding offers premium access on a page of its own, after the pages that ask for permissions, while the user has none. Its button shows the paywall over the onboarding, and the onboarding goes on once the user closes the paywall or buys a plan. Not now goes on without the paywall. The page shows no price: the prices are on the paywall. Its texts are texts of the module too, and you change them the way you change the benefits.
 
@@ -995,6 +996,7 @@ class _FailedStartScreen extends StatelessWidget {
           children: [
             Semantics(
               header: true,
+              headingLevel: 1,
               child: Text(
                 'The app could not start',
                 style: texts.headlineSmall,
@@ -1182,6 +1184,7 @@ class FallbackStartView extends StatelessWidget {
                   const SizedBox(height: 28),
                   Semantics(
                     header: true,
+                    headingLevel: 1,
                     child: Text(
                       'My App',
                       textAlign: TextAlign.center,
@@ -5153,6 +5156,7 @@ class NotFoundScreen extends StatelessWidget {
                   const SizedBox(height: 28),
                   Semantics(
                     header: true,
+                    headingLevel: 1,
                     namesRoute: true,
                     // The title grows at most by half with a larger text.
                     child: MediaQuery.withClampedTextScaling(
@@ -5670,6 +5674,10 @@ class OnboardingPageScope extends InheritedWidget {
       (controller.hasClients ? controller.page : null) ??
       controller.initialPage.toDouble();
 
+  /// Whether a screen of [size] is low, as that of a phone on its side is,
+  /// and wide enough for a page with the buttons beside it.
+  static bool isLow(Size size) => size.height < 480 && size.width >= 560;
+
   /// How far the pages are turned away from this page: zero while it is the
   /// one on the screen, up to one once the user has turned on to the next
   /// page, and down to minus one before the user has reached it.
@@ -5716,6 +5724,7 @@ class OnboardingPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final scope = OnboardingPageScope.maybeOf(context);
     final theme = Theme.of(context);
+    final low = OnboardingPageScope.isLow(MediaQuery.sizeOf(context));
     return LayoutBuilder(
       builder: (context, constraints) {
         // The texts, built once for a width and not on each frame while the
@@ -5725,6 +5734,7 @@ class OnboardingPage extends StatelessWidget {
           children: [
             Semantics(
               header: true,
+              headingLevel: 1,
               // The title is large already, so it grows only by half with
               // the text size of the device.
               child: OnboardingWords(
@@ -5746,7 +5756,7 @@ class OnboardingPage extends StatelessWidget {
           ],
         );
         if (scope == null) {
-          return _build(constraints, texts, turned: 0, index: 0);
+          return _build(constraints, texts, low: low, turned: 0, index: 0);
         }
         return AnimatedBuilder(
           animation: scope.controller,
@@ -5754,6 +5764,7 @@ class OnboardingPage extends StatelessWidget {
           builder: (context, texts) => _build(
             constraints,
             texts!,
+            low: low,
             turned: scope.turned,
             index: scope.index,
           ),
@@ -5763,10 +5774,12 @@ class OnboardingPage extends StatelessWidget {
   }
 
   /// The page at [index] in [constraints], with [texts] below its cells,
-  /// while the pages are [turned] away from it.
+  /// while the pages are [turned] away from it. The cells are not as high
+  /// on a [low] screen.
   Widget _build(
     BoxConstraints constraints,
     Widget texts, {
+    required bool low,
     required double turned,
     required int index,
   }) {
@@ -5781,7 +5794,8 @@ class OnboardingPage extends StatelessWidget {
             children: [
               Expanded(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 280),
+                  // Low enough on a low screen for the title to show.
+                  constraints: BoxConstraints(minHeight: low ? 180 : 280),
                   child: ExcludeSemantics(
                     child: _Cells(
                       mirrored: index.isOdd,
@@ -5824,6 +5838,7 @@ class OnboardingWords extends StatelessWidget {
     this.text, {
     this.style,
     this.maxScaleFactor = double.infinity,
+    this.textAlign,
     this.width,
     super.key,
   });
@@ -5838,6 +5853,10 @@ class OnboardingWords extends StatelessWidget {
 
   /// By how much the text grows at most with the text size of the device.
   final double maxScaleFactor;
+
+  /// Where the lines of the text stand in its width. With none, they are as
+  /// those of the text around it.
+  final TextAlign? textAlign;
 
   /// The width that the text has. Without it, the text takes the width
   /// that its parent gives it, which a parent that asks for the size of
@@ -5903,6 +5922,7 @@ class OnboardingWords extends StatelessWidget {
     return Text(
       text,
       style: style.copyWith(fontSize: size),
+      textAlign: textAlign,
       textScaler: scaler,
     );
   }
@@ -6322,6 +6342,7 @@ class OnboardingQuestionPage extends StatelessWidget {
         children: [
           Semantics(
             header: true,
+            headingLevel: 1,
             // As large as the title of the other pages, which grows only by
             // half with the text size of the device.
             child: OnboardingWords(
@@ -6451,6 +6472,7 @@ class _AnswerTile extends StatelessWidget {
   }
 }
 === lib/features/onboarding/onboarding_screen.dart (onboarding) ===
+import 'dart:math' show min;
 import 'dart:ui' show lerpDouble;
 
 // ignore: deprecated_member_use
@@ -6467,7 +6489,8 @@ import 'onboarding_status.dart';
 /// steps that the modules of the app add, [appOnboardingSteps], before the
 /// last of them. Skip is above the pages, and below them are a mark for
 /// each page and a button that leads to the next page and, on the last
-/// one, into the app.
+/// one, into the app. On a low screen, that of a phone on its side, they
+/// are beside the pages, which have the whole height then.
 ///
 /// A step is a page in the look of the others, with the icon of the step
 /// in its cell. On the page of a step, the button below the pages is the
@@ -6479,6 +6502,11 @@ import 'onboarding_status.dart';
 /// the pages act only on the page that the user has settled on: a tap
 /// while the pages turn, such as the second tap of a double tap on Next,
 /// does nothing.
+///
+/// The marks say in words, for a screen reader, which page the user sees:
+/// its title and its place among the pages. The screen reader reads them
+/// aloud when the page changes, wherever its focus is, so a user who stays
+/// on Next hears that another page shows.
 ///
 /// Skip and the last button finish the onboarding. The screen does not
 /// navigate, and nothing navigates to it: the router shows it while the
@@ -6511,6 +6539,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   /// The index of the page that the user sees.
   var _page = 0;
 
+  /// Skip, the pages, and the marks with the buttons, which are the same
+  /// ones when the phone turns and the screen lays them out in another way:
+  /// each keeps its state and the focus.
+  final _skipKey = GlobalKey();
+  final _pagesKey = GlobalKey();
+  final _controlsKey = GlobalKey();
+
+  /// The turn of the pages that a button started, until they rest again.
+  _Turn? _turn;
+
+  /// Whether the pages have turned since the screen opened. A screen reader
+  /// reads the screen that opens anyway, so the marks tell it on their own
+  /// only of the pages after that.
+  var _turned = false;
+
   /// Whether the action of a step runs: until its future completes, the
   /// pages stay where they are and the buttons of the step take no tap.
   var _running = false;
@@ -6521,17 +6564,43 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.dispose();
   }
 
-  /// Shows the page after the one that the user sees: at once in an app
-  /// that asks for less motion.
-  void _next() {
+  /// Shows the page after the one that the user sees.
+  void _next() => _turnTo(_page + 1);
+
+  /// Turns the pages to the page at [page]: at once in an app that asks for
+  /// less motion.
+  Future<void> _turnTo(int page) async {
     if (MediaQuery.disableAnimationsOf(context)) {
-      _controller.jumpToPage(_page + 1);
-    } else {
-      _controller.nextPage(
-        duration: Durations.long2,
-        curve: Easing.emphasizedDecelerate,
-      );
+      _controller.jumpToPage(page);
+      return;
     }
+    final turn = _Turn(page, _controller.position.viewportDimension);
+    setState(() {
+      _turn = turn;
+      _turned = true;
+    });
+    // Completes once the pages rest, or once the user takes hold of them.
+    await _controller.animateToPage(
+      page,
+      duration: Durations.long2,
+      curve: Easing.emphasizedDecelerate,
+    );
+    if (mounted && _turn == turn) setState(() => _turn = null);
+  }
+
+  /// Starts the turn of the pages again when their width changes on the way,
+  /// as when the user turns the phone. A turn runs to the place that its page
+  /// had in the width at its start, which is that of another page in the new
+  /// width. The width may also change while a screen of a step covers the
+  /// pages: they get it only once that screen closes, after [_run] started
+  /// the turn.
+  bool _onMetrics(ScrollMetricsNotification notification) {
+    if (_turn case final turn?
+        when notification.depth == 0 &&
+            notification.metrics.viewportDimension != turn.width) {
+      _turnTo(turn.page);
+    }
+    return false;
   }
 
   /// Whether the pages rest on the page at [page]: the user has settled on
@@ -6567,6 +6636,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _next();
       }
     }
+  }
+
+  /// What a screen reader says of the page at [index] of [pages]: its title,
+  /// unless it is a page of another kind, and its place among the pages.
+  String _placeOf(List<Widget> pages, int index) {
+    final title = switch (pages.elementAtOrNull(index)) {
+      OnboardingPage(:final title) => title,
+      OnboardingQuestionPage(:final question) => question,
+      _ => null,
+    };
+    final place = 'Page #page of #count'
+        .replaceFirst('#page', '${index + 1}')
+        .replaceFirst('#count', '${pages.length}');
+    return [?title, place].join('\n');
   }
 
   @override
@@ -6627,6 +6710,124 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       colors.secondaryContainer.withValues(alpha: 0.6),
       colors.surface,
     );
+    final size = MediaQuery.sizeOf(context);
+    final low = OnboardingPageScope.isLow(size);
+    final skip = ConstrainedBox(
+      key: _skipKey,
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(end: 12),
+          // Skip fades away on the last page, where a tap no
+          // longer reaches it, and is gone once it has faded.
+          child: IgnorePointer(
+            ignoring: isLast,
+            child: AnimatedSwitcher(
+              duration: fade,
+              child: isLast
+                  ? const SizedBox.shrink()
+                  : TextButton(
+                      onPressed: onboardingStatus.complete,
+                      child: OnboardingWords('Skip'),
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+    // The pages stay where they are while the action of a step runs.
+    final shown = IgnorePointer(
+      key: _pagesKey,
+      ignoring: _running,
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: _onMetrics,
+        child: PageView(
+          controller: _controller,
+          onPageChanged: (page) {
+            HapticFeedback.selectionClick();
+            setState(() {
+              _page = page;
+              _turned = true;
+            });
+          },
+          children: [
+            for (final (index, page) in pages.indexed)
+              OnboardingPageScope(
+                index: index,
+                controller: _controller,
+                child: page,
+              ),
+          ],
+        ),
+      ),
+    );
+    final controls = Padding(
+      key: _controlsKey,
+      // Beside the page, whose own margin is between the two.
+      padding: EdgeInsetsDirectional.fromSTEB(low ? 0 : 28, 20, 28, 16),
+      // The labels of the buttons grow only by half with the text
+      // size of the device: the pages take the room that the
+      // buttons leave, and would have none left on a small phone.
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.5,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _PageMarks(
+                controller: _controller,
+                count: pages.length,
+                // From the tap on Next on, and not from half of
+                // the turn, so that a page is said only once also
+                // after a screen of a step that covered the pages.
+                label: _placeOf(pages, _turn?.page ?? _page),
+                announces: _turned,
+              ),
+            ),
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: onPressed,
+              child: AnimatedSwitcher(
+                duration: fade,
+                child: _ButtonLabel(
+                  label,
+                  spins: spins,
+                  key: ValueKey<Object>(step ?? isLast),
+                ),
+              ),
+            ),
+            // The second button of a step, in a place of the height
+            // of the tallest of them, so that the pages keep their
+            // height from page to page. Only the one of the step
+            // whose page is shown is on the screen: the others take
+            // no tap and no focus.
+            if (withLater.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: IndexedStack(
+                  alignment: Alignment.center,
+                  index: step?.later == null
+                      ? withLater.length
+                      : withLater.indexOf(step!),
+                  children: [
+                    for (final other in withLater)
+                      TextButton(
+                        onPressed: _running ? null : _onPage(_page, _next),
+                        child: OnboardingWords(
+                          other.later!(context),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    const SizedBox.shrink(),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
     return Scaffold(
       body: AnimatedBuilder(
         animation: _controller,
@@ -6643,117 +6844,51 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           child: child,
         ),
         child: SafeArea(
-          child: Column(
-            children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    // Skip fades away on the last page, where a tap no
-                    // longer reaches it, and is gone once it has faded.
-                    child: IgnorePointer(
-                      ignoring: isLast,
-                      child: AnimatedSwitcher(
-                        duration: fade,
-                        child: isLast
-                            ? const SizedBox.shrink()
-                            : TextButton(
-                                onPressed: onboardingStatus.complete,
-                                child: OnboardingWords('Skip'),
-                              ),
+          child: low
+              ? Row(
+                  children: [
+                    Expanded(child: shown),
+                    SizedBox(
+                      width: min(300, size.width * 0.4),
+                      child: Column(
+                        children: [
+                          skip,
+                          // At the bottom, and scrolls when the text is too
+                          // large for the height. The page is the primary
+                          // view to scroll: Page Down of a keyboard finds
+                          // only one.
+                          Expanded(
+                            child: SingleChildScrollView(
+                              primary: false,
+                              reverse: true,
+                              child: controls,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
+                  ],
+                )
+              : Column(
+                  children: [
+                    skip,
+                    Expanded(child: shown),
+                    controls,
+                  ],
                 ),
-              ),
-              Expanded(
-                // The pages stay where they are while the action of a step
-                // runs.
-                child: IgnorePointer(
-                  ignoring: _running,
-                  child: PageView(
-                    controller: _controller,
-                    onPageChanged: (page) {
-                      HapticFeedback.selectionClick();
-                      setState(() => _page = page);
-                    },
-                    children: [
-                      for (final (index, page) in pages.indexed)
-                        OnboardingPageScope(
-                          index: index,
-                          controller: _controller,
-                          child: page,
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(28, 20, 28, 16),
-                // The labels of the buttons grow only by half with the text
-                // size of the device: the pages take the room that the
-                // buttons leave, and would have none left on a small phone.
-                child: MediaQuery.withClampedTextScaling(
-                  maxScaleFactor: 1.5,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: _PageMarks(
-                          controller: _controller,
-                          count: pages.length,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      FilledButton(
-                        onPressed: onPressed,
-                        child: AnimatedSwitcher(
-                          duration: fade,
-                          child: _ButtonLabel(
-                            label,
-                            spins: spins,
-                            key: ValueKey<Object>(step ?? isLast),
-                          ),
-                        ),
-                      ),
-                      // The second button of a step, in a place of the height
-                      // of the tallest of them, so that the pages keep their
-                      // height from page to page. Only the one of the step
-                      // whose page is shown is on the screen: the others take
-                      // no tap and no focus.
-                      if (withLater.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: IndexedStack(
-                            alignment: Alignment.center,
-                            index: step?.later == null
-                                ? withLater.length
-                                : withLater.indexOf(step!),
-                            children: [
-                              for (final other in withLater)
-                                TextButton(
-                                  onPressed: _running
-                                      ? null
-                                      : _onPage(_page, _next),
-                                  child: OnboardingWords(other.later!(context)),
-                                ),
-                              const SizedBox.shrink(),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );
   }
+}
+
+/// A turn of the pages to the page at [page], which started when they were
+/// [width] wide.
+class _Turn {
+  const _Turn(this.page, this.width);
+
+  final int page;
+  final double width;
 }
 
 /// The label of the button below the pages, or what spins in its place
@@ -6769,7 +6904,11 @@ class _ButtonLabel extends StatelessWidget {
     alignment: Alignment.center,
     children: [
       // The label keeps its place, so that the button keeps its size.
-      Visibility.maintain(visible: !spins, child: OnboardingWords(label)),
+      // It may take two lines, as beside the page of a low screen.
+      Visibility.maintain(
+        visible: !spins,
+        child: OnboardingWords(label, textAlign: TextAlign.center),
+      ),
       if (spins)
         // In the colour that the button gives its label.
         SizedBox.square(
@@ -6785,17 +6924,31 @@ class _ButtonLabel extends StatelessWidget {
 
 /// A mark for each of [count] pages, with the one of the page that the user
 /// sees stretched and in the primary colour. The marks follow the pages
-/// while they turn.
+/// while they turn. For a screen reader, they are one element that says
+/// [label], and that it reads aloud when [label] changes if it [announces].
 class _PageMarks extends StatelessWidget {
-  const _PageMarks({required this.controller, required this.count});
+  const _PageMarks({
+    required this.controller,
+    required this.count,
+    required this.label,
+    required this.announces,
+  });
 
   final PageController controller;
   final int count;
+  final String label;
+  final bool announces;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return ExcludeSemantics(
+    return Semantics(
+      container: true,
+      // The way to announce a change on both platforms: Android has given up
+      // announcements that an app sends on its own, and moving the focus to
+      // the page would take it from the button.
+      liveRegion: announces,
+      label: label,
       child: AnimatedBuilder(
         animation: controller,
         builder: (context, _) {
@@ -7098,13 +7251,14 @@ const _tableInset = 20.0;
 /// the table unlocks.
 ///
 /// With [badge], such as `Unlocked`, it shows the badge next to `Premium`.
-/// A screen reader reads the name with `Premium` as a header.
+/// A screen reader reads the name with `Premium` as a heading.
 class PremiumCard extends StatelessWidget {
   /// Creates the card.
   const PremiumCard({
     required this.animation,
     required this.premium,
     this.badge,
+    this.headingLevel = 1,
     super.key,
   });
 
@@ -7116,6 +7270,10 @@ class PremiumCard extends StatelessWidget {
 
   /// The text of the badge next to `Premium`, or `null`.
   final String? badge;
+
+  /// The level of the heading: 1 where the card is the title of the screen,
+  /// and 2 on a screen with a title of its own.
+  final int headingLevel;
 
   @override
   Widget build(BuildContext context) {
@@ -7149,6 +7307,7 @@ class PremiumCard extends StatelessWidget {
                   const SizedBox(height: 40),
                   Semantics(
                     header: true,
+                    headingLevel: headingLevel,
                     label: '$_appName $premium',
                     excludeSemantics: true,
                     child: Column(
@@ -8385,18 +8544,18 @@ class _TrialSteps extends StatelessWidget {
     children: [
       PaywallHeadline('How your free trial works'),
       const SizedBox(height: 24),
-      _Step(
+      TrialStep(
         icon: Icons.lock_open_rounded,
         title: 'Today',
         text: 'Every feature of the app opens. You pay nothing.',
         first: true,
       ),
-      _Step(
+      TrialStep(
         icon: Icons.event_available_rounded,
         title: 'Until the trial ends',
         text: 'Cancel at least a day before, and you are not charged.',
       ),
-      _Step(
+      TrialStep(
         icon: Icons.workspace_premium_rounded,
         title: afterTrialTextOf(context, trial),
         text: planStartsTextOf(context, plan),
@@ -8410,32 +8569,53 @@ class _TrialSteps extends StatelessWidget {
 /// premium access, with a line down to the cell of the next step, and what
 /// happens then. A screen reader reads the title and the text of the step
 /// at once.
-class _Step extends StatelessWidget {
-  const _Step({
+class TrialStep extends StatelessWidget {
+  /// Creates the step.
+  const TrialStep({
     required this.icon,
     required this.title,
     required this.text,
     this.first = false,
     this.last = false,
+    super.key,
   });
 
+  /// The icon in the cell of the step.
   final IconData icon;
+
+  /// When the step is, such as today.
   final String title;
+
+  /// What happens then.
   final String text;
 
   /// Whether the step is the first one, whose cell is in the colours of
-  /// the card of premium access, or the last one, which has no line.
+  /// the card of premium access.
   final bool first;
+
+  /// Whether the step is the last one, which has no line.
   final bool last;
 
   /// The size of the cell, and the width of the line below its middle.
   static const _cell = 44.0;
   static const _line = 3.0;
 
+  /// By how much the texts of the step grow at most with the text size of
+  /// the device: more than twice, and the title stays smaller than the
+  /// headline of the look, which grows only by half.
+  static const _growth = 2.4;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    // The title grows with the text size of the device as much as the text
+    // below it, so it stays the larger one.
+    final title = PaywallWords(
+      this.title,
+      style: theme.textTheme.titleMedium,
+      maxScaleFactor: _growth,
+    );
     return MergeSemantics(
       child: Stack(
         children: [
@@ -8469,17 +8649,15 @@ class _Step extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      PaywallWords(
-                        title,
-                        style: theme.textTheme.titleMedium,
-                        maxScaleFactor: 1.5,
-                      ),
+                      title,
                       const SizedBox(height: 2),
                       PaywallWords(
                         text,
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),
+                        maxScaleFactor: _growth,
+                        title: title,
                       ),
                     ],
                   ),
@@ -9755,7 +9933,7 @@ class _PaywallViewState extends State<PaywallView>
           ),
           const SizedBox(height: 12),
         ],
-        _Links(
+        PaywallLinks(
           links: [
             // While the plans load, there is no restore either, so that no
             // plan comes in to be bought while one is on its way.
@@ -9825,7 +10003,7 @@ class _PaywallViewState extends State<PaywallView>
                       ],
                       Rise(animation: _entrance, order: 4, child: details),
                       DeveloperNote(
-                        hint: state.loadFailure?.developerHint,
+                        loadFailure: state.loadFailure,
                         keys: missingPaywallKeys(),
                       ),
                     ],
@@ -9920,6 +10098,7 @@ class _Skeleton extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     container: true,
     header: true,
+    headingLevel: 1,
     label: 'Premium',
     child: const Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -9940,37 +10119,14 @@ class _Skeleton extends StatelessWidget {
     ),
   );
 }
-
-/// The links below the button of the paywall, side by side with a dot
-/// between them, on more lines where they do not fit one.
-class _Links extends StatelessWidget {
-  const _Links({required this.links});
-
-  final List<Widget> links;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Wrap(
-      alignment: WrapAlignment.center,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        for (final (index, link) in links.indexed) ...[
-          if (index > 0)
-            ExcludeSemantics(
-              child: Text('·', style: TextStyle(color: colors.outline)),
-            ),
-          link,
-        ],
-      ],
-    );
-  }
-}
 === lib/features/paywall/paywall_widgets.dart (paywall) ===
 import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+
+import '../../core/purchases/app_purchases.dart';
 
 /// The colours of Say My Frame, which the paywall keeps in the light and in
 /// the dark theme, as the start screen of SMF does: the green of its card,
@@ -10009,6 +10165,7 @@ class PaywallWords extends StatelessWidget {
     this.style,
     this.textAlign,
     this.maxScaleFactor = double.infinity,
+    this.title,
     super.key,
   });
 
@@ -10026,55 +10183,70 @@ class PaywallWords extends StatelessWidget {
   /// By how much the text grows at most with the text size of the device.
   final double maxScaleFactor;
 
-  @override
-  Widget build(BuildContext context) {
-    final style = paintedStyleOf(context, this.style);
-    final scaler = MediaQuery.textScalerOf(
-      context,
-    ).clamp(maxScaleFactor: maxScaleFactor);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final room = constraints.maxWidth;
-        final painter = TextPainter(
-          textDirection: Directionality.of(context),
-          textScaler: scaler,
-          maxLines: 1,
-        );
-        // How wide the longest word is in a font of [size].
-        double widestAt(double size) {
-          var widest = 0.0;
-          for (final word in text.split(_breaks)) {
-            painter
-              ..text = TextSpan(
-                text: word,
-                style: style.copyWith(fontSize: size),
-              )
-              ..layout();
-            if (painter.width > widest) widest = painter.width;
-          }
-          return widest;
-        }
+  /// The title above the text, as wide as the text and growing as much, or
+  /// `null`. Where a long word makes the title smaller, the text is no larger
+  /// than it.
+  final PaywallWords? title;
 
-        // The size of a text of Flutter whose style gives none.
-        var size = style.fontSize ?? 14;
-        var widest = widestAt(size);
-        // In a few steps: the text size of a device may grow a small font
-        // by more than a large one.
-        for (var step = 0; step < 4 && widest > room && room > 0; step++) {
-          // A little smaller than the width allows, so that the rounding of
-          // the layout breaks no word.
-          size *= room / widest * 0.98;
-          widest = widestAt(size);
-        }
-        painter.dispose();
-        return Text(
-          text,
-          style: style.copyWith(fontSize: size),
-          textAlign: textAlign,
-          textScaler: scaler,
-        );
-      },
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final room = constraints.maxWidth;
+      final size = _sizeIn(context, room);
+      final most = title?._sizeIn(context, room) ?? size;
+      return Text(
+        text,
+        style: paintedStyleOf(
+          context,
+          style,
+        ).copyWith(fontSize: size > most ? most : size),
+        textAlign: textAlign,
+        textScaler: _scalerOf(context),
+      );
+    },
+  );
+
+  /// How the text grows with the text size of the device.
+  TextScaler _scalerOf(BuildContext context) =>
+      MediaQuery.textScalerOf(context).clamp(maxScaleFactor: maxScaleFactor);
+
+  /// The size of the font, before the text size of the device, at which the
+  /// longest word fits [room].
+  double _sizeIn(BuildContext context, double room) {
+    final style = paintedStyleOf(context, this.style);
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: _scalerOf(context),
+      maxLines: 1,
     );
+    // How wide the longest word is in a font of [size].
+    double widestAt(double size) {
+      var widest = 0.0;
+      for (final word in text.split(_breaks)) {
+        painter
+          ..text = TextSpan(
+            text: word,
+            style: style.copyWith(fontSize: size),
+          )
+          ..layout();
+        if (painter.width > widest) widest = painter.width;
+      }
+      return widest;
+    }
+
+    // The size of a text of Flutter whose style gives none.
+    var size = style.fontSize ?? 14;
+    var widest = widestAt(size);
+    // In a few steps: the text size of a device may grow a small font by
+    // more than a large one.
+    for (var step = 0; step < 4 && widest > room && room > 0; step++) {
+      // A little smaller than the width allows, so that the rounding of the
+      // layout breaks no word.
+      size *= room / widest * 0.98;
+      widest = widestAt(size);
+    }
+    painter.dispose();
+    return size;
   }
 }
 
@@ -10106,6 +10278,7 @@ class PaywallHeadline extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     header: true,
+    headingLevel: 1,
     child: PaywallWords(
       text,
       style: Theme.of(
@@ -10310,12 +10483,117 @@ class PaywallLink extends StatelessWidget {
     return TextButton(
       style: TextButton.styleFrom(
         textStyle: Theme.of(context).textTheme.labelLarge,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        // Also above and below the label, so that a large one keeps apart
+        // from the link on the next line.
+        padding: const EdgeInsets.all(8),
         minimumSize: const Size(48, 40),
       ),
       onPressed: _whileBusy(onPressed, busy: busy, spins: spins),
       child: _BusyLabel(label, spins: spins, spinnerSize: 16),
     );
+  }
+}
+
+/// The links below the button of the paywall, side by side with a dot
+/// between them, on more lines where they do not fit one. The dot is only
+/// between two links of one line: none hangs at the end of a line.
+class PaywallLinks extends StatelessWidget {
+  /// Creates the links.
+  const PaywallLinks({required this.links, super.key});
+
+  /// The links, in their order.
+  final List<PaywallLink> links;
+
+  @override
+  Widget build(BuildContext context) => _DottedWrap(
+    dot: TextSpan(
+      text: '\u00B7',
+      style: paintedStyleOf(
+        context,
+        TextStyle(color: Theme.of(context).colorScheme.outline),
+      ),
+    ),
+    textScaler: MediaQuery.textScalerOf(context),
+    children: links,
+  );
+}
+
+/// A [Wrap] whose children are in the middle of their lines, with [dot]
+/// between each two that are side by side.
+class _DottedWrap extends Wrap {
+  const _DottedWrap({
+    required this.dot,
+    required this.textScaler,
+    required super.children,
+  }) : super(
+         alignment: WrapAlignment.center,
+         crossAxisAlignment: WrapCrossAlignment.center,
+       );
+
+  final TextSpan dot;
+  final TextScaler textScaler;
+
+  @override
+  RenderWrap createRenderObject(BuildContext context) {
+    final wrap = _RenderDottedWrap();
+    updateRenderObject(context, wrap);
+    return wrap;
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderDottedWrap renderObject,
+  ) {
+    super.updateRenderObject(context, renderObject);
+    renderObject.setDot(dot, textScaler);
+  }
+}
+
+/// Leaves the width of the dot between two children of a line, and draws the
+/// dot there. Only the layout knows which children share a line.
+class _RenderDottedWrap extends RenderWrap {
+  final _dot = TextPainter(textDirection: TextDirection.ltr);
+
+  /// Draws [dot] in the text size of the device, [textScaler].
+  void setDot(TextSpan dot, TextScaler textScaler) {
+    _dot
+      ..text = dot
+      ..textScaler = textScaler
+      ..layout();
+    spacing = _dot.width;
+    markNeedsPaint();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    super.paint(context, offset);
+    var child = firstChild;
+    while (child != null) {
+      final next = childAfter(child);
+      if (next == null) return;
+      final (one, other) = (_placeOf(child), _placeOf(next));
+      // The children of a line have their middles at one height.
+      if (other.top < one.center.dy && one.center.dy < other.bottom) {
+        // The next one is on the left in a language that is read from the
+        // right.
+        final left = one.left < other.left ? one.right : other.right;
+        _dot.paint(
+          context.canvas,
+          offset + Offset(left, one.center.dy - _dot.height / 2),
+        );
+      }
+      child = next;
+    }
+  }
+
+  Rect _placeOf(RenderBox child) =>
+      (child.parentData! as WrapParentData).offset & child.size;
+
+  @override
+  void dispose() {
+    _dot.dispose();
+    super.dispose();
   }
 }
 
@@ -10502,15 +10780,20 @@ class _MessageCard extends StatelessWidget {
 }
 
 /// A note for the developer of the app, which only a debug build shows, in
-/// English: what the provider of purchases says is missing, and the keys of
-/// `.env` that the paywall cannot link to, each of which a tap copies.
+/// English: what the provider of purchases says of plans that did not load,
+/// such as the key that it lacks, and the keys of `.env` that the paywall
+/// cannot link to, each of which a tap copies.
 class DeveloperNote extends StatelessWidget {
-  /// Creates the note, which shows nothing without a [hint] and [keys].
-  const DeveloperNote({required this.hint, required this.keys, super.key});
+  /// Creates the note, which shows nothing without a hint of [loadFailure]
+  /// and [keys].
+  const DeveloperNote({
+    required this.loadFailure,
+    required this.keys,
+    super.key,
+  });
 
-  /// What the provider of purchases says to the developer of the app, such
-  /// as the key that it lacks, or `null`.
-  final String? hint;
+  /// Why the plans did not load, or `null`.
+  final PurchasesFailure? loadFailure;
 
   /// The keys of `.env` whose values the paywall cannot link to.
   final List<String> keys;
@@ -10526,7 +10809,7 @@ class DeveloperNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hint = this.hint;
+    final hint = loadFailure?.developerHint;
     if (!kDebugMode || (hint == null && keys.isEmpty)) {
       return const SizedBox.shrink();
     }
@@ -10555,16 +10838,25 @@ class DeveloperNote extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  'For the developer',
-                  style: theme.textTheme.titleSmall,
+                child: Semantics(
+                  header: true,
+                  headingLevel: 2,
+                  child: Text(
+                    'For the developer',
+                    style: theme.textTheme.titleSmall,
+                  ),
                 ),
               ),
             ],
           ),
           if (hint != null) ...[
             const SizedBox(height: 10),
-            Text('Purchases are not set up yet:', style: small),
+            Text(
+              loadFailure?.reason == PurchasesFailureReason.notConfigured
+                  ? 'Purchases are not set up yet:'
+                  : 'The plans did not load:',
+              style: small,
+            ),
             const SizedBox(height: 4),
             MediaQuery.withClampedTextScaling(
               maxScaleFactor: 1.5,
@@ -10844,6 +11136,7 @@ class _SubscriptionViewState extends State<SubscriptionView>
                       children: [
                         Semantics(
                           header: true,
+                          headingLevel: 1,
                           // The title is large already, so it grows only by
                           // half with the text size of the device.
                           child: PaywallWords(
@@ -10870,6 +11163,7 @@ class _SubscriptionViewState extends State<SubscriptionView>
                       animation: _entrance,
                       premium: 'Premium',
                       badge: 'Unlocked',
+                      headingLevel: 2,
                     ),
                   ),
                   if (access != null) ...[
@@ -11287,6 +11581,7 @@ void main() {
     expect(find.bySemanticsLabel('5'), findsNothing);
     final name = find.bySemanticsLabel('My App');
     expect(tester.getSemantics(name), isSemantics(isHeader: true));
+    expect(tester.getSemantics(name).headingLevel, 1);
     expect(find.text('A hint'), findsOneWidget);
     expect(
       tester.getSemantics(find.text(_file)),

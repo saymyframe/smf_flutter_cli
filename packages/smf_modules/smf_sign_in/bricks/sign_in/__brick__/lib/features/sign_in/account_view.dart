@@ -182,6 +182,7 @@ class _DeleteAccountSheet extends StatelessWidget {
           children: [
             Semantics(
               header: true,
+              headingLevel: 1,
               // As the title of a page, it grows only by half with the
               // text size of the device.
               child: WholeWords(

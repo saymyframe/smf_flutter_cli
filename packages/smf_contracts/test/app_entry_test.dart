@@ -3784,10 +3784,13 @@ void main() {
               );
       final code = screen.toSource();
 
-      // The title is a header for a screen reader.
+      // The title is a heading for a screen reader.
       expect(
         calls(screen, 'Semantics').single.toSource(),
-        allOf(contains('header: true'), contains("'The app could not start'")),
+        allOf(
+          contains('header: true, headingLevel: 1'),
+          contains("'The app could not start'"),
+        ),
       );
       expect(
         code,

@@ -1,3 +1,4 @@
+import 'dart:math' show min;
 import 'dart:ui' show lerpDouble;
 
 // ignore: deprecated_member_use
@@ -14,7 +15,8 @@ import 'onboarding_status.dart';
 /// steps that the modules of the app add, [appOnboardingSteps], before the
 /// last of them. Skip is above the pages, and below them are a mark for
 /// each page and a button that leads to the next page and, on the last
-/// one, into the app.
+/// one, into the app. On a low screen, that of a phone on its side, they
+/// are beside the pages, which have the whole height then.
 ///
 /// A step is a page in the look of the others, with the icon of the step
 /// in its cell. On the page of a step, the button below the pages is the
@@ -26,6 +28,11 @@ import 'onboarding_status.dart';
 /// the pages act only on the page that the user has settled on: a tap
 /// while the pages turn, such as the second tap of a double tap on Next,
 /// does nothing.
+///
+/// The marks say in words, for a screen reader, which page the user sees:
+/// its title and its place among the pages. The screen reader reads them
+/// aloud when the page changes, wherever its focus is, so a user who stays
+/// on Next hears that another page shows.
 ///
 /// Skip and the last button finish the onboarding. The screen does not
 /// navigate, and nothing navigates to it: the router shows it while the
@@ -59,6 +66,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   /// The index of the page that the user sees.
   var _page = 0;
 
+  /// Skip, the pages, and the marks with the buttons, which are the same
+  /// ones when the phone turns and the screen lays them out in another way:
+  /// each keeps its state and the focus.
+  final _skipKey = GlobalKey();
+  final _pagesKey = GlobalKey();
+  final _controlsKey = GlobalKey();
+
+  /// The turn of the pages that a button started, until they rest again.
+  _Turn? _turn;
+
+  /// Whether the pages have turned since the screen opened. A screen reader
+  /// reads the screen that opens anyway, so the marks tell it on their own
+  /// only of the pages after that.
+  var _turned = false;
+
   /// Whether the action of a step runs: until its future completes, the
   /// pages stay where they are and the buttons of the step take no tap.
   var _running = false;
@@ -69,17 +91,43 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.dispose();
   }
 
-  /// Shows the page after the one that the user sees: at once in an app
-  /// that asks for less motion.
-  void _next() {
+  /// Shows the page after the one that the user sees.
+  void _next() => _turnTo(_page + 1);
+
+  /// Turns the pages to the page at [page]: at once in an app that asks for
+  /// less motion.
+  Future<void> _turnTo(int page) async {
     if (MediaQuery.disableAnimationsOf(context)) {
-      _controller.jumpToPage(_page + 1);
-    } else {
-      _controller.nextPage(
-        duration: Durations.long2,
-        curve: Easing.emphasizedDecelerate,
-      );
+      _controller.jumpToPage(page);
+      return;
     }
+    final turn = _Turn(page, _controller.position.viewportDimension);
+    setState(() {
+      _turn = turn;
+      _turned = true;
+    });
+    // Completes once the pages rest, or once the user takes hold of them.
+    await _controller.animateToPage(
+      page,
+      duration: Durations.long2,
+      curve: Easing.emphasizedDecelerate,
+    );
+    if (mounted && _turn == turn) setState(() => _turn = null);
+  }
+
+  /// Starts the turn of the pages again when their width changes on the way,
+  /// as when the user turns the phone. A turn runs to the place that its page
+  /// had in the width at its start, which is that of another page in the new
+  /// width. The width may also change while a screen of a step covers the
+  /// pages: they get it only once that screen closes, after [_run] started
+  /// the turn.
+  bool _onMetrics(ScrollMetricsNotification notification) {
+    if (_turn case final turn?
+        when notification.depth == 0 &&
+            notification.metrics.viewportDimension != turn.width) {
+      _turnTo(turn.page);
+    }
+    return false;
   }
 
   /// Whether the pages rest on the page at [page]: the user has settled on
@@ -115,6 +163,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _next();
       }
     }
+  }
+
+  /// What a screen reader says of the page at [index] of [pages]: its title,
+  /// unless it is a page of another kind, and its place among the pages.
+  String _placeOf(List<Widget> pages, int index) {
+    final title = switch (pages.elementAtOrNull(index)) {
+      OnboardingPage(:final title) => title,
+      OnboardingQuestionPage(:final question) => question,
+      _ => null,
+    };
+    final place = {{{text_place}}}
+        .replaceFirst('#page', '${index + 1}')
+        .replaceFirst('#count', '${pages.length}');
+    return [?title, place].join('\n');
   }
 
   @override
@@ -175,6 +237,126 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       colors.secondaryContainer.withValues(alpha: 0.6),
       colors.surface,
     );
+    final size = MediaQuery.sizeOf(context);
+    final low = OnboardingPageScope.isLow(size);
+    final skip = ConstrainedBox(
+      key: _skipKey,
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(end: 12),
+          // Skip fades away on the last page, where a tap no
+          // longer reaches it, and is gone once it has faded.
+          child: IgnorePointer(
+            ignoring: isLast,
+            child: AnimatedSwitcher(
+              duration: fade,
+              child: isLast
+                  ? const SizedBox.shrink()
+                  : TextButton(
+                      onPressed: onboardingStatus.complete,
+                      child: OnboardingWords({{{text_skip}}}),
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+    // The pages stay where they are while the action of a step runs.
+    final shown = IgnorePointer(
+      key: _pagesKey,
+      ignoring: _running,
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: _onMetrics,
+        child: PageView(
+          controller: _controller,
+          onPageChanged: (page) {
+            HapticFeedback.selectionClick();
+            setState(() {
+              _page = page;
+              _turned = true;
+            });
+          },
+          children: [
+            for (final (index, page) in pages.indexed)
+              OnboardingPageScope(
+                index: index,
+                controller: _controller,
+                child: page,
+              ),
+          ],
+        ),
+      ),
+    );
+    final controls = Padding(
+      key: _controlsKey,
+      // Beside the page, whose own margin is between the two.
+      padding: EdgeInsetsDirectional.fromSTEB(low ? 0 : 28, 20, 28, 16),
+      // The labels of the buttons grow only by half with the text
+      // size of the device: the pages take the room that the
+      // buttons leave, and would have none left on a small phone.
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.5,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _PageMarks(
+                controller: _controller,
+                count: pages.length,
+                // From the tap on Next on, and not from half of
+                // the turn, so that a page is said only once also
+                // after a screen of a step that covered the pages.
+                label: _placeOf(pages, _turn?.page ?? _page),
+                announces: _turned,
+              ),
+            ),
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: onPressed,
+              child: AnimatedSwitcher(
+                duration: fade,
+                child: _ButtonLabel(
+                  label,
+                  spins: spins,
+                  key: ValueKey<Object>(step ?? isLast),
+                ),
+              ),
+            ),
+            // The second button of a step, in a place of the height
+            // of the tallest of them, so that the pages keep their
+            // height from page to page. Only the one of the step
+            // whose page is shown is on the screen: the others take
+            // no tap and no focus.
+            if (withLater.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: IndexedStack(
+                  alignment: Alignment.center,
+                  index: step?.later == null
+                      ? withLater.length
+                      : withLater.indexOf(step!),
+                  children: [
+                    for (final other in withLater)
+                      TextButton(
+                        onPressed: _running
+                            ? null
+                            : _onPage(_page, _next),
+                        child: OnboardingWords(
+                          other.later!(context),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    const SizedBox.shrink(),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
     return Scaffold(
       body: AnimatedBuilder(
         animation: _controller,
@@ -191,117 +373,45 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           child: child,
         ),
         child: SafeArea(
-          child: Column(
-            children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    // Skip fades away on the last page, where a tap no
-                    // longer reaches it, and is gone once it has faded.
-                    child: IgnorePointer(
-                      ignoring: isLast,
-                      child: AnimatedSwitcher(
-                        duration: fade,
-                        child: isLast
-                            ? const SizedBox.shrink()
-                            : TextButton(
-                                onPressed: onboardingStatus.complete,
-                                child: OnboardingWords({{{text_skip}}}),
-                              ),
+          child: low
+              ? Row(
+                  children: [
+                    Expanded(child: shown),
+                    SizedBox(
+                      width: min(300, size.width * 0.4),
+                      child: Column(
+                        children: [
+                          skip,
+                          // At the bottom, and scrolls when the text is too
+                          // large for the height. The page is the primary
+                          // view to scroll: Page Down of a keyboard finds
+                          // only one.
+                          Expanded(
+                            child: SingleChildScrollView(
+                              primary: false,
+                              reverse: true,
+                              child: controls,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                ),
-              ),
-              Expanded(
-                // The pages stay where they are while the action of a step
-                // runs.
-                child: IgnorePointer(
-                  ignoring: _running,
-                  child: PageView(
-                    controller: _controller,
-                    onPageChanged: (page) {
-                      HapticFeedback.selectionClick();
-                      setState(() => _page = page);
-                    },
-                    children: [
-                      for (final (index, page) in pages.indexed)
-                        OnboardingPageScope(
-                          index: index,
-                          controller: _controller,
-                          child: page,
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(28, 20, 28, 16),
-                // The labels of the buttons grow only by half with the text
-                // size of the device: the pages take the room that the
-                // buttons leave, and would have none left on a small phone.
-                child: MediaQuery.withClampedTextScaling(
-                  maxScaleFactor: 1.5,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: _PageMarks(
-                          controller: _controller,
-                          count: pages.length,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      FilledButton(
-                        onPressed: onPressed,
-                        child: AnimatedSwitcher(
-                          duration: fade,
-                          child: _ButtonLabel(
-                            label,
-                            spins: spins,
-                            key: ValueKey<Object>(step ?? isLast),
-                          ),
-                        ),
-                      ),
-                      // The second button of a step, in a place of the height
-                      // of the tallest of them, so that the pages keep their
-                      // height from page to page. Only the one of the step
-                      // whose page is shown is on the screen: the others take
-                      // no tap and no focus.
-                      if (withLater.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: IndexedStack(
-                            alignment: Alignment.center,
-                            index: step?.later == null
-                                ? withLater.length
-                                : withLater.indexOf(step!),
-                            children: [
-                              for (final other in withLater)
-                                TextButton(
-                                  onPressed: _running
-                                      ? null
-                                      : _onPage(_page, _next),
-                                  child: OnboardingWords(other.later!(context)),
-                                ),
-                              const SizedBox.shrink(),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+                  ],
+                )
+              : Column(children: [skip, Expanded(child: shown), controls]),
         ),
       ),
     );
   }
+}
+
+/// A turn of the pages to the page at [page], which started when they were
+/// [width] wide.
+class _Turn {
+  const _Turn(this.page, this.width);
+
+  final int page;
+  final double width;
 }
 
 /// The label of the button below the pages, or what spins in its place
@@ -317,7 +427,11 @@ class _ButtonLabel extends StatelessWidget {
     alignment: Alignment.center,
     children: [
       // The label keeps its place, so that the button keeps its size.
-      Visibility.maintain(visible: !spins, child: OnboardingWords(label)),
+      // It may take two lines, as beside the page of a low screen.
+      Visibility.maintain(
+        visible: !spins,
+        child: OnboardingWords(label, textAlign: TextAlign.center),
+      ),
       if (spins)
         // In the colour that the button gives its label.
         SizedBox.square(
@@ -333,17 +447,31 @@ class _ButtonLabel extends StatelessWidget {
 
 /// A mark for each of [count] pages, with the one of the page that the user
 /// sees stretched and in the primary colour. The marks follow the pages
-/// while they turn.
+/// while they turn. For a screen reader, they are one element that says
+/// [label], and that it reads aloud when [label] changes if it [announces].
 class _PageMarks extends StatelessWidget {
-  const _PageMarks({required this.controller, required this.count});
+  const _PageMarks({
+    required this.controller,
+    required this.count,
+    required this.label,
+    required this.announces,
+  });
 
   final PageController controller;
   final int count;
+  final String label;
+  final bool announces;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return ExcludeSemantics(
+    return Semantics(
+      container: true,
+      // The way to announce a change on both platforms: Android has given up
+      // announcements that an app sends on its own, and moving the focus to
+      // the page would take it from the button.
+      liveRegion: announces,
+      label: label,
       child: AnimatedBuilder(
         animation: controller,
         builder: (context, _) {

@@ -3668,10 +3668,11 @@ class $name {
         // No column of a fixed height, which the options of many languages
         // or a large text size would overflow.
         expect(createdIn('_LanguageSheet', 'Column'), isEmpty);
-        // Its title, as a header for a screen reader, with its words
+        // Its title, as a heading for a screen reader, with its words
         // whole.
         expect(createdIn('_LanguageSheet', 'Semantics').single, {
           'header': 'true',
+          'headingLevel': '1',
           'child': 'DefaultTextStyle.merge(style: '
               'theme.textTheme.headlineSmall, child: '
               '_WholeWords(context.l10n.localizationLanguage))',

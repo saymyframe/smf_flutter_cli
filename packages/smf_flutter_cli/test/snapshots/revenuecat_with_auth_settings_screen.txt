@@ -911,6 +911,7 @@ class _FailedStartScreen extends StatelessWidget {
           children: [
             Semantics(
               header: true,
+              headingLevel: 1,
               child: Text(
                 'The app could not start',
                 style: texts.headlineSmall,
@@ -1098,6 +1099,7 @@ class FallbackStartView extends StatelessWidget {
                   const SizedBox(height: 28),
                   Semantics(
                     header: true,
+                    headingLevel: 1,
                     child: Text(
                       'My App',
                       textAlign: TextAlign.center,
@@ -5294,6 +5296,7 @@ class NotFoundScreen extends StatelessWidget {
                   const SizedBox(height: 28),
                   Semantics(
                     header: true,
+                    headingLevel: 1,
                     namesRoute: true,
                     // The title grows at most by half with a larger text.
                     child: MediaQuery.withClampedTextScaling(
@@ -5508,6 +5511,7 @@ class SettingsScreen extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Semantics(
         header: true,
+        headingLevel: 1,
         // A title that is too long for its line, as with a large text
         // size, gets smaller rather than break inside a word.
         child: FittedBox(
@@ -5826,6 +5830,7 @@ void main() {
     expect(find.bySemanticsLabel('5'), findsNothing);
     final name = find.bySemanticsLabel('My App');
     expect(tester.getSemantics(name), isSemantics(isHeader: true));
+    expect(tester.getSemantics(name).headingLevel, 1);
     expect(find.text('A hint'), findsOneWidget);
     expect(
       tester.getSemantics(find.text(_file)),

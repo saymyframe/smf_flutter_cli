@@ -4,7 +4,7 @@
 // email_feedback_mocks.dart, scripted to have no mail app. Whether iOS
 // answers that nothing opened or Android throws that no app takes the link,
 // the open completes with false, nothing reaches the handlers of the errors,
-// and a sheet on the navigator at the root of the app shows a header, the
+// and a sheet on the navigator at the root of the app shows a heading, the
 // text and the address, in each language of the app and in the colours of a
 // light and of a dark theme. Its button copies exactly the address and says
 // so to a screen reader, and back closes it. A screen on a navigator of its
@@ -140,12 +140,13 @@ void main() {
                 matching: find.byWidgetPredicate(
                   (widget) =>
                       widget is Semantics &&
-                      (widget.properties.header ?? false),
+                      (widget.properties.header ?? false) &&
+                      widget.properties.headingLevel == 1,
                 ),
               ),
               findsOneWidget,
-              reason: 'A screen reader reads the title of the sheet as a '
-                  'header, $where.',
+              reason: 'A screen reader reads the title of the sheet as its '
+                  'heading, $where.',
             );
             expect(
               find.descendant(

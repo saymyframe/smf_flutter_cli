@@ -176,6 +176,25 @@ import 'package:flutter/material.dart';
 
 class Root implements BuildContext {}
 
+class Label extends Widget {}
+
+/// The space above and below the label of a filled button, or nothing where
+/// the theme gives it none or drops the label.
+double? room(ThemeData theme) {
+  final label = Label();
+  final around = theme.filledButtonTheme.style?.foregroundBuilder?.call(
+    Root(),
+    {},
+    label,
+  );
+  return switch (around) {
+    Padding(:final EdgeInsets padding, :final child)
+        when identical(child, label) =>
+      padding.top,
+    _ => null,
+  };
+}
+
 List<Object?> font(TextStyle? style) => [
   style?.fontFamily,
   style?.fontWeight?.value,
@@ -249,6 +268,7 @@ ${textStyles.map((name) => "    '$name': font(theme.textTheme.$name),").join('\n
     'text': font(theme.textButtonTheme.style?.textStyle),
     'segmented': font(theme.segmentedButtonTheme.style?.textStyle),
   },
+  'room of a filled button': room(theme),
   'texts of fields': {
     'mistake': font(theme.inputDecorationTheme.errorStyle),
   },
@@ -265,6 +285,10 @@ void main(List<String> arguments, SendPort port) {
     'created anew': !identical(
       createLightTheme(context),
       createLightTheme(context),
+    ),
+    'with the same function': identical(
+      createLightTheme(context).filledButtonTheme.style?.foregroundBuilder,
+      createLightTheme(context).filledButtonTheme.style?.foregroundBuilder,
     ),
   });
 }
@@ -587,9 +611,9 @@ void main() {
           'has the seed colour, the two colours that go with it, the family '
           'of the font, the two functions of the role, which take the '
           'context of the root, and the functions that build the colours, '
-          'the text styles and both themes, and imports only the material '
-          'library of Flutter and, from its cupertino library, the page '
-          'transition of iOS', () {
+          'the text styles, the room in a filled button and both themes, and '
+          'imports only the material library of Flutter and, from its '
+          'cupertino library, the page transition of iOS', () {
         expect(
           [
             for (final directive in unit.directives) '$directive',
@@ -627,6 +651,7 @@ void main() {
           ThemeRole.createDarkTheme.name,
           '_schemeOf',
           '_textThemeOf',
+          '_withRoom',
           '_themeOf',
         ]);
         for (final required in const [
@@ -692,6 +717,20 @@ void main() {
             );
           }
         }
+      });
+
+      test(
+          'leaves room above and below the label of a filled button in both '
+          'themes, with one function, so that a theme created anew equals the '
+          'one before and the app does not move to it', () {
+        expect(
+          [
+            for (final name in const ['light', 'dark'])
+              themeOf(name)['room of a filled button'],
+          ],
+          [10, 10],
+        );
+        expect(sent['with the same function'], isTrue);
       });
 
       test(
@@ -918,7 +957,8 @@ void main() {
       test(
           'names the file of the themes and what the file has: the function '
           'that creates both themes, those of their colours and of their '
-          'text styles, the themes of a card and of a text field, the seed '
+          'text styles, the one that gives a filled button its room, the '
+          'themes of a card and of a text field, the seed '
           'colour, the family of the font, the brightness that tells the '
           'two themes apart and the two functions of the role; and the '
           'files of the font with their licence, and the pubspec that '
@@ -947,10 +987,13 @@ void main() {
             reason: name,
           );
         }
-        expect(
-          index.declaration('_textThemeOf')?.kind,
-          DeclarationKind.function,
-        );
+        for (final name in const ['_textThemeOf', '_withRoom']) {
+          expect(
+            index.declaration(name)?.kind,
+            DeclarationKind.function,
+            reason: name,
+          );
+        }
         // The function of the themes creates the one theme of the file that
         // has the themes of the components, with the colours and the text
         // styles of the two others and with the font.
@@ -1025,6 +1068,8 @@ void main() {
           'cardTheme',
           'inputDecorationTheme',
           'brightness',
+          '_withRoom',
+          'foregroundBuilder',
           'ColorScheme.fromSeed',
           'seedColor',
           'onPrimary',

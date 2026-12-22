@@ -62,6 +62,7 @@ const _texts = {
   'onboardingHeardFromOther': 'Somewhere else',
   'onboardingReadyTitle': 'You are all set',
   'onboardingReady': 'Enjoy the app.',
+  'onboardingPlace': 'Page #page of #count',
   'onboardingSkip': 'Skip',
   'onboardingNext': 'Next',
   'onboardingDone': 'Get started',
@@ -78,6 +79,7 @@ const _ukrainian = {
   'onboardingHeardFromOther': 'Деінде',
   'onboardingReadyTitle': 'Усе готово',
   'onboardingReady': 'Приємного користування!',
+  'onboardingPlace': 'Сторінка #page з #count',
   'onboardingSkip': 'Пропустити',
   'onboardingNext': 'Далі',
   'onboardingDone': 'Почати',
@@ -506,6 +508,7 @@ void main() {
         'text_heard_from_other',
         'text_ready_title',
         'text_ready',
+        'text_place',
         'text_skip',
         'text_next',
         'text_done',
@@ -2218,8 +2221,10 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       expect(constructor.constKeyword, isNotNull);
       expect(constructor.parameters.toSource(), '({super.key})');
       // The page that the user sees is the state of a PageController, next
-      // to the steps that the screen shows and whether the action of one
-      // runs.
+      // to the steps that the screen shows, the keys that keep Skip, the
+      // pages and the buttons in another layout, the turn of the pages that
+      // a button started, whether they have turned at all and whether the
+      // action of a step runs.
       final state = _classOf(unit, '_OnboardingScreenState');
       expect(
         '${state.extendsClause!.superclass}',
@@ -2235,6 +2240,11 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
           '_controller': 'PageController()',
           '_steps': isNotNull,
           '_page': '0',
+          '_skipKey': 'GlobalKey()',
+          '_pagesKey': 'GlobalKey()',
+          '_controlsKey': 'GlobalKey()',
+          '_turn': isNull,
+          '_turned': 'false',
           '_running': 'false',
         },
       );
@@ -2246,6 +2256,7 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
         'Flutter, and of the files of the roles only the steps of the '
         'onboarding', () {
       expect(_importsOf(unit), [
+        'dart:math',
         'dart:ui',
         'package:flutter/material.dart',
         'package:flutter/services.dart',
@@ -2444,6 +2455,94 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
     });
 
     test(
+        'has the pages beside Skip, the marks and the buttons on a low screen, '
+        'with the same widgets in both layouts, so that the phone may turn',
+        () {
+      final build = _methodOf(unit, '_OnboardingScreenState', 'build');
+      expect(
+        _variablesOf(build),
+        containsPair('low', 'OnboardingPageScope.isLow(size)'),
+      );
+      expect(
+        _argument(_calls(build, 'IgnorePointer').last, 'key').toSource(),
+        '_pagesKey',
+      );
+      expect(
+        _argument(
+          _enclosing(_buttonCalls(unit).first, 'ConstrainedBox'),
+          'key',
+        ).toSource(),
+        '_skipKey',
+      );
+      // The page is the one view that Page Down of a keyboard scrolls.
+      expect(
+        _argument(_calls(build, 'SingleChildScrollView').single, 'primary')
+            .toSource(),
+        'false',
+      );
+      final layout =
+          _calls(build, 'Row').single.parent! as ConditionalExpression;
+      expect(layout.condition.toSource(), 'low');
+      expect(
+        layout.elseExpression.toSource(),
+        'Column(children: [skip, Expanded(child: shown), controls])',
+      );
+      expect(
+        _methodOf(
+          _parsed(app, _pages),
+          'OnboardingPageScope',
+          'isLow',
+        ).body.toSource(),
+        '=> size.height < 480 && size.width >= 560;',
+      );
+    });
+
+    test(
+        'has the marks of the pages say in words which page shows, as a live '
+        'region once the pages have turned, and neither moves the focus of a '
+        'screen reader nor sends it an announcement', () {
+      expect(
+        _methodOf(unit, '_OnboardingScreenState', '_placeOf').body.toSource(),
+        '{final title = switch (pages.elementAtOrNull(index)) '
+        '{OnboardingPage(: final title) => title, '
+        'OnboardingQuestionPage(: final question) => question, _ => null}; '
+        "final place = 'Page #page of #count'.replaceFirst('#page', "
+        r"'${index + 1}').replaceFirst('#count', '${pages.length}'); "
+        r"return [?title, place].join('\n');}",
+      );
+      final marks = _calls(
+        _methodOf(unit, '_PageMarks', 'build'),
+        'Semantics',
+      ).single;
+      expect(_argument(marks, 'container').toSource(), 'true');
+      expect(_argument(marks, 'liveRegion').toSource(), 'announces');
+      expect(_argument(marks, 'label').toSource(), 'label');
+      expect(unit.toSource(), isNot(contains('SemanticsService')));
+      expect(unit.toSource(), isNot(contains('FocusSemanticEvent')));
+    });
+
+    test(
+        'starts the turn of its pages again when their width changes on the '
+        'way, and only the turn of the pages themselves, which a page that '
+        'scrolls does not start', () {
+      final pageView = _calls(unit, 'PageView').single;
+
+      expect(
+        _enclosing(pageView, 'NotificationListener').toSource(),
+        startsWith(
+          'NotificationListener<ScrollMetricsNotification>'
+          '(onNotification: _onMetrics, ',
+        ),
+      );
+      expect(
+        _methodOf(unit, '_OnboardingScreenState', '_onMetrics').body.toSource(),
+        '{if (_turn case final turn? when notification.depth == 0 && '
+        'notification.metrics.viewportDimension != turn.width) '
+        '{_turnTo(turn.page);} return false;}',
+      );
+    });
+
+    test(
         'spins while the action of a step runs, keeping the label in its '
         'place, and takes no tap instead in an app that asks for less '
         'motion', () {
@@ -2462,7 +2561,8 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       );
       expect(
         _calls(label, 'maintain').single.toSource(),
-        'Visibility.maintain(visible: !spins, child: OnboardingWords(label))',
+        'Visibility.maintain(visible: !spins, '
+        'child: OnboardingWords(label, textAlign: TextAlign.center))',
       );
     });
 
@@ -2559,7 +2659,8 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       // The labels of Skip, of the later of a step and of the button below
       // the pages: with no style of their own, so each is as the theme has
       // the label of its button, and it grows as the text size of its
-      // place asks.
+      // place asks. Those below the pages may take two lines beside the page
+      // of a low screen, so they are centred.
       final [skip, button, later] = _buttonCalls(unit);
       expect(
         [
@@ -2568,8 +2669,8 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
         ],
         [
           {'0': "'Skip'"},
-          {'0': 'other.later!(context)'},
-          {'0': 'label'},
+          {'0': 'other.later!(context)', 'textAlign': 'TextAlign.center'},
+          {'0': 'label', 'textAlign': 'TextAlign.center'},
         ],
       );
       expect(_wordsOf(_argument(skip, 'child')), ["'Skip'"]);
@@ -2596,6 +2697,7 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       expect(_argumentsOf(_calls(words, 'Text').single).keys, [
         '0',
         'style',
+        'textAlign',
         'textScaler',
       ]);
     });
@@ -2646,7 +2748,7 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
         _calls(_argument(pageView, 'onPageChanged'), 'setState')
             .single
             .toSource(),
-        'setState(() => _page = page)',
+        'setState(() {_page = page; _turned = true;})',
       );
       expect(
         _variablesOf(build),
@@ -2655,7 +2757,8 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       // A mark for each page, which follow the controller of the pages.
       expect(
         _calls(build, '_PageMarks').single.argumentList.toSource(),
-        '(controller: _controller, count: pages.length)',
+        '(controller: _controller, count: pages.length, '
+        'label: _placeOf(pages, _turn?.page ?? _page), announces: _turned)',
       );
       expect(
         _forElementsOf(_methodOf(unit, '_PageMarks', 'build'))
@@ -2665,10 +2768,8 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
         'var index = 0; index < count; index++',
       );
       expect(
-        _calls(_methodOf(unit, '_OnboardingScreenState', '_next'), 'nextPage')
-            .single
-            .toSource(),
-        startsWith('_controller.nextPage('),
+        _methodOf(unit, '_OnboardingScreenState', '_next').body.toSource(),
+        '=> _turnTo(_page + 1);',
       );
     });
 
@@ -2676,7 +2777,7 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
         'changes what it shows at once in an app that asks for less motion: '
         'the page that Next shows, Skip and the label of the button', () {
       final build = _methodOf(unit, '_OnboardingScreenState', 'build');
-      final next = _methodOf(unit, '_OnboardingScreenState', '_next');
+      final turn = _methodOf(unit, '_OnboardingScreenState', '_turnTo');
 
       expect(
         _variablesOf(build),
@@ -2694,17 +2795,20 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
         ],
         ['fade', 'fade'],
       );
-      final whenLess = (next.body as BlockFunctionBody).block.statements.single
-          as IfStatement;
+      final whenLess = (turn.body as BlockFunctionBody)
+          .block
+          .statements
+          .whereType<IfStatement>()
+          .first;
       expect(
         whenLess.expression.toSource(),
         'MediaQuery.disableAnimationsOf(context)',
       );
       expect(
-        _calls(whenLess.thenStatement, 'jumpToPage').single.toSource(),
-        '_controller.jumpToPage(_page + 1)',
+        whenLess.thenStatement.toSource(),
+        '{_controller.jumpToPage(page); return;}',
       );
-      expect(_calls(whenLess.elseStatement!, 'nextPage'), hasLength(1));
+      expect(_calls(turn, 'animateToPage'), hasLength(1));
     });
 
     test(
@@ -2901,8 +3005,8 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       );
       expect(
         _methodOf(unit, 'OnboardingPage', '_build').parameters!.toSource(),
-        '(BoxConstraints constraints, Widget texts, {required double turned, '
-        'required int index})',
+        '(BoxConstraints constraints, Widget texts, {required bool low, '
+        'required double turned, required int index})',
       );
       expect(
         (_methodOf(unit, 'OnboardingPage', '_build').body as BlockFunctionBody)
@@ -2960,14 +3064,15 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       expect(withoutScope.expression.toSource(), 'scope == null');
       expect(
         withoutScope.thenStatement.toSource(),
-        '{return _build(constraints, texts, turned: 0, index: 0);}',
+        '{return _build(constraints, texts, low: low, turned: 0, index: 0);}',
       );
       // With a scope, the page follows the controller of the pages.
       final following = _calls(build, 'AnimatedBuilder').single;
       expect(_argument(following, 'animation').toSource(), 'scope.controller');
       expect(
         _calls(following, '_build').single.argumentList.toSource(),
-        '(constraints, texts!, turned: scope.turned, index: scope.index)',
+        '(constraints, texts!, low: low, turned: scope.turned, '
+        'index: scope.index)',
       );
     });
 
@@ -3184,6 +3289,7 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
         'onboardingReady',
       ]);
       expect(_textsReadIn(screen), [
+        'onboardingPlace',
         'onboardingDone',
         'onboardingNext',
         'onboardingSkip',

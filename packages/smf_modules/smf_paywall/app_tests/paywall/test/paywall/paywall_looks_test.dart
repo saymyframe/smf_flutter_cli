@@ -27,8 +27,10 @@
 //
 // Both looks fit a phone of 320 by 568, and one of 320 by 480 with the text at
 // three times its size, in each language of the app, in the light and in the
-// dark theme of the device: nothing overflows, no word breaks, and the
-// paywall scrolls to its links.
+// dark theme of the device: nothing overflows, no word breaks, the title of a
+// step is no smaller than its text and no larger than the headline, and the
+// paywall scrolls to its links, which have a dot between two of one line and
+// nowhere else. A wide place has a line with links side by side.
 //
 // The test starts the app once, since the start-up of an app may not run
 // twice, and each expectation gives its reason.
@@ -174,6 +176,12 @@ Future<void> _expectCompare(WidgetTester tester, String when) async {
     tester.getSemantics(_text('headline')),
     isSemantics(label: texts['headline'], isHeader: true),
     reason: '$when, a screen reader reads the headline as a header.',
+  );
+  expect(
+    tester.getSemantics(_text('headline')).headingLevel,
+    1,
+    reason: '$when, TalkBack announces the headline as a heading only by its '
+        'level.',
   );
   expect(
     [
@@ -328,6 +336,12 @@ Future<void> _expectTrial(WidgetTester tester, String when) async {
     tester.getSemantics(_text('trialHeadline')),
     isSemantics(label: texts['trialHeadline'], isHeader: true),
     reason: '$when, a screen reader reads the headline as a header.',
+  );
+  expect(
+    tester.getSemantics(_text('trialHeadline')).headingLevel,
+    1,
+    reason: '$when, TalkBack announces the headline as a heading only by its '
+        'level.',
   );
   final after = '${texts['trialAfter']} ${texts['oneWeek']}';
   final starts = '${texts['trialStarts']}: ${_priceOf(r'$29.99', 'perYear')}.';
@@ -623,6 +637,54 @@ Future<void> _expectFits(WidgetTester tester, Type look, String when) async {
     200,
     scrollable: scrollable,
   );
+  expectDotsBetweenLinks(tester, _shown(find.byType(PaywallLink)), when: when);
+}
+
+/// Checks that the title of each step of the look `trial` is as large as its
+/// text at least, and as the headline at most. [when] names the phone.
+void _expectTitlesOfSteps(WidgetTester tester, String when) {
+  RenderParagraph drawn(String words) => tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: _shown(find.text(words)),
+          matching: find.byType(RichText),
+          matchRoot: true,
+        ),
+      );
+  double sizeOf(String words) {
+    final paragraph = drawn(words);
+    return paragraph.textScaler.scale(paragraph.text.style!.fontSize!);
+  }
+
+  // The headline with the text size of the device, before a long word makes it
+  // smaller: the wide letters of the font of a test do so in some languages
+  // where those of a device do not.
+  final headline = drawn(texts['trialHeadline']!).textScaler.scale(
+        Theme.of(tester.element(_text('trialHeadline')))
+            .textTheme
+            .headlineMedium!
+            .fontSize!,
+      );
+  for (final (title, words) in [
+    (texts['trialToday']!, texts['trialTodayText']!),
+    (texts['trialUntil']!, texts['trialUntilText']!),
+    (
+      '${texts['trialAfter']} ${texts['oneWeek']}',
+      '${texts['trialStarts']}: ${_priceOf(r'$29.99', 'perYear')}.',
+    ),
+  ]) {
+    expect(
+      sizeOf(title),
+      greaterThanOrEqualTo(sizeOf(words)),
+      reason: '$when, the title "$title" of a step is no smaller than the '
+          'text of the step.',
+    );
+    expect(
+      sizeOf(title),
+      lessThanOrEqualTo(headline),
+      reason: '$when, the title "$title" of a step is no larger than the '
+          'headline above the steps.',
+    );
+  }
 }
 
 /// Checks that the look [look] starts at its top on a small phone whose user
@@ -732,6 +794,12 @@ void main() {
         reason: 'While the plans load, a screen reader hears what the screen '
             'is about as a header.',
       );
+      expect(
+        tester.getSemantics(name).headingLevel,
+        1,
+        reason: 'While the plans load, TalkBack announces what the screen is '
+            'about as a heading only by its level.',
+      );
 
       for (final language in languages) {
         await useLanguage(tester, language);
@@ -801,6 +869,19 @@ void main() {
         await _expectStartsAtTop(tester, look);
       }
 
+      // A place so wide that links are side by side whatever the font of the
+      // test: on the small phones below, each may have a line of its own.
+      _usePhone(tester, const Size(600, 900));
+      await useLanguage(tester, languages.first);
+      await _show(tester, _stateOf(PaywallLook.trial, _two));
+      final links = _shown(find.byType(PaywallLink));
+      expect(
+        tester.getCenter(links.at(1)).dy,
+        tester.getCenter(links.at(0)).dy,
+        reason: 'In a wide place, the first two links are on one line.',
+      );
+      expectDotsBetweenLinks(tester, links, when: 'In a wide place');
+
       for (final (size, scale) in [
         (const Size(320, 480), 3.0),
         (const Size(320, 568), 1.0),
@@ -826,6 +907,7 @@ void main() {
             );
             await _show(tester, _stateOf(PaywallLook.trial, _two));
             await _expectFits(tester, TrialLook, '$where, trial');
+            _expectTitlesOfSteps(tester, where);
             // The plan without a trial, whose words are others.
             _state.value = _state.value.selecting(monthlyOfTests);
             await _expectFits(tester, TrialLook, '$where, without a trial');
