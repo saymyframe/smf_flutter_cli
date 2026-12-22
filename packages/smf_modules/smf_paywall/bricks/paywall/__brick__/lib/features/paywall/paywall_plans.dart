@@ -54,142 +54,230 @@ class PlanCards extends StatelessWidget {
   );
 }
 
-/// Two plans side by side, each in a tile as high as the higher one of the
-/// two, for the look `compare`, whose table leaves less room for the plans.
-class PlanTiles extends StatelessWidget {
-  /// Creates the tiles of [plans].
-  const PlanTiles({
-    required this.plans,
-    required this.state,
-    required this.onSelect,
-    required this.plansIn,
+/// The button that selects a plan on the paywall: a box with [child], what
+/// the look says of the plan.
+///
+/// The box of the selected plan has a border and a tint in the accent of the
+/// theme of the app, `colorScheme.secondary`, and the others a hairline. A
+/// screen reader reads the [words] of the plan as one button of a group of
+/// which one is selected.
+class PlanButton extends StatelessWidget {
+  /// Creates the button.
+  const PlanButton({
+    required this.words,
+    required this.selected,
+    required this.onTap,
+    this.child,
     super.key,
   });
 
-  /// The plans of the current offer.
-  final List<Plan> plans;
+  /// What the paywall says of the plan.
+  final PlanWords words;
 
-  /// The state of the paywall, with the plan that is selected.
-  final PaywallState state;
+  /// Whether the plan is the selected one.
+  final bool selected;
 
-  /// Selects a plan. While a call is on its way, the tiles take no tap.
-  final void Function(Plan plan) onSelect;
+  /// Selects the plan, or `null` while the button takes no tap.
+  final VoidCallback? onTap;
 
-  /// Lets the tiles come in.
-  final Animation<double> plansIn;
+  /// What the box shows, or `null` for a box behind something else.
+  final Widget? child;
 
-  /// Whether the paywall shows [plans] as tiles in a place of [width]: two
-  /// plans, on any phone but the narrowest ones, whose text is not large.
-  /// Any other plans are cards, since a tile has room for few words.
-  static bool fit(BuildContext context, List<Plan> plans, double width) =>
-      plans.length == 2 && width >= 320 && hasRoomyText(context);
+  /// The space between the edge of the box and its content. The border of
+  /// the selected plan is wider, and the content stays where it is.
+  static const inset = 17.0;
 
   @override
-  Widget build(BuildContext context) => Rise(
-    animation: plansIn,
-    order: 0,
-    // A text that keeps its words whole has no height before its layout, so
-    // no widget can ask the two for it. The words give the row its height,
-    // and the boxes behind them take it.
-    child: Stack(
-      children: [
-        Positioned.fill(
-          child: _beside([
-            for (final plan in plans)
-              PlanButton(
-                words: planWordsOf(context, plan, plans),
-                selected: plan == state.selected,
-                onTap: state.busy == null ? () => onSelect(plan) : null,
-              ),
-          ], alignment: CrossAxisAlignment.stretch),
-        ),
-        // The box of a plan takes the tap and tells the plan to a screen
-        // reader.
-        IgnorePointer(
-          child: ExcludeSemantics(
-            child: _beside([
-              for (final plan in plans)
-                _TileWords(
-                  words: planWordsOf(context, plan, plans),
-                  selected: plan == state.selected,
-                ),
-            ], alignment: CrossAxisAlignment.start),
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final accent = colors.secondary;
+    final radius = BorderRadius.circular(20);
+    final border = selected ? 2.0 : 1.0;
+    return Semantics(
+      container: true,
+      button: true,
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      label: words.spoken,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: AnimatedContainer(
+        duration: _selectionTimeOf(context),
+        curve: Easing.standard,
+        decoration: BoxDecoration(
+          color: selected
+              ? Color.alphaBlend(accent.withValues(alpha: 0.08), colors.surface)
+              : colors.surfaceContainerLow,
+          borderRadius: radius,
+          border: Border.all(
+            color: selected ? accent : colors.outlineVariant,
+            width: border,
           ),
         ),
-      ],
-    ),
-  );
-
-  Widget _beside(List<Widget> tiles, {required CrossAxisAlignment alignment}) =>
-      Row(
-        crossAxisAlignment: alignment,
-        spacing: 12,
-        children: [for (final tile in tiles) Expanded(child: tile)],
-      );
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: onTap,
+            child: Padding(
+              padding: EdgeInsets.all(inset - border),
+              child: child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-/// What a tile of [PlanTiles] says of its plan.
-class _TileWords extends StatelessWidget {
-  const _TileWords({required this.words, required this.selected});
+/// How long a plan takes to look selected, or no time in an app that asks
+/// for less motion.
+Duration _selectionTimeOf(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context)
+    ? Duration.zero
+    : Durations.short4;
 
+/// The card of a plan on the paywall, as wide as the paywall: a radio dot,
+/// the name of the plan, its price, the most prominent text of the card,
+/// with what follows it, and what its intro offer gives, if it has one.
+class PlanCard extends StatelessWidget {
+  /// Creates the card.
+  const PlanCard({
+    required this.words,
+    required this.selected,
+    required this.onTap,
+    super.key,
+  });
+
+  /// What the card says of the plan.
   final PlanWords words;
+
+  /// Whether the plan is the selected one.
   final bool selected;
+
+  /// Selects the plan, or `null` while the card takes no tap.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.all(PlanButton.inset),
-      child: Column(
+    return PlanButton(
+      words: words,
+      selected: selected,
+      onTap: onTap,
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: PaywallWords(
-                  words.name,
-                  style: theme.textTheme.titleMedium,
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: _RadioDot(
+              selected: selected,
+              duration: _selectionTimeOf(context),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // The badge follows the name, and goes below it where both
+                // do not fit one line.
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    // No larger than the price, which grows only by half
+                    // too.
+                    PaywallWords(
+                      words.name,
+                      style: theme.textTheme.titleMedium,
+                      maxScaleFactor: 1.5,
+                    ),
+                    if (words.badge case final badge?)
+                      Pill(badge, strong: true),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 4),
-              Icon(
-                selected ? Icons.check_circle_rounded : Icons.circle_outlined,
-                size: 22,
-                color: selected ? colors.secondary : colors.outline,
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          // The price of a store has no space at which it may break in
-          // some languages, and gets smaller where it is long.
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(words.price, style: planPriceStyleOf(context)),
-          ),
-          if (words.suffix case final suffix?)
-            PaywallWords(
-              suffix,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
+                const SizedBox(height: 4),
+                // The price grows only by half with the text size of the
+                // device, so that it keeps to its line.
+                MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.5,
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: words.price,
+                          style: planPriceStyleOf(context),
+                        ),
+                        // The price and what follows it stay on one line.
+                        if (words.suffix case final suffix?)
+                          TextSpan(
+                            text: '\u00A0'
+                                '${suffix.replaceAll(' ', '\u00A0')}',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (words.offer case final offer?) ...[
+                  const SizedBox(height: 10),
+                  Pill(offer),
+                ],
+              ],
             ),
-          if (words.badge case final badge?) ...[
-            const SizedBox(height: 10),
-            Pill(badge, strong: true),
-          ],
-          if (words.offer case final offer?) ...[
-            SizedBox(height: words.badge == null ? 10 : 6),
-            PaywallWords(
-              offer,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: colors.secondary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
+          ),
         ],
+      ),
+    );
+  }
+}
+
+/// The style of the price of a plan, the most prominent text of its card.
+TextStyle? planPriceStyleOf(BuildContext context) =>
+    Theme.of(context).textTheme.headlineSmall?.copyWith(
+      fontWeight: FontWeight.w600,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
+/// The dot of a [PlanCard] that tells whether the plan is selected: a ring
+/// in the accent of the theme with a dot inside for the selected plan, and
+/// a ring of the outline for the others.
+class _RadioDot extends StatelessWidget {
+  const _RadioDot({required this.selected, required this.duration});
+
+  final bool selected;
+  final Duration duration;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return AnimatedContainer(
+      duration: duration,
+      width: 22,
+      height: 22,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: selected ? colors.secondary : Colors.transparent,
+        border: Border.all(
+          color: selected ? colors.secondary : colors.outline,
+          width: 1.5,
+        ),
+      ),
+      child: Center(
+        child: AnimatedContainer(
+          duration: duration,
+          width: selected ? 8 : 0,
+          height: selected ? 8 : 0,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: colors.onSecondary,
+          ),
+        ),
       ),
     );
   }
@@ -205,6 +293,52 @@ class PlanSkeletons extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [PlanSkeleton(), SizedBox(height: 12), PlanSkeleton()],
   );
+}
+
+/// What the paywall shows in the place of a plan while the plans load: a
+/// card of the size of a plan with grey bars, which does not move, so that
+/// the paywall settles.
+class PlanSkeleton extends StatelessWidget {
+  /// Creates the skeleton.
+  const PlanSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return ExcludeSemantics(
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: colors.outlineVariant),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: colors.outlineVariant, width: 1.5),
+              ),
+            ),
+            const SizedBox(width: 14),
+            const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(height: 3),
+                SkeletonBar(width: 96, height: 14),
+                SizedBox(height: 12),
+                SkeletonBar(width: 140, height: 22),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// What the paywall shows in the place of the plans when they did not

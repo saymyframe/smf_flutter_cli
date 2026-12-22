@@ -5,6 +5,7 @@ import '../../core/purchases/app_purchases.dart';
 import 'paywall_benefits.dart';
 import 'paywall_plans.dart';
 import 'paywall_state.dart';
+import 'paywall_texts.dart';
 import 'paywall_widgets.dart';
 
 /// The look `compare` of the paywall: a table of what the app has without
@@ -226,6 +227,147 @@ class _TableRow extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Two plans side by side, each in a tile as high as the higher one of the
+/// two, for the look `compare`, whose table leaves less room for the plans.
+class PlanTiles extends StatelessWidget {
+  /// Creates the tiles of [plans].
+  const PlanTiles({
+    required this.plans,
+    required this.state,
+    required this.onSelect,
+    required this.plansIn,
+    super.key,
+  });
+
+  /// The plans of the current offer.
+  final List<Plan> plans;
+
+  /// The state of the paywall, with the plan that is selected.
+  final PaywallState state;
+
+  /// Selects a plan. While a call is on its way, the tiles take no tap.
+  final void Function(Plan plan) onSelect;
+
+  /// Lets the tiles come in.
+  final Animation<double> plansIn;
+
+  /// Whether the paywall shows [plans] as tiles in a place of [width]: two
+  /// plans, on any phone but the narrowest ones, whose text is not large.
+  /// Any other plans are cards, since a tile has room for few words.
+  static bool fit(BuildContext context, List<Plan> plans, double width) =>
+      plans.length == 2 && width >= 320 && hasRoomyText(context);
+
+  @override
+  Widget build(BuildContext context) => Rise(
+    animation: plansIn,
+    order: 0,
+    // A text that keeps its words whole has no height before its layout, so
+    // no widget can ask the two for it. The words give the row its height,
+    // and the boxes behind them take it.
+    child: Stack(
+      children: [
+        Positioned.fill(
+          child: _beside([
+            for (final plan in plans)
+              PlanButton(
+                words: planWordsOf(context, plan, plans),
+                selected: plan == state.selected,
+                onTap: state.busy == null ? () => onSelect(plan) : null,
+              ),
+          ], alignment: CrossAxisAlignment.stretch),
+        ),
+        // The box of a plan takes the tap and tells the plan to a screen
+        // reader.
+        IgnorePointer(
+          child: ExcludeSemantics(
+            child: _beside([
+              for (final plan in plans)
+                _TileWords(
+                  words: planWordsOf(context, plan, plans),
+                  selected: plan == state.selected,
+                ),
+            ], alignment: CrossAxisAlignment.start),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _beside(List<Widget> tiles, {required CrossAxisAlignment alignment}) =>
+      Row(
+        crossAxisAlignment: alignment,
+        spacing: 12,
+        children: [for (final tile in tiles) Expanded(child: tile)],
+      );
+}
+
+/// What a tile of [PlanTiles] says of its plan.
+class _TileWords extends StatelessWidget {
+  const _TileWords({required this.words, required this.selected});
+
+  final PlanWords words;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.all(PlanButton.inset),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: PaywallWords(
+                  words.name,
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                selected ? Icons.check_circle_rounded : Icons.circle_outlined,
+                size: 22,
+                color: selected ? colors.secondary : colors.outline,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          // The price of a store has no space at which it may break in
+          // some languages, and gets smaller where it is long.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(words.price, style: planPriceStyleOf(context)),
+          ),
+          if (words.suffix case final suffix?)
+            PaywallWords(
+              suffix,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          if (words.badge case final badge?) ...[
+            const SizedBox(height: 10),
+            Pill(badge, strong: true),
+          ],
+          if (words.offer case final offer?) ...[
+            SizedBox(height: words.badge == null ? 10 : 6),
+            PaywallWords(
+              offer,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: colors.secondary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

@@ -31,6 +31,7 @@ import 'package:{{app_name}}/core/router/navigation.dart';
 import 'package:{{app_name}}/features/paywall/paywall_look_cards.dart';
 import 'package:{{app_name}}/features/paywall/paywall_look_compare.dart';
 import 'package:{{app_name}}/features/paywall/paywall_look_trial.dart';
+import 'package:{{app_name}}/features/paywall/paywall_plans.dart';
 import 'package:{{app_name}}/features/paywall/paywall_widgets.dart';
 
 import '../paywall/of_app.dart';

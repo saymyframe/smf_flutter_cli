@@ -31,6 +31,7 @@ import 'package:{{app_name}}/core/purchases/app_purchases.dart';
 import 'package:{{app_name}}/core/purchases/purchases_service.dart';
 import 'package:{{app_name}}/core/router/app_router.dart';
 import 'package:{{app_name}}/core/router/navigation.dart';
+import 'package:{{app_name}}/features/paywall/paywall_plans.dart';
 import 'package:{{app_name}}/features/paywall/paywall_screen.dart';
 import 'package:{{app_name}}/features/paywall/paywall_widgets.dart';
 import 'package:{{app_name}}/features/paywall/subscription_screen.dart';
