@@ -66,4 +66,30 @@ Widget card() => PremiumCard(headingLevel: 2);
       isEmpty,
     );
   });
+
+  test('takes null for no header and for no level', () {
+    expect(
+      _problemsOf({
+        'lib/null.dart': '''
+Widget row() => Semantics(header: null, child: Text('Row'));
+Widget title() => Semantics(
+      header: true,
+      headingLevel: null,
+      child: Text('Title'),
+    );
+''',
+      }),
+      ['lib/null.dart:3: header: true has no headingLevel, $_ofScreens'],
+    );
+  });
+
+  test('names a header with a condition as the code has it', () {
+    expect(
+      _problemsOf({
+        'lib/row.dart':
+            "Widget row() => Semantics(header: isTitle, child: Text('Row'));\n",
+      }),
+      ['lib/row.dart:1: header: isTitle has no headingLevel, $_ofScreens'],
+    );
+  });
 }

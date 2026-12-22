@@ -8,7 +8,8 @@ import 'package:smf_pipeline/src/render.dart';
 /// line for each, as `<path>:<line>: <what>`, in the order of the files and
 /// the lines: `header: true` without a `headingLevel` next to it, or a
 /// `headingLevel` without `header: true`, among the arguments of a
-/// `Semantics` or of its properties.
+/// `Semantics` or of its properties. A `header` with a condition needs the
+/// level too, and null stands for none.
 ///
 /// A heading needs both. The engine of Flutter tells Android that a node is
 /// a heading by its level alone, so TalkBack reads a title with only
@@ -69,7 +70,8 @@ final class _Headings extends RecursiveAstVisitor<void> {
     NamedArgument? level;
     for (final argument in node.arguments.whereType<NamedArgument>()) {
       switch ((argument.name.lexeme, argument.argumentExpression)) {
-        case ('header', BooleanLiteral(value: false)):
+        // Neither makes a heading, as when the argument is left out.
+        case (_, NullLiteral()) || ('header', BooleanLiteral(value: false)):
           break;
         case ('header', _):
           header = argument;
@@ -78,7 +80,7 @@ final class _Headings extends RecursiveAstVisitor<void> {
       }
     }
     if (header != null && level == null) {
-      problems.add((header.offset, 'header: true has no headingLevel'));
+      problems.add((header.offset, '${header.toSource()} has no headingLevel'));
     }
     if (level != null && header == null) {
       problems.add((level.offset, 'headingLevel has no header: true'));
