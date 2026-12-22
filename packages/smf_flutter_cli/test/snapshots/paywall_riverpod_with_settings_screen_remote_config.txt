@@ -6553,6 +6553,7 @@ class PaywallNotifier extends Notifier<PaywallState> {
   }
 }
 === lib/features/paywall/paywall_plans.dart (paywall) ===
+import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
@@ -6617,7 +6618,8 @@ class PlanCards extends StatelessWidget {
 /// The box of the selected plan has a border and a tint in the accent of the
 /// theme of the app, `colorScheme.secondary`, and the others a hairline. A
 /// screen reader reads the [words] of the plan as one button of a group of
-/// which one is selected.
+/// which one is chosen: TalkBack as a radio button that is checked or not,
+/// and VoiceOver as a button, of which the chosen one is selected.
 class PlanButton extends StatelessWidget {
   /// Creates the button.
   const PlanButton({
@@ -6653,8 +6655,15 @@ class PlanButton extends StatelessWidget {
     return Semantics(
       container: true,
       button: true,
-      selected: selected,
       inMutuallyExclusiveGroup: true,
+      // As the radio buttons of Flutter do: Android takes a plan for one of
+      // a group only with a checked state. VoiceOver does not announce that
+      // state, so there the chosen plan is selected too.
+      checked: selected,
+      selected: switch (defaultTargetPlatform) {
+        TargetPlatform.iOS || TargetPlatform.macOS => selected,
+        _ => null,
+      },
       label: words.spoken,
       onTap: onTap,
       excludeSemantics: true,

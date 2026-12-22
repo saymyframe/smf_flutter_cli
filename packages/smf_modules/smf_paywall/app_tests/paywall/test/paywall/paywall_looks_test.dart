@@ -278,12 +278,12 @@ Future<void> _expectCompare(WidgetTester tester, String when) async {
       isSemantics(
         label: label,
         isButton: true,
-        hasSelectedState: true,
-        isSelected: selected,
+        hasCheckedState: true,
+        isChecked: selected,
         isInMutuallyExclusiveGroup: true,
       ),
       reason: '$when, a screen reader reads a tile as one button of a group '
-          'of which one is selected.',
+          'of which one is checked.',
     );
   }
   await tester.tapAt(monthly.center);

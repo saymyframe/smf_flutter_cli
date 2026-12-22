@@ -10,8 +10,8 @@
 // is a picture, a price grows only by half and is the largest text of its
 // plan, and the price below the button stays on one line with what follows
 // it. A screen reader reads the name of the app with Premium as a header,
-// each plan as one button of a group of which one is selected, with its
-// name, its price, its intro offer and its badge, and a failure as a live region.
+// each plan as one button of a group of which one is checked, with its name,
+// its price, its intro offer and its badge, and a failure as a live region.
 // In an app that asks for less motion, the first frames of the paywall show
 // every part in its place, the plans too.
 //
@@ -21,11 +21,14 @@
 // it for the close button. The test starts the app once, since the start-up
 // of an app may not run twice, and each expectation gives its reason.
 //
-// Another test shows the card of a plan alone, without the app. The price and
-// what follows it are on one line, or below each other where the card has no
-// room for both, and no word of them breaks.
+// Two more tests show the card of a plan alone, without the app. The price
+// and what follows it are on one line, or below each other where the card has
+// no room for both, and no word of them breaks. A screen reader hears which
+// plan is selected in the words of its platform.
 import 'dart:async';
+import 'dart:ui' show CheckedState;
 
+import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -265,12 +268,12 @@ void main() {
               ' ${texts['perYear']}, ${texts['oneWeek']} ${texts['free']}, '
               '${texts['bestValue']}',
           isButton: true,
-          hasSelectedState: true,
-          isSelected: true,
+          hasCheckedState: true,
+          isChecked: true,
           isInMutuallyExclusiveGroup: true,
         ),
         reason: 'A screen reader reads a plan as one button of a group of '
-            'which one is selected.',
+            'which one is checked.',
       );
       service.failure = const PurchasesFailure(PurchasesFailureReason.network);
       await tester.scrollUntilVisible(
@@ -425,5 +428,56 @@ void main() {
             'its own: $heights.',
       );
     },
+  );
+
+  testWidgets(
+    'a screen reader hears which plan is selected in the words of its platform',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Column(
+            children: [
+              for (final name in ['Yearly', 'Monthly'])
+                PlanCard(
+                  words: PlanWords(
+                    name: name,
+                    price: r'$4.99',
+                    suffix: null,
+                    offer: null,
+                    badge: null,
+                  ),
+                  selected: name == 'Monthly',
+                  onTap: () {},
+                ),
+            ],
+          ),
+        ),
+      );
+      final flags = [
+        for (var index = 0; index < 2; index++)
+          tester.getSemantics(planCards.at(index)).flagsCollection,
+      ];
+      expect(
+        [
+          for (final flag in flags)
+            (flag.isInMutuallyExclusiveGroup, flag.isChecked),
+        ],
+        [(true, CheckedState.isFalse), (true, CheckedState.isTrue)],
+        reason: 'Each plan is one of a group of which one is checked: Android '
+            'takes a plan for one of a group only with a checked state.',
+      );
+      expect(
+        [for (final flag in flags) flag.isSelected.toBoolOrNull()],
+        defaultTargetPlatform == TargetPlatform.iOS
+            ? [false, true]
+            : [null, null],
+        reason: 'VoiceOver announces the plan as selected and does not say '
+            'that it is checked, and TalkBack, which says that, does not say '
+            'both.',
+      );
+    },
+    variant: const TargetPlatformVariant(
+      {TargetPlatform.android, TargetPlatform.iOS},
+    ),
   );
 }
