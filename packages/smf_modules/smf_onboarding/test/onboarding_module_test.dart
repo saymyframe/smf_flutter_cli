@@ -315,6 +315,16 @@ String _described(Collected collected) {
 DartFileIndex _indexOf(RenderedApp app, String path) =>
     DartFileIndexer.index(path, app.files[path]!.text);
 
+/// The strings of the file of the status, in the order of its code: the one
+/// key under which it saves, and the event of an answer. A second key would
+/// stand among them.
+const List<String> _statusStrings = [
+  OnboardingModule.completedKey,
+  'onboarding_answered',
+  'question',
+  'answer',
+];
+
 /// The inline code of [markdown]: what stands between two backticks.
 Set<String> _codeOf(String markdown) => {
       for (final match in RegExp('`([^`]+)`').allMatches(markdown)) match[1]!,
@@ -1379,7 +1389,7 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
     });
 
     test('saves under the key of the module', () {
-      expect(_stringsIn(unit), contains(OnboardingModule.completedKey));
+      expect(_stringsIn(unit), _statusStrings);
     });
 
     test('type-checks with the preferences of the app', () async {
@@ -3303,10 +3313,7 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       expect(members, containsPair('restart', MemberKind.method));
       // What the two save, and under which key, is what the status does
       // when it runs, which its own tests check.
-      expect(
-        _stringsIn(_parsed(app, _status)),
-        contains(OnboardingModule.completedKey),
-      );
+      expect(_stringsIn(_parsed(app, _status)), _statusStrings);
     });
 
     test(
