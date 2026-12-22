@@ -9,6 +9,8 @@
 // own, with the arguments as a list in the standard codec, and logEvent
 // with a map of the name and the parameters of the event. A version of the
 // package that changes them breaks these tests.
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -20,9 +22,30 @@ const _channels = 'dev.flutter.pigeon.firebase_analytics_platform_interface.'
 /// method followed by its arguments.
 final List<List<Object?>> analyticsCalls = [];
 
-/// A future that every call waits for before it answers, or `null` for a
-/// platform side that answers at once.
-Future<void>? analyticsAnswer;
+/// What each call that reaches the platform side waits for before it is
+/// answered, or `null` for a platform side that answers at once.
+Future<void>? _answer;
+
+/// Holds back the answer to each call that reaches the platform side from
+/// now on, until the completer that this returns completes: with a
+/// [PlatformException] as its error, the call fails with it. A second call
+/// of this holds back the answers to the calls from then on.
+///
+/// The end of the test gives the answers that it held back, so that a test
+/// that fails holds back none in the next one.
+Completer<void> holdAnalyticsAnswers() {
+  final answer = Completer<void>();
+  _answer = answer.future;
+  addTearDown(() {
+    answerAnalyticsAtOnce();
+    if (!answer.isCompleted) answer.complete();
+  });
+  return answer;
+}
+
+/// Answers each call that reaches the platform side from now on at once
+/// again.
+void answerAnalyticsAtOnce() => _answer = null;
 
 /// The parameters of the screen views that reached Firebase Analytics.
 List<Map<Object?, Object?>> get screenViews => [
@@ -47,7 +70,13 @@ void mockFirebaseAnalytics() {
         .setMockMessageHandler('$_channels$method', (message) async {
       final arguments = codec.decodeMessage(message)! as List<Object?>;
       analyticsCalls.add([method, ...arguments]);
-      await analyticsAnswer;
+      try {
+        await _answer;
+      } on PlatformException catch (error) {
+        return codec.encodeMessage(
+          <Object?>[error.code, error.message, error.details],
+        );
+      }
       return codec.encodeMessage(<Object?>[null]);
     });
   }

@@ -4,9 +4,12 @@
 // once, with the name of its route only, `{{start_screen}}`, and a page
 // route with a name that code shows on the navigator at the root of the
 // app, past the router, as a step of an onboarding shows a screen of its
-// own, under that name. The matrix sets up the mocks of the platform side
-// of every module of the app before the tests, those of Firebase among
-// them, so the start-up runs whatever other modules the app has.
+// own, under that name. A screen view reaches Firebase Analytics only once
+// it answered the event that the app logged before, which then has the
+// screen on which the app logged it. The matrix sets up the mocks of the
+// platform side of every module of the app before the tests, those of
+// Firebase among them, so the start-up runs whatever other modules the app
+// has.
 //
 // It starts the app through what every app has, whichever module provides
 // its entry: main() in lib/main.dart (AppEntryRole.mainFile), which runs
@@ -18,9 +21,12 @@
 // for a timer that the test left.
 import 'dart:async';
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:{{app_name}}/core/analytics/firebase_analytics_service.dart';
 import 'package:{{app_name}}/main.dart' as app;
 
 import 'firebase_analytics_mocks.dart';
@@ -28,12 +34,23 @@ import 'firebase_analytics_mocks.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  // Before the test below starts the app, which initializes Firebase.
+  test(
+      'without Firebase, as in a widget test that shows the router alone, the '
+      'listener of the screen throws to the router, which prints the error',
+      () {
+    expect(
+      () => logFirebaseScreenView('home.home', '/home'),
+      throwsA(isA<FirebaseException>()),
+    );
+  });
+
   // A widget test fails after ten minutes by default; a test that hangs
   // fails sooner.
   testWidgets(
-      'the first screen is logged once, with the name of its route, and a '
-      'page route with a name on the root navigator under its name',
-      (tester) async {
+      'the first screen is logged once, with the name of its route, a page '
+      'route with a name on the root navigator under its name, and each '
+      'after the event that the app logged before it', (tester) async {
     // The start-up of the app may replace the handlers of the errors, as
     // that of an app that reports crashes sends the errors of Flutter and
     // those that nothing catches to its crash reporters, which this test
@@ -81,20 +98,79 @@ void main() {
     // screen that the user sees, and the screen below it is again once it
     // closes.
     final root = tester.state<NavigatorState>(find.byType(Navigator).first);
-    unawaited(
-      root.push(
-        PageRouteBuilder<void>(
-          settings: const RouteSettings(name: 'screen_views.past'),
-          pageBuilder: (context, animation, secondaryAnimation) =>
-              const SizedBox(),
-        ),
-      ),
-    );
+    void showPast() => unawaited(
+          root.push(
+            PageRouteBuilder<void>(
+              settings: const RouteSettings(name: 'screen_views.past'),
+              pageBuilder: (context, animation, secondaryAnimation) =>
+                  const SizedBox(),
+            ),
+          ),
+        );
+    showPast();
     await tester.pumpAndSettle();
     root.pop();
     await tester.pumpAndSettle();
     expect(screenViews, [
       {'screen_name': '{{start_screen}}'},
+      {'screen_name': 'screen_views.past'},
+      {'screen_name': '{{start_screen}}'},
+    ]);
+
+    // Firebase Analytics gives an event the screen that it knows when it
+    // gets the event, so the view of the next screen waits for the answer
+    // to an event that is on its way.
+    analyticsCalls.clear();
+    final answer = holdAnalyticsAnswers();
+    final logged = createFirebaseAnalyticsService().logEvent('smf_test');
+    showPast();
+    await tester.pumpAndSettle();
+    const event = [
+      'logEvent',
+      {'eventName': 'smf_test', 'parameters': null},
+    ];
+    expect(
+      analyticsCalls,
+      [event],
+      reason: 'On Android each call runs on a thread of a pool, so the '
+          'screen view could overtake the event.',
+    );
+    // The platform side refuses the screen view that waits.
+    final refusal = holdAnalyticsAnswers();
+    answer.complete();
+    await tester.pumpAndSettle();
+    await logged;
+    expect(analyticsCalls, [
+      event,
+      [
+        'logEvent',
+        {
+          'eventName': 'screen_view',
+          'parameters': {'screen_name': 'screen_views.past'},
+        },
+      ],
+    ]);
+
+    // Nothing waits for a screen view, so its error is printed: the test
+    // would fail with one that nothing catches. The next one is logged.
+    final printed = <String?>[];
+    final print = debugPrint;
+    debugPrint = (message, {wrapWidth}) => printed.add(message);
+    try {
+      answerAnalyticsAtOnce();
+      refusal.completeError(
+        PlatformException(code: 'firebase_analytics', message: 'refused'),
+      );
+      root.pop();
+      await tester.pumpAndSettle();
+    } finally {
+      debugPrint = print;
+    }
+    expect(
+      printed,
+      contains(allOf(startsWith('Firebase Analytics: '), contains('refused'))),
+    );
+    expect(screenViews, [
       {'screen_name': 'screen_views.past'},
       {'screen_name': '{{start_screen}}'},
     ]);
