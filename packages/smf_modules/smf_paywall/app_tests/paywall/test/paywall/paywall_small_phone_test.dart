@@ -29,7 +29,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/core/purchases/app_purchases.dart';
 import 'package:{{app_name}}/core/router/navigation.dart';
 import 'package:{{app_name}}/features/paywall/paywall_card.dart';
+import 'package:{{app_name}}/features/paywall/paywall_plans.dart';
 import 'package:{{app_name}}/features/paywall/paywall_screen.dart';
+import 'package:{{app_name}}/features/paywall/paywall_texts.dart';
 
 import '../paywall_mocks.dart';
 import 'of_app.dart';
@@ -326,5 +328,55 @@ void main() {
       await tester.pumpAndSettle();
     },
     timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  // Bug: the card keeps a long price and what follows it on one line by
+  // no-break spaces alone, so where both do not fit it, as `UAH 199,00 /
+  // month` on a phone of 360 with the text at 1.5 times its size, the line
+  // breaks inside a word.
+  testWidgets(
+    'a long price and what follows it keep their words whole',
+    (tester) async {
+      const price = 'UAH\u00A0199,00';
+      const suffix = '/ month';
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Center(
+            // The letters of the font of a test are as wide as they are
+            // high, so the line ends inside the last word.
+            child: SizedBox(
+              width: 380,
+              child: PlanCard(
+                words: PlanWords(
+                  name: 'Monthly',
+                  price: price,
+                  suffix: suffix,
+                  offer: null,
+                  badge: null,
+                ),
+                selected: false,
+                onTap: null,
+              ),
+            ),
+          ),
+        ),
+      );
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.textContaining(price, findRichText: true),
+      );
+      final text = paragraph.text.toPlainText();
+      final word = text.indexOf('month');
+      expect(
+        {
+          for (final box in paragraph.getBoxesForSelection(
+            TextSelection(baseOffset: word, extentOffset: word + 5),
+          ))
+            box.top,
+        },
+        hasLength(1),
+        reason: 'The word after a long price is on one line.',
+      );
+    },
+    skip: true,
   );
 }
