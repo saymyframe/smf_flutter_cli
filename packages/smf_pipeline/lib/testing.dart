@@ -11,8 +11,9 @@
 /// that what the template of a role says in a socket of notes names nothing
 /// of the modules that provide the roles, `flutterDeprecationProblems` that a
 /// rendered app ignores what Flutter 3.50 deprecates of its material and
-/// cupertino libraries, and `screenHeadingProblems` that a screen reader
-/// announces the titles of a rendered app as headings on each platform.
+/// cupertino libraries, and `screenHeadingProblems` that each header of a
+/// rendered app, the title of an app bar too, has a heading level, and each
+/// heading level a header, though not that each title is a header.
 ///
 /// It runs without `package:test`, so both the tests of this package and the
 /// contract tests of the CLI can use it.
