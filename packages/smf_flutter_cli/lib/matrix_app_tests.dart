@@ -225,7 +225,9 @@ Future<MatrixAppTests> smfAppTests() async {
       // records its first screen once, under the name of the screen that the
       // app starts on (see _startScreenOf), whichever module provides the
       // router, which calls the listener: a test of the router role too, so
-      // it finds the apps with a router by their roles.
+      // it finds the apps with a router by their roles. The events of the app
+      // have the name of the screen that the user sees, also after PostHog
+      // was reset for another user, which records the screen no second time.
       MatrixAppTest(
         '$posthog/posthog_screens',
         appliesTo: (app) =>

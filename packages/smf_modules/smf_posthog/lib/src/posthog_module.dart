@@ -45,7 +45,10 @@ import 'package:smf_posthog/src/readme.dart';
 /// file, a listener of the screen the user sees, which records a screen each
 /// time the router tells it that the screen changed, as the listener of
 /// Firebase Analytics does, once PostHog started. It adds no
-/// `PosthogObserver`, which would record the screens a second time.
+/// `PosthogObserver`, which would record the screens a second time. The
+/// service gives each event that the app records the name of that screen
+/// itself, since `reset()` of PostHog forgets the screen, which the user
+/// still sees after a sign-out or a change of the user.
 ///
 /// The module adds the section [readmeHeading] to the README of the app, a
 /// note to the section of the analytics in the guide for coding agents, one

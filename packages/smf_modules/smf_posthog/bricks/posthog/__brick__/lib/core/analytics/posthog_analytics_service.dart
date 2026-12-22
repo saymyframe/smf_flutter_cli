@@ -53,7 +53,12 @@ Map<String, Object?> _sentProperties = {};
 /// may still have the user before, or an anonymous one, so a property waits.
 int _sending = 0;
 
-/// Starts PostHog with the project token and the host of `.env`, and returns
+{{#has_router}}/// The name of the screen that [logPostHogScreen] was told last in this run,
+/// or `null` before the first one: the screen that the user sees, for the
+/// events of [_capture].
+String? _screenName;
+
+{{/has_router}}/// Starts PostHog with the project token and the host of `.env`, and returns
 /// an analytics service that records to it. `bootstrap()` awaits it.
 ///
 /// PostHog collects from its first start as [analyticsCollectedFromFirstStart]
@@ -98,7 +103,8 @@ Future<AnalyticsService> initPostHogAnalytics() async {
   _userHeld = false;
   _pendingProperties.clear();
   _sentProperties = {};
-  await Posthog().setup(config);
+{{#has_router}}  _screenName = null;
+{{/has_router}}  await Posthog().setup(config);
   _collecting = !await Posthog().isOptOut();
   await _registerFlavor();
   _started = true;
@@ -172,24 +178,18 @@ final class PostHogAnalyticsService implements AnalyticsService {
 
   @override
   Future<void> logEvent(String name, {Map<String, Object>? parameters}) =>
-      Posthog().capture(eventName: name, properties: parameters);
+      _capture(name, parameters);
 
   @override
   Future<void> logSignIn({String? method, Map<String, Object>? parameters}) =>
-      Posthog().capture(
-        eventName: 'login',
-        properties: {...?parameters, 'method': ?method},
-      );
+      _capture('login', {...?parameters, 'method': ?method});
 
   @override
   Future<void> logSignUp({
     required String method,
     Map<String, Object>? parameters,
   }) =>
-      Posthog().capture(
-        eventName: 'sign_up',
-        properties: {...?parameters, 'method': method},
-      );
+      _capture('sign_up', {...?parameters, 'method': method});
 
   /// Turns collection on or off, which PostHog keeps on the device.
   ///
@@ -250,6 +250,27 @@ final class PostHogAnalyticsService implements AnalyticsService {
     await _sendProperties();
   }
 }
+
+{{#has_router}}/// Records the event [name] of the app with [properties] and, unless they name
+/// a screen, with the name of the screen that the user sees, as PostHog names
+/// it.
+///
+/// PostHog itself gives each event the name of the screen that it recorded
+/// last, but its `reset()` forgets that screen, which the user still sees, and
+/// on iOS it takes no screen while collection is off. posthog_flutter has a
+/// copy of the name in Dart, which a reset leaves, but adds it only to an event
+/// with properties, and documents neither, so the service does not rely on it.
+/// A second `$screen` event would count the screen twice, and a registered
+/// property would stay on the device and name the screen at the next start too.
+/// So the service remembers the name and gives it to each event itself. The
+/// events that PostHog records on its own, such as `Application Backgrounded`,
+/// name none from a reset until the next screen.
+{{/has_router}}{{^has_router}}/// Records the event [name] of the app with [properties].
+{{/has_router}}Future<void> _capture(String name, Map<String, Object>? properties) =>
+    Posthog().capture(
+      eventName: name,
+      properties: {{#has_router}}{r'$screen_name': ?_screenName, ...?properties}{{/has_router}}{{^has_router}}properties{{/has_router}},
+    );
 
 /// Gives PostHog the user that the code set last: identifies a user with an
 /// id, with the properties that wait, and starts a new anonymous user
@@ -402,6 +423,7 @@ void logPostHogScreen(String? route, String location) {
   if (!_started) return;
   final name = route ?? (Uri.parse(location).path == '/' ? '/' : null);
   if (name == null) return;
+  _screenName = name;
   Posthog().screen(screenName: name).catchError(
         (Object error) => debugPrint('PostHog: $error'),
       );
