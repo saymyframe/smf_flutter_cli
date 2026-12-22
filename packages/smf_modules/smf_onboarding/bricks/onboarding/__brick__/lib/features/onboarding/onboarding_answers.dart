@@ -19,6 +19,9 @@ final onboardingAnswers = OnboardingAnswers._();
 /// keeps an answer also once the app no longer asks its question. The
 /// answers stay when the onboarding starts again, and its pages show them
 /// as chosen.
+///
+/// In an app with analytics, each answer is a user property there too: see
+/// [onboardingUserProperties].
 final class OnboardingAnswers implements ValueListenable<Map<String, String>> {
   OnboardingAnswers._();
 
@@ -90,6 +93,16 @@ final class OnboardingAnswers implements ValueListenable<Map<String, String>> {
     _answers.value = Map.unmodifiable(answers);
   }
 }
+
+/// The answers of the user as user properties for the analytics of the app:
+/// the id of the chosen answer under the id of its question, such as
+/// `friend` under `heard_from`. It is the same listenable at each call.
+///
+/// An app with analytics sets them as it starts, and one again when the user
+/// chooses another answer. In an app without analytics nothing calls this,
+/// and the answers stay on the device.
+ValueListenable<Map<String, String>> onboardingUserProperties() =>
+    onboardingAnswers;
 
 /// Restores from [preferences], which the app opened, the answers of the
 /// user, and keeps them for when the user chooses another: the restorer of

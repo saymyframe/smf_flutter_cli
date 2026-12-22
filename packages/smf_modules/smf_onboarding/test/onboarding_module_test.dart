@@ -336,8 +336,13 @@ bool _sameBytes(List<int> a, List<int> b) {
 /// memory, and the status and the answers of the onboarding. `completed` is
 /// what the guard of the module asks, and `heard` has each value that it
 /// told its listeners of. `answers()` has the answers of the user, and
-/// `told` each value that they told their listeners of.
-Future<Map<Object?, Object?>> _run(RenderedApp app, String body) async {
+/// `told` each value that they told their listeners of. [imports] are the
+/// further import directives that [body] needs.
+Future<Map<Object?, Object?>> _run(
+  RenderedApp app,
+  String body, {
+  String imports = '',
+}) async {
   final dartApp = DartApp.write(app);
   try {
     return (await dartApp.run('''
@@ -347,6 +352,7 @@ import 'package:contract_app/core/preferences/app_preferences.dart';
 import 'package:contract_app/${MemoryPreferencesModule.file}';
 import 'package:contract_app/features/onboarding/onboarding_answers.dart';
 import 'package:contract_app/features/onboarding/onboarding_status.dart';
+$imports
 
 const key = '${OnboardingModule.completedKey}';
 const answersKey = '${OnboardingModule.answersKey}';
@@ -389,8 +395,9 @@ void main() {
       expect(descriptor.dependsOn, isEmpty);
       expect(descriptor.variants, isNull);
       // Whether the onboarding is finished reaches the state manager of an
-      // app with one, and the module renders the same files without it.
-      expect(descriptor.feeds, {stateManagementRole});
+      // app with one, and the answers to its questions reach its analytics.
+      // The module renders the same files without either.
+      expect(descriptor.feeds, {stateManagementRole, analyticsRole});
     });
 
     test('forms a valid registry with the modules of the tests', () {
@@ -463,11 +470,11 @@ void main() {
         'contributes its brick with the keys of the preferences, the symbol '
         'of the app and the texts, its route with the guard, that route as '
         'the onboarding screen, its restorer, its texts, whether the '
-        'onboarding is finished for the state manager and its note for '
-        'coding agents, and nothing else', () {
+        'onboarding is finished for the state manager, its answers for the '
+        'analytics and its note for coding agents, and nothing else', () {
       final contributions = module.contribute(ContractHarness.defaultContext);
 
-      expect(contributions, hasLength(7));
+      expect(contributions, hasLength(9));
       final brick = contributions[0] as BrickContribution;
       expect(brick.bundle, same(onboardingBundle));
       expect(brick.bundle.name, 'onboarding');
@@ -542,7 +549,16 @@ void main() {
       // A role that the module feeds takes data without a condition: the
       // data applies only where the role is present.
       expect(state.when, isEmpty);
-      final note = contributions[6] as SocketContribution;
+      for (final (index, source) in const <(int, AnalyticsData)>[
+        (6, OnboardingModule.answeredEvents),
+        (7, OnboardingModule.answerProperties),
+      ]) {
+        final data = contributions[index] as RoleData<AnalyticsData>;
+        expect(data.role, analyticsRole);
+        expect(data.value, same(source));
+        expect(data.when, isEmpty);
+      }
+      final note = contributions[8] as SocketContribution;
       expect(note.socket, AppEntryRole.agentSections);
       expect(note.entryKey, agentHeading);
       expect(note.entryValue, AgentNote(agentNote));
@@ -996,6 +1012,307 @@ void main() {
     });
   });
 
+  group('the app with the onboarding and analytics', () {
+    const registry = [..._modules, MemoryAnalyticsModule()];
+    late ContractResult result;
+    late ContractResult withoutAnalytics;
+
+    setUpAll(() async {
+      result = await _rendered(
+        const [OnboardingModule.id, MemoryAnalyticsModule.id],
+        registry: registry,
+      );
+      withoutAnalytics = await _rendered(
+        const [OnboardingModule.id],
+        registry: registry,
+      );
+    });
+
+    /// What [body] puts into `result` in the app with analytics, whose
+    /// service notes each call in `analyticsCalls`. `calls()` has those since
+    /// it was last called, once the events of the streams arrived.
+    Future<Map<Object?, Object?>> run(String body) => _run(
+          result.app!,
+          '''
+  Future<List<Object?>> calls() async {
+    await Future<void>.delayed(Duration.zero);
+    final calls = [...analyticsCalls];
+    analyticsCalls.clear();
+    return calls;
+  }
+$body''',
+          imports: '''
+import 'package:contract_app/core/analytics/analytics_service.dart';
+import 'package:contract_app/${MemoryAnalyticsModule.file}';
+''',
+        );
+
+    /// The call that logs the event of [answer] to [question].
+    List<Object?> answered(String question, String answer) => [
+          'logEvent',
+          'onboarding_answered',
+          {'question': question, 'answer': answer},
+        ];
+
+    test(
+        'gives the analytics the event of the answers and the answers as '
+        'user properties, each through a function of its own files, whose '
+        'descriptions the README of the app lists', () {
+      final input = analyticsRole.hookInput(result.hook!);
+
+      final events = analyticsRole.eventsIn(input).single;
+      expect(events, OnboardingModule.answeredEvents);
+      expect(events.stream.name, 'onboardingEvents');
+      expect('lib/${events.stream.import.uri}', _status);
+      expect(events.problems(), isEmpty);
+      // The event by its name, which the reader looks up in the analytics.
+      expect(events.description, contains('`onboarding_answered`'));
+
+      final properties = analyticsRole.userPropertiesIn(input).single;
+      expect(properties, OnboardingModule.answerProperties);
+      expect(properties.listenable.name, 'onboardingUserProperties');
+      expect('lib/${properties.listenable.import.uri}', _answers);
+      expect(properties.problems(), isEmpty);
+
+      // The rules of the role find both functions with the types that they
+      // return.
+      expect(
+        [for (final rule in analyticsRole.structuralRules) rule.id],
+        contains('analytics.source_functions'),
+      );
+      expect(result.errors, isEmpty);
+      expect(
+        result.app!.files[AppEntryRole.readmeFile]!.text,
+        allOf(
+          contains('- Events: ${events.description}.\n'),
+          contains('- User properties: ${properties.description}.\n'),
+        ),
+      );
+    });
+
+    test(
+        'renders the same files of its own and the same note without '
+        'analytics, where the app has nothing of the role', () {
+      expect(
+        withoutAnalytics.hook!.presentRoles,
+        isNot(contains(analyticsRole)),
+      );
+      expect(
+        withoutAnalytics.app!.files.keys,
+        isNot(contains(AnalyticsRole.file)),
+      );
+      for (final path in [_screen, _pages, _question, _status, _answers]) {
+        expect(
+          withoutAnalytics.app!.files[path]!.text,
+          result.app!.files[path]!.text,
+          reason: path,
+        );
+      }
+      for (final app in [result.app!, withoutAnalytics.app!]) {
+        expect(
+          app.files[AppEntryRole.agentsFile]!.text,
+          contains('\n## $agentHeading\n\n${agentNote.trim()}\n'),
+        );
+      }
+    });
+
+    test(
+        'type-checks what gives the analytics the answers, and the code of '
+        'the role that takes them', () async {
+      final dartApp = DartApp.write(result.app!);
+      try {
+        expect(
+          await dartApp.analysisProblems([
+            _status,
+            _answers,
+            AnalyticsRole.file,
+            'lib/${MemoryAnalyticsModule.file}',
+          ]),
+          isEmpty,
+        );
+      } finally {
+        dartApp.delete();
+      }
+    });
+
+    test(
+        'sets the answer to a question as the user property with the id of '
+        'the question, as the app starts and when the user chooses another',
+        () async {
+      final sent = await run('''
+  await initPreferences();
+  connectAnalytics();
+  result['the first launch'] = await calls();
+
+  await onboardingAnswers.choose('heard_from', 'friend');
+  result['an answer'] = await calls();
+  await onboardingAnswers.choose('heard_from', 'friend');
+  result['the same answer'] = await calls();
+  await onboardingAnswers.choose('heard_from', 'store');
+  await onboardingAnswers.choose('goal', 'learn');
+  result['another answer, and another question'] = await calls();
+
+  // The next launch restores the answers before it connects the analytics.
+  await initPreferences();
+  connectAnalytics();
+  result['the next launch'] = await calls();
+''');
+
+      expect(sent, {
+        'the first launch': <Object?>[],
+        'an answer': [
+          ['setUserProperty', 'heard_from', 'friend'],
+        ],
+        'the same answer': <Object?>[],
+        'another answer, and another question': [
+          ['setUserProperty', 'heard_from', 'store'],
+          ['setUserProperty', 'goal', 'learn'],
+        ],
+        'the next launch': [
+          ['setUserProperty', 'heard_from', 'store'],
+          ['setUserProperty', 'goal', 'learn'],
+        ],
+      });
+    });
+
+    test(
+        'logs each answer once when the user finishes the onboarding, not '
+        'when it is finished already, and again once it was started again',
+        () async {
+      final sent = await run('''
+  await initPreferences();
+  connectAnalytics();
+  await onboardingAnswers.choose('heard_from', 'friend');
+  await onboardingAnswers.choose('goal', 'learn');
+  await calls();
+
+  await onboardingStatus.complete();
+  result['finished'] = await calls();
+  await onboardingStatus.complete();
+  result['finished already'] = await calls();
+
+  await onboardingStatus.restart();
+  result['started again'] = await calls();
+  await onboardingStatus.complete();
+  result['finished again'] = await calls();
+
+  // The next launch finds the onboarding finished, which is no answer.
+  await onboardingStatus.restart();
+  savedPreferences[key] = true;
+  await initPreferences();
+  result['the next launch'] = [completed.value, await calls()];
+''');
+
+      final answers = [
+        answered('heard_from', 'friend'),
+        answered('goal', 'learn'),
+      ];
+      expect(sent, {
+        'finished': answers,
+        'finished already': <Object?>[],
+        'started again': <Object?>[],
+        'finished again': answers,
+        'the next launch': [true, <Object?>[]],
+      });
+    });
+
+    test('logs nothing when the user finishes without an answer', () async {
+      final sent = await run('''
+  await initPreferences();
+  connectAnalytics();
+  await onboardingStatus.complete();
+  result['finished'] = [completed.value, await calls()];
+''');
+
+      expect(sent, {
+        'finished': [true, <Object?>[]],
+      });
+    });
+
+    test(
+        'logs the answers before it saves that the onboarding is finished, '
+        'so also when the preferences fail to save it', () async {
+      final sent = await run('''
+  await initPreferences();
+  connectAnalytics();
+  await onboardingAnswers.choose('heard_from', 'friend');
+  await calls();
+
+  final saving = onboardingStatus.complete();
+  // The write of the preferences takes until the next event of the loop,
+  // and the events of a stream come before that.
+  await Future<void>.value();
+  await Future<void>.value();
+  result['while it is saved'] = [
+    [...analyticsCalls],
+    savedPreferences.containsKey(key),
+  ];
+  await saving;
+  await onboardingStatus.restart();
+  await calls();
+
+  writeError = StateError('The device is full.');
+  Object? error;
+  try {
+    await onboardingStatus.complete();
+  } on StateError catch (thrown) {
+    error = thrown.message;
+  }
+  result['not saved'] = [await calls(), error];
+''');
+
+      final answers = [answered('heard_from', 'friend')];
+      expect(sent, {
+        'while it is saved': [answers, false],
+        'not saved': [answers, 'The device is full.'],
+      });
+    });
+
+    test(
+        'has the same broadcast stream of events and the same listenable of '
+        'user properties at each call, which keep nothing for a later '
+        'listener: an app without analytics has none', () async {
+      final sent = await _run(
+        withoutAnalytics.app!,
+        '''
+  result['the same stream'] = identical(onboardingEvents(), onboardingEvents());
+  result['a broadcast stream'] = onboardingEvents().isBroadcast;
+  result['the same listenable'] =
+      identical(onboardingUserProperties(), onboardingUserProperties());
+
+  // Nobody listens, as in an app without analytics.
+  await initPreferences();
+  await onboardingAnswers.choose('heard_from', 'friend');
+  await onboardingStatus.complete();
+  final events = <Object?>[];
+  final other = <Object?>[];
+  onboardingEvents().listen((event) => events.add(event.parameters));
+  onboardingEvents().listen((event) => other.add(event.name));
+  await Future<void>.delayed(Duration.zero);
+  result['events before the first listener'] = [...events];
+
+  await onboardingStatus.restart();
+  await onboardingStatus.complete();
+  await Future<void>.delayed(Duration.zero);
+  result['two listeners'] = [events, other];
+''',
+      );
+
+      expect(sent, {
+        'the same stream': true,
+        'a broadcast stream': true,
+        'the same listenable': true,
+        'events before the first listener': <Object?>[],
+        'two listeners': [
+          [
+            {'question': 'heard_from', 'answer': 'friend'},
+          ],
+          ['onboarding_answered'],
+        ],
+      });
+    });
+  });
+
   group('the status of the onboarding', () {
     late RenderedApp app;
     late CompilationUnit unit;
@@ -1012,6 +1329,7 @@ void main() {
 
       expect(app.files[_status]!.text, isNot(contains('{{')));
       expect(_importsOf(unit), [
+        'dart:async',
         'package:flutter/foundation.dart',
         '../../core/preferences/app_preferences.dart',
         'onboarding_answers.dart',
@@ -1061,7 +1379,7 @@ void main() {
     });
 
     test('saves under the key of the module', () {
-      expect(_stringsIn(unit), [OnboardingModule.completedKey]);
+      expect(_stringsIn(unit), contains(OnboardingModule.completedKey));
     });
 
     test('type-checks with the preferences of the app', () async {
@@ -2987,7 +3305,7 @@ void main() {
       // when it runs, which its own tests check.
       expect(
         _stringsIn(_parsed(app, _status)),
-        [OnboardingModule.completedKey],
+        contains(OnboardingModule.completedKey),
       );
     });
 
@@ -3013,6 +3331,44 @@ void main() {
         ]) {
           expect(text, contains(said));
         }
+      }
+    });
+
+    test(
+        'tells what an app with analytics sends of the answers, and that '
+        'they stay on the device without: the event and its parameters, as '
+        'the status sends it, and the two functions, as the files of the app '
+        'declare them', () {
+      final said = agentNote
+          .split('\n')
+          .singleWhere((line) => line.contains('In an app with analytics'));
+
+      expect(said, contains('In an app without analytics'));
+      expect(
+        _codeOf(said),
+        containsAll([
+          'onboarding_answered',
+          'question',
+          'answer',
+          'onboardingEvents()',
+          _status,
+          'onboardingUserProperties()',
+          _answers,
+        ]),
+      );
+      expect(
+        _stringsIn(_parsed(app, _status)),
+        containsAll(['onboarding_answered', 'question', 'answer']),
+      );
+      for (final (path, source) in [
+        (_status, OnboardingModule.answeredEvents.stream),
+        (_answers, OnboardingModule.answerProperties.listenable),
+      ]) {
+        expect(
+          _indexOf(app, path).declaration(source.name)?.kind,
+          DeclarationKind.function,
+        );
+        expect(_codeOf(said), contains('${source.name}()'));
       }
     });
 

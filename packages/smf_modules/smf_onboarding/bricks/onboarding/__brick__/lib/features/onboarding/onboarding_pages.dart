@@ -20,7 +20,8 @@ import 'onboarding_question_page.dart';
 /// `onboardingAnswers.value['heard_from']`. Keep the ids when the texts
 /// change, and give a question that asks something else a new id. Ask for no
 /// sensitive data, such as the health, the religion or the politics of the
-/// user, and name each question in the privacy policy of the app.
+/// user, and name each question in the privacy policy of the app. In an app
+/// with analytics, the answers go there too.
 List<Widget> onboardingPages(BuildContext context) => [
   OnboardingPage(
     symbol: {{{symbol}}},
