@@ -248,8 +248,9 @@ void main() {
       }
 
       // A phone that is upright and a tablet: the pages are between Skip and
-      // the button. A phone that turns shows the page that it showed, in the
-      // same marks for a screen reader, which so says nothing again.
+      // the button. A phone that turns shows the page that it showed, with the
+      // same marks, Skip and button for a screen reader, which so says nothing
+      // again and keeps its focus.
       tester.platformDispatcher
         ..localesTestValue = [Locale(onboardingTexts.keys.first)]
         ..clearTextScaleFactorTestValue();
@@ -267,8 +268,12 @@ void main() {
               widget is Semantics && (widget.properties.liveRegion ?? false),
         ),
       );
-      final said = tester.getSemantics(marks);
-      final (id, label) = (said.id, said.label);
+      List<(int, String)> elements() => [
+            for (final element in [marks, skip, button])
+              if (tester.getSemantics(element) case final node)
+                (node.id, node.label),
+          ];
+      final before = elements();
       for (final size in const [
         Size(844, 390),
         Size(390, 844),
@@ -299,12 +304,12 @@ void main() {
           1,
           reason: 'The page stays when the screen turns to $size.',
         );
-        final now = tester.getSemantics(marks);
         expect(
-          (now.id, now.label),
-          (id, label),
-          reason: 'The marks stay the same element for a screen reader when '
-              'the screen turns to $size, so it does not say the page again.',
+          elements(),
+          before,
+          reason: 'The marks, Skip and the button stay the same elements for '
+              'a screen reader when the screen turns to $size, so it does '
+              'not say the page again, and its focus stays.',
         );
       }
       semantics.dispose();

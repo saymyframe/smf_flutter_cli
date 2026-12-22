@@ -2221,9 +2221,9 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       expect(constructor.constKeyword, isNotNull);
       expect(constructor.parameters.toSource(), '({super.key})');
       // The page that the user sees is the state of a PageController, next
-      // to the steps that the screen shows, the keys that keep the pages
-      // and the buttons in another layout, the turn of the pages that a
-      // button started, whether they have turned at all and whether the
+      // to the steps that the screen shows, the keys that keep Skip, the
+      // pages and the buttons in another layout, the turn of the pages that
+      // a button started, whether they have turned at all and whether the
       // action of a step runs.
       final state = _classOf(unit, '_OnboardingScreenState');
       expect(
@@ -2240,6 +2240,7 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
           '_controller': 'PageController()',
           '_steps': isNotNull,
           '_page': '0',
+          '_skipKey': 'GlobalKey()',
           '_pagesKey': 'GlobalKey()',
           '_controlsKey': 'GlobalKey()',
           '_turn': isNull,
@@ -2465,6 +2466,13 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       expect(
         _argument(_calls(build, 'IgnorePointer').last, 'key').toSource(),
         '_pagesKey',
+      );
+      expect(
+        _argument(
+          _enclosing(_buttonCalls(unit).first, 'ConstrainedBox'),
+          'key',
+        ).toSource(),
+        '_skipKey',
       );
       // The page is the one view that Page Down of a keyboard scrolls.
       expect(

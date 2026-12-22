@@ -6056,8 +6056,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   /// The index of the page that the user sees.
   var _page = 0;
 
-  /// The pages, and the marks with the buttons, which are the same ones
-  /// when the phone turns and the screen lays them out in another way.
+  /// Skip, the pages, and the marks with the buttons, which are the same
+  /// ones when the phone turns and the screen lays them out in another way:
+  /// each keeps its state and the focus.
+  final _skipKey = GlobalKey();
   final _pagesKey = GlobalKey();
   final _controlsKey = GlobalKey();
 
@@ -6230,6 +6232,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final size = MediaQuery.sizeOf(context);
     final low = OnboardingPageScope.isLow(size);
     final skip = ConstrainedBox(
+      key: _skipKey,
       constraints: const BoxConstraints(minHeight: 48),
       child: Align(
         alignment: Alignment.centerRight,
