@@ -1597,6 +1597,43 @@ void main() {
       });
     });
 
+    test(
+        'refuse in debug mode an id that the next launch would leave out: an '
+        'empty one, and one with the sign between the ids', () async {
+      final sent = await _run(app, r'''
+  await initPreferences();
+  await onboardingAnswers.choose('goal', 'fun');
+  for (final (question, answer) in [
+    ('', 'fun'),
+    ('goal', ''),
+    ('go=al', 'fun'),
+    ('goal', 'a=b'),
+  ]) {
+    final what = '"$question" and "$answer"';
+    try {
+      await onboardingAnswers.choose(question, answer);
+      result[what] = 'chosen';
+    } on AssertionError catch (error) {
+      result[what] = '${error.message}'.contains(what)
+          ? 'refused'
+          : error.message;
+    }
+  }
+  result['the answers'] = [answers(), savedPreferences[answersKey]];
+''');
+
+      expect(sent, {
+        '"" and "fun"': 'refused',
+        '"goal" and ""': 'refused',
+        '"go=al" and "fun"': 'refused',
+        '"goal" and "a=b"': 'refused',
+        'the answers': [
+          {'goal': 'fun'},
+          ['goal=fun'],
+        ],
+      });
+    });
+
     test('cannot be changed through the map that they give', () async {
       final sent = await _run(app, '''
   await onboardingAnswers.choose('heard_from', 'friend');
@@ -1787,6 +1824,7 @@ void main() {
         'package:flutter/services.dart',
         '../../core/onboarding/onboarding_steps.dart',
         'onboarding_pages.dart',
+        'onboarding_question_page.dart',
         'onboarding_status.dart',
       ]);
       // The file that the template of the role generates in every app with
@@ -1799,6 +1837,25 @@ void main() {
         onboardingScreenRole.interface.files,
         contains(OnboardingScreenRole.stepsFile),
       );
+    });
+
+    test(
+        'says in debug mode what is wrong with the questions of the list '
+        'taken together, such as two with one id', () {
+      final checks = [
+        for (final statement in (build.body as BlockFunctionBody)
+            .block
+            .statements
+            .whereType<AssertStatement>())
+          (statement.condition.toSource(), statement.message?.toSource()),
+      ];
+
+      expect(checks, [
+        (
+          'OnboardingQuestionPage.problemIn(own) == null',
+          'OnboardingQuestionPage.problemIn(own)',
+        ),
+      ]);
     });
 
     test(
@@ -2936,13 +2993,16 @@ void main() {
 
     test(
         'says what holds for a question: its ids stay when its texts change, '
-        'it asks for no sensitive data, and the privacy policy names it, as '
-        'the README of the module and the list of the pages say too', () {
+        'one that asks something else has a new id, it asks for no sensitive '
+        'data, and the privacy policy names it, as the README of the module '
+        'and the list of the pages say too', () {
       final readme = File('README.md').readAsStringSync();
       // The doc of the list, whose lines break elsewhere.
       final pages = app.files[_pages]!.text.replaceAll('\n/// ', ' ');
 
       for (final text in [agentNote, readme, pages]) {
+        // Two questions with one id would share one answer.
+        expect(text, matches(RegExp('something else.* new id')));
         for (final said in [
           'ids',
           'health',

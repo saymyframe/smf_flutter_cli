@@ -18,9 +18,9 @@ import 'onboarding_question_page.dart';
 /// The question is an example: edit it, delete it, or add another one with
 /// an id of its own. The app reads the answer with
 /// `onboardingAnswers.value['heard_from']`. Keep the ids when the texts
-/// change, ask for no sensitive data, such as the health, the religion or
-/// the politics of the user, and name each question in the privacy policy
-/// of the app.
+/// change, and give a question that asks something else a new id. Ask for no
+/// sensitive data, such as the health, the religion or the politics of the
+/// user, and name each question in the privacy policy of the app.
 List<Widget> onboardingPages(BuildContext context) => [
   OnboardingPage(
     symbol: {{{symbol}}},

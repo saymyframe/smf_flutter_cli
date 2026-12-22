@@ -52,9 +52,18 @@ final class OnboardingAnswers implements ValueListenable<Map<String, String>> {
   /// and saves that: the future completes once it is saved. Until the app
   /// opened its preferences for the first time, it changes only memory.
   ///
+  /// Neither id is empty or has a `=`, since the next launch would leave out
+  /// what is saved of it. In debug mode, the future completes with an
+  /// [AssertionError] for such an id, and nothing is chosen.
+  ///
   /// If the preferences fail to save it, the future completes with their
   /// error. The answer stays chosen while the app runs.
   Future<void> choose(String question, String answer) async {
+    assert(
+      _entry.hasMatch('$question=$answer'),
+      'The ids of a question and of its answer are not empty and have no "=": '
+      '"$question" and "$answer".',
+    );
     _set({..._answers.value, question: answer});
     await _preferences?.setStringList(_key, [
       for (final entry in value.entries) '${entry.key}=${entry.value}',

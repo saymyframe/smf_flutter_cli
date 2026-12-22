@@ -19,9 +19,9 @@ class OnboardingAnswer {
        );
 
   /// What the app remembers when the user chooses the answer, in lower
-  /// snake_case and of 36 characters at most, such as `friend`. Keep it when
-  /// [label] changes: the app would not know the answers that its users
-  /// chose before by another id.
+  /// snake_case and of 36 characters at most, such as `friend` or `18_24`.
+  /// Keep it when [label] changes: the app finds the answers that its users
+  /// chose earlier only by this id.
   final String id;
 
   /// What the answer says, in the language of the app.
@@ -58,13 +58,15 @@ class OnboardingQuestionPage extends StatelessWidget {
        );
 
   /// Under what the app remembers the answer, in lower snake_case and of 24
-  /// characters at most, such as `heard_from`. Keep it when [question]
-  /// changes: the app would not find the answers that its users chose
-  /// before under another id.
+  /// characters at most, such as `heard_from`. Keep it when the words of
+  /// [question] change: the app finds the answers that its users chose
+  /// earlier only by this id. A page that asks something else has an id of
+  /// its own.
   ///
-  /// The lengths of the ids and the starts that [id] cannot have, such as
-  /// `firebase_`, are those that Google Analytics takes for a property of a
-  /// user, so that an app can send it the answers as they are.
+  /// The limits of Google Analytics for a property of a user hold for the
+  /// ids too, so that an app can send it the answers as they are: the
+  /// lengths, and no name of a property, which [id] is, that starts with
+  /// `firebase_`, `google_` or `ga_`, or with anything but a letter.
   final String id;
 
   /// The question, which is the title of the page.
@@ -74,11 +76,28 @@ class OnboardingQuestionPage extends StatelessWidget {
   final List<OnboardingAnswer> answers;
 
   /// An id in lower snake_case, which has no `=`: the preferences keep an
-  /// answer as `question=answer`.
-  static final _snakeCase = RegExp(r'^[a-z][a-z0-9]*(_[a-z0-9]+)*$');
+  /// answer as `question=answer`. That of a question starts with a letter
+  /// too.
+  static final _snakeCase = RegExp(r'^[a-z0-9]+(_[a-z0-9]+)*$');
 
   /// What Google Analytics keeps for its own names.
   static const _reserved = ['firebase_', 'google_', 'ga_'];
+
+  /// What is wrong with the questions of [pages], the pages of an
+  /// onboarding, taken together, or `null`: each needs an id of its own,
+  /// since two questions with one id would share one answer. The screen of
+  /// the onboarding asks it in debug mode, where the message shows in place
+  /// of the onboarding.
+  static String? problemIn(List<Widget> pages) {
+    final ids = <String>{};
+    for (final page in pages.whereType<OnboardingQuestionPage>()) {
+      if (!ids.add(page.id)) {
+        return 'Two questions of the onboarding have the id ${page.id}, so '
+            'they would share one answer. Give each an id of its own.';
+      }
+    }
+    return null;
+  }
 
   /// What is wrong with the question and its answers, or `null`. A page asks
   /// it only in debug mode, where the message shows in place of the page.
@@ -92,10 +111,14 @@ class OnboardingQuestionPage extends StatelessWidget {
         return 'Two answers of the question $id have the id ${answer.id}.';
       }
     }
-    for (final checked in [id, ...ids]) {
-      if (!_snakeCase.hasMatch(checked)) {
-        return 'The id "$checked" of the question $id or of an answer to it '
-            'is not in lower snake_case, such as heard_from.';
+    if (!_snakeCase.hasMatch(id) || id.startsWith(RegExp('[0-9]'))) {
+      return 'The id of the question "$id" is not in lower snake_case that '
+          'starts with a letter, such as heard_from.';
+    }
+    for (final answer in ids) {
+      if (!_snakeCase.hasMatch(answer)) {
+        return 'The id "$answer" of an answer to the question $id is not in '
+            'lower snake_case, such as friend or 18_24.';
       }
     }
     for (final start in _reserved) {

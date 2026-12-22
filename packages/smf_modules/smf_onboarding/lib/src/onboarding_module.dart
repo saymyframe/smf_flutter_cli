@@ -30,8 +30,10 @@ import 'package:smf_onboarding/src/agents.dart';
 /// [answersKey], as a list of `question=answer`, since the preferences do
 /// not tell which keys they have. An entry of another form is left out when
 /// they are restored. In debug mode, a page with fewer than two answers, or
-/// with an id that could not be saved so, says what is wrong. The app only
-/// keeps the answers and sends them nowhere.
+/// with an id that is not in lower snake_case or that Google Analytics keeps
+/// for its own names, says what is wrong, and so does the screen when two
+/// questions have one id. The app only keeps the answers and sends them
+/// nowhere.
 ///
 /// The module provides the [OnboardingScreenRole]: the screen shows the
 /// steps that the modules of the app add to the onboarding, the list
@@ -131,8 +133,9 @@ import 'package:smf_onboarding/src/agents.dart';
 /// adds no package to the app.
 ///
 /// The guide for coding agents of the app has a section of the module: what
-/// shows the onboarding, where its pages, its steps and its status are, how
-/// to show it again, and what a test of another screen does about it.
+/// shows the onboarding, where its pages, its questions with their answers,
+/// its steps and its status are, how to show it again, and what a test of
+/// another screen does about it.
 final class OnboardingModule extends SmfModule {
   /// Creates the module.
   const OnboardingModule();
