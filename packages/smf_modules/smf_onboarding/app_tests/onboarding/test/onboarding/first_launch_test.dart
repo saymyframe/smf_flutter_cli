@@ -6,26 +6,27 @@
 // there without an answer too: question_test.dart, next to this file, has
 // what the answers do. The page after the question is that of the first step
 // that the modules of the app add to the onboarding, or the last page in an
-// app without such a step. On the page of a step, the button below the pages is the action of the
-// step, with its later below it if the step has one, and the pages keep
-// their place. On the last page the button is Get started and finishes the
-// onboarding: the app saves that in its preferences and shows the screen
-// that it starts on, or the fallback screen of the app entry in an app that
-// no route can start. Skip, above the pages, does the same from the first
-// page and from the page of a step, and is gone from the last one. A swipe
-// shows the page before or after, and the marks of the pages and the
-// buttons follow the page. In an app that asks for less motion, Next shows
-// the next page at once. Every page has its texts in each language of the
-// app, as the device asks for it, with its title as a header for a screen
-// reader, and fits a small phone with a large text size and insets in each.
-// The letters and the number in the cell of a page keep to the cell there:
-// they are part of a picture, which does not grow with the text. The title
-// and the text of each page, the pages of the steps included, the answers to
-// the question and the label of each button keep their words whole there. The titles grow only by half
-// with the text size of the device, and a text whose longest word would not
-// fit is as large as that word allows. whole_words.dart, next to this file,
-// has that check, and whole_words_test.dart checks it on texts with a
-// hyphen, two spaces, a line break, a tab or a no-break space.
+// app without such a step. On the page of a step, the button below the pages
+// is the action of the step, with its later below it if the step has one,
+// and the pages keep their place. On the last page the button is Get started
+// and finishes the onboarding: the app saves that in its preferences and
+// shows the screen that it starts on, or the fallback screen of the app
+// entry in an app that no route can start. Skip, above the pages, does the
+// same from the first page and from the page of a step, and is gone from the
+// last one. A swipe shows the page before or after, and the marks of the
+// pages and the buttons follow the page. In an app that asks for less
+// motion, Next shows the next page at once. Every page has its texts in each
+// language of the app, as the device asks for it, with its title as a header
+// for a screen reader, and fits a small phone with a large text size and
+// insets in each. The letters and the number in the cell of a page keep to
+// the cell there: they are part of a picture, which does not grow with the
+// text. The title and the text of each page, the pages of the steps
+// included, the answers to the question and the label of each button keep
+// their words whole there. The titles grow only by half with the text size
+// of the device, and a text whose longest word would not fit is as large as
+// that word allows. whole_words.dart, next to this file, has that check, and
+// whole_words_test.dart checks it on texts with a hyphen, two spaces, a line
+// break, a tab or a no-break space.
 //
 // The screen only finishes the onboarding: the router of the app, whichever
 // module provides it, leaves the screen, as the router role says of the
