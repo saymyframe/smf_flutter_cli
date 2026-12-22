@@ -14,8 +14,8 @@
 // the app starts on in place of the paywall.
 //
 // Each paywall tells the analytics once that it was shown, and what the user
-// bought there, also when the router closes it before the purchase returns,
-// but no restore. The app does so whether it has analytics or not.
+// bought there, but no restore. The app does so whether it has analytics or
+// not.
 //
 // The paywall never closes itself after a purchase: the router closes it.
 // A paywall that closed itself too would close the page below it, which
@@ -167,7 +167,7 @@ void main() {
         [shownEvent(), purchasedEvent()],
         reason: 'The next paywall tells the analytics that it was shown, and '
             'once that the user bought a plan there, by the name of its '
-            'period, though the router closed the paywall.',
+            'period.',
       );
 
       // The paywall that code pushes itself closes once the user has

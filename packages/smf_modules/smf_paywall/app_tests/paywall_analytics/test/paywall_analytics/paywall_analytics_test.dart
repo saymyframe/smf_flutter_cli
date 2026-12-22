@@ -6,8 +6,9 @@
 // Once the plans of a paywall arrive, the event paywall_shown goes there
 // once. A restore that finds nothing and a purchase that fails send
 // nothing, and a purchase sends the event paywall_purchased once, with how
-// often the plan renews and never with its id, though the router closes the
-// paywall.
+// often the plan renews and never with its id. It does so also for a user
+// who leaves the paywall while the store works: the paywall and its state are
+// gone when that purchase returns.
 //
 // The test names no provider. It reads each message that the app sends to
 // its platform side, where an SDK of analytics gets what it records, and
@@ -114,8 +115,8 @@ void main() {
 
   testWidgets(
     'the look of the paywall and a purchase there reach the analytics of the '
-    'app, each once, and nothing of a restore or of a purchase that failed '
-    'does',
+    'app, each once, also when the paywall is gone before the purchase '
+    'returns, and nothing of a restore or of a purchase that failed does',
     (tester) async {
       addTearDown(tester.platformDispatcher.clearAllTestValues);
       useTallPhone(tester);
@@ -189,6 +190,49 @@ void main() {
           reason: '$reason The id of the plan is not among it.',
         );
       }
+
+      // The user leaves the paywall while the store works on the purchase,
+      // so the paywall and its state are gone when the purchase returns.
+      purchases.tell(const NoAccess());
+      await tester.pumpAndSettle();
+      expect(appPurchases.hasPremium.value, isFalse);
+      unawaited(
+        navigatorOf(tester).push<Object?>(const PaywallPaywallLocation()),
+      );
+      await waitInRealTime(
+        tester,
+        'the plans',
+        until: () => planCards.evaluate().isNotEmpty,
+      );
+      expectOnce(
+        await sent(tester),
+        _shown,
+        ['shown_look', 'cards'],
+        reason: 'The next paywall sends the event $_shown again.',
+      );
+      final held = purchases.hold('purchase');
+      await tester.tap(purchaseButton);
+      await tester.pump();
+      expect(await pressSystemBack(tester), isTrue);
+      await tester.pump(const Duration(seconds: 2));
+      expect(
+        (appPurchases.hasPremium.value, builtPaywall.evaluate().length),
+        (false, 0),
+        reason: 'Back closes the paywall while the store works on the '
+            'purchase.',
+      );
+      expect(await sent(tester), isEmpty);
+      await inRealTime(tester, 'the purchase', () async => held.complete());
+      await tester.pumpAndSettle();
+      final boughtLate = await sent(tester);
+      expect(appPurchases.hasPremium.value, isTrue);
+      expectOnce(
+        boughtLate,
+        _purchased,
+        ['shown_look', 'cards', 'plan', 'year'],
+        reason: 'A purchase that returns once the paywall is gone sends the '
+            'event $_purchased too.',
+      );
     },
     timeout: const Timeout(Duration(minutes: 2)),
   );

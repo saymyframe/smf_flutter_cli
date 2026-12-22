@@ -19,8 +19,8 @@
 // onboarding screen leaves the step out, and its action shows nothing.
 //
 // The paywall of the step tells the analytics each time that it was shown,
-// and once that the user bought a plan with its button, though the step
-// closes it by then, but nothing of a purchase of other code.
+// and once that the user bought a plan with its button, but nothing of a
+// purchase of other code.
 //
 // The test knows the module, and of the rest of the app only its roles. It
 // pushes a new onboarding screen over the app, as the test of the
@@ -533,7 +533,7 @@ void main() {
         await events.take(tester),
         [shownEvent(), purchasedEvent()],
         reason: 'The paywall of the step tells the analytics once that the '
-            'user bought a plan there, though the step closed it.',
+            'user bought a plan there.',
       );
       await _closeOnboarding(tester);
 
