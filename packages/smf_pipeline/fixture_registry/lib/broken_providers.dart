@@ -1699,12 +1699,14 @@ List<BrokenProvider> brokenProviders() => const [
         bug: 'Its screen merges each entry into one node of the semantics '
             'tree, with its controls, so a user of a screen reader cannot '
             'choose a theme mode.',
-        // The fixture theme, with the preferences that its role requires:
-        // the entry of the theme mode has a control for each mode. The test
-        // of the settings screen role knows nothing of the controls of an
-        // entry, so the test of this entry shows the bug.
+        // A feature that the app starts on, and the fixture theme, with the
+        // preferences that its role requires: the entry of the theme mode
+        // has a control for each mode. The test of the settings screen role
+        // knows nothing of the controls of an entry, so the test of this
+        // entry shows the bug.
         app: [
           FakeRouterModule.id,
+          FakeSecondModule.id,
           FakeThemeModule.id,
           FakePreferencesModule.id,
         ],
