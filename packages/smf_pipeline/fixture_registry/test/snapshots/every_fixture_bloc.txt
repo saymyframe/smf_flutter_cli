@@ -8599,7 +8599,7 @@ final class AppRemoteConfigController extends ChangeNotifier
 
   /// How much longer than [fetchTimeout] the controller waits for a fetch of
   /// a provider that does not stop, before it goes on with the other calls
-  /// of the service.
+  /// of the service. What such a fetch gets later still becomes active.
   static const fetchGrace = Duration(seconds: 5);
 
   /// Whether the app has a parameter: an app without one asks the backend
@@ -8693,14 +8693,22 @@ final class AppRemoteConfigController extends ChangeNotifier
   }
 
   /// Fetches with the service of [run] in its turn and makes what it got
-  /// active, unless a fetch waits for its turn already.
+  /// active, unless a fetch waits for its turn already. A fetch that takes
+  /// longer than the controller waits, as the first one on a slow network
+  /// may, loses its turn, and what it got becomes active once it ends.
   void _fetchLater(_Run run) {
     if (run.fetchWaits) return;
     run.fetchWaits = true;
     unawaited(
       _inTurn(run, () async {
         run.fetchWaits = false;
-        await run.service.fetch().timeout(fetchTimeout + fetchGrace);
+        final fetch = run.service.fetch();
+        try {
+          await fetch.timeout(fetchTimeout + fetchGrace);
+        } on TimeoutException {
+          fetch.then((_) => _activateLater(run)).ignore();
+          rethrow;
+        }
         await _activate(run);
       }),
     );
@@ -8856,7 +8864,8 @@ Future<void> initRemoteConfig() async {
 /// - The function that creates the service asks the backend nothing. It may
 ///   be called again, as at the next launch of the app, and the service that
 ///   it returns then has what the device kept.
-/// - [open] comes once, before any other member.
+/// - [open] comes once, before any other member, and needs no network, also
+///   on the first launch of the app.
 /// - What was activated stays on the device from one launch of the app to
 ///   the next: after [open], [activate] makes what the last fetch got the
 ///   active values, also without the network, and [values] has them.
@@ -8874,8 +8883,10 @@ abstract interface class RemoteConfigService {
   /// each with the value that the app has while the backend gives none, of
   /// the type of the parameter. [fetchInterval] is how often [fetch] may ask
   /// the backend at most, also across launches of the app, and
-  /// [fetchTimeout] how long a fetch may take. It takes what the device kept
-  /// and asks the backend nothing.
+  /// [fetchTimeout] how long a fetch may take. It asks the backend nothing
+  /// and never waits for the network, since the start of the app waits for
+  /// it: what the backend needs first, such as a registration of the device,
+  /// is for [fetch].
   Future<void> open(
     Map<String, Object> defaults, {
     required Duration fetchInterval,

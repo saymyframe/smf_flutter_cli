@@ -11,7 +11,8 @@
 /// - The function that creates the service asks the backend nothing. It may
 ///   be called again, as at the next launch of the app, and the service that
 ///   it returns then has what the device kept.
-/// - [open] comes once, before any other member.
+/// - [open] comes once, before any other member, and needs no network, also
+///   on the first launch of the app.
 /// - What was activated stays on the device from one launch of the app to
 ///   the next: after [open], [activate] makes what the last fetch got the
 ///   active values, also without the network, and [values] has them.
@@ -29,8 +30,10 @@ abstract interface class RemoteConfigService {
   /// each with the value that the app has while the backend gives none, of
   /// the type of the parameter. [fetchInterval] is how often [fetch] may ask
   /// the backend at most, also across launches of the app, and
-  /// [fetchTimeout] how long a fetch may take. It takes what the device kept
-  /// and asks the backend nothing.
+  /// [fetchTimeout] how long a fetch may take. It asks the backend nothing
+  /// and never waits for the network, since the start of the app waits for
+  /// it: what the backend needs first, such as a registration of the device,
+  /// is for [fetch].
   Future<void> open(
     Map<String, Object> defaults, {
     required Duration fetchInterval,
