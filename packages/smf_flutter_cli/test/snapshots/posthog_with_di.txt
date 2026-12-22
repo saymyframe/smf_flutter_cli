@@ -909,8 +909,19 @@ bool _userHeld = false;
 
 /// The properties of the user that PostHog has not got yet, `null` for one
 /// that the code cleared: those of a user without an id, which go with the
-/// next id, and those that the code set while collection was off.
+/// next id, those that the code set while collection was off, and those that
+/// it set while PostHog was getting another user or other properties.
 final Map<String, Object?> _pendingProperties = {};
+
+/// The properties that PostHog got in this run for the user whom it has
+/// identified, `null` for one that it cleared, so that none goes to it a
+/// second time: each time would be an event of its own. A new map each time
+/// PostHog may have none of them.
+Map<String, Object?> _sentProperties = {};
+
+/// How many calls are giving PostHog a user or properties. Meanwhile PostHog
+/// may still have the user before, or an anonymous one, so a property waits.
+int _sending = 0;
 
 /// Starts PostHog with the project token and the host of `.env`, and returns
 /// an analytics service that records to it. `bootstrap()` awaits it.
@@ -956,6 +967,7 @@ Future<AnalyticsService> initPostHogAnalytics() async {
   _identityKnown = false;
   _userHeld = false;
   _pendingProperties.clear();
+  _sentProperties = {};
   await Posthog().setup(config);
   _collecting = !await Posthog().isOptOut();
   await _registerFlavor();
@@ -1011,13 +1023,17 @@ Future<void> _registerFlavor() =>
 /// the user signs out, not at each start. `setUserId(id)` of another user
 /// than the one that PostHog has identified resets PostHog first, since
 /// PostHog would ignore it and the events of that user would join the user
-/// before. A property of a user without an
-/// id waits for the next id, since PostHog would make a person profile for
-/// it. PostHog keeps the user on the device from one start to the next, but
-/// the service does not know that user, so after each start the app calls
-/// `setUserId(id)` for a user who is signed in: until then, a property
-/// waits in memory, and it is lost if the app closes. While collection is
-/// off, PostHog gets neither a new user nor a property, and gets them once
+/// before. A property of a user without an id waits for the next id, since
+/// PostHog would make a person profile for it. A property that the code sets
+/// while PostHog is getting another user waits for that user, and one that
+/// PostHog has already, as after a second `setUserId()` of the same user,
+/// does not go to it again.
+///
+/// PostHog keeps the user on the device from one start to the next, but the
+/// service does not know that user, so after each start the app calls
+/// `setUserId(id)` for a user who is signed in: until then, a property waits
+/// in memory, and it is lost if the app closes. While collection is off,
+/// PostHog gets neither a new user nor a property, and gets them once
 /// collection is on again.
 final class PostHogAnalyticsService implements AnalyticsService {
   /// Creates the service, which records to the PostHog that
@@ -1054,6 +1070,8 @@ final class PostHogAnalyticsService implements AnalyticsService {
     // already knows.
     _collecting = enabled;
     if (!enabled) {
+      // PostHog drops a property that it gets from now on.
+      _sentProperties = {};
       await Posthog().optOut();
       return;
     }
@@ -1061,7 +1079,7 @@ final class PostHogAnalyticsService implements AnalyticsService {
     if (_userHeld) {
       _userHeld = false;
       await _sendUser();
-    } else if (_userId != null) {
+    } else {
       await _sendProperties();
     }
   }
@@ -1097,15 +1115,8 @@ final class PostHogAnalyticsService implements AnalyticsService {
       }
       return;
     }
-    if (!_collecting) {
-      _pendingProperties[name] = value;
-      return;
-    }
-    if (value == null) {
-      await _unset([name]);
-    } else {
-      await Posthog().setPersonProperties(userPropertiesToSet: {name: value});
-    }
+    _pendingProperties[name] = value;
+    await _sendProperties();
   }
 }
 
@@ -1123,7 +1134,21 @@ final class PostHogAnalyticsService implements AnalyticsService {
 /// start. A reset before every first identify of a run would cut the events
 /// of an anonymous user, which PostHog links to the user whom it identifies,
 /// from that user.
+///
+/// A property that the code sets meanwhile, or that it cleared, goes to
+/// PostHog afterwards.
 Future<void> _sendUser() async {
+  _sending++;
+  try {
+    await _identifyOrReset();
+  } finally {
+    _sending--;
+  }
+  await _sendProperties();
+}
+
+/// Makes the user that the code set last the one of PostHog; see [_sendUser].
+Future<void> _identifyOrReset() async {
   final userId = _userId;
   if (userId == null) {
     await _reset();
@@ -1132,23 +1157,27 @@ Future<void> _sendUser() async {
   if (_identityKnown && _identifiedId != null && _identifiedId != userId) {
     await _reset();
   }
-  final (set, cleared) = _takePendingProperties();
+  final set = _takeSetProperties();
   final userProperties = set.isEmpty ? null : set;
+  var sent = _sentProperties;
   await Posthog().identify(userId: userId, userProperties: userProperties);
   if (!_identityKnown && await Posthog().getDistinctId() != userId) {
     // PostHog kept the user of an earlier start, and ignored the identify.
     await _reset();
+    sent = _sentProperties;
     await Posthog().identify(userId: userId, userProperties: userProperties);
   }
   _identifiedId = userId;
   _identityKnown = true;
-  if (cleared.isNotEmpty) await _unset(cleared);
+  sent.addAll(set);
 }
 
 /// Resets PostHog to a new anonymous user, with the flavor, and in an app
 /// that collects nothing before its code chose, the setting of collection
 /// kept again.
 Future<void> _reset() async {
+  // The new user has none of the properties.
+  _sentProperties = {};
   // reset() forgets the registered properties, and the setting of collection
   // that PostHog kept on the device.
   await Posthog().reset();
@@ -1165,30 +1194,55 @@ Future<void> _reset() async {
   }
 }
 
-/// Gives PostHog the properties that the code set or cleared for the user
-/// with an id while collection was off.
+/// Gives PostHog the properties that wait and that it does not have, once it
+/// has the user with an id whose they are and collects: one call after
+/// another, so that the last value of a property stays.
 Future<void> _sendProperties() async {
-  final (set, cleared) = _takePendingProperties();
-  if (set.isNotEmpty) {
-    await Posthog().setPersonProperties(userPropertiesToSet: set);
-  }
-  if (cleared.isNotEmpty) await _unset(cleared);
-}
-
-/// The properties that wait, which it forgets: those that the code set, and
-/// the names of those that it cleared.
-(Map<String, Object>, List<String>) _takePendingProperties() {
-  final set = <String, Object>{};
-  final cleared = <String>[];
-  for (final MapEntry(:key, :value) in _pendingProperties.entries) {
-    if (value == null) {
-      cleared.add(key);
-    } else {
-      set[key] = value;
+  while (_sending == 0 &&
+      _collecting &&
+      !_userHeld &&
+      _userId != null &&
+      _pendingProperties.isNotEmpty) {
+    final set = _takeSetProperties();
+    final cleared = _takeClearedProperties();
+    final sent = _sentProperties;
+    _sending++;
+    try {
+      // Both at once, so that no other user comes between them.
+      await Future.wait([
+        if (set.isNotEmpty)
+          Posthog().setPersonProperties(userPropertiesToSet: set),
+        if (cleared.isNotEmpty) _unset(cleared),
+      ]);
+      sent.addAll({...set, for (final name in cleared) name: null});
+    } finally {
+      _sending--;
     }
   }
-  _pendingProperties.clear();
-  return (set, cleared);
+}
+
+/// Takes the properties that the code set from those that wait, and returns
+/// them without those that PostHog has already.
+Map<String, Object> _takeSetProperties() {
+  final set = <String, Object>{
+    for (final MapEntry(key: name, :value) in _pendingProperties.entries)
+      if (value != null && value != _sentProperties[name]) name: value,
+  };
+  _pendingProperties.removeWhere((_, value) => value != null);
+  return set;
+}
+
+/// Takes the properties that the code cleared from those that wait, and
+/// returns the names of those that this run did not clear in PostHog yet.
+List<String> _takeClearedProperties() {
+  final cleared = [
+    for (final MapEntry(key: name, :value) in _pendingProperties.entries)
+      if (value == null &&
+          (_sentProperties[name] != null || !_sentProperties.containsKey(name)))
+        name,
+  ];
+  _pendingProperties.removeWhere((_, value) => value == null);
+  return cleared;
 }
 
 /// Clears the properties [names] of the user, with the event `$set` and its

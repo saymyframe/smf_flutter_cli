@@ -82,6 +82,7 @@ List<SmfModule> fixtureModules({Set<DiCapability>? diCapabilities}) => [
       const FakeOverlapModule(),
       const FakeL10nModule(),
       const FakeAnalyticsModule(),
+      const FakeUsageModule(),
       const FakeScreenLogModule(),
       const FakeCrashModule(),
       const FakeEventsModule(),
@@ -145,6 +146,7 @@ List<ModuleId> everyFixture({
       FakeL10nModule.id,
       FakeRegistrationsModule.id,
       FakeCodegenModule.id,
+      FakeUsageModule.id,
       FakeScreenLogModule.id,
       FakeCrashModule.id,
       FakeEventsModule.id,
@@ -183,6 +185,8 @@ List<ModuleId> everyFixture({
 /// providers of the same roles, whose start-up and services go through
 /// platform channels of their own; a fixture that provides both roles and
 /// notes each call that reaches it, which the tests of the roles look at;
+/// a fixture that feeds the analytics role with events and user properties,
+/// which the tests of that role follow to each of its providers;
 /// a fixture module whose start-up waits for a timer; flutter_core and
 /// go_router, the app entry and a router, for the screens that Firebase
 /// Analytics logs; get_it, a DI container, in which those roles register
@@ -297,6 +301,7 @@ List<SmfModule> severalProvidersModules() => const [
       FakeCrashModule(),
       FakeAnalyticsModule(),
       FakeServiceLogModule(),
+      FakeUsageModule(),
       FakeEventsModule(),
       SharedPreferencesModule(),
       FakeSlowStartModule(),

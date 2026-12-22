@@ -1,0 +1,22 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+// ignore_for_file: type=lint, implicit_dynamic_list_literal, implicit_dynamic_map_literal, inference_failure_on_collection_literal
+
+import 'package:mason/mason.dart';
+
+final fakeUsageBundle = MasonBundle.fromJson(<String, dynamic>{
+  "files": [
+    {
+      "path": "lib/core/fixture_usage/fixture_usage.dart",
+      "data":
+          "aW1wb3J0ICdkYXJ0OmFzeW5jJzsKCmltcG9ydCAncGFja2FnZTpmbHV0dGVyL2ZvdW5kYXRpb24uZGFydCc7CgovLy8gV2hldGhlciBbZml4dHVyZVVzYWdlRXZlbnRzXSB0aHJvd3MsIGFzIGEgdGVzdCB0aGF0IGEgc291cmNlIG9mIHRoZQovLy8gYW5hbHl0aWNzIHRoYXQgdGhyb3dzIGtlZXBzIG5vIG90aGVyIGZyb20gdGhlbSBzZXRzIGl0IGJlZm9yZSB0aGUgYXBwCi8vLyBzdGFydHMuCmJvb2wgZml4dHVyZVVzYWdlRXZlbnRzVGhyb3cgPSBmYWxzZTsKCmZpbmFsIFN0cmVhbUNvbnRyb2xsZXI8KHtTdHJpbmcgbmFtZSwgTWFwPFN0cmluZywgT2JqZWN0PiBwYXJhbWV0ZXJzfSk+CiAgICBfZXZlbnRzID0gU3RyZWFtQ29udHJvbGxlci5icm9hZGNhc3QoKTsKCi8vLyBXaGF0IHRoZSB1c2VyIGRvZXMgd2l0aCB0aGUgZml4dHVyZSwgYXMgW25vdGVGaXh0dXJlVXNhZ2VdIHRlbGxzIGl0OiB0aGUKLy8vIHNhbWUgc3RyZWFtIGF0IGVhY2ggY2FsbC4KU3RyZWFtPCh7U3RyaW5nIG5hbWUsIE1hcDxTdHJpbmcsIE9iamVjdD4gcGFyYW1ldGVyc30pPiBmaXh0dXJlVXNhZ2VFdmVudHMoKSB7CiAgaWYgKGZpeHR1cmVVc2FnZUV2ZW50c1Rocm93KSB7CiAgICB0aHJvdyBTdGF0ZUVycm9yKCdUaGUgZXZlbnRzIG9mIHRoZSB1c2Ugb2YgdGhlIGZpeHR1cmUgdGhyb3cuJyk7CiAgfQogIHJldHVybiBfZXZlbnRzLnN0cmVhbTsKfQoKLy8vIFRlbGxzIHdobyBsaXN0ZW5zIHRvIFtmaXh0dXJlVXNhZ2VFdmVudHNdIHRoYXQgdGhlIHVzZXIgZGlkIFtuYW1lXSwgd2l0aAovLy8gW3BhcmFtZXRlcnNdLiBPbmx5IGEgdGVzdCBjYWxscyBpdC4Kdm9pZCBub3RlRml4dHVyZVVzYWdlKFN0cmluZyBuYW1lLCBNYXA8U3RyaW5nLCBPYmplY3Q+IHBhcmFtZXRlcnMpID0+CiAgICBfZXZlbnRzLmFkZCgobmFtZTogbmFtZSwgcGFyYW1ldGVyczogcGFyYW1ldGVycykpOwoKLy8vIEhvdyB0aGUgdXNlciBzZXQgdGhlIGZpeHR1cmUgdXAuIEl0IGlzIGVtcHR5IHVudGlsIGEgdGVzdCBjaGFuZ2VzIGl0LCBzbwovLy8gdGhlIHN0YXJ0IG9mIGFuIGFwcCBzZXRzIG5vIHVzZXIgcHJvcGVydHkgZm9yIHRoZSBvdGhlciB0ZXN0cy4KZmluYWwgVmFsdWVOb3RpZmllcjxNYXA8U3RyaW5nLCBTdHJpbmc+PiBmaXh0dXJlVXNhZ2UgPQogICAgVmFsdWVOb3RpZmllcihjb25zdCB7fSk7CgovLy8gVGhlIFtmaXh0dXJlVXNhZ2VdLCB3aGljaCB3aG9ldmVyIGZvbGxvd3MgaXQgZG9lcyBub3QgY2hhbmdlOiB0aGUgc2FtZQovLy8gbGlzdGVuYWJsZSBhdCBlYWNoIGNhbGwuClZhbHVlTGlzdGVuYWJsZTxNYXA8U3RyaW5nLCBTdHJpbmc+PiBmaXh0dXJlVXNhZ2VQcm9wZXJ0aWVzKCkgPT4gZml4dHVyZVVzYWdlOwo=",
+      "type": "text"
+    }
+  ],
+  "hooks": [],
+  "name": "fake_usage",
+  "description":
+      "A brick of the fixture package fake_infra, for the tests of the SMF pipeline.",
+  "version": "0.1.0+1",
+  "environment": {"mason": "^0.1.1"},
+  "vars": {}
+});

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../core/preferences/app_preferences.dart';
+import 'onboarding_answers.dart';
 
 /// Whether the user has finished the onboarding of the app, which the app
 /// remembers between its launches.
@@ -61,6 +62,9 @@ final class OnboardingStatus {
   /// navigate. In a build, Flutter reports an error, and the app shows the
   /// onboarding only at its next navigation.
   ///
+  /// The answers that the user chose on the question pages stay, and those
+  /// pages show them as chosen.
+  ///
   /// Call it after `bootstrap()`. Until the app opened its preferences for
   /// the first time, it changes only memory, and the start-up then takes
   /// what the preferences have saved.
@@ -87,7 +91,10 @@ final class OnboardingStatus {
 ValueListenable<bool> onboardingCompleted() => onboardingStatus.completed;
 
 /// Restores from [preferences], which the app opened, whether the user has
-/// finished the onboarding, and keeps them for when that changes: a
-/// restorer of the preferences, which the app calls before its first frame.
-void restoreOnboarding(AppPreferences preferences) =>
-    onboardingStatus._restore(preferences);
+/// finished the onboarding and the answers that the user chose in it, and
+/// keeps them for when that changes: a restorer of the preferences, which
+/// the app calls before its first frame.
+void restoreOnboarding(AppPreferences preferences) {
+  onboardingStatus._restore(preferences);
+  restoreOnboardingAnswers(preferences);
+}

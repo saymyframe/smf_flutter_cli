@@ -2549,6 +2549,7 @@ void main() {
           'fake_crash',
           'fake_analytics',
           'analytics_role',
+          'analytics_sources',
           'crash_reporting_role',
           'localization_role',
           'language_setting',
@@ -2781,6 +2782,7 @@ void main() {
       );
       for (final (name, role) in [
         ('analytics_role', analyticsRole),
+        ('analytics_sources', analyticsRole),
         ('crash_reporting_role', crashReportingRole),
       ]) {
         final test = ofSeveral(name);

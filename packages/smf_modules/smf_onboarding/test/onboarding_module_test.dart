@@ -43,7 +43,9 @@ const List<SmfModule> _modules = [
 const _folder = 'lib/features/onboarding';
 const _screen = '$_folder/onboarding_screen.dart';
 const _pages = '$_folder/onboarding_pages.dart';
+const _question = '$_folder/onboarding_question_page.dart';
 const _status = '$_folder/onboarding_status.dart';
+const _answers = '$_folder/onboarding_answers.dart';
 
 /// The owner of the files of the module.
 const _module = ModuleOrigin(OnboardingModule.id);
@@ -52,6 +54,12 @@ const _module = ModuleOrigin(OnboardingModule.id);
 /// role, each with its English text, in the order of the texts.
 const _texts = {
   'onboardingWelcome': 'Welcome! We are glad you are here.',
+  'onboardingHeardFrom': 'How did you hear about us?',
+  'onboardingHeardFromStore': 'In the store',
+  'onboardingHeardFromFriend': 'From a friend',
+  'onboardingHeardFromSocial': 'On social media',
+  'onboardingHeardFromSearch': 'In a search',
+  'onboardingHeardFromOther': 'Somewhere else',
   'onboardingReadyTitle': 'You are all set',
   'onboardingReady': 'Enjoy the app.',
   'onboardingSkip': 'Skip',
@@ -62,6 +70,12 @@ const _texts = {
 /// The Ukrainian texts of the module, by the same getters.
 const _ukrainian = {
   'onboardingWelcome': 'Вітаємо! Раді, що ви з нами.',
+  'onboardingHeardFrom': 'Звідки ви про нас дізналися?',
+  'onboardingHeardFromStore': 'У магазині застосунків',
+  'onboardingHeardFromFriend': 'Від друзів',
+  'onboardingHeardFromSocial': 'У соцмережах',
+  'onboardingHeardFromSearch': 'Через пошук',
+  'onboardingHeardFromOther': 'Деінде',
   'onboardingReadyTitle': 'Усе готово',
   'onboardingReady': 'Приємного користування!',
   'onboardingSkip': 'Пропустити',
@@ -319,9 +333,10 @@ bool _sameBytes(List<int> a, List<int> b) {
 /// the Dart files of [app], and returns what it puts into `result`.
 ///
 /// The script imports the preferences of the app, those of the tests, in
-/// memory, and the status of the onboarding. `completed` is what the guard
-/// of the module asks, and `heard` has each value that it told its
-/// listeners of.
+/// memory, and the status and the answers of the onboarding. `completed` is
+/// what the guard of the module asks, and `heard` has each value that it
+/// told its listeners of. `answers()` has the answers of the user, and
+/// `told` each value that they told their listeners of.
 Future<Map<Object?, Object?>> _run(RenderedApp app, String body) async {
   final dartApp = DartApp.write(app);
   try {
@@ -330,15 +345,21 @@ import 'dart:isolate';
 
 import 'package:contract_app/core/preferences/app_preferences.dart';
 import 'package:contract_app/${MemoryPreferencesModule.file}';
+import 'package:contract_app/features/onboarding/onboarding_answers.dart';
 import 'package:contract_app/features/onboarding/onboarding_status.dart';
 
 const key = '${OnboardingModule.completedKey}';
+const answersKey = '${OnboardingModule.answersKey}';
 
 Future<void> main(List<String> arguments, SendPort port) async {
   final result = <String, Object?>{};
   final completed = onboardingCompleted();
   final heard = <bool>[];
   completed.addListener(() => heard.add(completed.value));
+  final told = <Map<String, String>>[];
+  // A copy, since a message of an isolate takes no map that cannot change.
+  Map<String, String> answers() => {...onboardingAnswers.value};
+  onboardingAnswers.addListener(() => told.add(answers()));
 $body
   port.send(result);
 }
@@ -439,7 +460,7 @@ void main() {
     });
 
     test(
-        'contributes its brick with the key of the preferences, the symbol '
+        'contributes its brick with the keys of the preferences, the symbol '
         'of the app and the texts, its route with the guard, that route as '
         'the onboarding screen, its restorer, its texts, whether the '
         'onboarding is finished for the state manager and its note for '
@@ -452,13 +473,20 @@ void main() {
       expect(brick.bundle.name, 'onboarding');
       expect(
         [for (final file in brick.bundle.files) file.path]..sort(),
-        [_pages, _screen, _status],
+        [_answers, _pages, _question, _screen, _status],
       );
       expect(brick.when, isEmpty);
       expect(brick.vars.keys, [
         'completed_key',
+        'answers_key',
         'symbol',
         'text_welcome',
+        'text_heard_from',
+        'text_heard_from_store',
+        'text_heard_from_friend',
+        'text_heard_from_social',
+        'text_heard_from_search',
+        'text_heard_from_other',
         'text_ready_title',
         'text_ready',
         'text_skip',
@@ -467,6 +495,8 @@ void main() {
       ]);
       expect(brick.vars['completed_key'], "'onboarding.completed'");
       expect(OnboardingModule.completedKey, 'onboarding.completed');
+      expect(brick.vars['answers_key'], "'onboarding.answers'");
+      expect(OnboardingModule.answersKey, 'onboarding.answers');
       // The symbol of the app of the context, contract_app, as a Dart
       // string.
       expect(brick.vars['symbol'], "'Ca'");
@@ -652,12 +682,14 @@ void main() {
         {
           ...without.files.keys,
           _pages,
+          _question,
           _screen,
           _status,
+          _answers,
           OnboardingScreenRole.stepsFile,
         },
       );
-      for (final path in [_pages, _screen, _status]) {
+      for (final path in [_pages, _question, _screen, _status, _answers]) {
         expect(app.files[path]!.owner, _module, reason: path);
       }
       // The list of the steps, which the template of the role generates in
@@ -954,7 +986,7 @@ void main() {
       final input = stateManagementRole.hookInput(withoutStateManager.hook!);
 
       expect(stateManagementRole.sharedStateIn(input), isEmpty);
-      for (final path in [_screen, _pages, _status]) {
+      for (final path in [_screen, _pages, _question, _status, _answers]) {
         expect(
           withoutStateManager.app!.files[path]!.text,
           result.app!.files[path]!.text,
@@ -982,6 +1014,7 @@ void main() {
       expect(_importsOf(unit), [
         'package:flutter/foundation.dart',
         '../../core/preferences/app_preferences.dart',
+        'onboarding_answers.dart',
       ]);
       // The one object, which nothing else can create.
       final variable = unit.declarations
@@ -1037,6 +1070,7 @@ void main() {
         expect(
           await dartApp.analysisProblems([
             _status,
+            _answers,
             PreferencesRole.file,
             'lib/${MemoryPreferencesModule.file}',
           ]),
@@ -1327,6 +1361,410 @@ void main() {
     });
   });
 
+  group('the answers of the onboarding', () {
+    late RenderedApp app;
+    late CompilationUnit unit;
+
+    setUpAll(() async {
+      app = (await _rendered(const [OnboardingModule.id])).app!;
+      unit = _parsed(app, _answers);
+    });
+
+    test(
+        'are one listenable object of the app, which only choose() changes, '
+        'saved under the key of the module', () {
+      final answers = _classOf(unit, 'OnboardingAnswers');
+
+      expect(app.files[_answers]!.text, isNot(contains('{{')));
+      expect(_importsOf(unit), [
+        'package:flutter/foundation.dart',
+        '../../core/preferences/app_preferences.dart',
+      ]);
+      final variable = unit.declarations
+          .whereType<TopLevelVariableDeclaration>()
+          .single
+          .variables;
+      expect(variable.isFinal, isTrue);
+      expect(
+        variable.variables.single.toSource(),
+        'onboardingAnswers = OnboardingAnswers._()',
+      );
+      expect(
+        answers.implementsClause!.interfaces.single.toSource(),
+        'ValueListenable<Map<String, String>>',
+      );
+      expect(
+        [
+          for (final member
+              in answers.body.members.whereType<MethodDeclaration>())
+            if (!member.name.lexeme.startsWith('_'))
+              '${member.returnType} ${member.name.lexeme}',
+        ],
+        [
+          'Map<String, String> value',
+          'void addListener',
+          'void removeListener',
+          'Future<void> choose',
+        ],
+      );
+      expect(_stringsIn(unit), contains(OnboardingModule.answersKey));
+    });
+
+    test(
+        'has none on the first launch, has an answer at once and saved when '
+        'the user chooses it, changes it when the user chooses another, and '
+        'has it on the next launch', () async {
+      final sent = await _run(app, '''
+  result['before the app starts'] = answers();
+  await initPreferences();
+  result['the first launch'] = [
+    answers(),
+    [...told],
+    savedPreferences.containsKey(answersKey),
+  ];
+
+  final saving = onboardingAnswers.choose('heard_from', 'friend');
+  result['chosen, at once'] = [
+    answers(),
+    [...told],
+    savedPreferences[answersKey],
+  ];
+  await saving;
+  result['once it is saved'] = savedPreferences[answersKey];
+
+  // The same answer again tells no listener.
+  await onboardingAnswers.choose('heard_from', 'friend');
+  result['chosen again'] = [answers(), told.length];
+
+  await onboardingAnswers.choose('heard_from', 'search');
+  await onboardingAnswers.choose('goal', 'fun');
+  result['another answer, and another question'] = [
+    answers(),
+    savedPreferences[answersKey],
+    told.length,
+  ];
+
+  // The next launch opens the preferences anew, and finds the same.
+  await initPreferences();
+  result['the next launch'] = [answers(), told.length];
+
+  // Nothing of it finishes the onboarding.
+  result['finished'] = [completed.value, savedPreferences.containsKey(key)];
+''');
+
+      expect(sent, {
+        'before the app starts': <String, String>{},
+        'the first launch': [
+          <String, String>{},
+          <Object>[],
+          false,
+        ],
+        'chosen, at once': [
+          {'heard_from': 'friend'},
+          [
+            {'heard_from': 'friend'},
+          ],
+          null,
+        ],
+        'once it is saved': ['heard_from=friend'],
+        'chosen again': [
+          {'heard_from': 'friend'},
+          1,
+        ],
+        'another answer, and another question': [
+          {'heard_from': 'search', 'goal': 'fun'},
+          ['heard_from=search', 'goal=fun'],
+          3,
+        ],
+        'the next launch': [
+          {'heard_from': 'search', 'goal': 'fun'},
+          3,
+        ],
+        'finished': [false, false],
+      });
+    });
+
+    test(
+        'takes what the preferences have saved through the restorer of the '
+        'module when the app starts, leaves out an entry of another form, '
+        'and keeps its value when nothing or no list is saved', () async {
+      final sent = await _run(app, '''
+  savedPreferences[answersKey] = [
+    'heard_from=friend',
+    'no_answer=',
+    '=no_question',
+    'no_sign',
+    '',
+    'a=b=c',
+    'goal=fun',
+  ];
+  await initPreferences();
+  result['a launch with answers saved'] = [answers(), [...told]];
+
+  savedPreferences[answersKey] = 'heard_from=store';
+  await initPreferences();
+  result['no list saved'] = answers();
+
+  savedPreferences.remove(answersKey);
+  await initPreferences();
+  result['nothing saved'] = [answers(), told.length];
+
+  savedPreferences[answersKey] = <String>[];
+  await initPreferences();
+  result['an empty list saved'] = [answers(), told.length];
+''');
+
+      expect(sent, {
+        'a launch with answers saved': [
+          {'heard_from': 'friend', 'goal': 'fun'},
+          [
+            {'heard_from': 'friend', 'goal': 'fun'},
+          ],
+        ],
+        'no list saved': {'heard_from': 'friend', 'goal': 'fun'},
+        'nothing saved': [
+          {'heard_from': 'friend', 'goal': 'fun'},
+          1,
+        ],
+        'an empty list saved': [<String, String>{}, 2],
+      });
+    });
+
+    test('stay when the onboarding is finished and when it starts again',
+        () async {
+      final sent = await _run(app, '''
+  await initPreferences();
+  await onboardingAnswers.choose('heard_from', 'friend');
+  await onboardingStatus.complete();
+  result['finished'] = answers();
+  await onboardingStatus.restart();
+  result['started again'] = [
+    answers(),
+    savedPreferences[answersKey],
+    told.length,
+  ];
+''');
+
+      expect(sent, {
+        'finished': {'heard_from': 'friend'},
+        'started again': [
+          {'heard_from': 'friend'},
+          ['heard_from=friend'],
+          1,
+        ],
+      });
+    });
+
+    test(
+        'change only memory before the preferences are open, which a start '
+        'with nothing saved keeps, and stay while the app runs when the '
+        'preferences fail to save them, whose error they complete with',
+        () async {
+      final sent = await _run(app, '''
+  await onboardingAnswers.choose('heard_from', 'friend');
+  result['before the start'] = [
+    answers(),
+    savedPreferences.containsKey(answersKey),
+  ];
+  await initPreferences();
+  result['the start keeps it'] = answers();
+
+  writeError = StateError('The device is full.');
+  Object? error;
+  try {
+    await onboardingAnswers.choose('heard_from', 'store');
+  } on StateError catch (thrown) {
+    error = thrown.message;
+  }
+  result['not saved'] = [
+    answers(),
+    savedPreferences.containsKey(answersKey),
+    error,
+  ];
+''');
+
+      expect(sent, {
+        'before the start': [
+          {'heard_from': 'friend'},
+          false,
+        ],
+        'the start keeps it': {'heard_from': 'friend'},
+        'not saved': [
+          {'heard_from': 'store'},
+          false,
+          'The device is full.',
+        ],
+      });
+    });
+
+    test(
+        'refuse in debug mode an id that the next launch would leave out: an '
+        'empty one, and one with the sign between the ids', () async {
+      final sent = await _run(app, r'''
+  await initPreferences();
+  await onboardingAnswers.choose('goal', 'fun');
+  for (final (question, answer) in [
+    ('', 'fun'),
+    ('goal', ''),
+    ('go=al', 'fun'),
+    ('goal', 'a=b'),
+  ]) {
+    final what = '"$question" and "$answer"';
+    try {
+      await onboardingAnswers.choose(question, answer);
+      result[what] = 'chosen';
+    } on AssertionError catch (error) {
+      result[what] = '${error.message}'.contains(what)
+          ? 'refused'
+          : error.message;
+    }
+  }
+  result['the answers'] = [answers(), savedPreferences[answersKey]];
+''');
+
+      expect(sent, {
+        '"" and "fun"': 'refused',
+        '"goal" and ""': 'refused',
+        '"go=al" and "fun"': 'refused',
+        '"goal" and "a=b"': 'refused',
+        'the answers': [
+          {'goal': 'fun'},
+          ['goal=fun'],
+        ],
+      });
+    });
+
+    test('cannot be changed through the map that they give', () async {
+      final sent = await _run(app, '''
+  await onboardingAnswers.choose('heard_from', 'friend');
+  for (final (what, change) in [
+    ('add', () => onboardingAnswers.value['goal'] = 'fun'),
+    ('remove', () => onboardingAnswers.value.remove('heard_from')),
+  ]) {
+    try {
+      change();
+      result[what] = 'changed';
+    } on UnsupportedError {
+      result[what] = 'refused';
+    }
+  }
+''');
+
+      expect(sent, {'add': 'refused', 'remove': 'refused'});
+    });
+  });
+
+  group('the question page of the onboarding', () {
+    late RenderedApp app;
+    late CompilationUnit unit;
+    late MethodDeclaration build;
+
+    setUpAll(() async {
+      app = (await _rendered(const [OnboardingModule.id])).app!;
+      unit = _parsed(app, _question);
+      build = _methodOf(unit, 'OnboardingQuestionPage', 'build');
+    });
+
+    test(
+        'and an answer of it have constant constructors, which refuse an id '
+        'that is empty or longer than a property of a user can be', () {
+      expect(app.files[_question]!.text, isNot(contains('{{')));
+      final checks = <String, String>{};
+      for (final name in ['OnboardingQuestionPage', 'OnboardingAnswer']) {
+        final constructor = _classOf(unit, name)
+            .body
+            .members
+            .whereType<ConstructorDeclaration>()
+            .single;
+        expect(constructor.constKeyword, isNotNull, reason: name);
+        checks[name] = (constructor.initializers.single as AssertInitializer)
+            .condition
+            .toSource();
+      }
+      expect(checks, {
+        'OnboardingQuestionPage': "id != '' && id.length <= 24",
+        'OnboardingAnswer': "id != '' && id.length <= 36",
+      });
+    });
+
+    test(
+        'has the question as a header, in the size of the title of every '
+        'page, and its answers as buttons of a group of which one is '
+        'checked, and selected too only where a screen reader does not '
+        'announce that', () {
+      final header = _calls(build, 'Semantics').single;
+      expect(_argument(header, 'header').toSource(), 'true');
+      expect(_argumentsOf(_argument(header, 'child') as MethodInvocation), {
+        '0': 'question',
+        'style': 'Theme.of(context).textTheme.displaySmall',
+        'maxScaleFactor': '1.5',
+      });
+
+      final tile = _calls(_classOf(unit, '_AnswerTile'), 'Semantics').single;
+      expect(
+        _argumentsOf(tile)..remove('child'),
+        {
+          'container': 'true',
+          'button': 'true',
+          'inMutuallyExclusiveGroup': 'true',
+          'checked': 'chosen',
+          'selected': 'switch (defaultTargetPlatform) '
+              '{TargetPlatform.iOS || TargetPlatform.macOS => chosen, '
+              '_ => null}',
+        },
+      );
+    });
+
+    test(
+        'follows the answers of the app and only chooses one of them on a '
+        'tap: it neither turns the pages nor finishes the onboarding', () {
+      expect(_importsOf(unit), [
+        'package:flutter/foundation.dart',
+        'package:flutter/material.dart',
+        'onboarding_answers.dart',
+        'onboarding_pages.dart',
+      ]);
+      expect(
+        _argument(
+          _calls(build, 'ValueListenableBuilder').single,
+          'valueListenable',
+        ).toSource(),
+        'onboardingAnswers',
+      );
+      expect(_argumentsOf(_calls(build, '_AnswerTile').single), {
+        'answer': 'answer',
+        'chosen': 'chosen[id] == answer.id',
+        'onTap': '() => onboardingAnswers.choose(id, answer.id)',
+      });
+    });
+
+    test('shows a choice at once in an app that asks for less motion', () {
+      final tile = _methodOf(unit, '_AnswerTile', 'build');
+      expect(
+        _variablesOf(tile),
+        containsPair(
+          'duration',
+          'MediaQuery.disableAnimationsOf(context) ? Duration.zero : '
+              'Durations.short4',
+        ),
+      );
+      expect(
+        [
+          for (final animated in _calls(tile, 'AnimatedContainer'))
+            _argument(animated, 'duration').toSource(),
+        ],
+        ['duration', 'duration'],
+      );
+    });
+
+    test('names no font: its texts take that of the theme of the app', () {
+      expect(_namedArguments(unit, 'fontFamily'), isEmpty);
+      // Every text of the page keeps its words whole.
+      expect(_textsOf(unit), isEmpty);
+      expect(_wordsOf(unit), ['question', 'answer.label']);
+    });
+  });
+
   group('the screen of the onboarding', () {
     late RenderedApp app;
     late CompilationUnit unit;
@@ -1386,6 +1824,7 @@ void main() {
         'package:flutter/services.dart',
         '../../core/onboarding/onboarding_steps.dart',
         'onboarding_pages.dart',
+        'onboarding_question_page.dart',
         'onboarding_status.dart',
       ]);
       // The file that the template of the role generates in every app with
@@ -1398,6 +1837,25 @@ void main() {
         onboardingScreenRole.interface.files,
         contains(OnboardingScreenRole.stepsFile),
       );
+    });
+
+    test(
+        'says in debug mode what is wrong with the questions of the list '
+        'taken together, such as two with one id', () {
+      final checks = [
+        for (final statement in (build.body as BlockFunctionBody)
+            .block
+            .statements
+            .whereType<AssertStatement>())
+          (statement.condition.toSource(), statement.message?.toSource()),
+      ];
+
+      expect(checks, [
+        (
+          'OnboardingQuestionPage.problemIn(own) == null',
+          'OnboardingQuestionPage.problemIn(own)',
+        ),
+      ]);
     });
 
     test(
@@ -1888,11 +2346,15 @@ void main() {
 
     test(
         'are one list of the app: a welcome with the symbol and the name of '
-        'the app, and a page with an icon that ends the onboarding', () {
+        'the app, a question, and a page with an icon that ends the '
+        'onboarding', () {
       final pages = _functionOf(unit, 'onboardingPages');
 
       expect(app.files[_pages]!.text, isNot(contains('{{')));
-      expect(_importsOf(unit), ['package:flutter/material.dart']);
+      expect(_importsOf(unit), [
+        'package:flutter/material.dart',
+        'onboarding_question_page.dart',
+      ]);
       expect('${pages.returnType}', 'List<Widget>');
       expect(
         '${pages.functionExpression.parameters}',
@@ -1910,6 +2372,44 @@ void main() {
           'text': "'Enjoy the app.'",
         },
       ]);
+      expect(
+        [
+          for (final page
+              in ((pages.functionExpression.body as ExpressionFunctionBody)
+                      .expression as ListLiteral)
+                  .elements)
+            (page as MethodInvocation).methodName.name,
+        ],
+        ['OnboardingPage', 'OnboardingQuestionPage', 'OnboardingPage'],
+      );
+    });
+
+    test(
+        'ask one question, the example of the module, with an id for it and '
+        'for each of its answers, which has a label and an icon', () {
+      final question = _calls(unit, 'OnboardingQuestionPage').single;
+
+      expect(_argumentsOf(question), {
+        'id': "'heard_from'",
+        'question': "'How did you hear about us?'",
+        'answers': startsWith('['),
+      });
+      expect(
+        [
+          for (final answer in _calls(question, 'OnboardingAnswer'))
+            _argumentsOf(answer),
+        ],
+        [
+          for (final (id, label, icon) in [
+            ('store', 'In the store', 'storefront_outlined'),
+            ('friend', 'From a friend', 'people_alt_outlined'),
+            ('social', 'On social media', 'forum_outlined'),
+            ('search', 'In a search', 'search_rounded'),
+            ('other', 'Somewhere else', 'more_horiz_rounded'),
+          ])
+            {'id': "'$id'", 'label': "'$label'", 'icon': 'Icons.$icon'},
+        ],
+      );
     });
 
     test('name the app, and give its symbol, as the context names it',
@@ -2146,7 +2646,7 @@ void main() {
         'class of another feature of the app has the name of one, such as '
         'the text that keeps its words whole', () {
       final classes = [
-        for (final path in [_pages, _screen, _status])
+        for (final path in [_pages, _question, _screen, _status, _answers])
           for (final declaration
               in _parsed(app, path).declarations.whereType<ClassDeclaration>())
             declaration.namePart.typeName.lexeme,
@@ -2247,6 +2747,12 @@ void main() {
 
       expect(_textsReadIn(pages), [
         'onboardingWelcome',
+        'onboardingHeardFrom',
+        'onboardingHeardFromStore',
+        'onboardingHeardFromFriend',
+        'onboardingHeardFromSocial',
+        'onboardingHeardFromSearch',
+        'onboardingHeardFromOther',
         'onboardingReadyTitle',
         'onboardingReady',
       ]);
@@ -2301,7 +2807,7 @@ void main() {
 
     test(
         'the pages and the screen import the texts of the app, and the '
-        'status is the file of the app without the role', () {
+        'other files are those of the app without the role', () {
       // The file with the extension that the role requires of its provider,
       // whichever module provides it.
       final texts = LocalizationRole.appTexts.importRef.resolveUri(
@@ -2318,7 +2824,13 @@ void main() {
         );
         expect(without.files[path]!.addedImports, isEmpty, reason: path);
       }
-      expect(app.files[_status]!.bytes, without.files[_status]!.bytes);
+      for (final path in [_question, _status, _answers]) {
+        expect(
+          app.files[path]!.bytes,
+          without.files[path]!.bytes,
+          reason: path,
+        );
+      }
     });
   });
 
@@ -2386,9 +2898,10 @@ void main() {
 
     test(
         'names the list of the pages, the widget of a page with what its '
-        'cell takes, the list of the steps with what a step has, the status '
-        'with what finishes the onboarding and what starts it again, and '
-        'the key of the module, as the files of the app declare them', () {
+        'cell takes, the question page with its id, the answers, the list of '
+        'the steps with what a step has, the status with what finishes the '
+        'onboarding and what starts it again, and the keys of the module, as '
+        'the files of the app declare them', () {
       final code = _codeOf(agentNote);
 
       expect(
@@ -2405,6 +2918,12 @@ void main() {
           'restart()',
           'onboardingStatus.complete()',
           OnboardingModule.completedKey,
+          'OnboardingQuestionPage',
+          _question,
+          'id',
+          "onboardingAnswers.value['heard_from']",
+          _answers,
+          OnboardingModule.answersKey,
           OnboardingScreenRole.appOnboardingSteps,
           OnboardingScreenRole.stepsFile,
           'later',
@@ -2441,6 +2960,18 @@ void main() {
       };
       expect(ofCell, containsPair('symbol', MemberKind.field));
       expect(ofCell, containsPair('icon', MemberKind.field));
+      final question =
+          _indexOf(app, _question).declaration('OnboardingQuestionPage')!;
+      expect(question.kind, DeclarationKind.classType);
+      expect(
+        {for (final member in question.members) member.name: member.kind},
+        containsPair('id', MemberKind.field),
+      );
+      expect(
+        _indexOf(app, _answers).declaration('onboardingAnswers')?.kind,
+        DeclarationKind.variable,
+      );
+      expect(_stringsIn(_parsed(app, _pages)), contains('heard_from'));
       final status = _indexOf(app, _status);
       expect(
         status.declaration('onboardingStatus')?.kind,
@@ -2458,6 +2989,31 @@ void main() {
         _stringsIn(_parsed(app, _status)),
         [OnboardingModule.completedKey],
       );
+    });
+
+    test(
+        'says what holds for a question: its ids stay when its texts change, '
+        'one that asks something else has a new id, it asks for no sensitive '
+        'data, and the privacy policy names it, as the README of the module '
+        'and the list of the pages say too', () {
+      final readme = File('README.md').readAsStringSync();
+      // The doc of the list, whose lines break elsewhere.
+      final pages = app.files[_pages]!.text.replaceAll('\n/// ', ' ');
+
+      for (final text in [agentNote, readme, pages]) {
+        // Two questions with one id would share one answer.
+        expect(text, matches(RegExp('something else.* new id')));
+        for (final said in [
+          'ids',
+          'health',
+          'religion',
+          'politics',
+          'sensitive data',
+          'privacy policy',
+        ]) {
+          expect(text, contains(said));
+        }
+      }
     });
 
     test(

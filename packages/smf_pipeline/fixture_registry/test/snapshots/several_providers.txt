@@ -371,6 +371,8 @@ With `google_mobile_ads`:
 - `setAnalyticsCollectionEnabled()` is the one switch of collection, and every provider keeps it on the device across starts. Until the code first chose, the app collects as `analyticsCollectedFromFirstStart` in that file says, and a provider whose SDK starts before Dart has native lines for it, which its section of `README.md` names. Change them together.
 - A new provider implements `AnalyticsService`. The function that creates it gets an entry in `_analyticsServices` in that file, `?_createAlone('<name>', <function>)`, or, if it starts asynchronously, one in `initAnalytics()`, which the file has once a provider needs it.
 
+- `connectAnalytics()` in `lib/core/analytics/analytics_service.dart` sends what the modules of the app give the analytics, and only `bootstrap()` calls it. It has a line for each source: `_connectEvents('<name>', <function>)` for a function that returns a broadcast `Stream` of events, and `_connectUserProperties('<name>', <function>)` for a function that returns a `ValueListenable` of user properties. So never log the events of a source a second time, and name what a new source sends in the section `Analytics` of `README.md`. The user properties describe the installation of the app, and the service sets them again for each user who signs in, so a source of them never holds data of an account: set that with `setUserProperty()` after `setUserId()`.
+
 With `firebase_analytics`:
 
 - Screen views need no code: the router calls `logFirebaseScreenView()` with each screen that the user sees, and it logs the screen under the name of its route.
@@ -510,8 +512,10 @@ With `flutter_local_notifications`:
 ## Onboarding
 
 - On the first launch, the guard `onboarding.firstRun` of `routeGuards` shows `OnboardingScreen` of `lib/features/onboarding/onboarding_screen.dart`, the route `onboarding.onboarding` at `/onboarding`, in place of every other screen. So no code navigates to the onboarding or away from it. Once the onboarding is finished, a navigation to that route, such as a link, shows the screen that the app starts on, or the `redirectTo` of another guard while that one does not allow.
-- The pages of the onboarding are the list that `onboardingPages()` returns in `lib/features/onboarding/onboarding_pages.dart`, in the order the user goes through them. To add or reorder a page, change that list. A page is any widget, such as an `OnboardingPage` with a `symbol` or an `icon` for its cell. The screen keeps Skip above the pages, and below them a mark for each page and its button, which is Next and, on the last page, Get started.
+- The pages of the onboarding are the list that `onboardingPages()` returns in `lib/features/onboarding/onboarding_pages.dart`, in the order the user goes through them. To add or reorder a page, change that list. A page is any widget, such as an `OnboardingPage` with a `symbol` or an `icon` for its cell, or an `OnboardingQuestionPage`. The screen keeps Skip above the pages, and below them a mark for each page and its button, which is Next and, on the last page, Get started.
 - Before the last page of that list, the screen shows the steps of `appOnboardingSteps` in `lib/core/onboarding/onboarding_steps.dart`, each on an `OnboardingPage` with the icon of the step. On the page of a step, the button below the pages is the action of the step. It spins while its `run` runs, or is disabled then in an app that asks for less motion. The `later` of the step is a second button below it, and Skip skips the steps too.
+- An `OnboardingQuestionPage` of `lib/features/onboarding/onboarding_question_page.dart` asks a question with two or more answers, of which the user chooses one or none. The question `heard_from` is an example: edit it, delete it, or add another one with an `id` of its own. The app reads an answer with `onboardingAnswers.value['heard_from']` of `lib/features/onboarding/onboarding_answers.dart`, which is `null` without one and notifies its listeners of a change. It saves the answers in the preferences under `onboarding.answers`, and `restart()` keeps them.
+- Keep the ids of a question and of its answers when their texts change, since the app knows the answers of its users by them, and give a question that asks something else a new id. An id is in lower snake_case. That of a question starts with a letter and has 24 characters at most, and that of an answer has 36 at most and may start with a digit. Ask nothing about health, religion, politics or other sensitive data, and name each question in the privacy policy of the app.
 - The pages animate when they are first shown and while they turn, and each of these animations ends. Keep it so in a page of your own: a test that waits for the app to settle with `pumpAndSettle()` never ends on a screen that animates without end.
 - `onboardingStatus` in `lib/features/onboarding/onboarding_status.dart` has what the guard reads, and saves it in the preferences under `onboarding.completed`. Its `complete()`, which Skip and the button on the last page call, finishes the onboarding, and its `restart()` starts it again. Nothing else shows the onboarding again: call `restart()` where the user asks to see it, and do not navigate. The router shows the onboarding and, once it is finished, the screen that the user was on, or the screen below the pages pushed over it.
 - In a test that starts the app to check another screen, call `onboardingStatus.complete()` before the app starts. It saves nothing then, and the app does not show the onboarding.
@@ -1246,6 +1250,15 @@ In the European Economic Area, the ePrivacy rules generally need the consent of 
 Apple's App Review Guideline 5.1.1(ii) asks for an easily accessible and understandable way to withdraw consent: give the settings screen a switch that calls `setAnalyticsCollectionEnabled()`.
 
 The App Store and Google Play ask for a link to a privacy policy in the listing of the app and inside the app. Say there what the analytics of the app collect.
+
+Besides what its code logs through the analytics service, and what an SDK records itself, the app sends this on its own. Name it in the privacy policy too:
+
+- Events: what the user does with the fixture.
+- User properties: how the user set the fixture up.
+
+An event that comes while collection is off is lost: the app does not keep it until collection is on.
+
+The user properties describe this installation of the app, not an account. The app sets them at each start, sets one again when it changes, and sets all of them again after `setUserId()` with the id of a user and after `setAnalyticsCollectionEnabled(true)`. A provider may hold the user properties until the app identifies a user with `setUserId()`, so its backend may not show them before.
 
 Crash reports are another role, which this setting does not stop.
 
@@ -2341,6 +2354,7 @@ Future<void> bootstrap() async {
   await registerDependencies();
   await startFixture();
   await initAds();
+  connectAnalytics();
   await initReview();
   await updateStatus.start();
 }
@@ -3596,6 +3610,8 @@ class _WholeWords extends StatelessWidget {
   }
 }
 === lib/core/analytics/analytics_service.dart (role:analytics) ===
+import 'dart:async';
+
 import 'package:fixture_app/core/analytics/firebase_analytics_service.dart'
     as impl0;
 import 'package:fixture_app/core/analytics/posthog_analytics_service.dart'
@@ -3604,6 +3620,7 @@ import 'package:fixture_app/core/fixture_analytics/fixture_analytics.dart'
     as impl2;
 import 'package:fixture_app/core/fixture_service_log/fixture_service_log.dart'
     as impl3;
+import 'package:fixture_app/core/fixture_usage/fixture_usage.dart' as source0;
 import 'package:flutter/foundation.dart';
 
 /// Records what users do in the app.
@@ -3723,6 +3740,138 @@ Future<AnalyticsService?> _startAlone(
   }
 }
 
+/// Connects the analytics to what the modules of the app tell them:
+/// - each event of their streams is logged;
+/// - each of their user properties is set, and set again when it changes.
+///
+/// `bootstrap()` calls it in its last phase, and nothing else in the app
+/// does. Each source is connected on its own: one that throws keeps no other
+/// from the analytics, nor the app from its start, and in debug mode its
+/// error is printed.
+///
+/// It may run again, as a test does to see what the next launch of the app
+/// sends: it ends the connections that it made before, so that nothing is
+/// sent twice.
+void connectAnalytics() {
+  for (final disconnect in _connections) {
+    disconnect();
+  }
+  _connections.clear();
+  _userProperties.clear();
+  _connectEvents('fixtureUsageEvents', source0.fixtureUsageEvents);
+  _connectUserProperties(
+    'fixtureUsageProperties',
+    source0.fixtureUsageProperties,
+  );
+}
+
+/// What ends each connection that [connectAnalytics] made.
+final List<void Function()> _connections = [];
+
+/// Connects the source of the function [name] with [connect], on its own:
+/// what it throws reaches nobody, and is printed in debug mode.
+void _connectAlone(String name, void Function() connect) {
+  try {
+    connect();
+  } on Object catch (error) {
+    if (kDebugMode) {
+      debugPrint(
+        '$name() failed, so the app sends nothing of it to the analytics: '
+        '$error',
+      );
+    }
+  }
+}
+
+/// Prints in debug mode the [error] that the connected source of the function
+/// [name] gave. The source stays connected, so what it gives next is sent.
+void _printSourceError(String name, Object error) {
+  if (kDebugMode) {
+    debugPrint('$name() gave an error, which the analytics leave out: $error');
+  }
+}
+
+/// Logs each event of the stream that [stream], the function [name],
+/// returns.
+void _connectEvents(
+  String name,
+  Stream<({String name, Map<String, Object> parameters})> Function() stream,
+) => _connectAlone(name, () {
+  final subscription = stream().listen(
+    (event) => unawaited(
+      _analyticsService.logEvent(event.name, parameters: event.parameters),
+    ),
+    onError: (Object error) => _printSourceError(name, error),
+  );
+  _connections.add(() async {
+    try {
+      await subscription.cancel();
+    } on Object catch (error) {
+      _printSourceError(name, error);
+    }
+  });
+});
+
+/// Sets each user property of the listenable that [properties], the function
+/// [name], returns, sets one again when its value changes, and clears one
+/// whose key leaves the map.
+///
+/// They describe the installation of the app, never the account of a user:
+/// each user who signs in gets them, see [_setUserPropertiesAgain].
+void _connectUserProperties(
+  String name,
+  ValueListenable<Map<String, String>> Function() properties,
+) => _connectAlone(name, () {
+  final listenable = properties();
+  var last = const <String, String>{};
+  void update() {
+    try {
+      final before = last;
+      last = Map.of(listenable.value);
+      for (final property in {...before.keys, ...last.keys}) {
+        final value = last[property];
+        if (value != before[property]) _setUserProperty(property, value);
+      }
+    } on Object catch (error) {
+      _printSourceError(name, error);
+    }
+  }
+
+  listenable.addListener(update);
+  _connections.add(() {
+    try {
+      listenable.removeListener(update);
+    } on Object catch (error) {
+      _printSourceError(name, error);
+    }
+  });
+  update();
+});
+
+/// The value that [connectAnalytics] last gave each user property, `null` for
+/// one that it cleared.
+final Map<String, String?> _userProperties = {};
+
+/// Sets the user property [name] to [value], or clears it with `null`, and
+/// keeps it for [_setUserPropertiesAgain].
+void _setUserProperty(String name, String? value) {
+  _userProperties[name] = value;
+  unawaited(_analyticsService.setUserProperty(name: name, value: value));
+}
+
+/// Gives [service] the user properties again, each on its own: once it has
+/// the id of a user, since it may keep the properties of each user apart, and
+/// once collection is on, since it dropped what it got before that.
+Future<void> _setUserPropertiesAgain(AnalyticsService service) async {
+  await Future.wait([
+    for (final MapEntry(key: name, :value) in _userProperties.entries)
+      _AnalyticsServices._callAlone(
+        service,
+        (service) => service.setUserProperty(name: name, value: value),
+      ),
+  ]);
+}
+
 final class _AnalyticsServices implements AnalyticsService {
   const _AnalyticsServices(this._services);
 
@@ -3752,11 +3901,16 @@ final class _AnalyticsServices implements AnalyticsService {
 
   @override
   Future<void> setAnalyticsCollectionEnabled(bool enabled) =>
-      _forAll((service) => service.setAnalyticsCollectionEnabled(enabled));
+      _forAll((service) async {
+        await service.setAnalyticsCollectionEnabled(enabled);
+        if (enabled) await _setUserPropertiesAgain(service);
+      });
 
   @override
-  Future<void> setUserId(String? userId) =>
-      _forAll((service) => service.setUserId(userId));
+  Future<void> setUserId(String? userId) => _forAll((service) async {
+    await service.setUserId(userId);
+    if (userId != null) await _setUserPropertiesAgain(service);
+  });
 
   @override
   Future<void> setUserProperty({
@@ -3798,6 +3952,8 @@ final class _AnalyticsServices implements AnalyticsService {
   }
 }
 === lib/core/analytics/firebase_analytics_service.dart (firebase_analytics) ===
+import 'dart:async';
+
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart' show PlatformException;
@@ -3811,6 +3967,10 @@ import 'analytics_service.dart';
 /// returns and which forwards every call to this one.
 AnalyticsService createFirebaseAnalyticsService() =>
     FirebaseAnalyticsService(FirebaseAnalytics.instance);
+
+/// Completes once Firebase Analytics answered the last user property that it
+/// got, or `null` while none is on its way.
+Future<void>? _userPropertyOnItsWay;
 
 /// Records what users do in the app with Firebase Analytics.
 ///
@@ -3843,11 +4003,28 @@ final class FirebaseAnalyticsService implements AnalyticsService {
   @override
   Future<void> setUserId(String? userId) => _analytics.setUserId(id: userId);
 
+  /// Sets the user property [name] to [value], or clears it with `null`, once
+  /// Firebase Analytics answered the one before: on Android each call runs on
+  /// a thread of a pool, which keeps no order between two calls, so the older
+  /// of two values could come last and stay.
   @override
   Future<void> setUserProperty({
     required String name,
     required String? value,
-  }) => _analytics.setUserProperty(name: name, value: value);
+  }) async {
+    final before = _userPropertyOnItsWay;
+    final answered = Completer<void>();
+    final onItsWay = _userPropertyOnItsWay = answered.future;
+    if (before != null) await before;
+    try {
+      await _analytics.setUserProperty(name: name, value: value);
+    } finally {
+      answered.complete();
+      if (identical(_userPropertyOnItsWay, onItsWay)) {
+        _userPropertyOnItsWay = null;
+      }
+    }
+  }
 }
 
 /// Logs a screen view to Firebase Analytics for the screen the user sees,
@@ -3920,8 +4097,19 @@ bool _userHeld = false;
 
 /// The properties of the user that PostHog has not got yet, `null` for one
 /// that the code cleared: those of a user without an id, which go with the
-/// next id, and those that the code set while collection was off.
+/// next id, those that the code set while collection was off, and those that
+/// it set while PostHog was getting another user or other properties.
 final Map<String, Object?> _pendingProperties = {};
+
+/// The properties that PostHog got in this run for the user whom it has
+/// identified, `null` for one that it cleared, so that none goes to it a
+/// second time: each time would be an event of its own. A new map each time
+/// PostHog may have none of them.
+Map<String, Object?> _sentProperties = {};
+
+/// How many calls are giving PostHog a user or properties. Meanwhile PostHog
+/// may still have the user before, or an anonymous one, so a property waits.
+int _sending = 0;
 
 /// Starts PostHog with the project token and the host of `.env`, and returns
 /// an analytics service that records to it. `bootstrap()` awaits it.
@@ -3967,6 +4155,7 @@ Future<AnalyticsService> initPostHogAnalytics() async {
   _identityKnown = false;
   _userHeld = false;
   _pendingProperties.clear();
+  _sentProperties = {};
   await Posthog().setup(config);
   _collecting = !await Posthog().isOptOut();
   await _registerFlavor();
@@ -4022,13 +4211,17 @@ Future<void> _registerFlavor() =>
 /// the user signs out, not at each start. `setUserId(id)` of another user
 /// than the one that PostHog has identified resets PostHog first, since
 /// PostHog would ignore it and the events of that user would join the user
-/// before. A property of a user without an
-/// id waits for the next id, since PostHog would make a person profile for
-/// it. PostHog keeps the user on the device from one start to the next, but
-/// the service does not know that user, so after each start the app calls
-/// `setUserId(id)` for a user who is signed in: until then, a property
-/// waits in memory, and it is lost if the app closes. While collection is
-/// off, PostHog gets neither a new user nor a property, and gets them once
+/// before. A property of a user without an id waits for the next id, since
+/// PostHog would make a person profile for it. A property that the code sets
+/// while PostHog is getting another user waits for that user, and one that
+/// PostHog has already, as after a second `setUserId()` of the same user,
+/// does not go to it again.
+///
+/// PostHog keeps the user on the device from one start to the next, but the
+/// service does not know that user, so after each start the app calls
+/// `setUserId(id)` for a user who is signed in: until then, a property waits
+/// in memory, and it is lost if the app closes. While collection is off,
+/// PostHog gets neither a new user nor a property, and gets them once
 /// collection is on again.
 final class PostHogAnalyticsService implements AnalyticsService {
   /// Creates the service, which records to the PostHog that
@@ -4065,6 +4258,8 @@ final class PostHogAnalyticsService implements AnalyticsService {
     // already knows.
     _collecting = enabled;
     if (!enabled) {
+      // PostHog drops a property that it gets from now on.
+      _sentProperties = {};
       await Posthog().optOut();
       return;
     }
@@ -4072,7 +4267,7 @@ final class PostHogAnalyticsService implements AnalyticsService {
     if (_userHeld) {
       _userHeld = false;
       await _sendUser();
-    } else if (_userId != null) {
+    } else {
       await _sendProperties();
     }
   }
@@ -4108,15 +4303,8 @@ final class PostHogAnalyticsService implements AnalyticsService {
       }
       return;
     }
-    if (!_collecting) {
-      _pendingProperties[name] = value;
-      return;
-    }
-    if (value == null) {
-      await _unset([name]);
-    } else {
-      await Posthog().setPersonProperties(userPropertiesToSet: {name: value});
-    }
+    _pendingProperties[name] = value;
+    await _sendProperties();
   }
 }
 
@@ -4134,7 +4322,21 @@ final class PostHogAnalyticsService implements AnalyticsService {
 /// start. A reset before every first identify of a run would cut the events
 /// of an anonymous user, which PostHog links to the user whom it identifies,
 /// from that user.
+///
+/// A property that the code sets meanwhile, or that it cleared, goes to
+/// PostHog afterwards.
 Future<void> _sendUser() async {
+  _sending++;
+  try {
+    await _identifyOrReset();
+  } finally {
+    _sending--;
+  }
+  await _sendProperties();
+}
+
+/// Makes the user that the code set last the one of PostHog; see [_sendUser].
+Future<void> _identifyOrReset() async {
   final userId = _userId;
   if (userId == null) {
     await _reset();
@@ -4143,23 +4345,27 @@ Future<void> _sendUser() async {
   if (_identityKnown && _identifiedId != null && _identifiedId != userId) {
     await _reset();
   }
-  final (set, cleared) = _takePendingProperties();
+  final set = _takeSetProperties();
   final userProperties = set.isEmpty ? null : set;
+  var sent = _sentProperties;
   await Posthog().identify(userId: userId, userProperties: userProperties);
   if (!_identityKnown && await Posthog().getDistinctId() != userId) {
     // PostHog kept the user of an earlier start, and ignored the identify.
     await _reset();
+    sent = _sentProperties;
     await Posthog().identify(userId: userId, userProperties: userProperties);
   }
   _identifiedId = userId;
   _identityKnown = true;
-  if (cleared.isNotEmpty) await _unset(cleared);
+  sent.addAll(set);
 }
 
 /// Resets PostHog to a new anonymous user, with the flavor, and in an app
 /// that collects nothing before its code chose, the setting of collection
 /// kept again.
 Future<void> _reset() async {
+  // The new user has none of the properties.
+  _sentProperties = {};
   // reset() forgets the registered properties, and the setting of collection
   // that PostHog kept on the device.
   await Posthog().reset();
@@ -4176,30 +4382,55 @@ Future<void> _reset() async {
   }
 }
 
-/// Gives PostHog the properties that the code set or cleared for the user
-/// with an id while collection was off.
+/// Gives PostHog the properties that wait and that it does not have, once it
+/// has the user with an id whose they are and collects: one call after
+/// another, so that the last value of a property stays.
 Future<void> _sendProperties() async {
-  final (set, cleared) = _takePendingProperties();
-  if (set.isNotEmpty) {
-    await Posthog().setPersonProperties(userPropertiesToSet: set);
-  }
-  if (cleared.isNotEmpty) await _unset(cleared);
-}
-
-/// The properties that wait, which it forgets: those that the code set, and
-/// the names of those that it cleared.
-(Map<String, Object>, List<String>) _takePendingProperties() {
-  final set = <String, Object>{};
-  final cleared = <String>[];
-  for (final MapEntry(:key, :value) in _pendingProperties.entries) {
-    if (value == null) {
-      cleared.add(key);
-    } else {
-      set[key] = value;
+  while (_sending == 0 &&
+      _collecting &&
+      !_userHeld &&
+      _userId != null &&
+      _pendingProperties.isNotEmpty) {
+    final set = _takeSetProperties();
+    final cleared = _takeClearedProperties();
+    final sent = _sentProperties;
+    _sending++;
+    try {
+      // Both at once, so that no other user comes between them.
+      await Future.wait([
+        if (set.isNotEmpty)
+          Posthog().setPersonProperties(userPropertiesToSet: set),
+        if (cleared.isNotEmpty) _unset(cleared),
+      ]);
+      sent.addAll({...set, for (final name in cleared) name: null});
+    } finally {
+      _sending--;
     }
   }
-  _pendingProperties.clear();
-  return (set, cleared);
+}
+
+/// Takes the properties that the code set from those that wait, and returns
+/// them without those that PostHog has already.
+Map<String, Object> _takeSetProperties() {
+  final set = <String, Object>{
+    for (final MapEntry(key: name, :value) in _pendingProperties.entries)
+      if (value != null && value != _sentProperties[name]) name: value,
+  };
+  _pendingProperties.removeWhere((_, value) => value != null);
+  return set;
+}
+
+/// Takes the properties that the code cleared from those that wait, and
+/// returns the names of those that this run did not clear in PostHog yet.
+List<String> _takeClearedProperties() {
+  final cleared = [
+    for (final MapEntry(key: name, :value) in _pendingProperties.entries)
+      if (value == null &&
+          (_sentProperties[name] != null || !_sentProperties.containsKey(name)))
+        name,
+  ];
+  _pendingProperties.removeWhere((_, value) => value == null);
+  return cleared;
 }
 
 /// Clears the properties [names] of the user, with the event `$set` and its
@@ -8249,6 +8480,40 @@ class FixtureAskScreen extends StatelessWidget {
   Widget build(BuildContext context) =>
       Scaffold(appBar: AppBar(leading: const CloseButton()));
 }
+=== lib/core/fixture_usage/fixture_usage.dart (fake_usage) ===
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+/// Whether [fixtureUsageEvents] throws, as a test that a source of the
+/// analytics that throws keeps no other from them sets it before the app
+/// starts.
+bool fixtureUsageEventsThrow = false;
+
+final StreamController<({String name, Map<String, Object> parameters})>
+_events = StreamController.broadcast();
+
+/// What the user does with the fixture, as [noteFixtureUsage] tells it: the
+/// same stream at each call.
+Stream<({String name, Map<String, Object> parameters})> fixtureUsageEvents() {
+  if (fixtureUsageEventsThrow) {
+    throw StateError('The events of the use of the fixture throw.');
+  }
+  return _events.stream;
+}
+
+/// Tells who listens to [fixtureUsageEvents] that the user did [name], with
+/// [parameters]. Only a test calls it.
+void noteFixtureUsage(String name, Map<String, Object> parameters) =>
+    _events.add((name: name, parameters: parameters));
+
+/// How the user set the fixture up. It is empty until a test changes it, so
+/// the start of an app sets no user property for the other tests.
+final ValueNotifier<Map<String, String>> fixtureUsage = ValueNotifier(const {});
+
+/// The [fixtureUsage], which whoever follows it does not change: the same
+/// listenable at each call.
+ValueListenable<Map<String, String>> fixtureUsageProperties() => fixtureUsage;
 === lib/core/google_sign_in/assets/2.0x/google_logo.png (google_sign_in) ===
 <1680 bytes>
 === lib/core/google_sign_in/assets/3.0x/google_logo.png (google_sign_in) ===
@@ -8726,6 +8991,42 @@ class FixtureTexts {
   String get onboardingWelcome => switch (language) {
     'uk' => 'Вітаємо! Раді, що ви з нами.',
     _ => 'Welcome! We are glad you are here.',
+  };
+
+  /// The text heardFrom of the module onboarding.
+  String get onboardingHeardFrom => switch (language) {
+    'uk' => 'Звідки ви про нас дізналися?',
+    _ => 'How did you hear about us?',
+  };
+
+  /// The text heardFromStore of the module onboarding.
+  String get onboardingHeardFromStore => switch (language) {
+    'uk' => 'У магазині застосунків',
+    _ => 'In the store',
+  };
+
+  /// The text heardFromFriend of the module onboarding.
+  String get onboardingHeardFromFriend => switch (language) {
+    'uk' => 'Від друзів',
+    _ => 'From a friend',
+  };
+
+  /// The text heardFromSocial of the module onboarding.
+  String get onboardingHeardFromSocial => switch (language) {
+    'uk' => 'У соцмережах',
+    _ => 'On social media',
+  };
+
+  /// The text heardFromSearch of the module onboarding.
+  String get onboardingHeardFromSearch => switch (language) {
+    'uk' => 'Через пошук',
+    _ => 'In a search',
+  };
+
+  /// The text heardFromOther of the module onboarding.
+  String get onboardingHeardFromOther => switch (language) {
+    'uk' => 'Деінде',
+    _ => 'Somewhere else',
   };
 
   /// The text readyTitle of the module onboarding.
@@ -19704,25 +20005,166 @@ class _StepCard extends StatelessWidget {
     );
   }
 }
+=== lib/features/onboarding/onboarding_answers.dart (onboarding) ===
+import 'package:flutter/foundation.dart';
+
+import '../../core/preferences/app_preferences.dart';
+
+/// The answers that the user chose on the question pages of the onboarding,
+/// which the app remembers between its launches.
+///
+/// It has the id of the answer under the id of its question, such as
+/// `friend` under `heard_from`, so the app reads an answer with
+/// `onboardingAnswers.value['heard_from']`, which is `null` while the user
+/// has chosen none: an answer is optional.
+final onboardingAnswers = OnboardingAnswers._();
+
+/// Keeps the answers of the user to the questions of the onboarding, tells
+/// its listeners when they change, and saves them in the preferences of the
+/// app. The app has one, [onboardingAnswers].
+///
+/// It knows only the ids that the pages of the onboarding give it, so it
+/// keeps an answer also once the app no longer asks its question. The
+/// answers stay when the onboarding starts again, and its pages show them
+/// as chosen.
+final class OnboardingAnswers implements ValueListenable<Map<String, String>> {
+  OnboardingAnswers._();
+
+  /// The key in the preferences under which they are saved, all in one list
+  /// of `question=answer`: the preferences do not tell which keys they
+  /// have.
+  static const _key = 'onboarding.answers';
+
+  /// An entry of that list: the id of a question and that of its answer.
+  static final _entry = RegExp(r'^([^=]+)=([^=]+)$');
+
+  /// The preferences that remember them, once the app opened them.
+  AppPreferences? _preferences;
+
+  final ValueNotifier<Map<String, String>> _answers = ValueNotifier(const {});
+
+  /// The id of the chosen answer by the id of its question. The map cannot
+  /// be changed: [choose] sets another one.
+  @override
+  Map<String, String> get value => _answers.value;
+
+  @override
+  void addListener(VoidCallback listener) => _answers.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) =>
+      _answers.removeListener(listener);
+
+  /// Chooses the answer with the id [answer] to the question with the id
+  /// [question], at once, in place of the one that the user chose before,
+  /// and saves that: the future completes once it is saved. Until the app
+  /// opened its preferences for the first time, it changes only memory.
+  ///
+  /// Neither id is empty or has a `=`, since the next launch would leave out
+  /// what is saved of it. In debug mode, the future completes with an
+  /// [AssertionError] for such an id, and nothing is chosen.
+  ///
+  /// If the preferences fail to save it, the future completes with their
+  /// error. The answer stays chosen while the app runs.
+  Future<void> choose(String question, String answer) async {
+    assert(
+      _entry.hasMatch('$question=$answer'),
+      'The ids of a question and of its answer are not empty and have no "=": '
+      '"$question" and "$answer".',
+    );
+    _set({..._answers.value, question: answer});
+    await _preferences?.setStringList(_key, [
+      for (final entry in value.entries) '${entry.key}=${entry.value}',
+    ]);
+  }
+
+  /// Takes the answers that [preferences] have saved, and keeps the current
+  /// ones when they have nothing saved. An entry of another form is left
+  /// out. It keeps [preferences] for [choose].
+  void _restore(AppPreferences preferences) {
+    _preferences = preferences;
+    final saved = preferences.getStringList(_key);
+    if (saved == null) return;
+    _set({
+      for (final entry in saved)
+        if (_entry.firstMatch(entry) case final match?) match[1]!: match[2]!,
+    });
+  }
+
+  /// Sets [answers], and tells the listeners when they differ from the
+  /// current ones.
+  void _set(Map<String, String> answers) {
+    if (mapEquals(answers, _answers.value)) return;
+    _answers.value = Map.unmodifiable(answers);
+  }
+}
+
+/// Restores from [preferences], which the app opened, the answers of the
+/// user, and keeps them for when the user chooses another: the restorer of
+/// the onboarding calls it, before the first frame of the app.
+void restoreOnboardingAnswers(AppPreferences preferences) =>
+    onboardingAnswers._restore(preferences);
 === lib/features/onboarding/onboarding_pages.dart (onboarding) ===
 import 'package:fixture_app/core/l10n/l10n.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'onboarding_question_page.dart';
+
 /// The pages of the onboarding, in the order in which the user goes through
-/// them: a welcome with the name of the app, and a page that ends it.
+/// them: a welcome with the name of the app, a question whose answer the app
+/// remembers, and a page that ends it.
 ///
 /// To change what the onboarding shows, change this list. A page is any
-/// widget, such as an [OnboardingPage]. The screen of the onboarding shows
-/// them one at a time, with Skip above them and, below them, a mark for
-/// each page and the button that leads on. Before the last page of the
-/// list, it shows the steps that the modules of the app add to the
-/// onboarding, each on an [OnboardingPage] with the icon of the step.
+/// widget, such as an [OnboardingPage] or an [OnboardingQuestionPage]. The
+/// screen of the onboarding shows them one at a time, with Skip above them
+/// and, below them, a mark for each page and the button that leads on.
+/// Before the last page of the list, it shows the steps that the modules of
+/// the app add to the onboarding, each on an [OnboardingPage] with the icon
+/// of the step.
+///
+/// The question is an example: edit it, delete it, or add another one with
+/// an id of its own. The app reads the answer with
+/// `onboardingAnswers.value['heard_from']`. Keep the ids when the texts
+/// change, and give a question that asks something else a new id. Ask for no
+/// sensitive data, such as the health, the religion or the politics of the
+/// user, and name each question in the privacy policy of the app.
 List<Widget> onboardingPages(BuildContext context) => [
   OnboardingPage(
     symbol: 'Fa',
     title: 'Fixture App',
     text: context.l10n.onboardingWelcome,
+  ),
+  OnboardingQuestionPage(
+    id: 'heard_from',
+    question: context.l10n.onboardingHeardFrom,
+    answers: [
+      OnboardingAnswer(
+        id: 'store',
+        label: context.l10n.onboardingHeardFromStore,
+        icon: Icons.storefront_outlined,
+      ),
+      OnboardingAnswer(
+        id: 'friend',
+        label: context.l10n.onboardingHeardFromFriend,
+        icon: Icons.people_alt_outlined,
+      ),
+      OnboardingAnswer(
+        id: 'social',
+        label: context.l10n.onboardingHeardFromSocial,
+        icon: Icons.forum_outlined,
+      ),
+      OnboardingAnswer(
+        id: 'search',
+        label: context.l10n.onboardingHeardFromSearch,
+        icon: Icons.search_rounded,
+      ),
+      OnboardingAnswer(
+        id: 'other',
+        label: context.l10n.onboardingHeardFromOther,
+        icon: Icons.more_horiz_rounded,
+      ),
+    ],
   ),
   OnboardingPage(
     icon: Icons.check_rounded,
@@ -20275,6 +20717,277 @@ class _GridPainter extends CustomPainter {
   bool shouldRepaint(_GridPainter oldDelegate) =>
       oldDelegate.color != color || oldDelegate.shift != shift;
 }
+=== lib/features/onboarding/onboarding_question_page.dart (onboarding) ===
+import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+
+import 'onboarding_answers.dart';
+import 'onboarding_pages.dart';
+
+/// An answer to the question of an [OnboardingQuestionPage].
+@immutable
+class OnboardingAnswer {
+  /// Creates the answer.
+  const OnboardingAnswer({
+    required this.id,
+    required this.label,
+    required this.icon,
+  }) : assert(
+         id != '' && id.length <= 36,
+         'The id of an answer has 1 to 36 characters.',
+       );
+
+  /// What the app remembers when the user chooses the answer, in lower
+  /// snake_case and of 36 characters at most, such as `friend` or `18_24`.
+  /// Keep it when [label] changes: the app finds the answers that its users
+  /// chose earlier only by this id.
+  final String id;
+
+  /// What the answer says, in the language of the app.
+  final String label;
+
+  /// The icon beside [label].
+  final IconData icon;
+}
+
+/// A page of the onboarding that asks a question, with the [answers] to
+/// choose from below it. The user chooses one of them or none: a tap
+/// chooses an answer, a tap on another one changes it, and the button below
+/// the pages leads on either way.
+///
+/// The page keeps the answer in [onboardingAnswers], under the [id] of the
+/// question, which the app remembers between its launches. An answer that
+/// the user chose before is chosen when the page is shown again.
+///
+/// The page scrolls when it is too small for its answers, and its texts keep
+/// their words whole. A screen reader announces the question as a header
+/// and which of the answers is chosen: TalkBack reads each as a radio button
+/// that is checked or not, and VoiceOver as a button, of which the chosen
+/// one is selected.
+class OnboardingQuestionPage extends StatelessWidget {
+  /// Creates the page.
+  const OnboardingQuestionPage({
+    required this.id,
+    required this.question,
+    required this.answers,
+    super.key,
+  }) : assert(
+         id != '' && id.length <= 24,
+         'The id of a question has 1 to 24 characters.',
+       );
+
+  /// Under what the app remembers the answer, in lower snake_case and of 24
+  /// characters at most, such as `heard_from`. Keep it when the words of
+  /// [question] change: the app finds the answers that its users chose
+  /// earlier only by this id. A page that asks something else has an id of
+  /// its own.
+  ///
+  /// The limits of Google Analytics for a property of a user hold for the
+  /// ids too, so that an app can send it the answers as they are: the
+  /// lengths, and no name of a property, which [id] is, that starts with
+  /// `firebase_`, `google_` or `ga_`, or with anything but a letter.
+  final String id;
+
+  /// The question, which is the title of the page.
+  final String question;
+
+  /// The answers to choose from, two or more, in the order of the page.
+  final List<OnboardingAnswer> answers;
+
+  /// An id in lower snake_case, which has no `=`: the preferences keep an
+  /// answer as `question=answer`. That of a question starts with a letter
+  /// too.
+  static final _snakeCase = RegExp(r'^[a-z0-9]+(_[a-z0-9]+)*$');
+
+  /// What Google Analytics keeps for its own names.
+  static const _reserved = ['firebase_', 'google_', 'ga_'];
+
+  /// What is wrong with the questions of [pages], the pages of an
+  /// onboarding, taken together, or `null`: each needs an id of its own,
+  /// since two questions with one id would share one answer. The screen of
+  /// the onboarding asks it in debug mode, where the message shows in place
+  /// of the onboarding.
+  static String? problemIn(List<Widget> pages) {
+    final ids = <String>{};
+    for (final page in pages.whereType<OnboardingQuestionPage>()) {
+      if (!ids.add(page.id)) {
+        return 'Two questions of the onboarding have the id ${page.id}, so '
+            'they would share one answer. Give each an id of its own.';
+      }
+    }
+    return null;
+  }
+
+  /// What is wrong with the question and its answers, or `null`. A page asks
+  /// it only in debug mode, where the message shows in place of the page.
+  String? _problem() {
+    if (answers.length < 2) {
+      return 'The question $id needs two answers or more.';
+    }
+    final ids = <String>{};
+    for (final answer in answers) {
+      if (!ids.add(answer.id)) {
+        return 'Two answers of the question $id have the id ${answer.id}.';
+      }
+    }
+    if (!_snakeCase.hasMatch(id) || id.startsWith(RegExp('[0-9]'))) {
+      return 'The id of the question "$id" is not in lower snake_case that '
+          'starts with a letter, such as heard_from.';
+    }
+    for (final answer in ids) {
+      if (!_snakeCase.hasMatch(answer)) {
+        return 'The id "$answer" of an answer to the question $id is not in '
+            'lower snake_case, such as friend or 18_24.';
+      }
+    }
+    for (final start in _reserved) {
+      if (id.startsWith(start)) {
+        return 'The id of the question $id starts with $start, which Google '
+            'Analytics keeps for its own names.';
+      }
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    assert(_problem() == null, _problem());
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(28, 24, 28, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            header: true,
+            // As large as the title of the other pages, which grows only by
+            // half with the text size of the device.
+            child: OnboardingWords(
+              question,
+              style: Theme.of(context).textTheme.displaySmall,
+              maxScaleFactor: 1.5,
+            ),
+          ),
+          const SizedBox(height: 28),
+          ValueListenableBuilder(
+            valueListenable: onboardingAnswers,
+            builder: (context, chosen, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 10,
+              children: [
+                for (final answer in answers)
+                  _AnswerTile(
+                    answer: answer,
+                    chosen: chosen[id] == answer.id,
+                    onTap: () => onboardingAnswers.choose(id, answer.id),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// An answer on its page: its icon in a cell, its label and, once it is
+/// [chosen], a check mark and a border in the accent of the theme.
+class _AnswerTile extends StatelessWidget {
+  const _AnswerTile({
+    required this.answer,
+    required this.chosen,
+    required this.onTap,
+  });
+
+  final OnboardingAnswer answer;
+  final bool chosen;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final accent = colors.secondary;
+    // The cell of the icon of the chosen answer, and the icon in it.
+    final (cell, ink) = switch (theme.brightness) {
+      Brightness.light => (colors.primary, colors.inversePrimary),
+      Brightness.dark => (colors.primaryContainer, accent),
+    };
+    // An app that asks for less motion shows the choice at once.
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : Durations.short4;
+    final radius = BorderRadius.circular(16);
+    return Semantics(
+      container: true,
+      button: true,
+      inMutuallyExclusiveGroup: true,
+      // As the radio buttons of Flutter do: Android takes an answer for one
+      // of a group only with a checked state. VoiceOver does not announce
+      // that state, so there the chosen answer is selected too.
+      checked: chosen,
+      selected: switch (defaultTargetPlatform) {
+        TargetPlatform.iOS || TargetPlatform.macOS => chosen,
+        _ => null,
+      },
+      child: AnimatedContainer(
+        duration: duration,
+        curve: Easing.standard,
+        decoration: BoxDecoration(
+          color: chosen
+              ? Color.alphaBlend(accent.withValues(alpha: 0.08), colors.surface)
+              : colors.surfaceContainerLow,
+          borderRadius: radius,
+        ),
+        // The border is painted over the answer and takes no room, so that
+        // nothing moves while it grows wider on the chosen answer.
+        foregroundDecoration: BoxDecoration(
+          borderRadius: radius,
+          border: Border.all(
+            color: chosen ? accent : colors.outlineVariant,
+            width: chosen ? 2 : 1,
+          ),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(13),
+              child: Row(
+                children: [
+                  AnimatedContainer(
+                    duration: duration,
+                    width: 40,
+                    height: 40,
+                    color: chosen ? cell : colors.secondaryContainer,
+                    child: Icon(
+                      answer.icon,
+                      size: 20,
+                      color: chosen ? ink : colors.onSecondaryContainer,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: OnboardingWords(
+                      answer.label,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                  // The check mark takes room only on the chosen answer: on
+                  // a narrow phone, the other labels need theirs.
+                  if (chosen) Icon(Icons.check_rounded, color: accent),
+                  const SizedBox(width: 4),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 === lib/features/onboarding/onboarding_screen.dart (onboarding) ===
 import 'dart:ui' show lerpDouble;
 
@@ -20285,6 +20998,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/onboarding/onboarding_steps.dart';
 import 'onboarding_pages.dart';
+import 'onboarding_question_page.dart';
 import 'onboarding_status.dart';
 
 /// The onboarding of the app, which the app shows on its first launch in
@@ -20397,6 +21111,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     final own = onboardingPages(context);
+    assert(
+      OnboardingQuestionPage.problemIn(own) == null,
+      OnboardingQuestionPage.problemIn(own),
+    );
     // The steps come before the last page of the list.
     final first = own.isEmpty ? 0 : own.length - 1;
     final pages = [
@@ -20661,6 +21379,7 @@ class _PageMarks extends StatelessWidget {
 import 'package:flutter/foundation.dart';
 
 import '../../core/preferences/app_preferences.dart';
+import 'onboarding_answers.dart';
 
 /// Whether the user has finished the onboarding of the app, which the app
 /// remembers between its launches.
@@ -20721,6 +21440,9 @@ final class OnboardingStatus {
   /// navigate. In a build, Flutter reports an error, and the app shows the
   /// onboarding only at its next navigation.
   ///
+  /// The answers that the user chose on the question pages stay, and those
+  /// pages show them as chosen.
+  ///
   /// Call it after `bootstrap()`. Until the app opened its preferences for
   /// the first time, it changes only memory, and the start-up then takes
   /// what the preferences have saved.
@@ -20747,10 +21469,13 @@ final class OnboardingStatus {
 ValueListenable<bool> onboardingCompleted() => onboardingStatus.completed;
 
 /// Restores from [preferences], which the app opened, whether the user has
-/// finished the onboarding, and keeps them for when that changes: a
-/// restorer of the preferences, which the app calls before its first frame.
-void restoreOnboarding(AppPreferences preferences) =>
-    onboardingStatus._restore(preferences);
+/// finished the onboarding and the answers that the user chose in it, and
+/// keeps them for when that changes: a restorer of the preferences, which
+/// the app calls before its first frame.
+void restoreOnboarding(AppPreferences preferences) {
+  onboardingStatus._restore(preferences);
+  restoreOnboardingAnswers(preferences);
+}
 === lib/features/paywall/paywall_benefits.dart (paywall) ===
 import 'package:fixture_app/core/l10n/l10n.dart';
 // ignore: deprecated_member_use

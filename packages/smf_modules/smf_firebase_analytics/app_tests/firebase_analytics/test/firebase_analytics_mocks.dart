@@ -20,6 +20,10 @@ const _channels = 'dev.flutter.pigeon.firebase_analytics_platform_interface.'
 /// method followed by its arguments.
 final List<List<Object?>> analyticsCalls = [];
 
+/// A future that every call waits for before it answers, or `null` for a
+/// platform side that answers at once.
+Future<void>? analyticsAnswer;
+
 /// The parameters of the screen views that reached Firebase Analytics.
 List<Map<Object?, Object?>> get screenViews => [
       for (final call in analyticsCalls)
@@ -43,6 +47,7 @@ void mockFirebaseAnalytics() {
         .setMockMessageHandler('$_channels$method', (message) async {
       final arguments = codec.decodeMessage(message)! as List<Object?>;
       analyticsCalls.add([method, ...arguments]);
+      await analyticsAnswer;
       return codec.encodeMessage(<Object?>[null]);
     });
   }

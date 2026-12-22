@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/onboarding/onboarding_steps.dart';
 import 'onboarding_pages.dart';
+import 'onboarding_question_page.dart';
 import 'onboarding_status.dart';
 
 /// The onboarding of the app, which the app shows on its first launch in
@@ -119,6 +120,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     final own = onboardingPages(context);
+    assert(
+      OnboardingQuestionPage.problemIn(own) == null,
+      OnboardingQuestionPage.problemIn(own),
+    );
     // The steps come before the last page of the list.
     final first = own.isEmpty ? 0 : own.length - 1;
     final pages = [

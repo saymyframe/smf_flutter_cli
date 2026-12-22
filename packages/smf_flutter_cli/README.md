@@ -69,7 +69,7 @@ Every app has the native flavors `dev`, `staging` and `prod`, which install next
 | [`bottom_tabs`](https://doc.saymyframe.com/modules/bottom-tabs) | The main navigation as tabs in a bar at the bottom. |
 | [`home`](https://doc.saymyframe.com/modules/home) | A start screen that welcomes the developer of the app, with the name of the app and the next steps. |
 | [`settings`](https://doc.saymyframe.com/modules/settings) | A settings screen with the settings of the modules of the app in one group, a row for each. |
-| [`onboarding`](https://doc.saymyframe.com/modules/onboarding) | An onboarding that a new user goes through on the first launch, before every other screen. Other modules can add steps to it, such as a page that asks for the permission to show notifications. |
+| [`onboarding`](https://doc.saymyframe.com/modules/onboarding) | An onboarding that a new user goes through on the first launch, before every other screen. It asks a question whose answer the app remembers, and you can add your own. Other modules can add steps to it, such as a page that asks for the permission to show notifications. |
 | [`material_theme`](https://doc.saymyframe.com/modules/material-theme) | A light and a dark Material 3 theme with a palette and a bundled font, and the theme mode that the user selects, which the app remembers. |
 | [`launcher_icons`](https://doc.saymyframe.com/modules/launcher-icons) | The app icon on iOS and Android, an adaptive icon with a themed variant on Android, made with flutter_launcher_icons from two images in the app that you replace. |
 | [`native_splash`](https://doc.saymyframe.com/modules/native-splash) | A splash screen for the light and the dark mode, made with flutter_native_splash from two images in the app that you replace. |

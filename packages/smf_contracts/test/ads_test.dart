@@ -1040,6 +1040,14 @@ void main() {
         ),
         ['The source of ad-free paid has no reason.'],
       );
+      expect(
+        const AdFree(
+          listenable: FunctionRef('paid', import: _shopFile),
+          reason: 'the user paid.',
+        ).problems().single,
+        'The source of ad-free paid has a reason that ends with a period, '
+        'though the README of the app puts it inside a sentence.',
+      );
       for (final reason in [' the user paid', 'the user\npaid']) {
         expect(
           problemsOf(
