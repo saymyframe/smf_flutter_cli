@@ -176,6 +176,12 @@ Future<void> _expectCompare(WidgetTester tester, String when) async {
     reason: '$when, a screen reader reads the headline as a header.',
   );
   expect(
+    tester.getSemantics(_text('headline')).headingLevel,
+    1,
+    reason: '$when, TalkBack announces the headline as a heading only by its '
+        'level.',
+  );
+  expect(
     [
       for (final name in ['benefitBasics', ..._benefits])
         tester.getSemantics(_text(name)).label,
@@ -328,6 +334,12 @@ Future<void> _expectTrial(WidgetTester tester, String when) async {
     tester.getSemantics(_text('trialHeadline')),
     isSemantics(label: texts['trialHeadline'], isHeader: true),
     reason: '$when, a screen reader reads the headline as a header.',
+  );
+  expect(
+    tester.getSemantics(_text('trialHeadline')).headingLevel,
+    1,
+    reason: '$when, TalkBack announces the headline as a heading only by its '
+        'level.',
   );
   final after = '${texts['trialAfter']} ${texts['oneWeek']}';
   final starts = '${texts['trialStarts']}: ${_priceOf(r'$29.99', 'perYear')}.';
@@ -731,6 +743,12 @@ void main() {
         isSemantics(label: texts['premium'], isHeader: true),
         reason: 'While the plans load, a screen reader hears what the screen '
             'is about as a header.',
+      );
+      expect(
+        tester.getSemantics(name).headingLevel,
+        1,
+        reason: 'While the plans load, TalkBack announces what the screen is '
+            'about as a heading only by its level.',
       );
 
       for (final language in languages) {

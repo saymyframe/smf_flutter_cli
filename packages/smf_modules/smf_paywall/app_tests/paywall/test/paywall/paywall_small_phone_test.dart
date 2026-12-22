@@ -245,15 +245,22 @@ void main() {
       final scrollable = _inPaywall(find.byType(Scrollable)).first;
       await tester.drag(scrollable, const Offset(0, 2000));
       await tester.pumpAndSettle();
+      final name = tester.getSemantics(
+        _inPaywall(
+          find.bySemanticsLabel(RegExp(RegExp.escape(texts['premium']!))),
+        ).first,
+      );
       expect(
-        tester.getSemantics(
-          _inPaywall(
-            find.bySemanticsLabel(RegExp(RegExp.escape(texts['premium']!))),
-          ).first,
-        ),
+        name,
         isSemantics(isHeader: true),
         reason: 'A screen reader reads the name of the app with Premium as '
             'a header.',
+      );
+      expect(
+        name.headingLevel,
+        1,
+        reason: 'The name of the app with Premium is the heading of the '
+            'paywall, which TalkBack announces only by its level.',
       );
       await tester.scrollUntilVisible(
         _inPaywall(planCards).first,
