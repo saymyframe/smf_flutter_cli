@@ -194,7 +194,7 @@ void main() {
         for (final module in severalProvidersModules())
           module.descriptor.id: module,
       };
-      for (final (role, later) in [
+      for (final (role, later) in <(Role, ModuleId)>[
         (analyticsRole, FakeAnalyticsModule.id),
         (crashReportingRole, FakeCrashModule.id),
       ]) {
@@ -2619,6 +2619,8 @@ RoleImplementation? _implementationOf(SmfModule? module, Role role) {
         case final RoleImplementation implementation:
           return implementation;
         case AuthImplementation(:final implementation):
+          return implementation;
+        case AnalyticsImplementation(:final implementation):
           return implementation;
       }
     }

@@ -71,11 +71,24 @@ enum AnalyticsCollection {
 /// README of the app: whether the app collects from its first start, the
 /// switch, and what consent in the EEA and the UK asks of the app.
 ///
-/// A provider contributes its implementation as a [RoleImplementation]. It
-/// may also follow the router, with `when: {routerRole}`: log the screens
+/// A module, or the template of another role, that has something to tell the
+/// analytics gives the role its events ([AnalyticsEvents]) and its user
+/// properties ([AnalyticsUserProperties]), and knows nothing of the service:
+/// it only feeds the role. In an app with such data the template also
+/// generates `connectAnalytics()`, which `bootstrap()` calls in its last
+/// phase: it logs the events, and sets the user properties at once and when
+/// they change. The service of the app sets them again once
+/// `setUserId()` gave an implementation the id of a user, and once
+/// `setAnalyticsCollectionEnabled(true)` turned its collection on. Each
+/// source is connected on its own, so one that throws keeps no other from
+/// the analytics, nor the app from its start. The section [readmeHeading] of
+/// the README lists what the app sends so, for its privacy policy.
+///
+/// A provider contributes its implementation as an [AnalyticsImplementation].
+/// It may also follow the router, with `when: {routerRole}`: log the screens
 /// the user sees with a listener in [RouterRole.screenListeners], or watch
 /// the navigators of the router with observers in [RouterRole.observers].
-final class AnalyticsRole extends Role<RoleImplementation> {
+final class AnalyticsRole extends Role<AnalyticsData> {
   const AnalyticsRole._();
 
   /// The path of the file with `AnalyticsService`.
@@ -104,8 +117,8 @@ final class AnalyticsRole extends Role<RoleImplementation> {
   /// lines, can refer to it.
   static const readmeHeading = 'Analytics';
 
-  /// The implementations of the service, which the template renders from
-  /// the providers' [RoleImplementation]s; modules do not contribute to it.
+  /// The implementations of the service, which the template renders from the
+  /// providers' [AnalyticsImplementation]s; modules do not contribute to it.
   static const implementations = SocketRef<CodeSocket>.role(
     analyticsRole,
     'implementations',
@@ -134,14 +147,26 @@ final class AnalyticsRole extends Role<RoleImplementation> {
   RoleInterface get interface => const RoleInterface(files: [file]);
 
   @override
-  RoleTemplate<RoleImplementation> get template => const _AnalyticsTemplate();
+  RoleTemplate<AnalyticsData> get template => const _AnalyticsTemplate();
 
   @override
-  List<ModuleRule<RoleImplementation>> get moduleRules =>
-      const [_implementationsRule];
+  List<ModuleRule<AnalyticsData>> get moduleRules => const [
+        ModuleRule(
+          id: _implementationsRuleId,
+          description: _implementationsRuleDescription,
+          check: _checkImplementations,
+        ),
+        ModuleRule(
+          id: 'analytics.sources',
+          description: 'Each source of events or of user properties of a '
+              'module is a function of a file of the app that the bricks of '
+              'the module generate, with a description of one line.',
+          check: _checkAnalyticsSources,
+        ),
+      ];
 
   @override
-  List<StructuralRule<RoleImplementation>> get structuralRules => const [
+  List<StructuralRule<AnalyticsData>> get structuralRules => const [
         StructuralRule(
           id: 'analytics.factory_calls',
           description: 'Only the DI container calls createAnalyticsService().',
@@ -153,17 +178,273 @@ final class AnalyticsRole extends Role<RoleImplementation> {
               'and takes no arguments.',
           check: _checkImplementationFactories,
         ),
+        StructuralRule(
+          id: 'analytics.source_functions',
+          description: 'The function of every source of events or of user '
+              'properties is a top-level function in its file that requires '
+              'no arguments and returns the type of the source.',
+          check: _checkAnalyticsSourceFunctions,
+        ),
       ];
 
   /// Whether the app collects analytics from its first start: the choice of
   /// the role in [input], the input of a render hook of the role or of its
   /// provider.
-  AnalyticsCollection collectionIn(RoleHookInput<RoleImplementation> input) =>
+  AnalyticsCollection collectionIn(RoleHookInput<AnalyticsData> input) =>
       input.choice! as AnalyticsCollection;
+
+  /// The sources of events of the app in [input], the input of a hook of
+  /// this role or of its provider, in the order of the data of the role
+  /// ([RoleHookInput.data]): those of the modules, in the order the modules
+  /// were selected, and then those of the templates of roles.
+  List<AnalyticsEvents> eventsIn(RoleHookInput<Object> input) => [
+        for (final data in dataIn(input))
+          if (data.value case final AnalyticsEvents events) events,
+      ];
+
+  /// The sources of user properties of the app in [input], in the order of
+  /// [eventsIn].
+  List<AnalyticsUserProperties> userPropertiesIn(
+    RoleHookInput<Object> input,
+  ) =>
+      [
+        for (final data in dataIn(input))
+          if (data.value case final AnalyticsUserProperties properties)
+            properties,
+      ];
 }
 
+/// What the [AnalyticsRole] takes from the app: the
+/// [AnalyticsImplementation] of each provider, and from each module or
+/// template of a role that has something to tell the analytics, the
+/// [AnalyticsEvents] and the [AnalyticsUserProperties] of it.
+///
+/// A module that only tells the analytics something feeds the role (see
+/// [ModuleDescriptor.feeds]), as the template of another role does (see
+/// [Role.feeds]): the data applies only where the role is present, and the
+/// owner renders the same files whether it is or not.
+@immutable
+sealed class AnalyticsData {
+  const AnalyticsData();
+}
+
+/// The implementation of `AnalyticsService` that a provider of the
+/// [AnalyticsRole] contributes, created with the app or asynchronously, as a
+/// [RoleImplementation] is for the other service roles:
+///
+/// ```dart
+/// analyticsRole.data(
+///   const AnalyticsImplementation(
+///     type: TypeRef('BackendAnalyticsService', import: file),
+///     create: FactoryRef('createBackendAnalyticsService', import: file),
+///   ),
+/// )
+/// ```
+@immutable
+final class AnalyticsImplementation extends AnalyticsData {
+  /// An implementation of [type] that [create] returns.
+  const AnalyticsImplementation({
+    required this.type,
+    required FactoryRef this.create,
+  }) : init = null;
+
+  /// An implementation of [type] created asynchronously: [init] returns a
+  /// `Future` of it, which `initAnalytics()` awaits in the platform phase of
+  /// `bootstrap()`.
+  const AnalyticsImplementation.async({
+    required this.type,
+    required FactoryRef this.init,
+  }) : create = null;
+
+  /// The class of the implementation.
+  final TypeRef type;
+
+  /// The function that returns the implementation, if it is created
+  /// synchronously.
+  final FactoryRef? create;
+
+  /// The function that returns a `Future` of the implementation, if it is
+  /// created asynchronously.
+  final FactoryRef? init;
+
+  /// The implementation as the service roles take one.
+  RoleImplementation get implementation => switch (init) {
+        final init? => RoleImplementation.async(type: type, init: init),
+        null => RoleImplementation(type: type, create: create!),
+      };
+
+  @override
+  String toString() => 'implementation $type';
+}
+
+/// Events that the app logs by itself: those of a stream of a module or of
+/// the template of a role, which knows nothing of the analytics.
+///
+/// ```dart
+/// analyticsRole.data(
+///   const AnalyticsEvents(
+///     stream: FunctionRef(
+///       'checkoutEvents',
+///       import: ImportRef.app('core/checkout/checkout_events.dart'),
+///     ),
+///     description: 'the steps of the checkout, with the number of items',
+///   ),
+/// )
+/// ```
+///
+/// `connectAnalytics()` of [AnalyticsRole.file] listens to the stream in the
+/// last phase of `bootstrap()`, and logs each event through the analytics
+/// service of the app. What the stream gives before that is lost, and so is
+/// an event that comes while collection is off.
+///
+/// The names of the events and of their parameters are the owner's, and its
+/// events go to every provider of the app, so they keep to what the common
+/// backends take: names in lower snake_case of at most 40 characters, which
+/// start with a letter, and texts of at most 100 characters as values. No
+/// event holds what tells who the user is, such as an email address or what
+/// the user wrote.
+@immutable
+final class AnalyticsEvents extends AnalyticsData {
+  /// Creates the events of [stream], which [description] tells the reader of
+  /// the README of the app.
+  const AnalyticsEvents({required this.stream, required this.description});
+
+  /// The type that [stream] returns, as its declaration writes it: the name
+  /// of each event, and its parameters.
+  static const streamType =
+      'Stream<({String name, Map<String, Object> parameters})>';
+
+  /// The top-level function of a file of the app, without parameters, that
+  /// returns a broadcast stream of the events, a [streamType]: the same
+  /// stream at each call. The rule `analytics.source_functions` checks it.
+  final FunctionRef stream;
+
+  /// What the events are, as one line of at most 100 characters that follows
+  /// "Events:", such as `the steps of the checkout`. The README of the app
+  /// lists it, for the privacy policy of the app.
+  final String description;
+
+  /// Describes what is wrong with the events on their own, or returns an
+  /// empty list.
+  List<String> problems() => _sourceProblems(
+        'The source of analytics events ${stream.name}',
+        function: stream,
+        textName: 'description',
+        text: description,
+      );
+
+  @override
+  String toString() => 'source of analytics events ${stream.name}';
+}
+
+/// User properties that the app sets by itself: those of a listenable of a
+/// module or of the template of a role, which knows nothing of the
+/// analytics.
+///
+/// ```dart
+/// analyticsRole.data(
+///   const AnalyticsUserProperties(
+///     listenable: FunctionRef(
+///       'textSizeProperties',
+///       import: ImportRef.app('core/text_size/text_size.dart'),
+///     ),
+///     description: 'the size of the texts that the user chose',
+///   ),
+/// )
+/// ```
+///
+/// `connectAnalytics()` of [AnalyticsRole.file] sets every property in the
+/// last phase of `bootstrap()`, and a property again when its value changes.
+/// A key that leaves the map clears its property. The analytics service of
+/// the app sets them all again once `setUserId()` gave a provider the id of
+/// a user, since a provider may keep the properties of each user apart, and
+/// once `setAnalyticsCollectionEnabled(true)` turned collection on, since a
+/// provider drops what it gets before that.
+///
+/// So the properties describe this installation of the app, such as a
+/// setting of it, and never the account of a user: the app sets them for
+/// whoever signs in on the device. A property belongs to one source, and its
+/// owner names it so that no other has the name.
+///
+/// They go to every provider of the app, so they keep to what the common
+/// backends take: names in lower snake_case of at most 24 characters, which
+/// start with a letter, and values of at most 36.
+@immutable
+final class AnalyticsUserProperties extends AnalyticsData {
+  /// Creates the user properties of [listenable], which [description] tells
+  /// the reader of the README of the app.
+  const AnalyticsUserProperties({
+    required this.listenable,
+    required this.description,
+  });
+
+  /// The type that [listenable] returns, as its declaration writes it: the
+  /// value of each property by its name.
+  static const listenableType = 'ValueListenable<Map<String, String>>';
+
+  /// The top-level function of a file of the app, without parameters, that
+  /// returns the listenable of the properties, a [listenableType]: the same
+  /// listenable at each call. The rule `analytics.source_functions` checks
+  /// it.
+  final FunctionRef listenable;
+
+  /// What the properties are, as one line of at most 100 characters that
+  /// follows "User properties:", such as `the size of the texts`. The README
+  /// of the app lists it, for the privacy policy of the app.
+  final String description;
+
+  /// Describes what is wrong with the user properties on their own, or
+  /// returns an empty list.
+  List<String> problems() => _sourceProblems(
+        'The source of user properties ${listenable.name}',
+        function: listenable,
+        textName: 'description',
+        text: description,
+      );
+
+  @override
+  String toString() => 'source of user properties ${listenable.name}';
+}
+
+/// [data] as a [_Source], or `null` for the implementation of a provider.
+_Source? _analyticsSourceOf(AnalyticsData data) => switch (data) {
+      final AnalyticsEvents events => (
+          name: '$events',
+          kind: 'a source of analytics events',
+          function: events.stream,
+          returnType: AnalyticsEvents.streamType,
+          use: 'listens to the stream',
+          problems: events.problems(),
+        ),
+      final AnalyticsUserProperties properties => (
+          name: '$properties',
+          kind: 'a source of user properties',
+          function: properties.listenable,
+          returnType: AnalyticsUserProperties.listenableType,
+          use: 'follows the ValueListenable<Map<String, String>>',
+          problems: properties.problems(),
+        ),
+      AnalyticsImplementation() => null,
+    };
+
+/// The problems of the events and of the user properties of the module of
+/// [input]; see [_checkModuleSources].
+///
+/// The template of the role checks those of the templates of roles.
+List<SmfIssue> _checkAnalyticsSources(ModuleRuleInput<AnalyticsData> input) =>
+    _checkModuleSources(input, _analyticsSourceOf);
+
+/// The problems with the functions of the events and of the user properties
+/// of the app in [input]; see [_checkSourceFunctions].
+List<SmfIssue> _checkAnalyticsSourceFunctions(
+  StructuralRuleInput<AnalyticsData> input,
+) =>
+    _checkSourceFunctions(input, _analyticsSourceOf);
+
+/// The problems of files of modules in [input] that take the service of the
+/// role from its factory; see [_checkFactoryCalls].
 List<SmfIssue> _checkAnalyticsFactory(
-  StructuralRuleInput<RoleImplementation> input,
+  StructuralRuleInput<AnalyticsData> input,
 ) =>
     _checkFactoryCalls(input, 'createAnalyticsService', AnalyticsRole.file);
 
@@ -180,7 +461,15 @@ const _collectionOffMessage = 'Analytics: this app collects nothing on a '
 /// the app does before its code chose, consent in the EEA and the UK, the
 /// switch that withdraws consent, the privacy policy, and what the setting
 /// does not cover. It holds with every provider and names none.
-String _analyticsReadmeSection(AnalyticsCollection collection) {
+///
+/// In an app with [events] or user [properties] that the app sends by
+/// itself, it also lists them for the privacy policy, and tells what becomes
+/// of them while collection is off and without the id of a user.
+String _analyticsReadmeSection(
+  AnalyticsCollection collection, {
+  required List<AnalyticsEvents> events,
+  required List<AnalyticsUserProperties> properties,
+}) {
   final option = '--${AnalyticsRole.collectionOption.name}';
   final mode = switch (collection) {
     AnalyticsCollection.on => 'This app was generated with `$option=on`: it '
@@ -193,6 +482,37 @@ String _analyticsReadmeSection(AnalyticsCollection collection) {
         '`${AnalyticsRole.file}` is `false`, and a debug build prints a line '
         'at each start that says so.',
   };
+  final sources = StringBuffer();
+  if (events.isNotEmpty || properties.isNotEmpty) {
+    sources.writeln(
+      'Besides what its code logs through the analytics service, and what an '
+      'SDK records itself, the app sends this by itself. Name it in the '
+      'privacy policy too:\n',
+    );
+    for (final source in events) {
+      sources.writeln('- Events: ${source.description}.');
+    }
+    for (final source in properties) {
+      sources.writeln('- User properties: ${source.description}.');
+    }
+    sources.writeln();
+  }
+  if (events.isNotEmpty) {
+    sources.writeln(
+      'An event that comes while collection is off is lost: the app does not '
+      'keep it until collection is on.\n',
+    );
+  }
+  if (properties.isNotEmpty) {
+    sources.writeln(
+      'The user properties describe this installation of the app, not an '
+      'account. The app sets them at each start, sets one again when it '
+      'changes, and sets all of them again after `setUserId()` with the id of '
+      'a user and after `setAnalyticsCollectionEnabled(true)`. A provider may '
+      'hold the user properties until the app identifies a user with '
+      '`setUserId()`, so its backend may not show them before.\n',
+    );
+  }
   return '''
 $mode
 
@@ -208,17 +528,202 @@ Apple's App Review Guideline 5.1.1(ii) asks for an easily accessible and underst
 
 The App Store and Google Play ask for a link to a privacy policy in the listing of the app and inside the app. Say there what the analytics of the app collect.
 
-Crash reports are another role, which this setting does not stop.
+${sources}Crash reports are another role, which this setting does not stop.
 
 This is not legal advice.
 ''';
 }
 
-final class _AnalyticsTemplate extends _ServiceTemplate<RoleImplementation> {
+/// What the role adds to its note in an app that sends [events] or user
+/// [properties] by itself: where the app does so, and how a source is added.
+String _analyticsSourcesNote({required bool events, required bool properties}) {
+  const ofEvents = "`_connectEvents('<name>', <function>)` for a function that "
+      'returns a broadcast `Stream` of events';
+  const ofProperties = "`_connectUserProperties('<name>', <function>)` for a "
+      'function that returns a `ValueListenable` of user properties';
+  final entries = [
+    if (events) ofEvents,
+    if (properties) ofProperties,
+  ].join(', and ');
+  return '''
+- `connectAnalytics()` in `${AnalyticsRole.file}` sends what the modules of the app give the analytics, and only `bootstrap()` calls it. It has a line for each source: $entries. So never log the events of a source a second time, and name what a new source sends in the section `${AnalyticsRole.readmeHeading}` of `README.md`.
+''';
+}
+
+/// The code of the file of the role that connects the sources in [data], the
+/// data of the role, to the analytics service of the app, after an empty
+/// line: `connectAnalytics()`, which `bootstrap()` calls, and what it needs
+/// for [events] and for user [properties]. It is no code for an app without
+/// sources, whose line in the template goes away.
+///
+/// The files of the functions are imported with a prefix of the template's
+/// own, `source0` for the first file, so that no function can hide or be
+/// hidden by a name of the file.
+Fragment _analyticsSourcesCode(
+  List<AnalyticsData> data, {
+  required bool events,
+  required bool properties,
+}) {
+  if (!events && !properties) return const Fragment('');
+  final files = <String, ImportRef>{};
+  final connections = StringBuffer();
+  for (final value in data) {
+    final source = _analyticsSourceOf(value);
+    if (source == null) continue;
+    final function = source.function;
+    final file = files.putIfAbsent(
+      function.import.uri,
+      () => function.import.withPrefix('source${files.length}'),
+    );
+    final connect =
+        value is AnalyticsEvents ? '_connectEvents' : '_connectUserProperties';
+    final code = function.codeWith(file.prefix);
+    final line = "  $connect('${function.name}', $code);";
+    connections.writeln(
+      line.length <= 80
+          ? line
+          : '  $connect(\n'
+              "    '${function.name}',\n"
+              '    $code,\n'
+              '  );',
+    );
+  }
+  return Fragment(
+    [
+      '''
+
+/// Connects the analytics to what the modules of the app tell them:
+${events ? '/// - each event of their streams is logged;\n' : ''}${properties ? '/// - each of their user properties is set, and set again when it changes.\n' : ''}///
+/// `bootstrap()` calls it in its last phase, and nothing else in the app
+/// does. Each source is connected on its own: one that throws keeps no other
+/// from the analytics, nor the app from its start, and in debug mode its
+/// error is printed.
+///
+/// It may run again, as a test does to see what the next launch of the app
+/// sends: it ends the connections that it made before, so that nothing is
+/// sent twice.
+void connectAnalytics() {
+  for (final disconnect in _connections) {
+    disconnect();
+  }
+  _connections.clear();
+${properties ? '  _userProperties.clear();\n' : ''}$connections}
+
+/// What ends each connection that [connectAnalytics] made.
+final List<void Function()> _connections = [];
+
+/// Calls [action], which works with the source of the function [name], on its
+/// own: what it throws reaches nobody, and is printed in debug mode.
+void _withSource(String name, void Function() action) {
+  try {
+    action();
+  } on Object catch (error) {
+    _printSourceFailure(name, error);
+  }
+}
+
+/// Prints in debug mode the [error] of the source of the function [name].
+void _printSourceFailure(String name, Object error) {
+  if (kDebugMode) {
+    debugPrint(
+      '\$name() failed, so the app sends nothing of it to the analytics: '
+      '\$error',
+    );
+  }
+}''',
+      if (events) _connectEventsCode,
+      if (properties) _connectUserPropertiesCode,
+    ].join('\n\n'),
+    imports: [
+      const ImportRef('dart:async'),
+      _foundation,
+      ...files.values,
+    ],
+  );
+}
+
+/// The function of [_analyticsSourcesCode] that connects events.
+const _connectEventsCode = '''
+/// Logs each event of the stream that [stream], the function [name],
+/// returns.
+void _connectEvents(
+  String name,
+  Stream<({String name, Map<String, Object> parameters})> Function() stream,
+) => _withSource(name, () {
+  final subscription = stream().listen(
+    (event) => unawaited(
+      _analyticsService.logEvent(event.name, parameters: event.parameters),
+    ),
+    onError: (Object error) => _printSourceFailure(name, error),
+  );
+  _connections.add(() => unawaited(subscription.cancel()));
+});''';
+
+/// The functions of [_analyticsSourcesCode] that connect user properties and
+/// set them again.
+const _connectUserPropertiesCode = '''
+/// Sets each user property of the listenable that [properties], the function
+/// [name], returns, sets one again when its value changes, and clears one
+/// whose key leaves the map.
+void _connectUserProperties(
+  String name,
+  ValueListenable<Map<String, String>> Function() properties,
+) => _withSource(name, () {
+  final listenable = properties();
+  var last = const <String, String>{};
+  void update() => _withSource(name, () {
+    final before = last;
+    last = Map.of(listenable.value);
+    for (final property in {...before.keys, ...last.keys}) {
+      final value = last[property];
+      if (value != before[property]) _setUserProperty(property, value);
+    }
+  });
+  listenable.addListener(update);
+  _connections.add(
+    () => _withSource(name, () => listenable.removeListener(update)),
+  );
+  update();
+});
+
+/// The value that [connectAnalytics] last gave each user property, `null` for
+/// one that it cleared.
+final Map<String, String?> _userProperties = {};
+
+/// Sets the user property [name] to [value], or clears it with `null`, and
+/// keeps it for [_setUserPropertiesAgain].
+void _setUserProperty(String name, String? value) {
+  _userProperties[name] = value;
+  unawaited(_analyticsService.setUserProperty(name: name, value: value));
+}
+
+/// Gives [service] the user properties again, each on its own: once it has
+/// the id of a user, since it may keep the properties of each user apart, and
+/// once collection is on, since it dropped what it got before that.
+Future<void> _setUserPropertiesAgain(AnalyticsService service) async {
+  await Future.wait([
+    for (final MapEntry(key: name, :value) in _userProperties.entries)
+      _AnalyticsServices._callAlone(
+        service,
+        (service) => service.setUserProperty(name: name, value: value),
+      ),
+  ]);
+}''';
+
+final class _AnalyticsTemplate extends _ServiceTemplate<AnalyticsData> {
   const _AnalyticsTemplate();
 
   @override
-  Role<RoleImplementation> get role => analyticsRole;
+  Role<AnalyticsData> get role => analyticsRole;
+
+  @override
+  RoleImplementation? implementationOf(AnalyticsData data) => switch (data) {
+        AnalyticsImplementation(:final implementation) => implementation,
+        AnalyticsEvents() || AnalyticsUserProperties() => null,
+      };
+
+  @override
+  String get implementationClass => 'AnalyticsImplementation';
 
   @override
   MasonBundle get bundle => analyticsRoleBundle;
@@ -249,12 +754,21 @@ final class _AnalyticsTemplate extends _ServiceTemplate<RoleImplementation> {
 - A new provider implements `$service`. The function that creates it gets an entry in `$variable` in that file, `?_createAlone('<name>', <function>)`, or, if it starts asynchronously, one in `$initFunction()`, which the file has once a provider needs it.
 ''';
 
+  /// Checks the implementations, and what the module rule
+  /// `analytics.sources` cannot see: the sources of the templates of roles,
+  /// which that rule does not read.
+  @override
+  List<SmfIssue> validate(RoleHookInput<AnalyticsData> input) => [
+        ...super.validate(input),
+        ..._templateSourceProblems(input, _analyticsSourceOf),
+      ];
+
   /// Whether the app collects from its first start: the value of
   /// [AnalyticsRole.collectionOption], or its first value, which the
   /// question offers first and which a run without a terminal takes without
   /// asking.
   @override
-  Future<Object?> choose(RoleChoiceContext<RoleImplementation> context) async {
+  Future<Object?> choose(RoleChoiceContext<AnalyticsData> context) async {
     final given = context.option(AnalyticsRole.collectionOption.name);
     if (given != null) return AnalyticsCollection.values.byName(given);
     final environment = context.environment;
@@ -275,12 +789,15 @@ final class _AnalyticsTemplate extends _ServiceTemplate<RoleImplementation> {
 
   /// The implementations, whether the app collects from its first start as
   /// the value of the constant `analyticsCollectedFromFirstStart`, the
-  /// section of the role in the README of the app, and, in an app that
-  /// collects nothing before its code chose, the line that `bootstrap()` of
-  /// a debug build prints about it.
+  /// section of the role in the README of the app, in an app that collects
+  /// nothing before its code chose, the line that `bootstrap()` of a debug
+  /// build prints about it, and in an app with sources, what connects them.
   @override
-  RoleOutput render(RoleHookInput<RoleImplementation> input) {
+  RoleOutput render(RoleHookInput<AnalyticsData> input) {
     final collection = analyticsRole.collectionIn(input);
+    final events = analyticsRole.eventsIn(input);
+    final properties = analyticsRole.userPropertiesIn(input);
+    final hasSources = events.isNotEmpty || properties.isNotEmpty;
     return RoleOutput(
       fragments: [
         ...super.render(input).fragments,
@@ -294,15 +811,60 @@ final class _AnalyticsTemplate extends _ServiceTemplate<RoleImplementation> {
               imports: [_foundation, import],
             ),
           ),
+        if (hasSources) ...[
+          // The last phase: the modules whose events and user properties
+          // these are, and what they follow, have started by then.
+          SocketContribution.code(
+            AppEntryRole.bootstrapLate,
+            Fragment('connectAnalytics();', imports: [import]),
+          ),
+          AppEntryRole.agentSections.entry(
+            role.description,
+            AgentNote.ofRole(
+              _analyticsSourcesNote(
+                events: events.isNotEmpty,
+                properties: properties.isNotEmpty,
+              ),
+            ),
+          ),
+        ],
         AppEntryRole.readmeSections.entry(
           AnalyticsRole.readmeHeading,
-          _analyticsReadmeSection(collection),
+          _analyticsReadmeSection(
+            collection,
+            events: events,
+            properties: properties,
+          ),
         ),
       ],
       vars: {
         'analytics_collected_from_first_start':
             collection == AnalyticsCollection.on,
+        'analytics_sources': _analyticsSourcesCode(
+          [for (final data in input.data) data.value],
+          events: events.isNotEmpty,
+          properties: properties.isNotEmpty,
+        ),
+        'analytics_set_collection': _setterCode(
+          'setAnalyticsCollectionEnabled(enabled)',
+          againIf: properties.isEmpty ? null : 'enabled',
+        ),
+        'analytics_set_user_id': _setterCode(
+          'setUserId(userId)',
+          againIf: properties.isEmpty ? null : 'userId != null',
+        ),
       },
     );
   }
+
+  /// The function that a method of the service of the app calls with each
+  /// implementation, which makes [call] on it. In an app with user
+  /// properties, the implementation then gets them again if [againIf] holds.
+  static String _setterCode(String call, {required String? againIf}) =>
+      againIf == null
+          ? '(service) => service.$call'
+          : '(service) async {\n'
+              '        await service.$call;\n'
+              '        if ($againIf) await _setUserPropertiesAgain(service);\n'
+              '      }';
 }

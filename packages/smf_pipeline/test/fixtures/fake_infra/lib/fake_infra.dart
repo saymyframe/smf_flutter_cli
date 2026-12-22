@@ -550,7 +550,7 @@ final class FakeAnalyticsModule extends SmfModule {
   List<Contribution> contribute(ModuleContext context) => [
         BrickContribution(fakeAnalyticsBundle),
         analyticsRole.data(
-          const RoleImplementation.async(
+          const AnalyticsImplementation.async(
             type: TypeRef('FixtureAnalytics', import: _file),
             init: FactoryRef('initFixtureAnalytics', import: _file),
           ),
@@ -741,7 +741,7 @@ final class FakeServiceLogModule extends SmfModule {
   List<Contribution> contribute(ModuleContext context) => [
         BrickContribution(fakeServiceLogBundle),
         analyticsRole.data(
-          const RoleImplementation(
+          const AnalyticsImplementation(
             type: TypeRef('ServiceLogAnalytics', import: _file),
             create: FactoryRef('createServiceLogAnalytics', import: _file),
           ),

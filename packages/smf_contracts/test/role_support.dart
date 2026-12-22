@@ -369,10 +369,14 @@ final class _Declarations extends RecursiveAstVisitor<void> {
 
 /// [text] with the [imports] after its last import directive, or at the top.
 String _withImports(String text, List<ImportRef> imports) {
-  if (imports.isEmpty) return text;
-  final directives = imports
-      .map((import) => import.toDirective(testContext.appName))
-      .join('\n');
+  final present = text.split('\n').toSet();
+  final directives = [
+    for (final import in imports)
+      if (import.toDirective(testContext.appName) case final directive
+          when !present.contains(directive))
+        directive,
+  ].join('\n');
+  if (directives.isEmpty) return text;
   final last =
       RegExp(r'^import .*;$', multiLine: true).allMatches(text).lastOrNull;
   if (last == null) return '$directives\n\n$text';

@@ -174,7 +174,7 @@ final class _OtherAnalyticsModule extends SmfModule {
           }),
         ),
         analyticsRole.data(
-          const RoleImplementation(
+          const AnalyticsImplementation(
             type: TypeRef('OtherAnalyticsService', import: _file),
             create: FactoryRef('createOtherAnalyticsService', import: _file),
           ),
@@ -593,8 +593,8 @@ void main() {
 
       final data = contributions[2] as RoleData<Object>;
       expect(data.role, analyticsRole);
-      final implementation = data.value as RoleImplementation;
-      expect(implementation.isAsync, isFalse);
+      final implementation = data.value as AnalyticsImplementation;
+      expect(implementation.init, isNull);
       expect(implementation.type.name, 'FirebaseAnalyticsService');
       expect(implementation.create!.name, 'createFirebaseAnalyticsService');
       expect(implementation.create!.deps, isEmpty);

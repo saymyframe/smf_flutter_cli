@@ -259,8 +259,8 @@ void main() {
       );
       final data = contributions[2] as RoleData<Object>;
       expect(data.role, analyticsRole);
-      final implementation = data.value as RoleImplementation;
-      expect(implementation.isAsync, isTrue);
+      final implementation = data.value as AnalyticsImplementation;
+      expect(implementation.create, isNull);
       expect(implementation.type.name, 'PostHogAnalyticsService');
       expect(implementation.init!.name, 'initPostHogAnalytics');
       expect(implementation.init!.deps, isEmpty);

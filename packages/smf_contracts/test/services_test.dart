@@ -20,14 +20,24 @@ RoleImplementation _implementation(String name, {bool async = false}) {
         );
 }
 
-RoleData<Object> _data(
-  Role<RoleImplementation> role,
+/// The implementation [name] as the data of the analytics role.
+AnalyticsImplementation _analyticsImplementation(
   String name, {
   bool async = false,
-}) =>
-    dataOf(
+}) {
+  final RoleImplementation(:type, :create, :init) =
+      _implementation(name, async: async);
+  return init == null
+      ? AnalyticsImplementation(type: type, create: create!)
+      : AnalyticsImplementation.async(type: type, init: init);
+}
+
+/// The data with which the provider [name] gives [role] its implementation.
+RoleData<Object> _data(Role role, String name, {bool async = false}) => dataOf(
       role,
-      _implementation(name, async: async),
+      identical(role, analyticsRole)
+          ? _analyticsImplementation(name, async: async)
+          : _implementation(name, async: async),
       module: SmfNames.snakeCaseOf(name),
     );
 
@@ -211,7 +221,6 @@ void main() {
     for (final role in [
       eventsRole,
       preferencesRole,
-      analyticsRole,
       crashReportingRole,
       notificationsRole,
       pushRole,
@@ -229,6 +238,47 @@ void main() {
         );
       });
     }
+
+    test(
+        'lets each provider of the analytics role contribute one '
+        'implementation, whatever events and user properties it gives the '
+        'role too', () {
+      const events = AnalyticsEvents(
+        stream: FunctionRef(
+          'vendorEvents',
+          import: ImportRef.app('fakes/a.dart'),
+        ),
+        description: 'what the vendor did',
+      );
+      const properties = AnalyticsUserProperties(
+        listenable: FunctionRef(
+          'vendorProperties',
+          import: ImportRef.app('fakes/a.dart'),
+        ),
+        description: 'the settings of the vendor',
+      );
+
+      expectOneImplementation<AnalyticsData>(
+        analyticsRole,
+        _analyticsImplementation('A'),
+        _analyticsImplementation('B'),
+      );
+      // Neither events nor user properties are an implementation.
+      for (final provides in [true, false]) {
+        expect(
+          _moduleIssues<AnalyticsData>(
+            analyticsRole,
+            provides: provides,
+            implementations: [
+              if (provides) _analyticsImplementation('A'),
+              events,
+              properties,
+            ],
+          ).map((issue) => issue.message),
+          isNot(contains(contains('implementation'))),
+        );
+      }
+    });
 
     test(
         'lets each provider of the auth role contribute one implementation, '
@@ -381,7 +431,7 @@ void main() {
           reason: role.id,
         );
       }
-      for (final (role, service, factory) in [
+      for (final (role, service, factory) in <(Role, String, String)>[
         (eventsRole, 'CommunicationService', 'createCommunicationService'),
         (preferencesRole, 'AppPreferences', 'createAppPreferences'),
         (analyticsRole, 'AnalyticsService', 'createAnalyticsService'),
@@ -407,7 +457,7 @@ void main() {
 
     test('name in their notes for coding agents what their files declare',
         () async {
-      for (final (role, names) in [
+      for (final (role, names) in <(Role, List<String>)>[
         (
           eventsRole,
           [
@@ -497,7 +547,7 @@ void main() {
           data: [
             dataOf(
               analyticsRole,
-              const RoleImplementation(
+              const AnalyticsImplementation(
                 type: TypeRef('_Private'),
                 create: FactoryRef('create', import: ImportRef.app('a.dart')),
               ),
@@ -678,7 +728,7 @@ void main() {
       final rendered = await _renderAnalytics([
         dataOf(
           analyticsRole,
-          const RoleImplementation(
+          const AnalyticsImplementation(
             type: TypeRef('Vendor'),
             create: FactoryRef(
               'createVendor',
@@ -1063,7 +1113,7 @@ void main() {
               hook: RoleHookRequest(
                 data: [
                   analyticsRole
-                      .data(_implementation('A'))
+                      .data(_analyticsImplementation('A'))
                       .withOrigin(const ModuleOrigin(ModuleId('vendor'))),
                 ],
                 presentRoles: {analyticsRole},
@@ -1086,7 +1136,7 @@ void main() {
           .single;
 
       expect(issue.message, contains('socket analytics.implementations'));
-      expect(issue.hint, contains('RoleImplementation'));
+      expect(issue.hint, contains('AnalyticsImplementation'));
     });
   });
 
@@ -1104,8 +1154,7 @@ void main() {
       uses: {analyticsRole},
     );
 
-    List<SmfIssue> check(Role<RoleImplementation> role, String factory) =>
-        role.checkStructure(
+    List<SmfIssue> check(Role role, String factory) => role.checkStructure(
           StructuralRuleRequest(
             hook: RoleHookRequest(
               data: const [],
@@ -1143,7 +1192,7 @@ void main() {
     test(
         'are called only by the DI container, and by the template of a role '
         'but for the factory of the preferences', () {
-      for (final (role, factory) in [
+      for (final (role, factory) in <(Role, String)>[
         (eventsRole, 'createCommunicationService'),
         (preferencesRole, 'createAppPreferences'),
         (analyticsRole, 'createAnalyticsService'),
@@ -1264,7 +1313,7 @@ void main() {
               data: [
                 dataOf(
                   analyticsRole,
-                  const RoleImplementation(
+                  const AnalyticsImplementation(
                     type: TypeRef('FixtureAnalytics'),
                     create: FactoryRef('createFixture', import: file),
                   ),
@@ -1272,7 +1321,7 @@ void main() {
                 ),
                 dataOf(
                   analyticsRole,
-                  const RoleImplementation.async(
+                  const AnalyticsImplementation.async(
                     type: TypeRef('OtherAnalytics'),
                     init: FactoryRef(
                       'initOther',
