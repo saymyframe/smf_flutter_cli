@@ -1651,6 +1651,32 @@ List<BrokenProvider> brokenProviders() => const [
         ],
       ),
       BrokenProvider(
+        BrokenSettingsReadAsOneModule(),
+        role: settingsScreenRole,
+        bug: 'Its screen shows the entries on a card that is one node of the '
+            'semantics tree, so a screen reader reads a text of an entry '
+            'that has no node of its own as the name of the card, before '
+            'every entry.',
+        // A feature with a setting, a row with a node of its own, and the
+        // fixture theme, with the preferences that its role requires: the
+        // title of the entry of the theme mode has no node of its own.
+        app: [
+          FakeRouterModule.id,
+          FakeSecondModule.id,
+          FakeThemeModule.id,
+          FakePreferencesModule.id,
+        ],
+        failures: [
+          MatrixExpectedFailure(
+            'test/settings_screen_role/settings_entries_test.dart',
+            _settingsEntriesTest,
+            'The node of the semantics tree that takes in the texts of an '
+                'entry holds no other entry, so that a screen reader reads '
+                'each entry on its own.',
+          ),
+        ],
+      ),
+      BrokenProvider(
         BrokenOnboardingModule(),
         role: onboardingScreenRole,
         bug: 'Its screen shows a page for each step of the onboarding, also '

@@ -17,6 +17,7 @@ import 'package:fake_broken/bundles/broken_layout_labels_bundle.dart';
 import 'package:fake_broken/bundles/broken_layout_strip_bundle.dart';
 import 'package:fake_broken/bundles/broken_onboarding_bundle.dart';
 import 'package:fake_broken/bundles/broken_settings_bundle.dart';
+import 'package:fake_broken/bundles/broken_settings_read_as_one_bundle.dart';
 import 'package:fake_broken/bundles/broken_settings_shows_hidden_bundle.dart';
 import 'package:fake_di/fake_di.dart';
 import 'package:fake_infra/fake_infra.dart';
@@ -1984,6 +1985,41 @@ final class BrokenSettingsShowingHiddenModule extends SmfModule {
         BrickContribution(brokenSettingsShowsHiddenBundle),
         ..._screenOf(
           'features/broken_settings_shows_hidden/broken_settings_screen.dart',
+        ),
+      ];
+}
+
+/// A provider of the settings screen role with one known bug: a feature
+/// whose screen shows its entries on a card that is one node of the
+/// semantics tree. The node takes in each text of an entry that has no node
+/// of its own, such as the title of the theme mode, so a screen reader
+/// reads the text as the name of the card, before every entry.
+///
+/// The file of the screen creates the widget of every entry, as the rule
+/// `settings_screen.entries_rendered` of the role wants, and asks the
+/// function of an entry that has one, the screen looks right, and the app
+/// analyzes: only the semantics tree of a running app shows the bug.
+final class BrokenSettingsReadAsOneModule extends SmfModule {
+  /// Creates the module.
+  const BrokenSettingsReadAsOneModule();
+
+  /// The id of the module.
+  static const id = ModuleId('broken_settings_read_as_one');
+
+  @override
+  ModuleDescriptor get descriptor => const ModuleDescriptor(
+        id: id,
+        description: 'A settings screen that a screen reader reads as one '
+            'card (fixture)',
+        kind: ModuleKinds.feature,
+        providers: [_BrokenSettingsProvider(asksFunctions: true)],
+      );
+
+  @override
+  List<Contribution> contribute(ModuleContext context) => [
+        BrickContribution(brokenSettingsReadAsOneBundle),
+        ..._screenOf(
+          'features/broken_settings_read_as_one/broken_settings_screen.dart',
         ),
       ];
 }
