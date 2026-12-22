@@ -7,7 +7,10 @@
 // and again as the next launch of the app starts. Once the user finishes the
 // onboarding, the event onboarding_answered goes there once, with the ids of
 // the question and of the answer: not when the onboarding is finished
-// already, and again after the user went through it again.
+// already, and again after the user went through it again. It goes there
+// before anything about the next screen, `{{start_screen}}`, and does not
+// name that screen: a provider may give an event the screen that the app
+// shows, which is still the onboarding.
 //
 // The test names no provider. It reads each message that the app sends to
 // its platform side, where an SDK of analytics gets what it records, and
@@ -38,6 +41,10 @@ const _question = 'heard_from';
 
 /// The event of an answer.
 const _event = 'onboarding_answered';
+
+/// The name under which the analytics record the screen that the app shows
+/// once the onboarding is finished: that of its route.
+const _nextScreen = '{{start_screen}}';
 
 /// A message that the app sent to its platform side: its channel, and its
 /// bytes as text, in which the ids stand as they are, since each codec of
@@ -106,6 +113,39 @@ void main() {
     );
   }
 
+  /// Expects that the event of the answer reached the platform side before
+  /// anything about the next screen, and does not name that screen. It reads
+  /// [messages], so it comes before [sent], once the app shows that screen.
+  void expectEventOnOnboarding() {
+    final screen = messages.indexWhere(
+      (message) =>
+          message.text.contains(_nextScreen) && !message.text.contains(_event),
+    );
+    expect(
+      screen,
+      isNot(-1),
+      reason: 'The analytics record the next screen, $_nextScreen.',
+    );
+    final events = [
+      for (final (index, message) in messages.indexed)
+        if (message.text.contains(_event)) (index, message),
+    ];
+    expect(events, isNotEmpty, reason: 'The event $_event is sent.');
+    for (final (index, message) in events) {
+      expect(
+        index,
+        lessThan(screen),
+        reason: 'The event $_event comes before the next screen, since the '
+            'user answered on the onboarding: $message',
+      );
+      expect(
+        message.text,
+        isNot(contains(_nextScreen)),
+        reason: 'The event $_event is not one of the next screen.',
+      );
+    }
+  }
+
   /// Expects that [found] reached the platform side of a provider, once on
   /// each channel, with the id [answer].
   void expectOnce(
@@ -170,6 +210,7 @@ void main() {
 
       await tap('skip');
       expect(onboardingStatus.completed.value, isTrue);
+      expectEventOnOnboarding();
       found = await sent(tester);
       const event = 'Once the user finishes the onboarding, the event '
           '$_event has the answer.';

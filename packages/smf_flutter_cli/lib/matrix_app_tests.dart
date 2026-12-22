@@ -422,23 +422,25 @@ Future<MatrixAppTests> smfAppTests() async {
         ),
       ),
       // The answers to the questions of the onboarding in the apps with the
-      // module and the analytics role, whichever modules provide the role:
-      // the module only feeds the role, so no app of the matrix but those
-      // with every module has both. The answer that the user chooses is a
-      // user property, at once and as the next launch starts, and each time
-      // the user finishes the onboarding, the app logs the answer as an
-      // event, once. The test reads what the app sends to its platform side,
-      // and asks for one provider that sends it there; that each provider
-      // gets what a module gives the role is for the tests of the role to
-      // check, so this one names no role. It uses the helpers of the test of
+      // module and the analytics role, whichever modules provide the role: the
+      // module only feeds the role, so no app of the matrix but those with
+      // every module has both. The answer that the user chooses is a user
+      // property, at once and as the next launch starts, and each time the user
+      // finishes the onboarding, the app logs the answer as an event, once, and
+      // before the screen that the app shows next (see _startScreenOf), whose
+      // name the event does not have. The test reads what the app sends to its
+      // platform side, and asks for one provider that sends it there; that each
+      // provider gets what a module gives the role is for the tests of the role
+      // to check, so this one names no role. It uses the helpers of the test of
       // the onboarding, which every app with the module has. It has no probe
-      // for the start check: an event of a device would reach the analytics
-      // of the project of CI.
+      // for the start check: an event of a device would reach the analytics of
+      // the project of CI.
       MatrixAppTest(
         '$onboarding/onboarding_analytics',
         appliesTo: (app) =>
             _has(OnboardingModule.id)(app) &&
             app.hook!.presentRoles.contains(analyticsRole),
+        values: (app) => {'start_screen': _startScreenOf(app)},
       ),
       // The settings screen of the module. Its title is in the language of
       // the app: the test goes through the languages of the app that the

@@ -1226,6 +1226,34 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       });
     });
 
+    test(
+        'logs the answers while the app is still on the onboarding, before '
+        'the router hears that it is finished: a provider may give an event '
+        'the screen that the app shows', () async {
+      final sent = await run('''
+  await initPreferences();
+  connectAnalytics();
+  await onboardingAnswers.choose('heard_from', 'friend');
+  await onboardingAnswers.choose('goal', 'learn');
+  await calls();
+
+  // The router hears it as this listener does, and reports the next screen
+  // to the analytics at once.
+  completed.addListener(() => analyticsCalls.add(['the next screen']));
+  final saving = onboardingStatus.complete();
+  result['at once'] = [...analyticsCalls];
+  await saving;
+  result['once it is saved'] = await calls();
+''');
+
+      final order = [
+        answered('heard_from', 'friend'),
+        answered('goal', 'learn'),
+        ['the next screen'],
+      ];
+      expect(sent, {'at once': order, 'once it is saved': order});
+    });
+
     test('logs nothing when the user finishes without an answer', () async {
       final sent = await run('''
   await initPreferences();

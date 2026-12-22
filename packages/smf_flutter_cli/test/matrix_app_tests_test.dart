@@ -6196,7 +6196,7 @@ void main() {
       'the test of the answers of the onboarding applies to the apps with the '
       'module and the analytics role, whichever modules provide it, where the '
       'test of the onboarding runs too, which are only those with every '
-      'module, and needs nothing of its own', () {
+      'module, and has the name of the screen that they start on', () {
     final test = named('onboarding_analytics');
     final applies = apps.where(test.appliesTo).toList();
 
@@ -6214,10 +6214,14 @@ void main() {
     // It uses the helpers, the texts and the mocks of the test of the
     // onboarding.
     expect(applies.where(named('onboarding').appliesTo), applies);
+    // The screen that the app shows once the onboarding is finished, by the
+    // name of its route, under which the analytics record it.
+    for (final app in applies) {
+      expect(test.values!(app), {'start_screen': 'home.home'});
+    }
     expect(test.roles, isEmpty);
     expect(test.mocks, isNull);
     expect(test.envValues, isNull);
-    expect(test.values, isNull);
     expect(test.generatedFiles, isNull);
     expect(test.devDependencies, isEmpty);
     expect(test.startProbe, isNull);

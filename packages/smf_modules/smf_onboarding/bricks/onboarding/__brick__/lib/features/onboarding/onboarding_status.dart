@@ -29,11 +29,12 @@ final class OnboardingStatus {
 
   final ValueNotifier<bool> _completed = ValueNotifier(false);
 
-  /// Tells who listens to [onboardingEvents] what the user answered. It
+  /// Tells who listens to [onboardingEvents] what the user answered, before
+  /// `add()` returns, so that [complete] goes on only once they know. It
   /// keeps nothing: without a listener, as in an app without analytics, an
   /// event goes nowhere.
   final StreamController<({String name, Map<String, Object> parameters})>
-  _events = StreamController.broadcast();
+  _events = StreamController.broadcast(sync: true);
 
   /// The stream of [_events], which has another object for it at each read.
   late final Stream<({String name, Map<String, Object> parameters})> _answered =
@@ -50,16 +51,19 @@ final class OnboardingStatus {
   /// The router leaves the onboarding as soon as this is called, so call it
   /// outside the build of a frame, such as in the handler of a tap.
   ///
-  /// When the onboarding was not finished before, it also tells
-  /// [onboardingEvents] each answer of the user, before it saves anything.
+  /// When the onboarding was not finished before, it first tells
+  /// [onboardingEvents] each answer of the user. The app is still on the
+  /// onboarding then, so analytics that give an event the current screen
+  /// give it that one. A listener of [onboardingEvents] does not call this:
+  /// the onboarding is not finished yet, so the call would tell it the same
+  /// answers again.
   ///
   /// If the preferences fail to save it, the future completes with their
   /// error. The app has left the onboarding by then, and its next launch
   /// shows the onboarding again.
   Future<void> complete() async {
-    final finishedBefore = _completed.value;
+    if (!_completed.value) _tellAnswers();
     _completed.value = true;
-    if (!finishedBefore) _tellAnswers();
     await _preferences?.setBool(_key, true);
   }
 
@@ -123,6 +127,9 @@ ValueListenable<bool> onboardingCompleted() => onboardingStatus.completed;
 /// `question` and of the `answer`, once the user finishes the onboarding,
 /// with the button on its last page or with Skip. It is the same broadcast
 /// stream at each call.
+///
+/// A listener gets the events at once, while the app is still on the
+/// onboarding, and does not call [OnboardingStatus.complete].
 ///
 /// A user who goes through the onboarding again, after
 /// [OnboardingStatus.restart], sends them again. A start of an app whose
