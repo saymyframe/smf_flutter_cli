@@ -118,6 +118,68 @@ String purchaseLabelOf(BuildContext context, Plan? plan) => switch (plan) {
   _ => {{{text_subscribe}}},
 };
 
+/// What the paywall says of a plan: its [name], its [price] as the store
+/// gives it, what follows the price, such as `/ month`, what its intro
+/// offer gives, and the text of its badge, such as `Best value`. What a plan
+/// does not have is `null`.
+@immutable
+final class PlanWords {
+  /// Creates the words of a plan.
+  const PlanWords({
+    required this.name,
+    required this.price,
+    required this.suffix,
+    required this.offer,
+    required this.badge,
+  });
+
+  /// The name of the plan.
+  final String name;
+
+  /// The price of the plan as the store gives it.
+  final String price;
+
+  /// What follows the price, such as `/ month`, or `null`.
+  final String? suffix;
+
+  /// What the intro offer of the plan gives, or `null` for a plan without
+  /// one.
+  final String? offer;
+
+  /// The text of the badge of the plan, such as `Best value`, or `null`.
+  final String? badge;
+
+  /// The words as a screen reader reads them, one after another.
+  String get spoken =>
+      [name, [price, ?suffix].join(' '), ?offer, ?badge].join(', ');
+}
+
+/// What the paywall says of [plan], one of [plans].
+PlanWords planWordsOf(BuildContext context, Plan plan, List<Plan> plans) =>
+    PlanWords(
+      name: planNameOf(context, plan),
+      price: plan.price,
+      suffix: priceSuffixOf(context, plan.period),
+      offer: switch (plan.introOffer) {
+        final offer? => offerTextOf(context, offer),
+        null => null,
+      },
+      badge: isBestValue(plan, plans) ? {{{text_best_value}}} : null,
+    );
+
+/// When a free trial of [length] is over, such as `After 1 week`.
+String afterTrialTextOf(BuildContext context, OfferLength length) {
+  final after = {{{text_trial_after}}};
+  return '$after ${lengthTextOf(context, length)}';
+}
+
+/// What [plan] costs once its free trial is over, such as `Your plan
+/// starts: $29.99 / year.`
+String planStartsTextOf(BuildContext context, Plan plan) {
+  final starts = {{{text_trial_starts}}};
+  return '$starts: ${priceOf(context, plan)}.';
+}
+
 /// What the user agrees to by buying [plan], below the button: that a
 /// plan paid once is no subscription, or that the plan renews until the
 /// user cancels it in the store of the platform, with what the user pays

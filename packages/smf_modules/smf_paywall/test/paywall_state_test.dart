@@ -35,9 +35,10 @@ const List<SmfModule> _modules = [
 const _folder = 'lib/features/paywall';
 
 /// The files of the module that need no more of Flutter than its
-/// foundation: the values of the state, the texts that depend on a plan,
-/// the links, and the function of the guard.
+/// foundation: the values of the state, its looks, the texts that depend on
+/// a plan, the links, and the function of the guard.
 const _state = '$_folder/paywall_state.dart';
+const _look = '$_folder/paywall_look.dart';
 const _texts = '$_folder/paywall_texts.dart';
 const _links = '$_folder/paywall_links.dart';
 const _guards = '$_folder/paywall_guards.dart';
@@ -122,6 +123,29 @@ const monthly = Plan(
   currencyCode: 'USD',
   period: BillingPeriod(1, BillingUnit.month),
 );
+const freeWeek = IntroOffer(
+  price: r'$0.00',
+  amount: 0,
+  period: BillingPeriod(1, BillingUnit.week),
+);
+const trialYearly = Plan(
+  id: 'trialYearly',
+  title: 'Yearly',
+  price: r'$29.99',
+  amount: 29.99,
+  currencyCode: 'USD',
+  period: BillingPeriod(1, BillingUnit.year),
+  introOffer: freeWeek,
+);
+const trialMonthly = Plan(
+  id: 'trialMonthly',
+  title: 'Monthly',
+  price: r'$4.99',
+  amount: 4.99,
+  currencyCode: 'USD',
+  period: BillingPeriod(1, BillingUnit.month),
+  introOffer: freeWeek,
+);
 const premium = PremiumAccess(renews: true);
 
 final class Scripted implements PurchasesService {
@@ -200,6 +224,10 @@ String show(PaywallState state) => [
 /// Lets what waits for a microtask or for a timer of no time go on.
 Future<void> turn() => Future<void>.delayed(Duration.zero);
 
+/// The look of [state], and the plan that it has selected, if any.
+String lookOf(PaywallState state) =>
+    '${state.look?.name}, ${state.selected?.id}';
+
 /// The state of a paywall as a scenario sees it.
 final class Paywall {
   Paywall({
@@ -234,7 +262,7 @@ final class Access {
 
 /// What the paywall does in each scenario, whichever way the app manages
 /// state: `paywallOf` creates its state over a controller of purchases,
-/// with what opens a link.
+/// with what opens a link and what tells the look that the app asks for.
 const _scenarios = r'''
   // The plans load, and the yearly plan is selected.
   {
@@ -434,6 +462,81 @@ const _scenarios = r'''
     await paywall.leave();
   }
 
+  // The look that the app asks for, with the plans of an offer: before the
+  // plans, with them, and after a selection, a call and a failure.
+  for (final (name, look, offer) in [
+    ('cards', PaywallLook.cards, const [monthly, trialYearly]),
+    ('compare', PaywallLook.compare, const [monthly, trialYearly]),
+    ('trial', PaywallLook.trial, const [monthly, trialYearly]),
+    ('trial of a month', PaywallLook.trial, const [yearly, trialMonthly]),
+    ('trial, none', PaywallLook.trial, const [monthly, yearly]),
+    ('compare, no trial', PaywallLook.compare, const [monthly, yearly]),
+  ]) {
+    final service = Scripted()
+      ..offer = offer
+      ..failure = const PurchasesFailure(PurchasesFailureReason.network);
+    final purchases = await purchasesOf(service);
+    var asked = 0;
+    final paywall = paywallOf(
+      purchases,
+      [],
+      look: () {
+        asked++;
+        return look;
+      },
+    );
+    final looks = [lookOf(paywall.state())];
+    await turn();
+    await turn();
+    looks.add(lookOf(paywall.state()));
+    paywall.select(monthly);
+    looks.add(lookOf(paywall.state()));
+    service.hold = Completer<void>();
+    final purchase = paywall.purchase();
+    await turn();
+    looks.add(lookOf(paywall.state()));
+    service.hold!.complete();
+    await purchase;
+    await turn();
+    looks.add(lookOf(paywall.state()));
+    result['look $name'] = looks;
+    result['look $name: asked'] = asked;
+    await paywall.leave();
+  }
+
+  // The app asks for another look while the plans of the paywall do not
+  // load, and the plans change after they did.
+  {
+    var look = PaywallLook.trial;
+    final service = Scripted()
+      ..offer = const [monthly, trialYearly]
+      ..plansFailure = const PurchasesFailure(PurchasesFailureReason.network);
+    final purchases = await purchasesOf(service);
+    final paywall = paywallOf(purchases, [], look: () => look);
+    await turn();
+    await turn();
+    final looks = [lookOf(paywall.state())];
+    look = PaywallLook.compare;
+    service.plansFailure = null;
+    await paywall.load();
+    looks.add(lookOf(paywall.state()));
+    service.offer = const [monthly, yearly];
+    service.holdPlans = Completer<void>();
+    final load = paywall.load();
+    looks.add(lookOf(paywall.state()));
+    service.holdPlans!.complete();
+    await load;
+    looks.add(lookOf(paywall.state()));
+    result['look kept'] = looks;
+    await paywall.leave();
+    // The next paywall asks again.
+    final next = paywallOf(purchases, [], look: () => look);
+    await turn();
+    await turn();
+    result['look of the next'] = lookOf(next.state());
+    await next.leave();
+  }
+
   // A link opens with what the app gives the state.
   {
     final opened = <String>[];
@@ -469,8 +572,16 @@ const _scenarios = r'''
 /// The functions with which the scenarios see the state of the variant for
 /// bloc.
 const _bloc = r'''
-Paywall paywallOf(AppPurchasesController purchases, List<String> opened) {
-  final cubit = PaywallCubit(purchases, (url) async => opened.add('$url'));
+Paywall paywallOf(
+  AppPurchasesController purchases,
+  List<String> opened, {
+  PaywallLook Function() look = currentPaywallLook,
+}) {
+  final cubit = PaywallCubit(
+    purchases,
+    (url) async => opened.add('$url'),
+    look(),
+  );
   final states = <String>[];
   cubit.stream.listen((state) => states.add(show(state)));
   return Paywall(
@@ -509,18 +620,24 @@ Future<void> manage(
 const _riverpod = r'''
 ProviderContainer containerOf(
   AppPurchasesController purchases,
-  List<String> opened,
-) => ProviderContainer(
+  List<String> opened, {
+  PaywallLook Function() look = currentPaywallLook,
+}) => ProviderContainer(
   overrides: [
     appPurchasesProvider.overrideWithValue(purchases),
     paywallLinkOpenerProvider.overrideWithValue(
       (url) async => opened.add('$url'),
     ),
+    askedPaywallLookProvider.overrideWithValue(look),
   ],
 );
 
-Paywall paywallOf(AppPurchasesController purchases, List<String> opened) {
-  final container = containerOf(purchases, opened);
+Paywall paywallOf(
+  AppPurchasesController purchases,
+  List<String> opened, {
+  PaywallLook Function() look = currentPaywallLook,
+}) {
+  final container = containerOf(purchases, opened, look: look);
   final states = <String>[];
   final subscription = container.listen(
     paywallProvider,
@@ -582,6 +699,7 @@ void main() {
             _import(PurchasesRole.controllerFile),
             _import(PurchasesRole.serviceFile),
             _import(_state),
+            _import(_look),
             for (final path in variant.stateFiles) _import(path),
           ],
           declarations: '$_prelude\n${isBloc ? _bloc : _riverpod}',
@@ -598,6 +716,7 @@ void main() {
             PurchasesRole.controllerFile,
             'lib/${MemoryPurchasesModule.file}',
             _state,
+            _look,
             _texts,
             _links,
             _guards,
@@ -725,6 +844,67 @@ void main() {
         expect(result['loading: calls'], ['plans']);
       });
 
+      test(
+          'has the look that the app asks for once, from the first plans on: '
+          'cards at once, and the others once the plans are there, through '
+          'a selection, a call and a failure', () {
+        expect(result['look cards'], [
+          'cards, null',
+          'cards, trialYearly',
+          'cards, monthly',
+          'cards, monthly',
+          'cards, monthly',
+        ]);
+        expect(result['look compare'], [
+          'null, null',
+          'compare, trialYearly',
+          'compare, monthly',
+          'compare, monthly',
+          'compare, monthly',
+        ]);
+        expect(result['look trial'], [
+          'null, null',
+          'trial, trialYearly',
+          'trial, monthly',
+          'trial, monthly',
+          'trial, monthly',
+        ]);
+        for (final name in ['cards', 'compare', 'trial']) {
+          expect(result['look $name: asked'], 1, reason: name);
+        }
+      });
+
+      test(
+          'selects in the look trial the plan with a free trial, also where '
+          'a yearly plan has none, and shows cards when no plan has one', () {
+        expect(
+          (result['look trial of a month']! as List).take(2),
+          ['null, null', 'trial, trialMonthly'],
+        );
+        expect(
+          (result['look trial, none']! as List).take(2),
+          ['null, null', 'cards, yearly'],
+        );
+        // The other looks need no trial.
+        expect(
+          (result['look compare, no trial']! as List).take(2),
+          ['null, null', 'compare, yearly'],
+        );
+      });
+
+      test(
+          'keeps the look while the paywall is open, when the plans load '
+          'again and when the app asks for another one, which the next '
+          'paywall shows', () {
+        expect(result['look kept'], [
+          'null, null',
+          'trial, trialYearly',
+          'trial, null',
+          'trial, yearly',
+        ]);
+        expect(result['look of the next'], 'compare, yearly');
+      });
+
       test('opens a link with what the app gives it', () {
         expect(result['opened'], ['https://example.com/terms']);
       });
@@ -752,6 +932,7 @@ void main() {
           'package:url_launcher/url_launcher.dart',
           _import(PurchasesRole.controllerFile),
           _import(_state),
+          _import(_look),
           _import(_texts),
           _import(_links),
           _import(_guards),
@@ -811,6 +992,50 @@ void main() {
         'yearly12 yearly': 'yearly12',
         '': null,
       });
+    });
+
+    test(
+        'takes for the look trial the first yearly plan with a free trial '
+        'of a length that it has words for, or else the first plan with '
+        'one, and shows cards in its place without such a plan', () {
+      expect(result['trial plans'], {
+        'monthly free, yearly free': 'yearlyFree',
+        'monthly free, yearly': 'monthlyFree',
+        'monthly free, weekly free': 'monthlyFree',
+        // A lower price is no free trial, and one of 5 days has no words.
+        'yearly lower, monthly free': 'monthlyFree',
+        'yearly odd, monthly free': 'monthlyFree',
+        'yearly lower, monthly': null,
+        'yearly odd': null,
+        '': null,
+      });
+      expect(result['shown looks'], {
+        'monthly free, yearly': ['cards', 'compare', 'trial'],
+        'yearly lower, monthly': ['cards', 'compare', 'cards'],
+        'yearly odd': ['cards', 'compare', 'cards'],
+        '': ['cards', 'compare', 'cards'],
+      });
+      // Only the look trial selects a plan for its trial.
+      expect(result['preselected with looks'], {
+        'monthly free, yearly': ['yearly', 'yearly', 'monthlyFree'],
+        'yearly lower, monthly': ['yearlyLower', 'yearlyLower', 'yearlyLower'],
+      });
+      // Before the plans, only cards is sure to be the look.
+      expect(result['looks before plans'], ['cards', null, null]);
+    });
+
+    test(
+        'tells in the steps of a free trial when it is over and what the '
+        'plan costs then, and tells a plan to a screen reader in one go', () {
+      expect(result['trial steps'], [
+        'After 1 week',
+        'Your plan starts: ${_noBreak(r'$29.99 / year')}.',
+      ]);
+      expect(result['spoken'], [
+        r'Yearly, $29.99 / year, 1 week free, Best value',
+        r'Lifetime, $79.99 once',
+        r'Store title, $3.99',
+      ]);
     });
 
     test(
@@ -1024,11 +1249,12 @@ const _plansScript = r'''
   final yearly12 = plan('yearly12', r'$29.99', period('12 month'), amount: 29.99);
   final monthly = plan('monthly', r'$4.99', period('1 month'), amount: 4.99);
   final lifetime = plan('lifetime', r'$79.99', null, amount: 79.99);
+  const cards = PaywallLook.cards;
   result['preselected'] = {
-    'monthly yearly': preselectedPlan([monthly, yearly])?.id,
-    'monthly lifetime': preselectedPlan([monthly, lifetime])?.id,
-    'yearly12 yearly': preselectedPlan([yearly12, yearly])?.id,
-    '': preselectedPlan(const [])?.id,
+    'monthly yearly': preselectedPlan([monthly, yearly], cards)?.id,
+    'monthly lifetime': preselectedPlan([monthly, lifetime], cards)?.id,
+    'yearly12 yearly': preselectedPlan([yearly12, yearly], cards)?.id,
+    '': preselectedPlan(const [], cards)?.id,
   };
   final dearer = plan('dearer', r'$69.99', period('1 year'), amount: 69.99);
   final euro = plan('euro', '29,99 €', period('1 year'), amount: 29.99,
@@ -1098,8 +1324,59 @@ const _plansScript = r'''
     ),
   ];
   result['offers'] = [for (final offer in offers) offerTextOf(context, offer)];
+  final monthlyFree = plan('monthlyFree', r'$4.99', period('1 month'),
+      offer: freeWeek);
+  final weeklyFree = plan('weeklyFree', r'$1.99', period('1 week'),
+      offer: freeWeek);
+  final yearlyFree = plan('yearlyFree', r'$29.99', period('1 year'),
+      offer: freeWeek);
+  final yearlyLower = plan('yearlyLower', r'$29.99', period('1 year'),
+      offer: lowerMonths);
+  final yearlyOdd = plan('yearlyOdd', r'$29.99', period('1 year'),
+      offer: offers[2]);
+  final offersOfPlans = {
+    'monthly free, yearly free': [monthlyFree, yearlyFree],
+    'monthly free, yearly': [monthlyFree, yearly],
+    'monthly free, weekly free': [monthlyFree, weeklyFree],
+    'yearly lower, monthly free': [yearlyLower, monthlyFree],
+    'yearly odd, monthly free': [yearlyOdd, monthlyFree],
+    'yearly lower, monthly': [yearlyLower, monthly],
+    'yearly odd': [yearlyOdd],
+    '': <Plan>[],
+  };
+  result['trial plans'] = {
+    for (final MapEntry(key: name, value: plans) in offersOfPlans.entries)
+      name: trialPlanOf(plans)?.id,
+  };
+  result['shown looks'] = {
+    for (final name in [
+      'monthly free, yearly', 'yearly lower, monthly', 'yearly odd', '',
+    ])
+      name: [
+        for (final look in PaywallLook.values)
+          shownLookOf(look, offersOfPlans[name]!).name,
+      ],
+  };
+  result['preselected with looks'] = {
+    for (final name in ['monthly free, yearly', 'yearly lower, monthly'])
+      name: [
+        for (final look in PaywallLook.values)
+          preselectedPlan(offersOfPlans[name]!, look)?.id,
+      ],
+  };
+  result['looks before plans'] = [
+    for (final look in PaywallLook.values) lookBeforePlans(look)?.name,
+  ];
   final trialYearly = plan('yearly', r'$29.99', period('1 year'),
       offer: freeWeek, amount: 29.99);
+  result['trial steps'] = [
+    afterTrialTextOf(context, freeTrialOf(trialYearly)!),
+    planStartsTextOf(context, trialYearly),
+  ];
+  result['spoken'] = [
+    for (final spoken in [trialYearly, lifetime, plans.last])
+      planWordsOf(context, spoken, [trialYearly, monthly]).spoken,
+  ];
   final introMonthly = plan('monthly', r'$4.99', period('1 month'),
       offer: lowerMonths, amount: 4.99);
   result['after offers'] = [

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/purchases/app_purchases.dart';
 import 'paywall_links.dart';
+import 'paywall_look.dart';
 
 /// The purchases of the app, through which the providers of the paywall buy
 /// and restore. No other file of the screens names them: a test overrides
@@ -15,6 +16,12 @@ final appPurchasesProvider = Provider<AppPurchasesController>(
 /// plan. A test overrides it to see the links that the screens open.
 final paywallLinkOpenerProvider = Provider<Future<void> Function(Uri url)>(
   (ref) => openPaywallLink,
+);
+
+/// What tells the look that the app asks for, which a paywall calls once,
+/// when it opens. A test overrides it to choose the look.
+final askedPaywallLookProvider = Provider<PaywallLook Function()>(
+  (ref) => currentPaywallLook,
 );
 
 /// The access of the user, for the widgets of the app: the `AppAccess` of

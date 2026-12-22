@@ -2,18 +2,26 @@
 import 'package:flutter/material.dart';
 
 import '../../core/purchases/app_purchases.dart';
-import 'paywall_card.dart';
 import 'paywall_links.dart';
+import 'paywall_look.dart';
+import 'paywall_look_cards.dart';
+import 'paywall_look_compare.dart';
+import 'paywall_look_trial.dart';
+import 'paywall_plans.dart';
 import 'paywall_state.dart';
 import 'paywall_texts.dart';
 import 'paywall_widgets.dart';
 
-/// What the paywall shows: the card of premium access, what it gives, a
-/// card for each plan of the current offer, the button that buys the
-/// selected plan with what the plan costs after its intro offer and the
-/// terms of the store, and the links that restore purchases and lead to the
-/// terms of use and the privacy policy. Its close button is at the top,
-/// outside what scrolls, whenever there is a page below to go back to.
+/// What the paywall shows: what premium access gives and the plans of the
+/// current offer in the look of the state, and around them what every look
+/// has: the button that buys the selected plan with what the plan costs
+/// after its intro offer and the terms of the store, and the links that
+/// restore purchases and lead to the terms of use and the privacy policy.
+/// Its close button is at the top, outside what scrolls, whenever there is
+/// a page below to go back to.
+///
+/// Each look is in a file of its own: `paywall_look_cards.dart`,
+/// `paywall_look_compare.dart` and `paywall_look_trial.dart`.
 ///
 /// It keeps nothing of the calls themselves: the screen gives it the state
 /// of the paywall and takes what the user asks for. So it is the same
@@ -132,8 +140,7 @@ class _PaywallViewState extends State<PaywallView>
     // while the rest scrolls. On a small phone, or with a large text size,
     // it scrolls with the rest, so that the plans have room.
     final pinned =
-        MediaQuery.sizeOf(context).height >= 640 &&
-        MediaQuery.textScalerOf(context).scale(16) <= 24;
+        MediaQuery.sizeOf(context).height >= 640 && hasRoomyText(context);
     // What the last call ended with, such as a restore that found nothing.
     final message = PaywallMessage(
       text: failure != null
@@ -247,32 +254,7 @@ class _PaywallViewState extends State<PaywallView>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Rise(
-                        animation: _entrance,
-                        order: 0,
-                        child: PremiumCard(
-                          animation: _entrance,
-                          premium: {{{text_premium}}},
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      Rise(
-                        animation: _entrance,
-                        order: 1,
-                        child: _Benefits(
-                          benefits: [
-                            {{{text_benefit_all}}},
-                            {{{text_benefit_new}}},
-                            {{{text_benefit_support}}},
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      Rise(
-                        animation: _entrance,
-                        order: 2,
-                        child: _plansOf(context, state),
-                      ),
+                      PaywallCrossfade(child: _lookOf(state)),
                       const SizedBox(height: 16),
                       if (!pinned && purchase != null) ...[
                         Rise(animation: _entrance, order: 3, child: purchase),
@@ -312,62 +294,36 @@ class _PaywallViewState extends State<PaywallView>
     );
   }
 
-  /// The plans of [state]: grey cards while they load, a card for each of
-  /// them, or what the paywall says when they did not load, with the button
-  /// that loads them again.
-  Widget _plansOf(BuildContext context, PaywallState state) {
+  /// The look of [state], or grey shapes while the plans that decide the
+  /// look load. Without plans that loaded, only `cards` has something to
+  /// show.
+  Widget _lookOf(PaywallState state) {
     final plans = state.plans;
-    final Widget shown;
-    if (plans != null) {
-      shown = Column(
-        key: const ValueKey('plans'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (index, plan) in plans.indexed) ...[
-            if (index > 0) const SizedBox(height: 12),
-            Rise(
-              animation: _plansIn,
-              order: index,
-              child: PlanCard(
-                name: planNameOf(context, plan),
-                price: plan.price,
-                suffix: priceSuffixOf(context, plan.period),
-                offer: switch (plan.introOffer) {
-                  final offer? => offerTextOf(context, offer),
-                  null => null,
-                },
-                badge: isBestValue(plan, plans) ? {{{text_best_value}}} : null,
-                selected: plan == state.selected,
-                onTap: state.busy == null ? () => widget.onSelect(plan) : null,
-              ),
-            ),
-          ],
-        ],
-      );
-    } else if (state.loadFailure != null) {
-      shown = _Unavailable(
-        key: const ValueKey('unavailable'),
-        onRetry: widget.onRetry,
-      );
-    } else {
-      shown = const Column(
-        key: ValueKey('loading'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [PlanSkeleton(), SizedBox(height: 12), PlanSkeleton()],
-      );
-    }
-    if (MediaQuery.disableAnimationsOf(context)) return shown;
-    return AnimatedSwitcher(
-      duration: Durations.medium2,
-      // The plans that come in and the skeleton that leaves are as wide
-      // as the paywall.
-      layoutBuilder: (current, previous) => Stack(
-        alignment: Alignment.topCenter,
-        fit: StackFit.passthrough,
-        children: [...previous, ?current],
+    return switch (state.look) {
+      PaywallLook.compare when plans != null => CompareLook(
+        state: state,
+        plans: plans,
+        onSelect: widget.onSelect,
+        entrance: _entrance,
+        plansIn: _plansIn,
       ),
-      child: shown,
-    );
+      PaywallLook.trial when plans != null => TrialLook(
+        state: state,
+        plans: plans,
+        onSelect: widget.onSelect,
+        entrance: _entrance,
+        plansIn: _plansIn,
+      ),
+      null || PaywallLook.compare || PaywallLook.trial when state.loading =>
+        const _Skeleton(),
+      _ => CardsLook(
+        state: state,
+        onSelect: widget.onSelect,
+        onRetry: widget.onRetry,
+        entrance: _entrance,
+        plansIn: _plansIn,
+      ),
+    };
   }
 }
 
@@ -386,99 +342,30 @@ class _Phone extends StatelessWidget {
   );
 }
 
-/// What premium access gives, one line below the other, each with a check
-/// in the accent of the theme of the app.
-class _Benefits extends StatelessWidget {
-  const _Benefits({required this.benefits});
-
-  final List<String> benefits;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (index, benefit) in benefits.indexed) ...[
-          if (index > 0) const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 24,
-                height: 24,
-                decoration: BoxDecoration(
-                  color: colors.secondaryContainer,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.check_rounded,
-                  size: 16,
-                  color: colors.onSecondaryContainer,
-                ),
-              ),
-              const SizedBox(width: 12),
-              // With a large text size, a long word gets smaller rather
-              // than break.
-              Expanded(
-                child: PaywallWords(benefit, style: theme.textTheme.bodyLarge),
-              ),
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-/// What the paywall shows in the place of the plans when they did not
-/// load: that they are not available, and the button that loads them
-/// again.
-class _Unavailable extends StatelessWidget {
-  const _Unavailable({required this.onRetry, super.key});
-
-  final VoidCallback onRetry;
+/// What the paywall shows while the plans load and decide its look: grey
+/// shapes in the places of a headline, of what premium access gives and of
+/// the plans, which promise nothing of the look.
+class _Skeleton extends StatelessWidget {
+  const _Skeleton();
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    // As wide as the plans would be.
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Icon(
-              Icons.cloud_off_rounded,
-              size: 32,
-              color: colors.onSurfaceVariant,
-            ),
-            const SizedBox(height: 12),
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                {{{text_plans_unavailable}}},
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyLarge,
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextButton.icon(
-              onPressed: onRetry,
-              icon: const Icon(Icons.refresh_rounded),
-              label: PaywallWords(
-                {{{text_try_again}}},
-                textAlign: TextAlign.center,
-              ),
-            ),
-          ],
-        ),
+  Widget build(BuildContext context) => const Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: SkeletonBar(width: 240, height: 32),
       ),
-    );
-  }
+      SizedBox(height: 28),
+      SkeletonBar(width: double.infinity, height: 20),
+      SizedBox(height: 16),
+      SkeletonBar(width: double.infinity, height: 20),
+      SizedBox(height: 16),
+      SkeletonBar(width: double.infinity, height: 20),
+      SizedBox(height: 32),
+      PlanSkeletons(),
+    ],
+  );
 }
 
 /// The links below the button of the paywall, side by side with a dot

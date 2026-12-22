@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../core/purchases/app_purchases.dart';
+import 'paywall_look.dart';
 
 /// A call of the paywall that is on its way.
 enum PaywallAction {
@@ -22,14 +23,15 @@ enum PaywallNotice {
   nothingToRestore,
 }
 
-/// The state of the paywall: the plans of the current offer, or why they
-/// did not load, the plan that the user selected, which call is on its way,
-/// and what the last call ended with.
+/// The state of the paywall: its look, the plans of the current offer, or
+/// why they did not load, the plan that the user selected, which call is on
+/// its way, and what the last call ended with.
 @immutable
 final class PaywallState {
   /// Creates the state, which is loading the plans without [plans] and
   /// [loadFailure].
   const PaywallState({
+    required this.look,
     this.plans,
     this.loadFailure,
     this.selected,
@@ -37,6 +39,14 @@ final class PaywallState {
     this.failure,
     this.notice,
   });
+
+  /// The look that the paywall shows, or `null` until the first plans decide
+  /// it (see [shownLookOf]). From then on it stays as it is, also while the
+  /// plans load again.
+  ///
+  /// Every state names it, since a state without it would take the look away
+  /// from the user.
+  final PaywallLook? look;
 
   /// The plans of the current offer, in the order of the provider of
   /// purchases, or `null` while they load or when they did not.
@@ -73,12 +83,17 @@ final class PaywallState {
 
   /// The state with [plan] selected, with nothing on its way and nothing to
   /// tell.
-  PaywallState selecting(Plan plan) =>
-      PaywallState(plans: plans, loadFailure: loadFailure, selected: plan);
+  PaywallState selecting(Plan plan) => PaywallState(
+    look: look,
+    plans: plans,
+    loadFailure: loadFailure,
+    selected: plan,
+  );
 
   /// The state while [action] is on its way. The plans, or why they did not
   /// load, stay as they are.
   PaywallState busyWith(PaywallAction action) => PaywallState(
+    look: look,
     plans: plans,
     loadFailure: loadFailure,
     selected: selected,
@@ -90,6 +105,7 @@ final class PaywallState {
   /// are.
   PaywallState idle({PurchasesFailure? failure, PaywallNotice? notice}) =>
       PaywallState(
+        look: look,
         plans: plans,
         loadFailure: loadFailure,
         selected: selected,
@@ -100,6 +116,7 @@ final class PaywallState {
   @override
   bool operator ==(Object other) =>
       other is PaywallState &&
+      other.look == look &&
       other.plans == plans &&
       other.loadFailure == loadFailure &&
       other.selected == selected &&
@@ -109,7 +126,7 @@ final class PaywallState {
 
   @override
   int get hashCode =>
-      Object.hash(plans, loadFailure, selected, busy, failure, notice);
+      Object.hash(look, plans, loadFailure, selected, busy, failure, notice);
 }
 
 /// How often a plan is billed, for the periods that the paywall has words
@@ -190,9 +207,50 @@ OfferLength? lengthOf(IntroOffer offer) =>
       _ => null,
     };
 
-/// The plan of [plans] that the paywall selects when it shows them: the
-/// first that renews every year, or else the first plan.
-Plan? preselectedPlan(List<Plan> plans) {
+/// How long the free trial of [plan] lasts, or `null` for a plan without
+/// one, and for a free trial of a length that the paywall has no words for.
+OfferLength? freeTrialOf(Plan plan) => switch (plan.introOffer) {
+  final offer? when offer.isFree => lengthOf(offer),
+  _ => null,
+};
+
+/// The plan of [plans] whose free trial the look `trial` shows: the first
+/// that renews every year and has a free trial, or else the first with one
+/// ([freeTrialOf]), or `null` when none has.
+Plan? trialPlanOf(List<Plan> plans) {
+  final trials = [
+    for (final plan in plans)
+      if (freeTrialOf(plan) != null) plan,
+  ];
+  return _firstYearlyOr(trials);
+}
+
+/// The look that a paywall shows before its first plans, when the app asks
+/// for [asked]: `cards`, which shows more than the plans and is the same
+/// whatever they are, and otherwise `null`, for no look yet.
+PaywallLook? lookBeforePlans(PaywallLook asked) =>
+    asked == PaywallLook.cards ? asked : null;
+
+/// The look that a paywall shows, when the app asks for [asked] and [plans]
+/// are the first plans that arrive: [asked], but `cards` in place of
+/// `trial` when no plan has a free trial ([trialPlanOf]). The stores offer a
+/// trial only once to a user, so the paywall promises none then.
+PaywallLook shownLookOf(PaywallLook asked, List<Plan> plans) =>
+    asked == PaywallLook.trial && trialPlanOf(plans) == null
+    ? PaywallLook.cards
+    : asked;
+
+/// The plan of [plans] that the paywall selects when it shows them in
+/// [look]: for `trial` the plan whose free trial it shows ([trialPlanOf]),
+/// and otherwise, and without such a plan, the first that renews every year,
+/// or else the first plan.
+Plan? preselectedPlan(List<Plan> plans, PaywallLook look) =>
+    (look == PaywallLook.trial ? trialPlanOf(plans) : null) ??
+    _firstYearlyOr(plans);
+
+/// The first plan of [plans] that renews every year, or else the first
+/// plan, or `null` when there are none.
+Plan? _firstYearlyOr(List<Plan> plans) {
   for (final plan in plans) {
     if (_yearly(plan)) return plan;
   }

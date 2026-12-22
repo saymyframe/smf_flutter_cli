@@ -6,7 +6,8 @@ description: "The look of the paywall of an SMF app: the views of the paywall an
 # has_<role> flags, the rendered sockets of its tags, and the variables of
 # the module: app_symbol, the symbol of the app in its cell as a Dart
 # string, app_number, the number in that cell, terms_key and privacy_key,
-# the names of the keys of the module in .env, text_<name> for each text of
+# the names of the keys of the module in .env, asked_look, the code of the
+# look that the app asks for, text_<name> for each text of
 # the module, the code that reads it, and env_<key> for each key of the
 # module, the code that reads its value.
 version: 0.1.0+1
