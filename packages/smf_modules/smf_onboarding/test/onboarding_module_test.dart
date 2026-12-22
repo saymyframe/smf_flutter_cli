@@ -2486,7 +2486,20 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       expect(layout.condition.toSource(), 'low');
       expect(
         layout.elseExpression.toSource(),
-        'Column(children: [skip, Expanded(child: shown), controls])',
+        'Column(children: [skip, Expanded(child: shown), scrollable])',
+      );
+      // Both layouts have the marks and the buttons in one scroll view, the
+      // element that a screen reader finds them in.
+      expect(
+        _variablesOf(build)['scrollable'],
+        'Actions(key: _controlsKey, '
+        'actions: {ScrollIntent : _ScrollPageAction(_pagesKey)}, '
+        'child: SingleChildScrollView(primary: false, reverse: true, '
+        'child: controls))',
+      );
+      expect(
+        layout.thenExpression.toSource(),
+        contains('Column(children: [skip, Expanded(child: scrollable)])'),
       );
       expect(
         _methodOf(
