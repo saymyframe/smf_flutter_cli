@@ -2220,11 +2220,11 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       expect(constructor.name, isNull);
       expect(constructor.constKeyword, isNotNull);
       expect(constructor.parameters.toSource(), '({super.key})');
-      // The page that the user sees is the state of a PageController, next
-      // to the steps that the screen shows, the keys that keep Skip, the
-      // pages and the buttons in another layout, the turn of the pages that
-      // a button started, whether they have turned at all and whether the
-      // action of a step runs.
+      // The page that the user sees comes from the position of the pages, next
+      // to their controller, the steps that the screen shows, the keys that
+      // keep Skip, the pages and the buttons in another layout, the turn of
+      // the pages that a button started, whether they have turned at all and
+      // whether the action of a step runs.
       final state = _classOf(unit, '_OnboardingScreenState');
       expect(
         '${state.extendsClause!.superclass}',
@@ -2239,7 +2239,7 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
         {
           '_controller': 'PageController()',
           '_steps': isNotNull,
-          '_page': '0',
+          '_position': 'ValueNotifier<double>(0)',
           '_skipKey': 'GlobalKey()',
           '_pagesKey': 'GlobalKey()',
           '_controlsKey': 'GlobalKey()',
@@ -2258,6 +2258,7 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       expect(_importsOf(unit), [
         'dart:math',
         'dart:ui',
+        'package:flutter/foundation.dart',
         'package:flutter/material.dart',
         'package:flutter/services.dart',
         '../../core/onboarding/onboarding_steps.dart',
@@ -2522,23 +2523,50 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
     });
 
     test(
-        'starts the turn of its pages again when their width changes on the '
-        'way, and only the turn of the pages themselves, which a page that '
-        'scrolls does not start', () {
+        'takes the place of its pages from them each time that they scroll or '
+        'are laid out in another size, and from nothing that scrolls on a '
+        'page, and starts their turn again when their width changes on the '
+        'way', () {
       final pageView = _calls(unit, 'PageView').single;
 
       expect(
         _enclosing(pageView, 'NotificationListener').toSource(),
-        startsWith(
-          'NotificationListener<ScrollMetricsNotification>'
-          '(onNotification: _onMetrics, ',
-        ),
+        startsWith('NotificationListener(onNotification: _onPages, '),
+      );
+      // A PageView tells its onPageChanged only of pages that scroll, and not
+      // of those that show another page once they get a width.
+      expect(_namedArguments(unit, 'onPageChanged'), isEmpty);
+      expect(
+        _methodOf(unit, '_OnboardingScreenState', '_onPages').body.toSource(),
+        '{final width = switch (notification) '
+        '{ScrollUpdateNotification(depth: 0, : final metrics) || '
+        'ScrollMetricsNotification(depth: 0, : final metrics) => '
+        'metrics.viewportDimension, _ => null}; '
+        'if (width == null) return false; '
+        '_readPosition(); '
+        'if (_turn case final turn? when turn.width != width) '
+        '_turnTo(turn.page); return false;}',
       );
       expect(
-        _methodOf(unit, '_OnboardingScreenState', '_onMetrics').body.toSource(),
-        '{if (_turn case final turn? when notification.depth == 0 && '
-        'notification.metrics.viewportDimension != turn.width) '
-        '{_turnTo(turn.page);} return false;}',
+        _methodOf(unit, '_OnboardingScreenState', '_readPosition')
+            .body
+            .toSource(),
+        '{final before = _page; '
+        '_position.value = _controller.page!; '
+        'if (_page == before) return; '
+        'HapticFeedback.selectionClick(); '
+        'setState(() => _turned = true);}',
+      );
+      // And once a turn is over, since pages that have no width turn without
+      // a scroll.
+      expect(
+        (_methodOf(unit, '_OnboardingScreenState', '_turnTo').body
+                as BlockFunctionBody)
+            .block
+            .statements
+            .last
+            .toSource(),
+        '_readPosition();',
       );
     });
 
@@ -2727,9 +2755,8 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
         'the user sees', () {
       final pageView = _calls(unit, 'PageView').single;
 
-      // Each page in a scope with its index and the controller of the
-      // pages, from which the parts of a page read how far the pages are
-      // turned.
+      // Each page in a scope with its index and the position of the pages,
+      // from which the parts of a page read how far the pages are turned.
       final each = (_argument(pageView, 'children') as ListLiteral)
           .elements
           .single as ForElement;
@@ -2739,25 +2766,24 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       );
       expect(
         each.body.toSource(),
-        'OnboardingPageScope(index: index, controller: _controller, '
+        'OnboardingPageScope(index: index, position: _position, '
         'child: page)',
       );
       expect(_argument(pageView, 'controller').toSource(), '_controller');
-      // The page that the user sees, also after a swipe.
+      // The page that the user sees is that of the same position, so the
+      // two cannot disagree.
       expect(
-        _calls(_argument(pageView, 'onPageChanged'), 'setState')
-            .single
-            .toSource(),
-        'setState(() {_page = page; _turned = true;})',
+        _methodOf(unit, '_OnboardingScreenState', '_page').body.toSource(),
+        '=> _position.value.round();',
       );
       expect(
         _variablesOf(build),
         containsPair('isLast', '_page == pages.length - 1'),
       );
-      // A mark for each page, which follow the controller of the pages.
+      // A mark for each page, which follow the position of the pages.
       expect(
         _calls(build, '_PageMarks').single.argumentList.toSource(),
-        '(controller: _controller, count: pages.length, '
+        '(position: _position, count: pages.length, '
         'label: _placeOf(pages, _turn?.page ?? _page), announces: _turned)',
       );
       expect(
@@ -2806,7 +2832,7 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       );
       expect(
         whenLess.thenStatement.toSource(),
-        '{_controller.jumpToPage(page); return;}',
+        '{_controller.jumpToPage(page);}',
       );
       expect(_calls(turn, 'animateToPage'), hasLength(1));
     });
@@ -2883,6 +2909,7 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
 
       expect(app.files[_pages]!.text, isNot(contains('{{')));
       expect(_importsOf(unit), [
+        'package:flutter/foundation.dart',
         'package:flutter/material.dart',
         'onboarding_question_page.dart',
       ]);
@@ -3053,7 +3080,7 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
             .single
             .parameters
             .toSource(),
-        '({required this.index, required this.controller, '
+        '({required this.index, required this.position, '
         'required super.child, super.key})',
       );
       expect(
@@ -3066,9 +3093,9 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
         withoutScope.thenStatement.toSource(),
         '{return _build(constraints, texts, low: low, turned: 0, index: 0);}',
       );
-      // With a scope, the page follows the controller of the pages.
+      // With a scope, the page follows the position of the pages.
       final following = _calls(build, 'AnimatedBuilder').single;
-      expect(_argument(following, 'animation').toSource(), 'scope.controller');
+      expect(_argument(following, 'animation').toSource(), 'scope.position');
       expect(
         _calls(following, '_build').single.argumentList.toSource(),
         '(constraints, texts!, low: low, turned: scope.turned, '
@@ -3108,39 +3135,24 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
     });
 
     test(
-        'read how far the pages are turned from their controller whenever '
-        'it knows its page, so that a page built right after the pages got '
-        'a new scroll position stays where it is', () {
-      // A new scroll position has the page of the old one, but no
-      // dimensions of its own before its first layout: code that waits for
-      // those takes a page that the user sees for one not reached yet.
-      expect(
-        _methodOf(unit, 'OnboardingPageScope', 'turnedOf').body.toSource(),
-        '=> (controller.hasClients ? controller.page : null) ?? '
-        'controller.initialPage.toDouble();',
-      );
+        'read how far the pages are turned from the position that the screen '
+        'keeps, and not from the controller, which does not know it while the '
+        'pages are laid out in another size', () {
       expect(
         _methodOf(unit, 'OnboardingPageScope', 'turned').body.toSource(),
-        '=> (turnedOf(controller) - index).clamp(-1, 1);',
+        '=> (position.value - index).clamp(-1, 1);',
       );
-      // The background and the marks of the screen read it the same way.
+      expect(app.files[_pages]!.text, isNot(contains('PageController')));
+      // The background and the marks of the screen follow it too.
+      final screen = _parsed(app, _screen);
       expect(
         [
-          for (final read in _calls(_parsed(app, _screen), 'turnedOf'))
-            read.toSource(),
+          for (final builder in _calls(screen, 'ValueListenableBuilder'))
+            _argument(builder, 'valueListenable').toSource(),
         ],
-        [
-          'OnboardingPageScope.turnedOf(_controller)',
-          'OnboardingPageScope.turnedOf(controller)',
-        ],
+        ['_position', 'position'],
       );
-      for (final path in [_pages, _screen]) {
-        expect(
-          app.files[path]!.text,
-          isNot(contains('haveDimensions')),
-          reason: path,
-        );
-      }
+      expect(_calls(screen, 'AnimatedBuilder'), isEmpty);
     });
 
     test(
