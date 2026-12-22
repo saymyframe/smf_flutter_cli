@@ -77,6 +77,9 @@ class _PaywallViewState extends State<PaywallView>
     duration: const Duration(milliseconds: 700),
   );
 
+  /// Moves what scrolls to the top when the look comes in.
+  final _scroll = ScrollController();
+
   var _started = false;
 
   @override
@@ -102,6 +105,14 @@ class _PaywallViewState extends State<PaywallView>
   @override
   void didUpdateWidget(PaywallView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.state.look != widget.state.look) {
+      // The user may have scrolled what was there before the look, as to the
+      // button that tries again. The look starts with its headline. What
+      // listens to a scroll may not hear of one while the app builds.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _scroll.jumpTo(0);
+      });
+    }
     if (oldWidget.state.plans == null && widget.state.plans != null) {
       // An app that asks for less motion shows the plans at once.
       if (MediaQuery.disableAnimationsOf(context)) {
@@ -116,6 +127,7 @@ class _PaywallViewState extends State<PaywallView>
   void dispose() {
     _entrance.dispose();
     _plansIn.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -241,6 +253,7 @@ class _PaywallViewState extends State<PaywallView>
             ),
             Expanded(
               child: SingleChildScrollView(
+                controller: _scroll,
                 // Without the button below it, the paywall scrolls under
                 // what covers the bottom of the screen, such as the bar of
                 // the home gesture, and ends above it.
@@ -316,7 +329,10 @@ class _PaywallViewState extends State<PaywallView>
       ),
       null || PaywallLook.compare || PaywallLook.trial when state.loading =>
         const _Skeleton(),
-      _ => CardsLook(
+      null ||
+      PaywallLook.cards ||
+      PaywallLook.compare ||
+      PaywallLook.trial => CardsLook(
         state: state,
         onSelect: widget.onSelect,
         onRetry: widget.onRetry,
@@ -344,27 +360,33 @@ class _Phone extends StatelessWidget {
 
 /// What the paywall shows while the plans load and decide its look: grey
 /// shapes in the places of a headline, of what premium access gives and of
-/// the plans, which promise nothing of the look.
+/// the plans, which promise nothing of the look. A screen reader hears the
+/// name of premium access in their place, as the header of the paywall.
 class _Skeleton extends StatelessWidget {
   const _Skeleton();
 
   @override
-  Widget build(BuildContext context) => const Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: SkeletonBar(width: 240, height: 32),
-      ),
-      SizedBox(height: 28),
-      SkeletonBar(width: double.infinity, height: 20),
-      SizedBox(height: 16),
-      SkeletonBar(width: double.infinity, height: 20),
-      SizedBox(height: 16),
-      SkeletonBar(width: double.infinity, height: 20),
-      SizedBox(height: 32),
-      PlanSkeletons(),
-    ],
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    header: true,
+    label: {{{text_premium}}},
+    child: const Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: SkeletonBar(width: 240, height: 32),
+        ),
+        SizedBox(height: 28),
+        SkeletonBar(width: double.infinity, height: 20),
+        SizedBox(height: 16),
+        SkeletonBar(width: double.infinity, height: 20),
+        SizedBox(height: 16),
+        SkeletonBar(width: double.infinity, height: 20),
+        SizedBox(height: 32),
+        PlanSkeletons(),
+      ],
+    ),
   );
 }
 
