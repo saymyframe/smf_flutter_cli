@@ -94,8 +94,10 @@ void main() {
   }
 
   /// What a screen reader says in [language] while frames of two seconds go
-  /// by: the texts of the live region, each once it is another than the one
-  /// before, [before] first.
+  /// by: the text of the marks, each once it is another than the one before,
+  /// [before] first, and only if the marks are a live region in the frame
+  /// that changes it. Android says nothing of a text that changed before its
+  /// element became a live region.
   Future<List<String>> heardFrom(
     WidgetTester tester,
     String language, {
@@ -105,8 +107,8 @@ void main() {
     var last = before;
     for (var frame = 0; frame < 125; frame++) {
       await tester.pump(const Duration(milliseconds: 16));
-      final now = said(tester, language);
-      if (now.join() != last.join()) heard.addAll(now);
+      final now = said(tester, language, live: false);
+      if (now.join() != last.join()) heard.addAll(said(tester, language));
       last = now;
     }
     return heard;
@@ -169,7 +171,7 @@ void main() {
         final next = await heardFrom(
           tester,
           language,
-          before: said(tester, language),
+          before: said(tester, language, live: false),
         );
         expect(
           next,
@@ -180,7 +182,7 @@ void main() {
 
         // A swipe back and one on.
         for (final (to, offset) in [(0, 300.0), (1, -300.0)]) {
-          final before = said(tester, language);
+          final before = said(tester, language, live: false);
           await tester.fling(pages, Offset(offset, 0), 1000);
           expect(
             await heardFrom(tester, language, before: before),
@@ -196,7 +198,7 @@ void main() {
       tester.platformDispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures(disableAnimations: true);
       await tester.pumpAndSettle();
-      final before = said(tester, language);
+      final before = said(tester, language, live: false);
       await tester.tap(button);
       expect(
         await heardFrom(tester, language, before: before),
