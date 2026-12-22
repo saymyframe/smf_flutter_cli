@@ -3045,8 +3045,22 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       );
       expect(
         _methodOf(unit, 'OnboardingPage', '_build').parameters!.toSource(),
-        '(BoxConstraints constraints, Widget texts, {required bool low, '
-        'required double turned, required int index})',
+        '(BoxConstraints constraints, Widget texts, '
+        '{required double turned, required int index})',
+      );
+      // The cells give way to the texts, down to a height that leaves the
+      // title of the page and the start of its text on a small phone. The one
+      // of the page gets smaller then.
+      expect(
+        [
+          for (final cells in _calls(unit, 'ConstrainedBox').skip(1))
+            _argument(cells, 'constraints').toSource(),
+        ],
+        ['const BoxConstraints(minHeight: 120)'],
+      );
+      expect(
+        _enclosing(_calls(unit, '_Cell').single, 'FittedBox').toSource(),
+        startsWith('FittedBox(fit: BoxFit.scaleDown, '),
       );
       expect(
         (_methodOf(unit, 'OnboardingPage', '_build').body as BlockFunctionBody)
@@ -3104,15 +3118,14 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       expect(withoutScope.expression.toSource(), 'scope == null');
       expect(
         withoutScope.thenStatement.toSource(),
-        '{return _build(constraints, texts, low: low, turned: 0, index: 0);}',
+        '{return _build(constraints, texts, turned: 0, index: 0);}',
       );
       // With a scope, the page follows the position of the pages.
       final following = _calls(build, 'AnimatedBuilder').single;
       expect(_argument(following, 'animation').toSource(), 'scope.position');
       expect(
         _calls(following, '_build').single.argumentList.toSource(),
-        '(constraints, texts!, low: low, turned: scope.turned, '
-        'index: scope.index)',
+        '(constraints, texts!, turned: scope.turned, index: scope.index)',
       );
     });
 
