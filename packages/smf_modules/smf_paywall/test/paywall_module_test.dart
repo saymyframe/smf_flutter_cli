@@ -1322,6 +1322,45 @@ void main() {
       }
     });
 
+    test(
+        'names no product of analytics in its files, its section of the '
+        'README and its notes, since it does not know which one the app has, '
+        'if any', () {
+      final product = RegExp(
+        'firebase|google analytics|posthog',
+        caseSensitive: false,
+      );
+      expect(readmeSection, isNot(contains(product)));
+      for (final note in [
+        agentNote,
+        blocAgentNote,
+        riverpodAgentNote,
+        stepAgentNote,
+      ]) {
+        expect(note, isNot(contains(product)));
+      }
+      for (final variant in _variants) {
+        final app = full[variant.id]!.app!;
+        for (final path in _ownFilesOf(app)) {
+          expect(
+            app.files[path]!.text,
+            isNot(contains(product)),
+            reason: path,
+          );
+        }
+      }
+    });
+
+    test(
+        'says in its README and in its note that analytics may give a '
+        'purchase the screen after the paywall, and that a paywall of a user '
+        'with premium access is not counted', () {
+      for (final text in [readmeSection, agentNote]) {
+        expect(text, contains('the screen that comes after the paywall'));
+        expect(text, contains('while the user has no premium access'));
+      }
+    });
+
     test('imports no file of the analytics into a file of its own', () {
       for (final variant in _variants) {
         final app = full[variant.id]!.app!;

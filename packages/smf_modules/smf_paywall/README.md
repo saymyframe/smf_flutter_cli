@@ -18,10 +18,10 @@ In an app with analytics, the app logs what you need to compare the looks, and y
 
 | Event | When | Parameters |
 | --- | --- | --- |
-| `paywall_shown` | Once for each paywall, when its plans arrive | `look`, `shown_look` |
+| `paywall_shown` | Once for each paywall, when its plans arrive while the user has no premium access | `look`, `shown_look` |
 | `paywall_purchased` | When a purchase on the paywall gave the user premium access | `look`, `shown_look`, `plan` |
 
-`look` is the look that the app asked for, and `shown_look` is the one that the user sees: a user of `trial` whose plans have no free trial sees `cards`. `plan` is `week`, `month`, `two_months`, `three_months`, `six_months`, `year`, `lifetime` or `other`, and never the id of the product. A restore logs nothing, and neither does a purchase that the store approves later, such as one that a parent approves. The module knows nothing of the analytics: it generates the same files in an app without them, where nothing listens to `paywallEvents()`.
+`look` is the look that the app asked for, and `shown_look` is the one that the user sees: a user of `trial` whose plans have no free trial sees `cards`. `plan` is `week`, `month`, `two_months`, `three_months`, `six_months`, `year`, `lifetime` or `other`, and never the id of the product. A restore logs nothing, and neither does a purchase that the store approves later, such as one that a parent approves. The paywall closes as soon as the access arrives, so analytics that give an event the current screen may give `paywall_purchased` the screen that comes after the paywall. The module knows nothing of the analytics: it generates the same files in an app without them, where nothing listens to `paywallEvents()`.
 
 No screen of the module closes itself after a purchase. A request for a route that needs premium access opens the paywall over the page, and once the user has the access, the router closes the paywall and shows the route. The exception is the paywall that the step of the onboarding shows, described below: the step closes it itself, since the router does not show it. In an app with a settings screen, the entry Subscription leads to the screen of the subscription.
 
