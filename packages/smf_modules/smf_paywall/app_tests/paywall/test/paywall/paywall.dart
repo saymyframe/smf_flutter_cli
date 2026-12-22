@@ -273,17 +273,12 @@ void expectWholeWords(
   }
 }
 
-/// Checks that a dot is between each two of [links], the links below the
-/// button of the paywall, that are side by side, and nowhere else: none at the
-/// end or at the start of a line, and none on a line of its own.
+/// Where the box around [links], the links below the button of the paywall,
+/// draws the dots: the box of the letter of each.
 ///
-/// It looks at what the box around the links draws rather than at the widgets
-/// in it, since the box may draw the dots itself.
-void expectDotsBetweenLinks(
-  WidgetTester tester,
-  Finder links, {
-  required String when,
-}) {
+/// It looks at what that box draws rather than at the widgets in it, since the
+/// box may draw the dots itself.
+List<Rect> dotsAmong(WidgetTester tester, Finder links) {
   final box = tester.renderObject<RenderBox>(
     find
         .ancestor(
@@ -297,21 +292,38 @@ void expectDotsBetweenLinks(
     TestRecordingPaintingContext(canvas),
     box.localToGlobal(Offset.zero),
   );
-  final places = [
-    for (var index = 0; index < links.evaluate().length; index++)
-      tester.getRect(links.at(index)),
-  ];
-  final dots = <Offset>[];
+  final places = _placesOf(tester, links);
+  final dots = <Rect>[];
   for (final RecordedInvocation(:invocation) in canvas.invocations) {
     if (invocation.memberName != #drawParagraph) continue;
     final [paragraph as Paragraph, at as Offset] =
         invocation.positionalArguments;
     // Where its first letter is: a paragraph may be wider than its text.
     final letter = paragraph.getBoxesForRange(0, 1).first.toRect();
-    final middle = at + letter.center;
+    final dot = letter.shift(at);
     // The other texts are the labels of the links.
-    if (!places.any((place) => place.contains(middle))) dots.add(middle);
+    if (!places.any((place) => place.contains(dot.center))) dots.add(dot);
   }
+  return dots;
+}
+
+/// The places of [links] on the screen, in their order.
+List<Rect> _placesOf(WidgetTester tester, Finder links) => [
+      for (var index = 0; index < links.evaluate().length; index++)
+        tester.getRect(links.at(index)),
+    ];
+
+/// Checks that a dot is between each two of [links], the links below the
+/// button of the paywall, that are side by side, at the height of their
+/// middles, and nowhere else: none at the end or at the start of a line, and
+/// none on a line of its own.
+void expectDotsBetweenLinks(
+  WidgetTester tester,
+  Finder links, {
+  required String when,
+}) {
+  final places = _placesOf(tester, links);
+  final dots = [for (final dot in dotsAmong(tester, links)) dot.center];
   // The places between each two links of one line, whichever is first there.
   final between = <Rect>[
     for (var index = 1; index < places.length; index++)
@@ -330,12 +342,15 @@ void expectDotsBetweenLinks(
   expect(
     [
       for (final dot in dots)
-        between.indexWhere((place) => place.contains(dot)),
+        between.indexWhere(
+          (place) =>
+              place.contains(dot) && (dot.dy - place.center.dy).abs() <= 1,
+        ),
     ],
     [for (var index = 0; index < between.length; index++) index],
-    reason: '$when, a dot is between each two links that are side by side, '
-        'and nowhere else (-1), such as at the end of a line. The links are at '
-        '$places and the dots at $dots.',
+    reason: '$when, a dot is in the middle between each two links that are '
+        'side by side, and nowhere else (-1), such as at the end of a line. '
+        'The links are at $places and the dots at $dots.',
   );
 }
 

@@ -442,11 +442,13 @@ void main() {
       // the usual size of the text. So the three links are about 114, 86 and
       // 114 wide, and the widths are far from those at which a line changes.
       for (final direction in TextDirection.values) {
-        for (final (width, scale, lines) in [
-          (400.0, 1.0, 1),
-          (270.0, 1.0, 2),
-          (170.0, 1.0, 3),
-          (400.0, 3.0, 3),
+        for (final (width, size, scale, lines) in [
+          (400.0, 14.0, 1.0, 1),
+          (270.0, 14.0, 1.0, 2),
+          (170.0, 14.0, 1.0, 3),
+          (400.0, 20.0, 1.0, 1),
+          (700.0, 14.0, 2.0, 1),
+          (400.0, 14.0, 3.0, 3),
         ]) {
           await tester.pumpWidget(
             MaterialApp(
@@ -455,6 +457,11 @@ void main() {
                   textScaler: TextScaler.linear(scale),
                 ),
                 child: Directionality(textDirection: direction, child: child!),
+              ),
+              // The dot is in the style of the text around the links, and the
+              // links are in one of their own.
+              theme: ThemeData(
+                textTheme: TextTheme(bodyMedium: TextStyle(fontSize: size)),
               ),
               home: Material(
                 child: Center(
@@ -471,8 +478,10 @@ void main() {
               ),
             ),
           );
-          final when = 'In a place $width wide with the text at $scale times '
-              'its size, ${direction.name}';
+          // The app goes over to the style of a new theme in a few frames.
+          await tester.pumpAndSettle();
+          final when = 'In a place $width wide with a text of $size at $scale '
+              'times its size, ${direction.name}';
           final links = find.byType(PaywallLink);
           expect(
             {
@@ -483,6 +492,12 @@ void main() {
             reason: '$when, the links take $lines lines.',
           );
           expectDotsBetweenLinks(tester, links, when: when);
+          expect(
+            {for (final dot in dotsAmong(tester, links)) dot.height.round()},
+            {if (lines < 3) (size * scale).round()},
+            reason: '$when, a dot is as large as the text around it, also '
+                'where that one changes while the links show.',
+          );
           final labels = [
             for (final label in ['Restore', 'Terms', 'Privacy'])
               tester.getRect(find.text(label)),

@@ -834,6 +834,19 @@ void main() {
         await _expectStartsAtTop(tester, look);
       }
 
+      // A place so wide that links are side by side whatever the font of the
+      // test: on the small phones below, each may have a line of its own.
+      _usePhone(tester, const Size(600, 900));
+      await useLanguage(tester, languages.first);
+      await _show(tester, _stateOf(PaywallLook.trial, _two));
+      final links = _shown(find.byType(PaywallLink));
+      expect(
+        tester.getCenter(links.at(1)).dy,
+        tester.getCenter(links.at(0)).dy,
+        reason: 'In a wide place, the first two links are on one line.',
+      );
+      expectDotsBetweenLinks(tester, links, when: 'In a wide place');
+
       for (final (size, scale) in [
         (const Size(320, 480), 3.0),
         (const Size(320, 568), 1.0),
