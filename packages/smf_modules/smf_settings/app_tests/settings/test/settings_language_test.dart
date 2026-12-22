@@ -58,8 +58,9 @@ void main() {
         expect(
           tester.getSemantics(title).headingLevel,
           1,
-          reason: 'TalkBack announces the title as a heading only by its '
-              'level, in $language.',
+          reason: 'The title has a level, by which TalkBack finds a heading '
+              'outside a list, and VoiceOver from Flutter 3.47 on, in '
+              '$language.',
         );
       }
     },

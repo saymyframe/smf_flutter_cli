@@ -291,9 +291,9 @@ void main() {
     });
 
     test(
-        'give each title that is a header a heading level, without which '
-        'TalkBack, and VoiceOver from Flutter 3.47 on, does not announce it '
-        'as a heading', () {
+        'give each title that is a header a heading level, by which TalkBack '
+        'finds a heading outside a list, and VoiceOver from Flutter 3.47 on',
+        () {
       expect(
         {
           for (final result in results)

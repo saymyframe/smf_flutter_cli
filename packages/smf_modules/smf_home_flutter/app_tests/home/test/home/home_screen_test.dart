@@ -50,7 +50,8 @@ void main() {
     expect(
       node.headingLevel,
       level,
-      reason: 'TalkBack announces "$title" as a heading only by its level.',
+      reason: 'The heading "$title" has a level, by which TalkBack finds a '
+          'heading outside a list, and VoiceOver from Flutter 3.47 on.',
     );
   }
 

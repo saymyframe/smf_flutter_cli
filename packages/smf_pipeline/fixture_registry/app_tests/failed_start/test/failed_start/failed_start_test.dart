@@ -108,8 +108,8 @@ void main() {
       expect(
         tester.getSemantics(find.text(_title)).headingLevel,
         1,
-        reason: 'TalkBack announces the title as a heading only by its '
-            'level.',
+        reason: 'The title has a level, by which TalkBack finds a heading '
+            'outside a list, and VoiceOver from Flutter 3.47 on.',
       );
       expect(
         find.text('$fixtureStartError'),
