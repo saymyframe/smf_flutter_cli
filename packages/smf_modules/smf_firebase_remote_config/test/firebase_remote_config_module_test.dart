@@ -594,11 +594,12 @@ void main() {
       });
 
       test(
-          'opens with what the device kept, then gives Firebase the timeout '
-          'and the interval of a fetch and the defaults of the app, of their '
-          'types', () {
+          'opens without waiting for the installation of Firebase, and gives '
+          'Firebase the timeout and the interval of a fetch and the defaults '
+          'of the app, of their types', () {
+        // No ensureInitialized(), which on Android waits for the network on
+        // the first launch.
         expect(sent['open'], [
-          'ensureInitialized()',
           equals(
             'setConfigSettings(fetch timeout 0:00:10.000000, minimum fetch '
             'interval 12:00:00.000000)',

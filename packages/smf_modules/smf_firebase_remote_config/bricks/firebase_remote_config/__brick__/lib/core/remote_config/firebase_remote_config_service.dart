@@ -17,15 +17,19 @@ final class FirebaseRemoteConfigService implements RemoteConfigService {
 
   final FirebaseRemoteConfig _config;
 
-  /// Takes what the device kept, then gives Firebase the fetch interval,
-  /// the timeout of a fetch and the defaults of the parameters of the app.
+  /// Gives Firebase the fetch interval, the timeout of a fetch and the
+  /// defaults of the parameters of the app.
+  ///
+  /// It does not call `ensureInitialized()` of the package, which on Android
+  /// also waits for the token of the Firebase installation: that takes the
+  /// network on the first launch and each time the token expired. [activate]
+  /// reads what the device kept without it, and [fetch] gets the token.
   @override
   Future<void> open(
     Map<String, Object> defaults, {
     required Duration fetchInterval,
     required Duration fetchTimeout,
   }) async {
-    await _config.ensureInitialized();
     await _config.setConfigSettings(
       RemoteConfigSettings(
         fetchTimeout: fetchTimeout,

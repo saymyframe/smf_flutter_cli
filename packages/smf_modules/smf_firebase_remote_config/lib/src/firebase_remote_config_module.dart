@@ -17,9 +17,10 @@ import 'package:smf_firebase_remote_config/src/readme.dart';
 /// dependencies of the app and implements the service in
 /// `lib/core/remote_config/firebase_remote_config_service.dart` on
 /// `FirebaseRemoteConfig`:
-/// - `open` takes what the device kept and gives Firebase the fetch
-///   interval and the timeout of the role and the defaults of the
-///   parameters of the app;
+/// - `open` gives Firebase the fetch interval and the timeout of the role
+///   and the defaults of the parameters of the app, and does not call
+///   `ensureInitialized()`, which on Android waits for the network on the
+///   first launch and each time the token of the installation expired;
 /// - `values` has the active values that the project gave, and leaves out
 ///   the defaults, which Firebase has among its values too;
 /// - `updates` tells of each real-time update of Firebase, once Firebase

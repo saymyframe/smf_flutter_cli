@@ -4,12 +4,13 @@
 // (firebase_remote_config_mocks.dart): what the remote config service of the
 // module, which createFirebaseRemoteConfigService() creates, sends to
 // Firebase Remote Config, and what it makes of what Firebase answers and
-// tells, on Android and on iOS. open() takes what the device kept and gives
-// Firebase the timeout and the interval of a fetch of the role and the
-// defaults of the app; values has the active values that the project gave
-// and never a default; fetch() and activate() reach their messages, and an
-// error comes back as Firebase's; and updates listens to the real-time
-// updates of Firebase while something listens to it, and tells of each.
+// tells, on Android and on iOS. open() gives Firebase the timeout and the
+// interval of a fetch of the role and the defaults of the app, and does
+// not wait for the installation of Firebase, which takes the network;
+// values has the active values that the project gave and never a default;
+// fetch() and activate() reach their messages, and an error comes back as
+// Firebase's; and updates listens to the real-time updates of Firebase
+// while something listens to it, and tells of each.
 //
 // It uses the service of the module and runs none of the start-up of the
 // app but the start of Firebase (service.dart), so it runs in an app without
@@ -64,9 +65,9 @@ void main() {
 
     test(
         'on $platform, the service asks Firebase nothing when it is created, '
-        'and open() takes what the device kept, then gives Firebase the '
-        'timeout and the interval of a fetch of the role and the defaults of '
-        'the app', () async {
+        'and open() gives it the timeout and the interval of a fetch of the '
+        'role and the defaults of the app, without waiting for its '
+        'installation', () async {
       if (ios) onIOS();
       final service = createFirebaseRemoteConfigService();
       await aMoment();
@@ -86,7 +87,11 @@ void main() {
             if (call.first != 'getProperties' && call.first != 'getAll')
               call.first,
         ],
-        ['ensureInitialized', 'setConfigSettings', 'setDefaults'],
+        ['setConfigSettings', 'setDefaults'],
+        reason: 'ensureInitialized() of Firebase for Android also waits for '
+            'the token of the installation, which takes the network on the '
+            'first launch and each time the token expired, and the start of '
+            'the app waits for open().',
       );
       expect(
         (device.fetchTimeoutSeconds, device.minimumFetchIntervalSeconds),

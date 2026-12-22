@@ -252,6 +252,9 @@ final class MockFirebaseRemoteConfig {
       });
     }
 
+    // Firebase for Android answers once it has the token of the
+    // installation, which may take the network: a test holds the call for a
+    // device without it (holdNext).
     answer('ensureInitialized', (_) => null);
     answer('setConfigSettings', (arguments) {
       final settings = arguments[0]! as RemoteConfigPigeonSettings;
