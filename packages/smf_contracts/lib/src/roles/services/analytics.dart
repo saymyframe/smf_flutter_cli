@@ -231,7 +231,7 @@ sealed class AnalyticsData {
 
 /// The implementation of `AnalyticsService` that a provider of the
 /// [AnalyticsRole] contributes, created with the app or asynchronously, as a
-/// [RoleImplementation] is for the other service roles:
+/// [RoleImplementation] is for most service roles:
 ///
 /// ```dart
 /// analyticsRole.data(
@@ -298,12 +298,26 @@ final class AnalyticsImplementation extends AnalyticsData {
 /// service of the app. What the stream gives before that is lost, and so is
 /// an event that comes while collection is off.
 ///
+/// By that phase the platform services, the preferences and the DI container
+/// are ready. The order among the start-up code of the modules within the
+/// phase is not defined, so the function works before the code that its owner
+/// has in [AppEntryRole.bootstrapLate] ran, and an event that this code sends
+/// may be lost.
+///
 /// The names of the events and of their parameters are the owner's, and its
 /// events go to every provider of the app, so they keep to what the common
-/// backends take: names in lower snake_case of at most 40 characters, which
-/// start with a letter, and texts of at most 100 characters as values. No
-/// event holds what tells who the user is, such as an email address or what
-/// the user wrote.
+/// backends take:
+/// - names in lower snake_case of at most 40 characters, which start with a
+///   letter, and not with `firebase_`, `google_` or `ga_`;
+/// - no name of an event that Google Analytics reserves, such as
+///   `session_start` or `app_update`;
+/// - as values, only texts of at most 100 characters and numbers: a `bool`
+///   goes as a text or as 0 and 1, and a list or a map does not go at all.
+///
+/// Firebase Analytics refuses an event with another name or value, which a
+/// debug build prints, while another provider may take it. No event holds
+/// what tells who the user is, such as an email address or what the user
+/// wrote.
 @immutable
 final class AnalyticsEvents extends AnalyticsData {
   /// Creates the events of [stream], which [description] tells the reader of
@@ -317,12 +331,17 @@ final class AnalyticsEvents extends AnalyticsData {
 
   /// The top-level function of a file of the app, without parameters, that
   /// returns a broadcast stream of the events, a [streamType]: the same
-  /// stream at each call. The rule `analytics.source_functions` checks it.
+  /// stream at each call.
+  ///
+  /// The rule `analytics.source_functions` checks that the function is there,
+  /// requires no arguments and returns the type. Nothing checks that the
+  /// stream is a broadcast stream and the same at each call, so a test of the
+  /// owner does.
   final FunctionRef stream;
 
   /// What the events are, as one line of at most 100 characters that follows
-  /// "Events:", such as `the steps of the checkout`. The README of the app
-  /// lists it, for the privacy policy of the app.
+  /// "Events:", such as `the steps of the checkout`, without a period at its
+  /// end. The README of the app lists it, for the privacy policy of the app.
   final String description;
 
   /// Describes what is wrong with the events on their own, or returns an
@@ -360,7 +379,9 @@ final class AnalyticsEvents extends AnalyticsData {
 /// the app sets them all again once `setUserId()` gave a provider the id of
 /// a user, since a provider may keep the properties of each user apart, and
 /// once `setAnalyticsCollectionEnabled(true)` turned collection on, since a
-/// provider drops what it gets before that.
+/// provider drops what it gets before that. The function works before the
+/// code that its owner has in [AppEntryRole.bootstrapLate] ran, as that of
+/// [AnalyticsEvents] does.
 ///
 /// So the properties describe this installation of the app, such as a
 /// setting of it, and never the account of a user: the app sets them for
@@ -369,7 +390,8 @@ final class AnalyticsEvents extends AnalyticsData {
 ///
 /// They go to every provider of the app, so they keep to what the common
 /// backends take: names in lower snake_case of at most 24 characters, which
-/// start with a letter, and values of at most 36.
+/// start with a letter, and not with `firebase_`, `google_` or `ga_`, and
+/// values of at most 36.
 @immutable
 final class AnalyticsUserProperties extends AnalyticsData {
   /// Creates the user properties of [listenable], which [description] tells
@@ -385,13 +407,17 @@ final class AnalyticsUserProperties extends AnalyticsData {
 
   /// The top-level function of a file of the app, without parameters, that
   /// returns the listenable of the properties, a [listenableType]: the same
-  /// listenable at each call. The rule `analytics.source_functions` checks
-  /// it.
+  /// listenable at each call.
+  ///
+  /// The rule `analytics.source_functions` checks that the function is there,
+  /// requires no arguments and returns the type. Nothing checks that the
+  /// listenable is the same at each call, so a test of the owner does.
   final FunctionRef listenable;
 
   /// What the properties are, as one line of at most 100 characters that
-  /// follows "User properties:", such as `the size of the texts`. The README
-  /// of the app lists it, for the privacy policy of the app.
+  /// follows "User properties:", such as `the size of the texts`, without a
+  /// period at its end. The README of the app lists it, for the privacy
+  /// policy of the app.
   final String description;
 
   /// Describes what is wrong with the user properties on their own, or
@@ -574,6 +600,10 @@ String _analyticsSourcesNote({required bool events, required bool properties}) {
     if (events) ofEvents,
     if (properties) ofProperties,
   ].join(', and ');
+  const ofInstallation = ' The user properties describe the installation of '
+      'the app, and the service sets them again for each user who signs in, so '
+      'a source of them never holds data of an account: set that with '
+      '`setUserProperty()` after `setUserId()`.';
   return '''
 - `connectAnalytics()` in `${AnalyticsRole.file}` sends what the modules of the app give the analytics, and only `bootstrap()` calls it. It has a line for each source: $entries. So never log the events of a source a second time, and name what a new source sends in the section `${AnalyticsRole.readmeHeading}` of `README.md`.${properties ? ofInstallation : ''}
 ''';
@@ -600,10 +630,6 @@ Fragment _analyticsSourcesCode(
     final source = _analyticsSourceOf(value);
     if (source == null) continue;
     final function = source.function;
-  const ofInstallation = ' The user properties describe the installation of '
-      'the app, and the service sets them again for each user who signs in, so '
-      'a source of them never holds data of an account: set that with '
-      '`setUserProperty()` after `setUserId()`.';
     final file = files.putIfAbsent(
       function.import.uri,
       () => function.import.withPrefix('source${files.length}'),
@@ -702,6 +728,9 @@ const _connectUserPropertiesCode = '''
 /// Sets each user property of the listenable that [properties], the function
 /// [name], returns, sets one again when its value changes, and clears one
 /// whose key leaves the map.
+///
+/// They describe the installation of the app, never the account of a user:
+/// each user who signs in gets them, see [_setUserPropertiesAgain].
 void _connectUserProperties(
   String name,
   ValueListenable<Map<String, String>> Function() properties,
@@ -737,9 +766,6 @@ void _connectUserProperties(
 final Map<String, String?> _userProperties = {};
 
 /// Sets the user property [name] to [value], or clears it with `null`, and
-///
-/// They describe the installation of the app, never the account of a user:
-/// each user who signs in gets them, see [_setUserPropertiesAgain].
 /// keeps it for [_setUserPropertiesAgain].
 void _setUserProperty(String name, String? value) {
   _userProperties[name] = value;
@@ -810,6 +836,11 @@ final class _AnalyticsTemplate extends _ServiceTemplate<AnalyticsData> {
   List<SmfIssue> validate(RoleHookInput<AnalyticsData> input) => [
         ...super.validate(input),
         ..._templateSourceProblems(input, _analyticsSourceOf),
+        ..._repeatedSourceProblems([
+          for (final RoleData(:value, :origin) in input.data)
+            if (origin case final RoleTemplateOrigin template)
+              (value, template),
+        ]),
       ];
 
   /// Whether the app collects from its first start: the value of
@@ -836,11 +867,6 @@ final class _AnalyticsTemplate extends _ServiceTemplate<AnalyticsData> {
             (choice! as AnalyticsCollection).name,
       };
 
-        ..._repeatedSourceProblems([
-          for (final RoleData(:value, :origin) in input.data)
-            if (origin case final RoleTemplateOrigin template)
-              (value, template),
-        ]),
   /// The implementations, whether the app collects from its first start as
   /// the value of the constant `analyticsCollectedFromFirstStart`, the
   /// section of the role in the README of the app, in an app that collects

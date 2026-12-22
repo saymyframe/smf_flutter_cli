@@ -49,7 +49,7 @@ part 'services/review.dart';
 /// Each generates the interface of its service and a factory that returns
 /// the implementation, or, for a role with many providers, one service that
 /// forwards every call to all of them. Every provider contributes exactly
-/// one implementation:
+/// one implementation, for most of them a [RoleImplementation]:
 ///
 /// ```dart
 /// crashReportingRole.data(
@@ -59,6 +59,11 @@ part 'services/review.dart';
 ///   ),
 /// )
 /// ```
+///
+/// The [analyticsRole], the [authRole], the [remoteConfigRole] and the
+/// [adsRole] take more than implementations, so their providers contribute an
+/// [AnalyticsImplementation], an [AuthImplementation], a
+/// [RemoteConfigImplementation] or an [AdsImplementation] instead.
 ///
 /// The factory takes no services: the services work without a DI
 /// container. The role registers its service in the DI container when one
@@ -308,16 +313,16 @@ List<String> _sourceProblems(
       '$what has a $textName that is not one line of text without spaces '
       'around it.',
     );
-  }
-  if (text.length > _maxSourceText) {
-    problems.add(
-      '$what has a $textName of ${text.length} characters; at most '
-      '$_maxSourceText fit.',
   } else if (text.endsWith('.')) {
     problems.add(
       '$what has a $textName that ends with a period, though the README of '
       'the app puts it inside a sentence.',
     );
+  }
+  if (text.length > _maxSourceText) {
+    problems.add(
+      '$what has a $textName of ${text.length} characters; at most '
+      '$_maxSourceText fit.',
     );
   }
   return problems;

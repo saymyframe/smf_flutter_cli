@@ -416,12 +416,13 @@ final class AdFree extends AdsData {
   /// The top-level function of a file of the app, without parameters, that
   /// returns a `ValueListenable<bool>`, which holds while the user sees no
   /// ads: the same listenable at each call. The rule `ads.ad_free_functions`
-  /// checks it.
+  /// checks that the function is there, requires no arguments and returns the
+  /// type. Nothing checks that the listenable is the same at each call.
   final FunctionRef listenable;
 
   /// When the user sees no ads, as one line of at most 100 characters that
-  /// follows "No ads show while", such as `the user has premium access`. The
-  /// README of the app lists it.
+  /// follows "No ads show while", such as `the user has premium access`,
+  /// without a period at its end. The README of the app lists it.
   final String reason;
 
   /// Describes what is wrong with the source on its own, or returns an
