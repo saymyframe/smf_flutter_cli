@@ -377,7 +377,12 @@ void main() {
         ['showFailedStart(error, stackTrace);', 'return;'],
       );
       expect(finallyBlock, isNull);
-      expect(run.toSource(), 'runApp(const App());');
+      // The template of the role puts its widget of less motion around the
+      // root.
+      expect(
+        run.toSource(),
+        'runApp(ReducedMotion(child: const App()));',
+      );
     });
 
     test('has an empty bootstrap() without imports', () {
@@ -1053,7 +1058,7 @@ void main() {
     test('wraps the root widget and every route', () {
       expect(
         texts['lib/main.dart'],
-        contains('RepaintBoundary(child: const App()),'),
+        contains('RepaintBoundary(child: ReducedMotion(child: const App())),'),
       );
       final app = texts['lib/app.dart']!;
       expect(app, contains("supportedLocales: [\nLocale('en'),\n],"));
@@ -1114,7 +1119,7 @@ void main() {
         // of that context.
         expect(
           _runAppArgumentOf(files['lib/main.dart']!),
-          'RepaintBoundary(child: const App())',
+          'RepaintBoundary(child: ReducedMotion(child: const App()))',
         );
       });
     }

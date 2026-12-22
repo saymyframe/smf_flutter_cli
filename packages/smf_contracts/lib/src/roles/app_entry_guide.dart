@@ -221,10 +221,26 @@ const _statusBarIcons = Fragment.wrap(
   imports: [ImportRef.app('core/app/status_bar_icons.dart')],
 );
 
+/// The widget that the template of the [AppEntryRole] puts around the root of
+/// the app ([AppEntryRole.rootWrappers]): `ReducedMotion` of
+/// [AppEntryRole.reducedMotionFile], which the brick of the template has with
+/// a widget test. It makes `MediaQuery.disableAnimationsOf(context)` true
+/// while Reduce Motion of iOS is on, of which Flutter tells only in
+/// `AccessibilityFeatures.reduceMotion`.
+///
+/// It is around the root rather than in its `builder`, so it also holds for
+/// what a module puts into [AppEntryRole.appBuilder].
+const _reducedMotion = Fragment.wrap(
+  'ReducedMotion(child: ',
+  ')',
+  imports: [ImportRef.app('core/app/reduced_motion.dart')],
+);
+
 /// The template of the [AppEntryRole], for what an app has whichever module
 /// provides the role: the guide for coding agents, with the note of the
 /// role itself, the icons of the status bar that suit the theme of the
-/// app, on every screen, with a widget test of them, the screen of a failed
+/// app, on every screen, and less motion in the whole app for a user who
+/// asked the device for it, each with a widget test, the screen of a failed
 /// start, the sections of the README on the flavors of the app and on a
 /// start-up that fails, in an app with steps by hand the section of the
 /// README that lists them, and in an app with keep rules of R8 the file of
@@ -240,7 +256,11 @@ final class _AppEntryTemplate extends RoleTemplate<AppEntryData> {
           AgentNote.ofRole(_agentNote),
         ),
         const SocketContribution.wrap(AppEntryRole.appBuilder, _statusBarIcons),
-        // What the widget of the icons of the status bar and its test import.
+        const SocketContribution.wrap(
+          AppEntryRole.rootWrappers,
+          _reducedMotion,
+        ),
+        // What the two widgets and their tests import.
         const PubspecContribution.sdk('flutter'),
         const PubspecContribution.sdk('flutter_test', dev: true),
         AppEntryRole.readmeSections.entry(
@@ -342,6 +362,7 @@ The app is plain Flutter code that nothing regenerates. Change it by hand, unles
 - The root of the app is a `MaterialApp` of Flutter's own Material library, `package:flutter/material.dart`, and the screens are written for it. Flutter 3.50 deprecates that library, `package:flutter/cupertino.dart` and their localizations, `GlobalMaterialLocalizations` and `GlobalCupertinoLocalizations`, for `package:material_ui` and `package:cupertino_ui`, while the app also allows older Flutter. So each import of the two libraries, and each name of the two localizations, has `// ignore: deprecated_member_use` on the line above it: `flutter analyze` finds no issue on any Flutter that the app allows, and `dart fix` leaves the code as it is. Do the same in new code. Move no file to `package:material_ui` or `package:cupertino_ui`, also not through `dart fix`: their widgets find neither the theme nor the localizations of this root.
 - Put code that features share into `lib/core/<concern>/`, one directory for each concern. Put a feature, with its screens and their state, into `lib/features/<feature>/`.
 - The root of the app asks the system for the icons of the status bar that suit the theme, around every screen, with `StatusBarIcons` of `${AppEntryRole.statusBarIconsFile}`: dark icons on a light theme, light ones on a dark theme. A screen without an app bar needs no `AnnotatedRegion` for them. Add one only to a screen whose top has another brightness than the theme, such as a picture behind the status bar.
+- Before code moves something, such as a page that slides, it asks `MediaQuery.disableAnimationsOf(context)` and goes to the end at once when that is true. The root of the app makes it true for "Remove animations" of Android and for Reduce Motion of iOS, with `ReducedMotion` of `${AppEntryRole.reducedMotionFile}` around it, and it follows the setting while the app runs. Do not ask `AccessibilityFeatures` instead, and give no widget a `MediaQuery` with new data of the view: change that of the context with `copyWith`.
 - The app has the flavors `${_devFlavor.name}`, `${_stagingFlavor.name}` and `${_prodFlavor.name}`. A `flutter` command without `--flavor` builds `${AppEntryRole.defaultFlavor.name}`, in release mode too, so a build for a store takes `--flavor ${AppEntryRole.releaseFlavor.name}`. Code reads the flavor from `appFlavor` of `package:flutter/services.dart`. The app has one entry: add no `main_<flavor>.dart`. A new, renamed or removed flavor changes the native projects and each file that a section of this guide names for a new or renamed flavor, and `default-flavor` in `pubspec.yaml` names a flavor that stays.
 ''';
 

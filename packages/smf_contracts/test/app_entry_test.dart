@@ -2381,7 +2381,9 @@ void main() {
         AppEntryRole.claudeFile,
         AppEntryRole.infoPlistTextsFile,
         AppEntryRole.failedStartFile,
+        AppEntryRole.reducedMotionFile,
         AppEntryRole.statusBarIconsFile,
+        AppEntryRole.reducedMotionTestFile,
         AppEntryRole.statusBarIconsTestFile,
       ]);
       expect(socket.tag, 'smf_app_entry__agent_sections');
@@ -2518,12 +2520,13 @@ void main() {
       expect(rendered.files.keys, appEntryRole.interface.files);
       expect(rendered.files[AppEntryRole.claudeFile], '@AGENTS.md\n');
       // The widget for the icons of the status bar goes into the builder of
-      // the root, and the flavors and a failed start into the README, both
-      // files of the provider.
+      // the root, that for less motion around the root, and the flavors and a
+      // failed start into the README, all files of the provider.
       expect(
         [for (final fragment in rendered.elsewhere) fragment.socket],
         [
           AppEntryRole.appBuilder,
+          AppEntryRole.rootWrappers,
           AppEntryRole.readmeSections,
           AppEntryRole.readmeSections,
         ],
@@ -3545,6 +3548,102 @@ void main() {
     });
   });
 
+  group('less motion', () {
+    /// The files of the app that the template of the role renders, by path.
+    late Map<String, String> files;
+
+    setUpAll(() async {
+      files = (await renderTemplate(appEntryRole)).files;
+    });
+
+    test(
+        'comes from the template of the role, in every app, as a widget of '
+        'its file around the root of the app, which is around what the '
+        'modules put into the builder of the root too', () {
+      final contribution = appEntryRole.template
+          .contribute(testContext)
+          .whereType<SocketContribution>()
+          .singleWhere(
+            (contribution) => contribution.socket == AppEntryRole.rootWrappers,
+          );
+      final fragment = contribution.fragment!;
+
+      expect(contribution.when, isEmpty);
+      expect(fragment.isWrapper, isTrue);
+      expect(fragment.problems(), isEmpty);
+      expect(
+        '${fragment.code}child${fragment.closing}',
+        'ReducedMotion(child: child)',
+      );
+      expect(
+        AppEntryRole.reducedMotionFile,
+        'lib/${fragment.imports.single.uri}',
+      );
+    });
+
+    test(
+        'is asked for with either setting of the device, in a copy of the '
+        'MediaQuery around the widget, which reads the setting again when it '
+        'changes', () {
+      final state = parseString(content: files[AppEntryRole.reducedMotionFile]!)
+          .unit
+          .declarations
+          .whereType<ClassDeclaration>()
+          .singleWhere(
+            (type) => type.namePart.typeName.lexeme == '_ReducedMotionState',
+          );
+      final methods = {
+        for (final method in state.body.members.whereType<MethodDeclaration>())
+          method.name.lexeme: method.toSource(),
+      };
+
+      expect(
+        methods['build'],
+        contains(
+          'MediaQuery(data: data.copyWith(disableAnimations: '
+          'data.disableAnimations || features.reduceMotion), '
+          'child: widget.child)',
+        ),
+      );
+      // A change of Reduce Motion alone does not change the MediaQuery
+      // around the widget, so the widget hears of it itself.
+      expect(methods['initState'], contains('addObserver(this)'));
+      expect(methods['dispose'], contains('removeObserver(this)'));
+      expect(
+        methods['didChangeAccessibilityFeatures'],
+        contains('setState(() {})'),
+      );
+    });
+
+    test(
+        'has a widget test in every app, and the guide for coding agents '
+        'tells what code asks', () {
+      final tests = <MethodInvocation>[];
+      parseString(content: files[AppEntryRole.reducedMotionTestFile]!)
+          .unit
+          .accept(_Calls('testWidgets', tests));
+      expect(
+        [
+          for (final call in tests)
+            call.argumentList.arguments.first.toSource(),
+        ],
+        [
+          "'asks for less motion with Reduce Motion of iOS on'",
+          "'asks for less motion with \"Remove animations\" of Android on'",
+          "'leaves the rest of the MediaQuery as it is'",
+        ],
+      );
+      expect(
+        codeSpansOf(agentNoteOf(appEntryRole).text),
+        containsAll([
+          'MediaQuery.disableAnimationsOf(context)',
+          'ReducedMotion',
+          AppEntryRole.reducedMotionFile,
+        ]),
+      );
+    });
+  });
+
   group('the screen of a failed start', () {
     /// The files of the app that the template of the role renders, by path.
     late Map<String, String> files;
@@ -3631,6 +3730,13 @@ void main() {
             (type) => type.namePart.typeName.lexeme == 'FailedStartApp',
           );
       final root = calls(app, 'MaterialApp').single;
+
+      // It asks for less motion as the root of the app does, which it runs
+      // in place of.
+      expect(
+        calls(app, 'ReducedMotion').single.toSource(),
+        'ReducedMotion(child: ${root.toSource()})',
+      );
 
       expect(
         [
@@ -4012,6 +4118,7 @@ See `lib/missing.dart`.
             AppEntryRole.failedStartFile,
             AppEntryRole.bootstrapFile,
             AppEntryRole.statusBarIconsFile,
+            AppEntryRole.reducedMotionFile,
           ])
             equals(
               'The section "App entry" of AGENTS.md names `$path`, but the '
