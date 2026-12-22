@@ -81,12 +81,18 @@ It is the id of the chosen answer, such as `learn`, or `null` while the user has
 
 In an app with a module that provides analytics, the app sends the answers there on its own:
 
-- Each answer is a user property. Its name is the id of the question and its value is the id of the answer, such as `heard_from` with the value `friend`. The app sets it when it starts, and again when the user chooses another answer.
-- Once the user finishes the onboarding, with Get started or with Skip, the app logs the event `onboarding_answered` for each answer, with the parameters `question` and `answer`. A provider may hold user properties until your code calls `setUserId()`, but the event does not wait for that. A user who goes through the onboarding again after `restart()` sends the events again.
+- Each answer is a user property. Its name is the id of the question and its value is the id of the answer, such as `heard_from` with the value `friend`. The app sets it as soon as the user chooses an answer, also when the user never finishes the onboarding, sets it again when the user chooses another one, and at each start.
+- Once the user finishes the onboarding, with Get started or with Skip, the app logs the event `onboarding_answered` for each answer, with the parameters `question` and `answer`. A provider may hold user properties until your code tells it who the user is, but the event does not wait for that. A user who goes through the onboarding again after `restart()` sends the events again.
 
-While the collection of analytics is off, the app sends neither. It sets the user properties once your code turns collection on, but an event from before that is lost. The section Analytics of the README of the app lists what the app sends, for your privacy policy.
+While the collection of analytics is off, the app sends neither. It sets the user properties once your code turns collection on, but an event from before that is lost. So in an app that asks for consent, ask before the onboarding is finished, such as on a page of it, and go on only once collection is on. The section Analytics of the README of the app lists what the app sends, for your privacy policy.
 
-In an app without such a module, the answers stay on the device. The module generates the same files either way: `onboardingEvents()` and `onboardingUserProperties()` have the events and the answers for whoever listens, and know nothing of analytics.
+The app keeps the answers to a question that you delete, and still sends them for the users who gave them. Drop them with a call at each start, after `bootstrap()`, or keep the question in your privacy policy:
+
+```dart
+await onboardingAnswers.forget('heard_from');
+```
+
+An app without such a module sends the answers nowhere. They are in its preferences, which a backup of the device carries. The module generates the same files either way: `onboardingEvents()` and `onboardingUserProperties()` have the events and the answers for whoever listens, and know nothing of analytics.
 
 ## Use with the SMF CLI
 

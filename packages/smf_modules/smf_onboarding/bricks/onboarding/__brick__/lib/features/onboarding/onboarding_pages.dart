@@ -22,6 +22,11 @@ import 'onboarding_question_page.dart';
 /// sensitive data, such as the health, the religion or the politics of the
 /// user, and name each question in the privacy policy of the app. In an app
 /// with analytics, the answers go there too.
+///
+/// The app keeps the answers to a question that you delete, and in an app
+/// with analytics still sends them. Drop them with
+/// `onboardingAnswers.forget('heard_from')` after `bootstrap()`, or keep the
+/// question in the privacy policy.
 List<Widget> onboardingPages(BuildContext context) => [
   OnboardingPage(
     symbol: {{{symbol}}},

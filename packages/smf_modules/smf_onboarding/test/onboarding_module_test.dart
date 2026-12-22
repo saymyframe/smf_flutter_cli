@@ -3441,8 +3441,8 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
     });
 
     test(
-        'tells what an app with analytics sends of the answers, and that '
-        'they stay on the device without: the event and its parameters, as '
+        'tells what an app with analytics sends of the answers, and that an '
+        'app without sends them nowhere: the event and its parameters, as '
         'the status sends it, and the two functions, as the files of the app '
         'declare them', () {
       final said = agentNote
@@ -3462,10 +3462,6 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
           _answers,
         ]),
       );
-      expect(
-        _stringsIn(_parsed(app, _status)),
-        containsAll(['onboarding_answered', 'question', 'answer']),
-      );
       for (final (path, source) in [
         (_status, OnboardingModule.answeredEvents.stream),
         (_answers, OnboardingModule.answerProperties.listenable),
@@ -3475,6 +3471,138 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
           DeclarationKind.function,
         );
         expect(_codeOf(said), contains('${source.name}()'));
+      }
+    });
+
+    test(
+        'says nowhere that the answers stay on the device, which a backup '
+        'of the device carries off it, but that an app without analytics '
+        'sends them nowhere, as the READMEs of the module and its files in '
+        'the app do', () {
+      final texts = {
+        'the note': agentNote,
+        for (final path in ['README.md', 'example/README.md'])
+          path: File(path).readAsStringSync(),
+        // The docs of the files, whose lines break elsewhere.
+        for (final path in [_answers, _pages, _question, _status])
+          path: app.files[path]!.text.replaceAll(RegExp(r'\n *///? ?'), ' '),
+      };
+
+      for (final MapEntry(key: name, value: text) in texts.entries) {
+        expect(
+          text,
+          isNot(contains(RegExp('stays? on the device'))),
+          reason: name,
+        );
+      }
+      for (final name in [
+        'the note',
+        'README.md',
+        'example/README.md',
+        _answers,
+      ]) {
+        expect(
+          texts[name],
+          contains(RegExp('sends (them|the answers) nowhere')),
+          reason: name,
+        );
+      }
+    });
+
+    test(
+        'says what becomes of the answers to a question that the developer '
+        'deletes: the app keeps and sends them until it forgets them, as '
+        'the README of the module and the list of the pages say too', () {
+      final texts = {
+        'the note': agentNote,
+        'README.md': File('README.md').readAsStringSync(),
+        _pages: app.files[_pages]!.text.replaceAll('\n/// ', ' '),
+      };
+
+      for (final MapEntry(key: name, value: text) in texts.entries) {
+        expect(
+          text,
+          allOf(
+            contains(RegExp('question that you (delete|remove)')),
+            contains('still sends them'),
+            contains("onboardingAnswers.forget('"),
+          ),
+          reason: name,
+        );
+      }
+      expect(
+        {
+          for (final member in _indexOf(app, _answers)
+              .declaration('OnboardingAnswers')!
+              .members)
+            member.name: member.kind,
+        },
+        containsPair('forget', MemberKind.method),
+      );
+    });
+
+    test(
+        'says that the event is lost while collection is off, and to ask '
+        'for consent before the onboarding is finished, as the README of '
+        'the module says too', () {
+      for (final text in [agentNote, File('README.md').readAsStringSync()]) {
+        expect(
+          text,
+          allOf(
+            contains(RegExp('collection[^.]* is off, .*event.* lost')),
+            contains('asks for consent, ask before the onboarding is finished'),
+          ),
+        );
+      }
+    });
+
+    test(
+        'is right with the README of the module and the doc of the user '
+        'properties about when the app sends an answer: as soon as the user '
+        'chooses it, also when the user never finishes', () {
+      final doc = app.files[_answers]!.text.replaceAll('\n/// ', ' ');
+
+      expect(agentNote, contains('as soon as the user chooses'));
+      for (final text in [File('README.md').readAsStringSync(), doc]) {
+        expect(
+          text,
+          allOf(
+            contains('as soon as the user chooses'),
+            contains('never finishes the onboarding'),
+          ),
+        );
+      }
+    });
+
+    test(
+        'names nothing of the analytics role, and neither do the READMEs of '
+        'the module nor its files in the app: the module knows nothing of '
+        'the analytics', () async {
+      final withAnalytics = await _rendered(
+        const [OnboardingModule.id, MemoryAnalyticsModule.id],
+        registry: const [..._modules, MemoryAnalyticsModule()],
+      );
+      final service = _indexOf(withAnalytics.app!, AnalyticsRole.file)
+          .declaration('AnalyticsService')!;
+      final names = [
+        'AnalyticsService',
+        AnalyticsRole.file,
+        'connectAnalytics',
+        for (final member in service.members) member.name,
+      ];
+      expect(names, contains('setUserId'));
+
+      final texts = {
+        'the note': agentNote,
+        for (final path in ['README.md', 'example/README.md'])
+          path: File(path).readAsStringSync(),
+        for (final path in [_answers, _pages, _question, _screen, _status])
+          path: app.files[path]!.text,
+      };
+      for (final MapEntry(key: name, value: text) in texts.entries) {
+        for (final ofRole in names) {
+          expect(text, isNot(contains(ofRole)), reason: name);
+        }
       }
     });
 

@@ -108,11 +108,15 @@ import 'package:smf_onboarding/src/agents.dart';
 /// id of the answer. [answeredEvents] is the event `onboarding_answered` with
 /// both ids, one for each answer once the user finishes the onboarding, since
 /// a provider may hold the user properties until the app identifies a user.
-/// `complete()` sends the events before it saves anything, and only when the
-/// onboarding was not finished: a second call sends nothing, and neither
-/// does the start of an app, but a user who goes through the onboarding again
-/// sends them again. The module renders the same files without analytics,
-/// where nothing calls the two functions and the answers stay on the device.
+/// `complete()` sends the events first, before the router leaves the
+/// onboarding, since a provider may give an event the current screen, and only
+/// when the onboarding was not finished: a second call sends nothing, and
+/// neither does the start of an app, but a user who goes through the
+/// onboarding again sends them again. The module renders the same files
+/// without analytics, where nothing calls the two functions and the app sends
+/// the answers nowhere. The app keeps, and with analytics sends, the answer to
+/// a question that it no longer asks, until `onboardingAnswers.forget()` drops
+/// it.
 ///
 /// `onboardingStatus.restart()` starts the onboarding again, at once, and
 /// saves that, for an app that lets its user see the onboarding again. The
