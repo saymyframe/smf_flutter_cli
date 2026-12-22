@@ -1254,6 +1254,41 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       expect(sent, {'at once': order, 'once it is saved': order});
     });
 
+    test(
+        'clears the user property of an answer that the app forgets, and '
+        'logs no event for it, also one that an earlier version of the app '
+        'saved and whose question it no longer asks', () async {
+      final sent = await run('''
+  savedPreferences[answersKey] = ['removed=yes', 'heard_from=friend'];
+  await initPreferences();
+  connectAnalytics();
+  result['the start'] = await calls();
+
+  await onboardingAnswers.forget('removed');
+  result['forgotten'] = await calls();
+  await onboardingStatus.complete();
+  result['finished'] = await calls();
+
+  await initPreferences();
+  connectAnalytics();
+  result['the next launch'] = await calls();
+''');
+
+      expect(sent, {
+        'the start': [
+          ['setUserProperty', 'removed', 'yes'],
+          ['setUserProperty', 'heard_from', 'friend'],
+        ],
+        'forgotten': [
+          ['setUserProperty', 'removed', null],
+        ],
+        'finished': [answered('heard_from', 'friend')],
+        'the next launch': [
+          ['setUserProperty', 'heard_from', 'friend'],
+        ],
+      });
+    });
+
     test('logs nothing when the user finishes without an answer', () async {
       final sent = await run('''
   await initPreferences();
@@ -1727,8 +1762,8 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
     });
 
     test(
-        'are one listenable object of the app, which only choose() changes, '
-        'saved under the key of the module', () {
+        'are one listenable object of the app, which only choose() and '
+        'forget() change, saved under the key of the module', () {
       final answers = _classOf(unit, 'OnboardingAnswers');
 
       expect(app.files[_answers]!.text, isNot(contains('{{')));
@@ -1761,6 +1796,7 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
           'void addListener',
           'void removeListener',
           'Future<void> choose',
+          'Future<void> forget',
         ],
       );
       expect(_stringsIn(unit), contains(OnboardingModule.answersKey));
@@ -1908,6 +1944,41 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
           ['heard_from=friend'],
           1,
         ],
+      });
+    });
+
+    test(
+        'lose the one that the app forgets, at once and saved, and keep the '
+        'others: a question without an answer changes and saves nothing',
+        () async {
+      final sent = await _run(app, '''
+  await initPreferences();
+  await onboardingAnswers.forget('goal');
+  result['none to forget'] = [
+    told.length,
+    savedPreferences.containsKey(answersKey),
+  ];
+
+  await onboardingAnswers.choose('heard_from', 'friend');
+  await onboardingAnswers.choose('goal', 'fun');
+  final saving = onboardingAnswers.forget('goal');
+  result['at once'] = [answers(), told.last, savedPreferences[answersKey]];
+  await saving;
+  result['once it is saved'] = savedPreferences[answersKey];
+
+  await initPreferences();
+  result['the next launch'] = answers();
+''');
+
+      expect(sent, {
+        'none to forget': [0, false],
+        'at once': [
+          {'heard_from': 'friend'},
+          {'heard_from': 'friend'},
+          ['heard_from=friend', 'goal=fun'],
+        ],
+        'once it is saved': ['heard_from=friend'],
+        'the next launch': {'heard_from': 'friend'},
       });
     });
 
