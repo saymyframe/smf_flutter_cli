@@ -21,7 +21,8 @@ void main() {
 
     expect(registry.modules, hasLength(3));
     // The app entry uses the router, which brings the roles that it uses,
-    // and those bring theirs, also the roles that they feed.
+    // and those bring theirs. The state management, which roles of these
+    // only feed, comes last.
     expect(registry.roles, [
       appEntryRole,
       routerRole,
@@ -30,9 +31,9 @@ void main() {
       preferencesRole,
       diRole,
       settingsScreenRole,
-      stateManagementRole,
       layout,
       router,
+      stateManagementRole,
     ]);
     expect(registry[const ModuleId('home')], isNotNull);
     expect(registry[const ModuleId('nope')], isNull);
@@ -66,6 +67,25 @@ void main() {
       roles,
       containsAll([routerRole, layoutRole, state, used, bridges, follower]),
     );
+  });
+
+  test(
+      'rolesOf gives a role the place of the first module that provides, '
+      'requires or uses it, wherever modules and roles feed it, and puts one '
+      'that they only feed at the end, with the roles that it feeds', () {
+    final last = TestRole<NoDsl>('last');
+    final onlyFed = TestRole<NoDsl>('only_fed', feeds: {last});
+    final analytics = TestRole<NoDsl>('analytics');
+    final store = TestRole<NoDsl>('store', feeds: {analytics});
+    final events = TestRole<NoDsl>('events');
+    final roles = ModuleRegistry.rolesOf([
+      TestModule('intro', feeds: {analytics, onlyFed}),
+      TestModule('shop', providers: [RoleProvider.plain(store)]),
+      TestModule('bus', providers: [RoleProvider.plain(events)]),
+      TestModule('tracker', providers: [RoleProvider.plain(analytics)]),
+    ]);
+
+    expect(roles, [store, events, analytics, onlyFed, last]);
   });
 
   test('an invalid registry throws with every problem', () {
