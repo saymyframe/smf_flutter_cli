@@ -9,11 +9,12 @@
 // cut-out, on a foldable that opens and in a window that grows, also when
 // another screen covers the onboarding meanwhile. Pages that the screen
 // turns while it is covered, as it does after the action of a step, show the
-// next page with its texts, its marks and its button too. The test calls the
-// action of no step, since one may ask for a permission: what it does when
-// the phone turns meanwhile is for a test of the onboarding screen role. The
-// test starts the app once, since the start-up of an app may not run twice,
-// and each expectation gives its reason.
+// next page with its texts, its marks and its button too. So do the first and
+// the last page while the user of an iPhone pulls the pages past them. The
+// test calls the action of no step, since one may ask for a permission: what
+// it does when the phone turns meanwhile is for a test of the onboarding screen
+// role. The test starts the app once, since the start-up of an app may not run
+// twice, and each expectation gives its reason.
 import 'dart:async';
 
 // ignore: deprecated_member_use
@@ -387,6 +388,45 @@ void main() {
         }
       }
       tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+
+      // A hard pull past the first and past the last page, which iOS lets
+      // the pages follow: the page keeps its texts, its marks and its button
+      // all the way. The test shows the screen alone, with the texts and the
+      // theme of the app, but as on iOS whatever the platform of the app.
+      await show(_phone(portrait, 0).$1);
+      final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: (app.theme ?? ThemeData()).copyWith(
+            platform: TargetPlatform.iOS,
+          ),
+          localizationsDelegates: app.localizationsDelegates,
+          supportedLocales: app.supportedLocales,
+          home: const OnboardingScreen(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final controller = tester.widget<PageView>(pages).controller!;
+      for (final (index, way) in [(0, 1.0), (count - 1, -1.0)]) {
+        controller.jumpToPage(index);
+        await tester.pumpAndSettle();
+        final pull = await tester.startGesture(tester.getCenter(pages));
+        for (var step = 0; step < 12; step++) {
+          await pull.moveBy(Offset(way * 60, 0));
+          await tester.pump();
+          expectPage(tester, index, count, 'while the user pulls past it');
+        }
+        final position = controller.position;
+        expect(
+          position.outOfRange ? position.pixels * -way : 0,
+          greaterThan(way > 0 ? 100 : position.maxScrollExtent + 100),
+          reason: 'The pull takes the pages past the page ${index + 1} of '
+              '$count, as on iOS.',
+        );
+        await pull.up();
+        await tester.pumpAndSettle();
+        expectPage(tester, index, count, 'after the user pulled past it');
+      }
     },
     timeout: const Timeout(Duration(minutes: 3)),
   );
