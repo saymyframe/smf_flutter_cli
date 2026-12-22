@@ -13148,12 +13148,36 @@ class _FixtureOnboardingScreenState extends State<FixtureOnboardingScreen> {
     super.dispose();
   }
 
+  /// The page that a button turns the pages to until they rest, and the
+  /// width of the pages when that turn started.
+  ({int page, double width})? _turn;
+
   /// Shows the page after the one that the user sees.
-  void _next() {
-    _controller.nextPage(
+  void _next() => _turnTo(_controller.page!.round() + 1);
+
+  /// Turns the pages to the page at [page].
+  Future<void> _turnTo(int page) async {
+    final width = _controller.position.viewportDimension;
+    _turn = (page: page, width: width);
+    await _controller.animateToPage(
+      page,
       duration: const Duration(milliseconds: 300),
       curve: Curves.easeOut,
     );
+    if (_turn == (page: page, width: width)) _turn = null;
+  }
+
+  /// Starts the turn again when the width of the pages changes on the way,
+  /// as when the user turns the phone: a turn runs to the place that its
+  /// page had in the width at its start.
+  bool _onMetrics(ScrollMetricsNotification notification) {
+    if (_turn case (
+      :final page,
+      :final width,
+    ) when notification.metrics.viewportDimension != width) {
+      _turnTo(page);
+    }
+    return false;
   }
 
   /// Calls the action of [step] with the context of the screen and shows
@@ -13177,18 +13201,21 @@ class _FixtureOnboardingScreenState extends State<FixtureOnboardingScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
-      child: PageView(
-        controller: _controller,
-        children: [
-          const _OwnPage('The onboarding of the fixture'),
-          for (final step in _steps)
-            _StepPage(
-              step: step,
-              onAction: _running ? null : () => _run(step),
-              onLater: _running ? null : _next,
-            ),
-          const _OwnPage('The onboarding of the fixture is over'),
-        ],
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: _onMetrics,
+        child: PageView(
+          controller: _controller,
+          children: [
+            const _OwnPage('The onboarding of the fixture'),
+            for (final step in _steps)
+              _StepPage(
+                step: step,
+                onAction: _running ? null : () => _run(step),
+                onLater: _running ? null : _next,
+              ),
+            const _OwnPage('The onboarding of the fixture is over'),
+          ],
+        ),
       ),
     ),
   );

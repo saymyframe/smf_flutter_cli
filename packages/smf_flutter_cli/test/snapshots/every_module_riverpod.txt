@@ -19661,6 +19661,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   /// The index of the page that the user sees.
   var _page = 0;
 
+  /// The turn of the pages that a button started, until they rest again.
+  _Turn? _turn;
+
   /// Whether the action of a step runs: until its future completes, the
   /// pages stay where they are and the buttons of the step take no tap.
   var _running = false;
@@ -19671,17 +19674,40 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.dispose();
   }
 
-  /// Shows the page after the one that the user sees: at once in an app
-  /// that asks for less motion.
-  void _next() {
+  /// Shows the page after the one that the user sees.
+  void _next() => _turnTo(_page + 1);
+
+  /// Turns the pages to the page at [page]: at once in an app that asks for
+  /// less motion.
+  Future<void> _turnTo(int page) async {
     if (MediaQuery.disableAnimationsOf(context)) {
-      _controller.jumpToPage(_page + 1);
-    } else {
-      _controller.nextPage(
-        duration: Durations.long2,
-        curve: Easing.emphasizedDecelerate,
-      );
+      _controller.jumpToPage(page);
+      return;
     }
+    final turn = _Turn(page, _controller.position.viewportDimension);
+    _turn = turn;
+    // Completes once the pages rest, or once the user takes hold of them.
+    await _controller.animateToPage(
+      page,
+      duration: Durations.long2,
+      curve: Easing.emphasizedDecelerate,
+    );
+    if (_turn == turn) _turn = null;
+  }
+
+  /// Starts the turn of the pages again when their width changes on the way,
+  /// as when the user turns the phone. A turn runs to the place that its page
+  /// had in the width at its start, which is that of another page in the new
+  /// width. The width may also change while a screen of a step covers the
+  /// pages: they get it only once that screen closes, after [_run] started
+  /// the turn.
+  bool _onMetrics(ScrollMetricsNotification notification) {
+    if (_turn case final turn?
+        when notification.depth == 0 &&
+            notification.metrics.viewportDimension != turn.width) {
+      _turnTo(turn.page);
+    }
+    return false;
   }
 
   /// Whether the pages rest on the page at [page]: the user has settled on
@@ -19827,20 +19853,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 // runs.
                 child: IgnorePointer(
                   ignoring: _running,
-                  child: PageView(
-                    controller: _controller,
-                    onPageChanged: (page) {
-                      HapticFeedback.selectionClick();
-                      setState(() => _page = page);
-                    },
-                    children: [
-                      for (final (index, page) in pages.indexed)
-                        OnboardingPageScope(
-                          index: index,
-                          controller: _controller,
-                          child: page,
-                        ),
-                    ],
+                  child: NotificationListener<ScrollMetricsNotification>(
+                    onNotification: _onMetrics,
+                    child: PageView(
+                      controller: _controller,
+                      onPageChanged: (page) {
+                        HapticFeedback.selectionClick();
+                        setState(() => _page = page);
+                      },
+                      children: [
+                        for (final (index, page) in pages.indexed)
+                          OnboardingPageScope(
+                            index: index,
+                            controller: _controller,
+                            child: page,
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -19908,6 +19937,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ),
     );
   }
+}
+
+/// A turn of the pages to the page at [page], which started when they were
+/// [width] wide.
+class _Turn {
+  const _Turn(this.page, this.width);
+
+  final int page;
+  final double width;
 }
 
 /// The label of the button below the pages, or what spins in its place

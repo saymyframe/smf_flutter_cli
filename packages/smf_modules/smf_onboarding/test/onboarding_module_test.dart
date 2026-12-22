@@ -2218,8 +2218,8 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       expect(constructor.constKeyword, isNotNull);
       expect(constructor.parameters.toSource(), '({super.key})');
       // The page that the user sees is the state of a PageController, next
-      // to the steps that the screen shows and whether the action of one
-      // runs.
+      // to the steps that the screen shows, the turn of the pages that a
+      // button started and whether the action of a step runs.
       final state = _classOf(unit, '_OnboardingScreenState');
       expect(
         '${state.extendsClause!.superclass}',
@@ -2235,6 +2235,7 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
           '_controller': 'PageController()',
           '_steps': isNotNull,
           '_page': '0',
+          '_turn': isNull,
           '_running': 'false',
         },
       );
@@ -2441,6 +2442,27 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       expect(_calls(unit, '_onPage'), hasLength(3));
       final [skip, ...] = _buttonCalls(unit);
       expect(_calls(skip, '_onPage'), isEmpty);
+    });
+
+    test(
+        'starts the turn of its pages again when their width changes on the '
+        'way, and only the turn of the pages themselves, which a page that '
+        'scrolls does not start', () {
+      final pageView = _calls(unit, 'PageView').single;
+
+      expect(
+        _enclosing(pageView, 'NotificationListener').toSource(),
+        startsWith(
+          'NotificationListener<ScrollMetricsNotification>'
+          '(onNotification: _onMetrics, ',
+        ),
+      );
+      expect(
+        _methodOf(unit, '_OnboardingScreenState', '_onMetrics').body.toSource(),
+        '{if (_turn case final turn? when notification.depth == 0 && '
+        'notification.metrics.viewportDimension != turn.width) '
+        '{_turnTo(turn.page);} return false;}',
+      );
     });
 
     test(
@@ -2665,10 +2687,8 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
         'var index = 0; index < count; index++',
       );
       expect(
-        _calls(_methodOf(unit, '_OnboardingScreenState', '_next'), 'nextPage')
-            .single
-            .toSource(),
-        startsWith('_controller.nextPage('),
+        _methodOf(unit, '_OnboardingScreenState', '_next').body.toSource(),
+        '=> _turnTo(_page + 1);',
       );
     });
 
@@ -2676,7 +2696,7 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
         'changes what it shows at once in an app that asks for less motion: '
         'the page that Next shows, Skip and the label of the button', () {
       final build = _methodOf(unit, '_OnboardingScreenState', 'build');
-      final next = _methodOf(unit, '_OnboardingScreenState', '_next');
+      final turn = _methodOf(unit, '_OnboardingScreenState', '_turnTo');
 
       expect(
         _variablesOf(build),
@@ -2694,17 +2714,20 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
         ],
         ['fade', 'fade'],
       );
-      final whenLess = (next.body as BlockFunctionBody).block.statements.single
-          as IfStatement;
+      final whenLess = (turn.body as BlockFunctionBody)
+          .block
+          .statements
+          .whereType<IfStatement>()
+          .first;
       expect(
         whenLess.expression.toSource(),
         'MediaQuery.disableAnimationsOf(context)',
       );
       expect(
-        _calls(whenLess.thenStatement, 'jumpToPage').single.toSource(),
-        '_controller.jumpToPage(_page + 1)',
+        whenLess.thenStatement.toSource(),
+        '{_controller.jumpToPage(page); return;}',
       );
-      expect(_calls(whenLess.elseStatement!, 'nextPage'), hasLength(1));
+      expect(_calls(turn, 'animateToPage'), hasLength(1));
     });
 
     test(

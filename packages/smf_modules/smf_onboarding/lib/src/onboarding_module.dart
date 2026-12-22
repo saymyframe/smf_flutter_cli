@@ -51,6 +51,10 @@ import 'package:smf_onboarding/src/agents.dart';
 /// [OnboardingScreenRoute], so that code which knows only the role finds
 /// it.
 ///
+/// A turn of the pages goes to a page and not to a place on the screen: when
+/// the user turns the phone on the way, or while the screen of a step covers
+/// the pages, the turn starts again in the new width.
+///
 /// While the pages turn, the cells and the texts of a page move at their
 /// own pace, the background blends into that of the last page, and the
 /// marks follow. Each of these motions ends. In an app that asks for less
