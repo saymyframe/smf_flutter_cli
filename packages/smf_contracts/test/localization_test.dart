@@ -3636,7 +3636,8 @@ class $name {
 
       test(
           'opens its options in a sheet over the main navigation of the '
-          'app, which scrolls where they do not fit', () {
+          'app, which scrolls where they do not fit and comes at once with '
+          'less motion', () {
         final row = createdIn('LanguageSetting', 'ListTile').single;
         final opened = createdIn('LanguageSetting', 'showModalBottomSheet');
 
@@ -3649,6 +3650,9 @@ class $name {
           // With any theme, so that the title of the sheet is below its
           // edge.
           'showDragHandle': 'true',
+          // A sheet of Flutter does not ask itself.
+          'sheetAnimationStyle': 'MediaQuery.disableAnimationsOf(context) ? '
+              'AnimationStyle.noAnimation : null',
           'builder': '(context) => const _LanguageSheet()',
         });
         final list = createdIn('_LanguageSheet', 'ListView').single;
