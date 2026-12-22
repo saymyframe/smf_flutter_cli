@@ -29,7 +29,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/core/purchases/app_purchases.dart';
 import 'package:{{app_name}}/core/router/navigation.dart';
 import 'package:{{app_name}}/features/paywall/paywall_card.dart';
+import 'package:{{app_name}}/features/paywall/paywall_plans.dart';
 import 'package:{{app_name}}/features/paywall/paywall_screen.dart';
+import 'package:{{app_name}}/features/paywall/paywall_texts.dart';
 
 import '../paywall_mocks.dart';
 import 'of_app.dart';
@@ -70,34 +72,6 @@ double _largestSizeOf(RenderParagraph paragraph) {
 
   visit(paragraph.text, null);
   return largest;
-}
-
-/// Checks that [shown], a text of the paywall on top with the text [text],
-/// keeps its words whole on the small phone: each word is on one line.
-void _expectWholeWords(
-  WidgetTester tester,
-  Finder shown,
-  String text, {
-  required String when,
-}) {
-  final paragraph = tester.renderObject<RenderParagraph>(
-    find.descendant(
-        of: shown, matching: find.byType(RichText), matchRoot: true),
-  );
-  var start = 0;
-  for (final word in text.split(' ')) {
-    final boxes = paragraph.getBoxesForSelection(
-      TextSelection(baseOffset: start, extentOffset: start + word.length),
-    );
-    expect(
-      {for (final box in boxes) box.top},
-      hasLength(1),
-      reason: '$when, "$text" breaks between its words and not inside '
-          '"$word": where a word would not fit, the text is as large as the '
-          'word allows.',
-    );
-    start += word.length + 1;
-  }
 }
 
 void main() {
@@ -181,7 +155,7 @@ void main() {
             texts['planYearly']!,
             texts['benefitNew']!,
           ]) {
-            _expectWholeWords(
+            expectWholeWords(
               tester,
               _inPaywall(find.text(text)).first,
               text,
@@ -354,5 +328,55 @@ void main() {
       await tester.pumpAndSettle();
     },
     timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  // Bug: the card keeps a long price and what follows it on one line by
+  // no-break spaces alone, so where both do not fit it, as `UAH 199,00 /
+  // month` on a phone of 360 with the text at 1.5 times its size, the line
+  // breaks inside a word.
+  testWidgets(
+    'a long price and what follows it keep their words whole',
+    (tester) async {
+      const price = 'UAH\u00A0199,00';
+      const suffix = '/ month';
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Center(
+            // The letters of the font of a test are as wide as they are
+            // high, so the line ends inside the last word.
+            child: SizedBox(
+              width: 380,
+              child: PlanCard(
+                words: PlanWords(
+                  name: 'Monthly',
+                  price: price,
+                  suffix: suffix,
+                  offer: null,
+                  badge: null,
+                ),
+                selected: false,
+                onTap: null,
+              ),
+            ),
+          ),
+        ),
+      );
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.textContaining(price, findRichText: true),
+      );
+      final text = paragraph.text.toPlainText();
+      final word = text.indexOf('month');
+      expect(
+        {
+          for (final box in paragraph.getBoxesForSelection(
+            TextSelection(baseOffset: word, extentOffset: word + 5),
+          ))
+            box.top,
+        },
+        hasLength(1),
+        reason: 'The word after a long price is on one line.',
+      );
+    },
+    skip: true,
   );
 }

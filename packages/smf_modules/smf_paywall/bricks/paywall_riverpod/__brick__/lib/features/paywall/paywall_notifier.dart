@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/purchases/app_purchases.dart';
+import 'paywall_look.dart';
 import 'paywall_state.dart';
 import 'purchases_provider.dart';
 
@@ -23,9 +24,18 @@ class PaywallNotifier extends Notifier<PaywallState> {
   /// Whether a purchase or a restore of this notifier is on its way.
   var _calling = false;
 
+  /// The look that the app asked for when the paywall opened, which stays
+  /// the same for as long as the paywall is open.
+  late PaywallLook _askedLook;
+
+  /// The look that the paywall shows, once the first plans decided it.
+  PaywallLook? _shownLook;
+
   @override
   PaywallState build() {
     final purchases = ref.watch(appPurchasesProvider);
+    _askedLook = ref.watch(askedPaywallLookProvider)();
+    _shownLook = null;
     // Ends the busy state that a call left once the user has no premium
     // access: the access ended again before the router took the paywall
     // away, and the paywall is back.
@@ -40,22 +50,28 @@ class PaywallNotifier extends Notifier<PaywallState> {
     scheduleMicrotask(() {
       if (ref.mounted) unawaited(load());
     });
-    return const PaywallState();
+    return PaywallState(look: lookBeforePlans(_askedLook));
   }
 
   /// Loads the plans of the current offer, and selects the plan that the
-  /// paywall selects first.
+  /// paywall selects first. The first plans also decide the look.
   Future<void> load() async {
     if (state.busy != null) return;
     final purchases = ref.read(appPurchasesProvider);
-    state = const PaywallState();
+    state = PaywallState(look: state.look);
     try {
       final plans = await purchases.plans();
-      if (ref.mounted) {
-        state = PaywallState(plans: plans, selected: preselectedPlan(plans));
-      }
+      if (!ref.mounted) return;
+      final look = _shownLook ??= shownLookOf(_askedLook, plans);
+      state = PaywallState(
+        look: look,
+        plans: plans,
+        selected: preselectedPlan(plans, look),
+      );
     } on PurchasesFailure catch (failure) {
-      if (ref.mounted) state = PaywallState(loadFailure: failure);
+      if (ref.mounted) {
+        state = PaywallState(look: state.look, loadFailure: failure);
+      }
     }
   }
 

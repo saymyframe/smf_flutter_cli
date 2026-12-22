@@ -17,11 +17,10 @@ import 'package:smf_paywall/src/texts.dart';
 /// ## The screens
 ///
 /// `PaywallScreen` is at `/` of the module, so its full path is
-/// `/paywall`. It shows a card in the colours of Say My Frame with the cell
-/// of the app ([SmfNames.elementSymbolOf] and [SmfNames.elementNumberOf]),
-/// three benefits, and a card for each plan of the current offer of the
-/// provider of the purchases role, with the price that the store gives,
-/// the period of the plan and its intro offer. Below the plans are the
+/// `/paywall`. It shows what premium access gives and the plans of the
+/// current offer of the provider of the purchases role, with the price that
+/// the store gives, the period of the plan and its intro offer, in one of
+/// the looks below. Below the plans are the
 /// button that buys the selected plan, what the plan costs after its intro
 /// offer, the terms of the store, and the links to restore purchases, to
 /// the terms of use and to the privacy policy. Whenever a page is below it,
@@ -63,11 +62,11 @@ import 'package:smf_paywall/src/texts.dart';
 /// keys that are empty in a note for the developer, with what the provider
 /// of purchases says is missing.
 ///
-/// ## Look and state
+/// ## Views and state
 ///
-/// The look of the screens is the same in every app: the views
-/// `PaywallView` and `SubscriptionView` and their widgets, plain Flutter
-/// widgets that take the state and callbacks. What keeps the state depends
+/// The views are the same with every state manager: `PaywallView` and
+/// `SubscriptionView` and their widgets, plain Flutter widgets that take
+/// the state and callbacks. What keeps the state depends
 /// on the module that manages state in the app, so the module has
 /// [Variants] of the state management role:
 /// - for [blocVariant], a cubit for each screen, which the screen provides,
@@ -80,6 +79,31 @@ import 'package:smf_paywall/src/texts.dart';
 /// Each variant adds the package of its state manager with the constraint
 /// `any`. The module also adds `url_launcher`, which opens the links of the
 /// screens in the browser or the store.
+///
+/// ## The looks of the paywall
+///
+/// `PaywallView` is the frame of the paywall, and between its close button
+/// and its button to buy it has one of the looks of `PaywallLook`:
+/// - `cards`, the default: a card in the colours of Say My Frame with the
+///   cell of the app ([SmfNames.elementSymbolOf] and
+///   [SmfNames.elementNumberOf]), three benefits, and a card for each plan;
+/// - `compare`: a table of what the app has without premium access and with
+///   it, and the plans below it;
+/// - `trial`: how the free trial of a plan goes, step by step, with that
+///   plan, and a button that shows the other plans. The paywall shows
+///   `cards` instead when no plan has a free trial of a length that it
+///   names: for a user who had the trial already, since the stores offer
+///   one only once to a user, and for a trial of another length, such as
+///   30 days.
+///
+/// The module only uses the remote config role. In an app with the role,
+/// its parameter [lookKey] names the look, so that a developer chooses it
+/// without a new version of the app, and any other value is `cards`. In an
+/// app without it, `currentPaywallLook()` of
+/// `lib/features/paywall/paywall_look.dart` has the look, which the
+/// developer changes there. The paywall reads the look once, when it opens,
+/// and its first plans decide what it shows, so that the look never changes
+/// while the user looks at it.
 ///
 /// ## The settings screen
 ///
@@ -143,6 +167,14 @@ final class PaywallModule extends SmfModule {
     description: 'The address of the privacy policy that the paywall links to',
   );
 
+  /// The parameter of remote config that names the look of the paywall: a
+  /// value of `PaywallLook`.
+  static const lookKey = RemoteConfigKey.text(
+    'paywall_look',
+    defaultValue: 'cards',
+    description: 'The look of the paywall: cards, compare or trial',
+  );
+
   /// The keys of the module, in the order of `.env`.
   static const List<EnvKey> keys = [termsKey, privacyKey];
 
@@ -195,6 +227,20 @@ final class PaywallModule extends SmfModule {
     showIf: FunctionRef('paywallStepShows', import: _step),
   );
 
+  /// The code of the look that the app asks for: the value of [lookKey], or
+  /// a look that the developer changes in an app without remote config.
+  static final RoleVar _askedLook = RoleVar(
+    remoteConfigRole,
+    present: Fragment(
+      'PaywallLook.values.asNameMap()'
+      '[appRemoteConfig.value.${lookKey.getter}] ?? PaywallLook.cards',
+      imports: const [
+        ImportRef.app('core/remote_config/app_remote_config.dart'),
+      ],
+    ),
+    absent: 'PaywallLook.cards',
+  );
+
   /// The name of the route of the paywall, the target of the guard.
   static const _route = 'paywall';
 
@@ -213,7 +259,12 @@ final class PaywallModule extends SmfModule {
             'and a subscription screen',
         kind: ModuleKinds.feature,
         requires: {purchasesRole, envRole},
-        uses: {localizationRole, settingsScreenRole, onboardingScreenRole},
+        uses: {
+          localizationRole,
+          settingsScreenRole,
+          onboardingScreenRole,
+          remoteConfigRole,
+        },
         variants: Variants(
           role: stateManagementRole,
           // Each variant imports the package of its provider, whose
@@ -282,6 +333,7 @@ final class PaywallModule extends SmfModule {
             'app_number': SmfNames.elementNumberOf(context.appName),
             'terms_key': termsKey.name,
             'privacy_key': privacyKey.name,
+            'asked_look': _askedLook,
             ...localizationRole.varsOf(id, texts),
             ...envRole.varsOf(id, keys),
           },
@@ -325,6 +377,7 @@ final class PaywallModule extends SmfModule {
           ),
         ),
         for (final key in keys) envRole.data(key),
+        remoteConfigRole.data(lookKey),
         // Only an app with a settings screen gets the row of the entry and
         // its texts, and only there does the entry apply.
         BrickContribution(

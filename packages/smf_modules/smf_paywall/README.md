@@ -4,7 +4,15 @@ The SMF module of the paywall of the app. It is a feature: a paywall in the look
 
 The module keeps no purchases. It requires a module that provides the purchases role, such as `revenuecat`, and reaches it only through `appPurchases`, so the screens are the same whichever module that is.
 
-The paywall is at `/paywall`. A card for each plan shows the price that the store gives, how often the plan renews, and its free trial or lower price at first. Below the plans are the button that buys the selected plan, what the plan costs after its trial, the terms of the store, and the links that restore purchases and lead to the terms of use and the privacy policy. The screen of the subscription, at `/paywall/subscription`, shows the plan, when it renews or ends, and a button to the page of the store where the user manages it.
+The paywall is at `/paywall`. It shows the plans with the price that the store gives, how often each plan renews, and its free trial or lower price at first. Below the plans are the button that buys the selected plan, what the plan costs after its trial, the terms of the store, and the links that restore purchases and lead to the terms of use and the privacy policy. The screen of the subscription, at `/paywall/subscription`, shows the plan, when it renews or ends, and a button to the page of the store where the user manages it.
+
+The paywall has three looks:
+
+- `cards`, the default: a card with the cell of the app, the benefits and a card for each plan.
+- `compare`: a table of what the app has without premium access and with it, and the plans below it.
+- `trial`: how the free trial of a plan goes, step by step, with that plan and a button that shows the other plans. When no plan has a free trial of a length that the paywall names, as for a user who had it already or for a trial of 30 days, the paywall shows `cards`.
+
+In an app with remote config, the parameter `paywall_look` names the look, so you change it without a new version of the app. In an app without it, you change one word in `lib/features/paywall/paywall_look.dart`. The benefits and the rows of the table are one list.
 
 No screen of the module closes itself after a purchase. A request for a route that needs premium access opens the paywall over the page, and once the user has the access, the router closes the paywall and shows the route. The exception is the paywall that the step of the onboarding shows, described below: the step closes it itself, since the router does not show it. In an app with a settings screen, the entry Subscription leads to the screen of the subscription.
 
