@@ -6826,9 +6826,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       key: _skipKey,
       constraints: const BoxConstraints(minHeight: 48),
       child: Align(
-        alignment: Alignment.centerRight,
+        alignment: AlignmentDirectional.centerEnd,
         child: Padding(
-          padding: const EdgeInsets.only(right: 12),
+          padding: const EdgeInsetsDirectional.only(end: 12),
           // Skip fades away on the last page, where a tap no
           // longer reaches it, and is gone once it has faded.
           child: IgnorePointer(
@@ -6875,7 +6875,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final controls = Padding(
       key: _controlsKey,
       // Beside the page, whose own margin is between the two.
-      padding: EdgeInsets.fromLTRB(low ? 0 : 28, 20, 28, 16),
+      padding: EdgeInsetsDirectional.fromSTEB(low ? 0 : 28, 20, 28, 16),
       // The labels of the buttons grow only by half with the text
       // size of the device: the pages take the room that the
       // buttons leave, and would have none left on a small phone.

@@ -4,11 +4,13 @@
 // it shows its title at once, and a question its first answers, while Skip,
 // the marks and the buttons are beside it, within the screen and clear of its
 // insets. With the text at three times its size, the user still reaches each
-// of them, and the last answer, and finishes the onboarding. A phone that is
-// upright and a tablet keep the pages between Skip and the buttons, and a
-// turn of the phone says nothing to a screen reader. The test starts the app
-// once, since the start-up of an app may not run twice, and each expectation
-// gives its reason.
+// of them, and the last answer, and finishes the onboarding. Page Down of a
+// keyboard scrolls the page. A phone that is upright and a tablet keep the
+// pages between Skip and the buttons, and a turn of the phone says nothing to
+// a screen reader and leaves its focus where it is. In a language that reads
+// from right to left, the page and its controls change sides. The test starts
+// the app once, since the start-up of an app may not run twice, and each
+// expectation gives its reason.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -60,6 +62,45 @@ void main() {
   Finder pageAt(int index) => find.byWidgetPredicate(
         (widget) => widget is OnboardingPageScope && widget.index == index,
       );
+
+  /// Checks that Skip and the button are at the outer side of [room], the
+  /// screen without its insets, with the margins that they have on an upright
+  /// phone, and that the button starts where the page ends, whose own margin
+  /// is between the two.
+  void expectAtOuterSide(
+    WidgetTester tester,
+    Rect room, {
+    required String where,
+    Finder? skip,
+    TextDirection direction = TextDirection.ltr,
+  }) {
+    // How far a control is from the outer side and from the page.
+    (double, double) gapsOf(Finder control) {
+      final rect = tester.getRect(control);
+      final page = tester.getRect(pages);
+      return switch (direction) {
+        TextDirection.ltr => (room.right - rect.right, rect.left - page.right),
+        TextDirection.rtl => (rect.left - room.left, page.left - rect.right),
+      };
+    }
+
+    final (outer, inner) = gapsOf(button);
+    expect(
+      [outer, inner],
+      [closeTo(28, 0.01), closeTo(0, 0.01)],
+      reason: 'The button keeps its margin of 28 to the outer side, and adds '
+          'none to that of the page, $where. It is at '
+          '${tester.getRect(button)}, in $room.',
+    );
+    if (skip != null) {
+      expect(
+        gapsOf(skip).$1,
+        closeTo(12, 0.01),
+        reason: 'Skip is in the outer corner, $where. It is at '
+            '${tester.getRect(skip)}, in $room.',
+      );
+    }
+  }
 
   // A widget test fails after ten minutes by default; a test that hangs
   // fails sooner.
@@ -143,6 +184,12 @@ void main() {
                   reason: '$what is beside the page and not on it, on $page.',
                 );
               }
+              expectAtOuterSide(
+                tester,
+                room,
+                where: 'on $page',
+                skip: last ? null : skip,
+              );
               // The labels of the button and of the second one of a step,
               // which may take two lines in the narrow column.
               for (final label in find
@@ -310,6 +357,40 @@ void main() {
           reason: 'The marks, Skip and the button stay the same elements for '
               'a screen reader when the screen turns to $size, so it does '
               'not say the page again, and its focus stays.',
+        );
+      }
+
+      // The screen in an app that reads from right to left. The languages of
+      // this app may all read from left to right, so the test shows the
+      // screen alone, with the texts and the theme of the app.
+      final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: app.theme,
+          localizationsDelegates: app.localizationsDelegates,
+          supportedLocales: app.supportedLocales,
+          builder: (context, child) => Directionality(
+            textDirection: TextDirection.rtl,
+            child: child!,
+          ),
+          home: const OnboardingScreen(),
+        ),
+      );
+      for (final (:size, :insets, answers: _) in phones) {
+        hold(tester, size, insets);
+        await tester.pumpAndSettle();
+        expectAtOuterSide(
+          tester,
+          Rect.fromLTRB(
+            insets.left,
+            insets.top,
+            size.width - insets.right,
+            size.height - insets.bottom,
+          ),
+          where: 'on a screen of $size in an app that reads from right to '
+              'left',
+          skip: skip,
+          direction: TextDirection.rtl,
         );
       }
       semantics.dispose();
