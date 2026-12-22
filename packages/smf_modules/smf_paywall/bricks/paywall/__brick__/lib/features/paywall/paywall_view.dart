@@ -275,7 +275,7 @@ class _PaywallViewState extends State<PaywallView>
                       ],
                       Rise(animation: _entrance, order: 4, child: details),
                       DeveloperNote(
-                        hint: state.loadFailure?.developerHint,
+                        loadFailure: state.loadFailure,
                         keys: missingPaywallKeys(),
                       ),
                     ],

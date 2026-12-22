@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/purchases/app_purchases.dart';
+
 /// The colours of Say My Frame, which the paywall keeps in the light and in
 /// the dark theme, as the start screen of SMF does: the green of its card,
 /// the cream of the letters on it, and its accent.
@@ -649,15 +651,20 @@ class _MessageCard extends StatelessWidget {
 }
 
 /// A note for the developer of the app, which only a debug build shows, in
-/// English: what the provider of purchases says is missing, and the keys of
-/// `.env` that the paywall cannot link to, each of which a tap copies.
+/// English: what the provider of purchases says of plans that did not load,
+/// such as the key that it lacks, and the keys of `.env` that the paywall
+/// cannot link to, each of which a tap copies.
 class DeveloperNote extends StatelessWidget {
-  /// Creates the note, which shows nothing without a [hint] and [keys].
-  const DeveloperNote({required this.hint, required this.keys, super.key});
+  /// Creates the note, which shows nothing without a hint of [loadFailure]
+  /// and [keys].
+  const DeveloperNote({
+    required this.loadFailure,
+    required this.keys,
+    super.key,
+  });
 
-  /// What the provider of purchases says to the developer of the app, such
-  /// as the key that it lacks, or `null`.
-  final String? hint;
+  /// Why the plans did not load, or `null`.
+  final PurchasesFailure? loadFailure;
 
   /// The keys of `.env` whose values the paywall cannot link to.
   final List<String> keys;
@@ -673,7 +680,7 @@ class DeveloperNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hint = this.hint;
+    final hint = loadFailure?.developerHint;
     if (!kDebugMode || (hint == null && keys.isEmpty)) {
       return const SizedBox.shrink();
     }
@@ -707,7 +714,12 @@ class DeveloperNote extends StatelessWidget {
           ),
           if (hint != null) ...[
             const SizedBox(height: 10),
-            Text('Purchases are not set up yet:', style: small),
+            Text(
+              loadFailure?.reason == PurchasesFailureReason.notConfigured
+                  ? 'Purchases are not set up yet:'
+                  : 'The plans did not load:',
+              style: small,
+            ),
             const SizedBox(height: 4),
             MediaQuery.withClampedTextScaling(
               maxScaleFactor: 1.5,

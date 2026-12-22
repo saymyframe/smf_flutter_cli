@@ -60,7 +60,7 @@ import 'package:smf_paywall/src/texts.dart';
 /// web address is left out, but for the terms of use on iOS, which then
 /// lead to the standard license agreement of Apple. A debug build names the
 /// keys that are empty in a note for the developer, with what the provider
-/// of purchases says is missing.
+/// of purchases says of plans that did not load.
 ///
 /// ## Views and state
 ///
