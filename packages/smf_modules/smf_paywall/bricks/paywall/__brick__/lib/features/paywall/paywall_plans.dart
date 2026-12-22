@@ -41,6 +41,8 @@ class PlanCards extends StatelessWidget {
       for (final (index, plan) in shown.indexed) ...[
         if (index > 0) const SizedBox(height: 12),
         Rise(
+          // The card of a plan stays its own when others come in above it.
+          key: ObjectKey(plan),
           animation: plansIn,
           order: index,
           child: PlanCard(

@@ -16,6 +16,7 @@ import 'paywall_widgets.dart';
 /// plan. Once all plans show, the user may select one without a trial. Then
 /// the headline and the steps give way together to what premium access
 /// gives, so that the paywall never tells of a trial that the plan has not.
+/// The cards stay where they are then, under the finger of the user.
 class TrialLook extends StatefulWidget {
   /// Creates the look.
   const TrialLook({
@@ -48,7 +49,7 @@ class TrialLook extends StatefulWidget {
 
 class _TrialLookState extends State<TrialLook> {
   /// Whether the user asked for all plans.
-  var _all = false;
+  var _asked = false;
 
   @override
   Widget build(BuildContext context) {
@@ -56,16 +57,37 @@ class _TrialLookState extends State<TrialLook> {
     final plans = widget.plans;
     final selected = state.selected;
     final trial = selected == null ? null : freeTrialOf(selected);
+    // Only among all plans does the user select another plan than the one
+    // that the look starts with. So they show then, also when the look is
+    // built anew.
+    final all = _asked || selected != trialPlanOf(plans);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Rise(
           animation: widget.entrance,
           order: 0,
-          child: PaywallCrossfade(
-            child: selected != null && trial != null
-                ? _TrialSteps(plan: selected, trial: trial)
-                : const _WithoutTrial(),
+          child: Stack(
+            fit: StackFit.passthrough,
+            children: [
+              // First, so that it stays the same widget whatever follows.
+              PaywallCrossfade(
+                child: selected != null && trial != null
+                    ? _TrialSteps(plan: selected, trial: trial)
+                    : const _WithoutTrial(),
+              ),
+              // The steps of the other plans keep their room, unseen and
+              // untold, so that no selection moves the cards below.
+              for (final plan in plans)
+                if (freeTrialOf(plan) case final other? when plan != selected)
+                  Visibility(
+                    visible: false,
+                    maintainState: true,
+                    maintainAnimation: true,
+                    maintainSize: true,
+                    child: _TrialSteps(plan: plan, trial: other),
+                  ),
+            ],
           ),
         ),
         const SizedBox(height: 24),
@@ -76,18 +98,18 @@ class _TrialLookState extends State<TrialLook> {
             plans: plans,
             shown: [
               for (final plan in plans)
-                if (_all || plan == selected) plan,
+                if (all || plan == selected) plan,
             ],
             state: state,
             onSelect: widget.onSelect,
             plansIn: widget.plansIn,
           ),
         ),
-        if (!_all && plans.length > 1) ...[
+        if (!all && plans.length > 1) ...[
           const SizedBox(height: 12),
           Center(
             child: TextButton(
-              onPressed: () => setState(() => _all = true),
+              onPressed: () => setState(() => _asked = true),
               child: PaywallWords(
                 {{{text_all_plans}}},
                 textAlign: TextAlign.center,
