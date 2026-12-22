@@ -22,6 +22,7 @@ import 'package:{{app_name}}/main.dart' as app;
 
 import '../../integration_test/onboarding/probe.dart';
 import 'start_screen.dart';
+import 'whole_words.dart';
 
 /// The name of the app as the module writes it on the first page of the
 /// onboarding: the name of its package in title case, such as `My App` for
@@ -30,6 +31,34 @@ final String appName = '{{app_name}}'
     .split('_')
     .map((word) => '${word[0].toUpperCase()}${word.substring(1)}')
     .join(' ');
+
+/// The answers to the question of the module, in the order of its page: the
+/// name of the text of each in the module, by the id of the answer.
+const Map<String, String> answerTexts = {
+  'store': 'heardFromStore',
+  'friend': 'heardFromFriend',
+  'social': 'heardFromSocial',
+  'search': 'heardFromSearch',
+  'other': 'heardFromOther',
+};
+
+/// The inset at the top and at the bottom of the small phone of the tests,
+/// such as a notch and the bar of the home gesture.
+const double smallPhoneInset = 40;
+
+/// Makes the screen that of a small phone with insets and the text at
+/// [largeTextScale] times its size, about the largest that the settings of
+/// a device have.
+Future<void> useSmallPhone(WidgetTester tester) async {
+  const insets = FakeViewPadding(top: smallPhoneInset, bottom: smallPhoneInset);
+  tester.view
+    ..physicalSize = const Size(320, 480)
+    ..devicePixelRatio = 1
+    ..padding = insets
+    ..viewPadding = insets;
+  tester.platformDispatcher.textScaleFactorTestValue = largeTextScale;
+  await tester.pumpAndSettle();
+}
 
 /// Starts the app as on a device, with what its main() puts around it, and
 /// waits for its first screen.

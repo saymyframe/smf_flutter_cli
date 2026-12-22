@@ -4164,7 +4164,7 @@ Map<String, String> _startScreenFileOf(MatrixApp app, String packageName) {
     onboardingStartScreenFile: '''
 // The screen that the app starts on, which the matrix of SMF writes from
 // the data of the router role of the app for the tests of the onboarding
-// module, first_launch_test.dart and later_launch_test.dart.
+// module that start the app.
 import '${import.resolveUri(packageName)}' as screen;
 
 /// The type of the screen that the app starts on: that of the route that
@@ -4175,13 +4175,13 @@ const Type startScreen = screen.$screen;
   };
 }
 
-/// The path in an app of what the matrix writes for the test of the first
-/// launch of the onboarding module: `onboardingTexts`, the texts of the
-/// module ([OnboardingModule.texts]), each by its name, in each language of
-/// the app, by the code of the language. The languages are those of the
-/// localization role of the app ([LocalizationRole.localesIn]), in its
-/// order, and English alone in an app without the role, whose onboarding
-/// has the English texts.
+/// The path in an app of what the matrix writes for the tests of the first
+/// launch and of the question of the onboarding module: `onboardingTexts`,
+/// the texts of the module ([OnboardingModule.texts]), each by its name, in
+/// each language of the app, by the code of the language. The languages are
+/// those of the localization role of the app
+/// ([LocalizationRole.localesIn]), in its order, and English alone in an app
+/// without the role, whose onboarding has the English texts.
 const onboardingTextsFile = 'test/onboarding/texts.dart';
 
 /// The file at [onboardingTextsFile] of [app], an app of the matrix.
@@ -4195,8 +4195,8 @@ Map<String, String> _onboardingTextsFileOf(MatrixApp app) {
     onboardingTextsFile: '''
 // The texts of the onboarding in each language of the app, which the
 // matrix of SMF writes from the texts of the onboarding module and the
-// languages of the localization role of the app for the test of the
-// module, first_launch_test.dart.
+// languages of the localization role of the app for the tests of the
+// module, first_launch_test.dart and question_test.dart.
 
 /// The texts of the onboarding by the code of each language of the app,
 /// the first of which the app uses when the device asks for none of them:

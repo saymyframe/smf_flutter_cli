@@ -249,8 +249,10 @@ With `--dart-define-from-file`:
 ## Onboarding
 
 - On the first launch, the guard `onboarding.firstRun` of `routeGuards` shows `OnboardingScreen` of `lib/features/onboarding/onboarding_screen.dart`, the route `onboarding.onboarding` at `/onboarding`, in place of every other screen. So no code navigates to the onboarding or away from it. Once the onboarding is finished, a navigation to that route, such as a link, shows the screen that the app starts on, or the `redirectTo` of another guard while that one does not allow.
-- The pages of the onboarding are the list that `onboardingPages()` returns in `lib/features/onboarding/onboarding_pages.dart`, in the order the user goes through them. To add or reorder a page, change that list. A page is any widget, such as an `OnboardingPage` with a `symbol` or an `icon` for its cell. The screen keeps Skip above the pages, and below them a mark for each page and its button, which is Next and, on the last page, Get started.
+- The pages of the onboarding are the list that `onboardingPages()` returns in `lib/features/onboarding/onboarding_pages.dart`, in the order the user goes through them. To add or reorder a page, change that list. A page is any widget, such as an `OnboardingPage` with a `symbol` or an `icon` for its cell, or an `OnboardingQuestionPage`. The screen keeps Skip above the pages, and below them a mark for each page and its button, which is Next and, on the last page, Get started.
 - Before the last page of that list, the screen shows the steps of `appOnboardingSteps` in `lib/core/onboarding/onboarding_steps.dart`, each on an `OnboardingPage` with the icon of the step. On the page of a step, the button below the pages is the action of the step. It spins while its `run` runs, or is disabled then in an app that asks for less motion. The `later` of the step is a second button below it, and Skip skips the steps too.
+- An `OnboardingQuestionPage` of `lib/features/onboarding/onboarding_question_page.dart` asks a question with two or more answers, of which the user chooses one or none. The question `heard_from` is an example: edit it, delete it, or add another one with an `id` of its own. The app reads an answer with `onboardingAnswers.value['heard_from']` of `lib/features/onboarding/onboarding_answers.dart`, which is `null` without one and notifies its listeners of a change. It saves the answers in the preferences under `onboarding.answers`, and `restart()` keeps them.
+- Keep the ids of a question and of its answers when their texts change, since the app knows the answers of its users by them, and give a question that asks something else a new id. An id is in lower snake_case. That of a question starts with a letter and has 24 characters at most, and that of an answer has 36 at most and may start with a digit. Ask nothing about health, religion, politics or other sensitive data, and name each question in the privacy policy of the app.
 - The pages animate when they are first shown and while they turn, and each of these animations ends. Keep it so in a page of your own: a test that waits for the app to settle with `pumpAndSettle()` never ends on a screen that animates without end.
 - `onboardingStatus` in `lib/features/onboarding/onboarding_status.dart` has what the guard reads, and saves it in the preferences under `onboarding.completed`. Its `complete()`, which Skip and the button on the last page call, finishes the onboarding, and its `restart()` starts it again. Nothing else shows the onboarding again: call `restart()` where the user asks to see it, and do not navigate. The router shows the onboarding and, once it is finished, the screen that the user was on, or the screen below the pages pushed over it.
 - In a test that starts the app to check another screen, call `onboardingStatus.complete()` before the app starts. It saves nothing then, and the app does not show the onboarding.
@@ -4719,24 +4721,165 @@ abstract base class ListenableCubit<T> extends Cubit<T> {
     return super.close();
   }
 }
+=== lib/features/onboarding/onboarding_answers.dart (onboarding) ===
+import 'package:flutter/foundation.dart';
+
+import '../../core/preferences/app_preferences.dart';
+
+/// The answers that the user chose on the question pages of the onboarding,
+/// which the app remembers between its launches.
+///
+/// It has the id of the answer under the id of its question, such as
+/// `friend` under `heard_from`, so the app reads an answer with
+/// `onboardingAnswers.value['heard_from']`, which is `null` while the user
+/// has chosen none: an answer is optional.
+final onboardingAnswers = OnboardingAnswers._();
+
+/// Keeps the answers of the user to the questions of the onboarding, tells
+/// its listeners when they change, and saves them in the preferences of the
+/// app. The app has one, [onboardingAnswers].
+///
+/// It knows only the ids that the pages of the onboarding give it, so it
+/// keeps an answer also once the app no longer asks its question. The
+/// answers stay when the onboarding starts again, and its pages show them
+/// as chosen.
+final class OnboardingAnswers implements ValueListenable<Map<String, String>> {
+  OnboardingAnswers._();
+
+  /// The key in the preferences under which they are saved, all in one list
+  /// of `question=answer`: the preferences do not tell which keys they
+  /// have.
+  static const _key = 'onboarding.answers';
+
+  /// An entry of that list: the id of a question and that of its answer.
+  static final _entry = RegExp(r'^([^=]+)=([^=]+)$');
+
+  /// The preferences that remember them, once the app opened them.
+  AppPreferences? _preferences;
+
+  final ValueNotifier<Map<String, String>> _answers = ValueNotifier(const {});
+
+  /// The id of the chosen answer by the id of its question. The map cannot
+  /// be changed: [choose] sets another one.
+  @override
+  Map<String, String> get value => _answers.value;
+
+  @override
+  void addListener(VoidCallback listener) => _answers.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) =>
+      _answers.removeListener(listener);
+
+  /// Chooses the answer with the id [answer] to the question with the id
+  /// [question], at once, in place of the one that the user chose before,
+  /// and saves that: the future completes once it is saved. Until the app
+  /// opened its preferences for the first time, it changes only memory.
+  ///
+  /// Neither id is empty or has a `=`, since the next launch would leave out
+  /// what is saved of it. In debug mode, the future completes with an
+  /// [AssertionError] for such an id, and nothing is chosen.
+  ///
+  /// If the preferences fail to save it, the future completes with their
+  /// error. The answer stays chosen while the app runs.
+  Future<void> choose(String question, String answer) async {
+    assert(
+      _entry.hasMatch('$question=$answer'),
+      'The ids of a question and of its answer are not empty and have no "=": '
+      '"$question" and "$answer".',
+    );
+    _set({..._answers.value, question: answer});
+    await _preferences?.setStringList(_key, [
+      for (final entry in value.entries) '${entry.key}=${entry.value}',
+    ]);
+  }
+
+  /// Takes the answers that [preferences] have saved, and keeps the current
+  /// ones when they have nothing saved. An entry of another form is left
+  /// out. It keeps [preferences] for [choose].
+  void _restore(AppPreferences preferences) {
+    _preferences = preferences;
+    final saved = preferences.getStringList(_key);
+    if (saved == null) return;
+    _set({
+      for (final entry in saved)
+        if (_entry.firstMatch(entry) case final match?) match[1]!: match[2]!,
+    });
+  }
+
+  /// Sets [answers], and tells the listeners when they differ from the
+  /// current ones.
+  void _set(Map<String, String> answers) {
+    if (mapEquals(answers, _answers.value)) return;
+    _answers.value = Map.unmodifiable(answers);
+  }
+}
+
+/// Restores from [preferences], which the app opened, the answers of the
+/// user, and keeps them for when the user chooses another: the restorer of
+/// the onboarding calls it, before the first frame of the app.
+void restoreOnboardingAnswers(AppPreferences preferences) =>
+    onboardingAnswers._restore(preferences);
 === lib/features/onboarding/onboarding_pages.dart (onboarding) ===
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'onboarding_question_page.dart';
+
 /// The pages of the onboarding, in the order in which the user goes through
-/// them: a welcome with the name of the app, and a page that ends it.
+/// them: a welcome with the name of the app, a question whose answer the app
+/// remembers, and a page that ends it.
 ///
 /// To change what the onboarding shows, change this list. A page is any
-/// widget, such as an [OnboardingPage]. The screen of the onboarding shows
-/// them one at a time, with Skip above them and, below them, a mark for
-/// each page and the button that leads on. Before the last page of the
-/// list, it shows the steps that the modules of the app add to the
-/// onboarding, each on an [OnboardingPage] with the icon of the step.
+/// widget, such as an [OnboardingPage] or an [OnboardingQuestionPage]. The
+/// screen of the onboarding shows them one at a time, with Skip above them
+/// and, below them, a mark for each page and the button that leads on.
+/// Before the last page of the list, it shows the steps that the modules of
+/// the app add to the onboarding, each on an [OnboardingPage] with the icon
+/// of the step.
+///
+/// The question is an example: edit it, delete it, or add another one with
+/// an id of its own. The app reads the answer with
+/// `onboardingAnswers.value['heard_from']`. Keep the ids when the texts
+/// change, and give a question that asks something else a new id. Ask for no
+/// sensitive data, such as the health, the religion or the politics of the
+/// user, and name each question in the privacy policy of the app.
 List<Widget> onboardingPages(BuildContext context) => [
   OnboardingPage(
     symbol: 'Ma',
     title: 'My App',
     text: 'Welcome! We are glad you are here.',
+  ),
+  OnboardingQuestionPage(
+    id: 'heard_from',
+    question: 'How did you hear about us?',
+    answers: [
+      OnboardingAnswer(
+        id: 'store',
+        label: 'In the store',
+        icon: Icons.storefront_outlined,
+      ),
+      OnboardingAnswer(
+        id: 'friend',
+        label: 'From a friend',
+        icon: Icons.people_alt_outlined,
+      ),
+      OnboardingAnswer(
+        id: 'social',
+        label: 'On social media',
+        icon: Icons.forum_outlined,
+      ),
+      OnboardingAnswer(
+        id: 'search',
+        label: 'In a search',
+        icon: Icons.search_rounded,
+      ),
+      OnboardingAnswer(
+        id: 'other',
+        label: 'Somewhere else',
+        icon: Icons.more_horiz_rounded,
+      ),
+    ],
   ),
   OnboardingPage(
     icon: Icons.check_rounded,
@@ -5289,6 +5432,277 @@ class _GridPainter extends CustomPainter {
   bool shouldRepaint(_GridPainter oldDelegate) =>
       oldDelegate.color != color || oldDelegate.shift != shift;
 }
+=== lib/features/onboarding/onboarding_question_page.dart (onboarding) ===
+import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+
+import 'onboarding_answers.dart';
+import 'onboarding_pages.dart';
+
+/// An answer to the question of an [OnboardingQuestionPage].
+@immutable
+class OnboardingAnswer {
+  /// Creates the answer.
+  const OnboardingAnswer({
+    required this.id,
+    required this.label,
+    required this.icon,
+  }) : assert(
+         id != '' && id.length <= 36,
+         'The id of an answer has 1 to 36 characters.',
+       );
+
+  /// What the app remembers when the user chooses the answer, in lower
+  /// snake_case and of 36 characters at most, such as `friend` or `18_24`.
+  /// Keep it when [label] changes: the app finds the answers that its users
+  /// chose earlier only by this id.
+  final String id;
+
+  /// What the answer says, in the language of the app.
+  final String label;
+
+  /// The icon beside [label].
+  final IconData icon;
+}
+
+/// A page of the onboarding that asks a question, with the [answers] to
+/// choose from below it. The user chooses one of them or none: a tap
+/// chooses an answer, a tap on another one changes it, and the button below
+/// the pages leads on either way.
+///
+/// The page keeps the answer in [onboardingAnswers], under the [id] of the
+/// question, which the app remembers between its launches. An answer that
+/// the user chose before is chosen when the page is shown again.
+///
+/// The page scrolls when it is too small for its answers, and its texts keep
+/// their words whole. A screen reader announces the question as a header
+/// and which of the answers is chosen: TalkBack reads each as a radio button
+/// that is checked or not, and VoiceOver as a button, of which the chosen
+/// one is selected.
+class OnboardingQuestionPage extends StatelessWidget {
+  /// Creates the page.
+  const OnboardingQuestionPage({
+    required this.id,
+    required this.question,
+    required this.answers,
+    super.key,
+  }) : assert(
+         id != '' && id.length <= 24,
+         'The id of a question has 1 to 24 characters.',
+       );
+
+  /// Under what the app remembers the answer, in lower snake_case and of 24
+  /// characters at most, such as `heard_from`. Keep it when the words of
+  /// [question] change: the app finds the answers that its users chose
+  /// earlier only by this id. A page that asks something else has an id of
+  /// its own.
+  ///
+  /// The limits of Google Analytics for a property of a user hold for the
+  /// ids too, so that an app can send it the answers as they are: the
+  /// lengths, and no name of a property, which [id] is, that starts with
+  /// `firebase_`, `google_` or `ga_`, or with anything but a letter.
+  final String id;
+
+  /// The question, which is the title of the page.
+  final String question;
+
+  /// The answers to choose from, two or more, in the order of the page.
+  final List<OnboardingAnswer> answers;
+
+  /// An id in lower snake_case, which has no `=`: the preferences keep an
+  /// answer as `question=answer`. That of a question starts with a letter
+  /// too.
+  static final _snakeCase = RegExp(r'^[a-z0-9]+(_[a-z0-9]+)*$');
+
+  /// What Google Analytics keeps for its own names.
+  static const _reserved = ['firebase_', 'google_', 'ga_'];
+
+  /// What is wrong with the questions of [pages], the pages of an
+  /// onboarding, taken together, or `null`: each needs an id of its own,
+  /// since two questions with one id would share one answer. The screen of
+  /// the onboarding asks it in debug mode, where the message shows in place
+  /// of the onboarding.
+  static String? problemIn(List<Widget> pages) {
+    final ids = <String>{};
+    for (final page in pages.whereType<OnboardingQuestionPage>()) {
+      if (!ids.add(page.id)) {
+        return 'Two questions of the onboarding have the id ${page.id}, so '
+            'they would share one answer. Give each an id of its own.';
+      }
+    }
+    return null;
+  }
+
+  /// What is wrong with the question and its answers, or `null`. A page asks
+  /// it only in debug mode, where the message shows in place of the page.
+  String? _problem() {
+    if (answers.length < 2) {
+      return 'The question $id needs two answers or more.';
+    }
+    final ids = <String>{};
+    for (final answer in answers) {
+      if (!ids.add(answer.id)) {
+        return 'Two answers of the question $id have the id ${answer.id}.';
+      }
+    }
+    if (!_snakeCase.hasMatch(id) || id.startsWith(RegExp('[0-9]'))) {
+      return 'The id of the question "$id" is not in lower snake_case that '
+          'starts with a letter, such as heard_from.';
+    }
+    for (final answer in ids) {
+      if (!_snakeCase.hasMatch(answer)) {
+        return 'The id "$answer" of an answer to the question $id is not in '
+            'lower snake_case, such as friend or 18_24.';
+      }
+    }
+    for (final start in _reserved) {
+      if (id.startsWith(start)) {
+        return 'The id of the question $id starts with $start, which Google '
+            'Analytics keeps for its own names.';
+      }
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    assert(_problem() == null, _problem());
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(28, 24, 28, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            header: true,
+            // As large as the title of the other pages, which grows only by
+            // half with the text size of the device.
+            child: OnboardingWords(
+              question,
+              style: Theme.of(context).textTheme.displaySmall,
+              maxScaleFactor: 1.5,
+            ),
+          ),
+          const SizedBox(height: 28),
+          ValueListenableBuilder(
+            valueListenable: onboardingAnswers,
+            builder: (context, chosen, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 10,
+              children: [
+                for (final answer in answers)
+                  _AnswerTile(
+                    answer: answer,
+                    chosen: chosen[id] == answer.id,
+                    onTap: () => onboardingAnswers.choose(id, answer.id),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// An answer on its page: its icon in a cell, its label and, once it is
+/// [chosen], a check mark and a border in the accent of the theme.
+class _AnswerTile extends StatelessWidget {
+  const _AnswerTile({
+    required this.answer,
+    required this.chosen,
+    required this.onTap,
+  });
+
+  final OnboardingAnswer answer;
+  final bool chosen;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final accent = colors.secondary;
+    // The cell of the icon of the chosen answer, and the icon in it.
+    final (cell, ink) = switch (theme.brightness) {
+      Brightness.light => (colors.primary, colors.inversePrimary),
+      Brightness.dark => (colors.primaryContainer, accent),
+    };
+    // An app that asks for less motion shows the choice at once.
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : Durations.short4;
+    final radius = BorderRadius.circular(16);
+    return Semantics(
+      container: true,
+      button: true,
+      inMutuallyExclusiveGroup: true,
+      // As the radio buttons of Flutter do: Android takes an answer for one
+      // of a group only with a checked state. VoiceOver does not announce
+      // that state, so there the chosen answer is selected too.
+      checked: chosen,
+      selected: switch (defaultTargetPlatform) {
+        TargetPlatform.iOS || TargetPlatform.macOS => chosen,
+        _ => null,
+      },
+      child: AnimatedContainer(
+        duration: duration,
+        curve: Easing.standard,
+        decoration: BoxDecoration(
+          color: chosen
+              ? Color.alphaBlend(accent.withValues(alpha: 0.08), colors.surface)
+              : colors.surfaceContainerLow,
+          borderRadius: radius,
+        ),
+        // The border is painted over the answer and takes no room, so that
+        // nothing moves while it grows wider on the chosen answer.
+        foregroundDecoration: BoxDecoration(
+          borderRadius: radius,
+          border: Border.all(
+            color: chosen ? accent : colors.outlineVariant,
+            width: chosen ? 2 : 1,
+          ),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(13),
+              child: Row(
+                children: [
+                  AnimatedContainer(
+                    duration: duration,
+                    width: 40,
+                    height: 40,
+                    color: chosen ? cell : colors.secondaryContainer,
+                    child: Icon(
+                      answer.icon,
+                      size: 20,
+                      color: chosen ? ink : colors.onSecondaryContainer,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: OnboardingWords(
+                      answer.label,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                  // The check mark takes room only on the chosen answer: on
+                  // a narrow phone, the other labels need theirs.
+                  if (chosen) Icon(Icons.check_rounded, color: accent),
+                  const SizedBox(width: 4),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 === lib/features/onboarding/onboarding_screen.dart (onboarding) ===
 import 'dart:ui' show lerpDouble;
 
@@ -5298,6 +5712,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/onboarding/onboarding_steps.dart';
 import 'onboarding_pages.dart';
+import 'onboarding_question_page.dart';
 import 'onboarding_status.dart';
 
 /// The onboarding of the app, which the app shows on its first launch in
@@ -5410,6 +5825,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     final own = onboardingPages(context);
+    assert(
+      OnboardingQuestionPage.problemIn(own) == null,
+      OnboardingQuestionPage.problemIn(own),
+    );
     // The steps come before the last page of the list.
     final first = own.isEmpty ? 0 : own.length - 1;
     final pages = [
@@ -5670,6 +6089,7 @@ class _PageMarks extends StatelessWidget {
 import 'package:flutter/foundation.dart';
 
 import '../../core/preferences/app_preferences.dart';
+import 'onboarding_answers.dart';
 
 /// Whether the user has finished the onboarding of the app, which the app
 /// remembers between its launches.
@@ -5730,6 +6150,9 @@ final class OnboardingStatus {
   /// navigate. In a build, Flutter reports an error, and the app shows the
   /// onboarding only at its next navigation.
   ///
+  /// The answers that the user chose on the question pages stay, and those
+  /// pages show them as chosen.
+  ///
   /// Call it after `bootstrap()`. Until the app opened its preferences for
   /// the first time, it changes only memory, and the start-up then takes
   /// what the preferences have saved.
@@ -5756,10 +6179,13 @@ final class OnboardingStatus {
 ValueListenable<bool> onboardingCompleted() => onboardingStatus.completed;
 
 /// Restores from [preferences], which the app opened, whether the user has
-/// finished the onboarding, and keeps them for when that changes: a
-/// restorer of the preferences, which the app calls before its first frame.
-void restoreOnboarding(AppPreferences preferences) =>
-    onboardingStatus._restore(preferences);
+/// finished the onboarding and the answers that the user chose in it, and
+/// keeps them for when that changes: a restorer of the preferences, which
+/// the app calls before its first frame.
+void restoreOnboarding(AppPreferences preferences) {
+  onboardingStatus._restore(preferences);
+  restoreOnboardingAnswers(preferences);
+}
 === lib/features/paywall/paywall_card.dart (paywall) ===
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';

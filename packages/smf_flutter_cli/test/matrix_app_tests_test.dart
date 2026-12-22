@@ -2863,14 +2863,20 @@ void main() {
           'my_app',
         )[onboardingTextsFile]!;
     const english = "    'welcome': 'Welcome! We are glad you are here.',\n"
+        "    'heardFrom': 'How did you hear about us?',\n"
+        "    'heardFromStore': 'In the store',\n"
+        "    'heardFromFriend': 'From a friend',\n"
+        "    'heardFromSocial': 'On social media',\n"
+        "    'heardFromSearch': 'In a search',\n"
+        "    'heardFromOther': 'Somewhere else',\n"
         "    'readyTitle': 'You are all set',\n"
         "    'ready': 'Enjoy the app.',\n"
         "    'skip': 'Skip',\n"
         "    'next': 'Next',\n"
         "    'done': 'Get started',\n";
 
-    // The names are those that first_launch_test.dart of the app test looks
-    // each text up by: a new text of the module needs a look there.
+    // The names are those that the tests of the module in an app look each
+    // text up by: a new text of the module needs a look there.
     final localized = textsOf(languages: ['uk', 'en', 'de']);
     final (:index, :errors) =
         DartFileIndexer.parse(onboardingTextsFile, localized);
@@ -2886,6 +2892,12 @@ void main() {
         'const Map<String, Map<String, String>> onboardingTexts = {\n'
         "  'uk': {\n"
         "    'welcome': 'Вітаємо! Раді, що ви з нами.',\n"
+        "    'heardFrom': 'Звідки ви про нас дізналися?',\n"
+        "    'heardFromStore': 'У магазині застосунків',\n"
+        "    'heardFromFriend': 'Від друзів',\n"
+        "    'heardFromSocial': 'У соцмережах',\n"
+        "    'heardFromSearch': 'Через пошук',\n"
+        "    'heardFromOther': 'Деінде',\n"
         "    'readyTitle': 'Усе готово',\n"
         "    'ready': 'Приємного користування!',\n"
         "    'skip': 'Пропустити',\n"
