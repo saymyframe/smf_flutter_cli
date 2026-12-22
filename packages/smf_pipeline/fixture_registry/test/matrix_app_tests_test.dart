@@ -282,6 +282,8 @@ void main() {
     expect(named('theme_look').roles, {appEntryRole});
     // Which flavor a command without --flavor builds only a run shows.
     expect(named('flavors').roles, {appEntryRole});
+    // Whether the screens hear of Reduce Motion only a run shows.
+    expect(named('reduced_motion').roles, {appEntryRole});
     // The test of the bridges changes the values of the entries of the
     // theme role, of the localization role and of the auth role through
     // their controllers.
@@ -376,6 +378,8 @@ void main() {
       'theme_look',
       // The test of the flavor of a running app that the CLI keeps.
       'flavors',
+      // The test of less motion that the CLI keeps.
+      'reduced_motion',
       // The test of the notifications that the CLI keeps, for the fixture
       // notifications, which every such app has, and its test of the step
       // that the template of their role gives the fixture onboarding.
@@ -2546,6 +2550,7 @@ void main() {
           'theme_role',
           'theme_setting',
           'flavors',
+          'reduced_motion',
           'fake_crash',
           'fake_analytics',
           'analytics_role',

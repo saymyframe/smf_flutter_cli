@@ -719,6 +719,7 @@ void main() {
     expect(named('theme_role').roles, {themeRole, appEntryRole});
     expect(named('theme_setting').roles, {themeRole});
     expect(named('flavors').roles, {appEntryRole});
+    expect(named('reduced_motion').roles, {appEntryRole});
     expect(named('localization_role').roles, {localizationRole});
     expect(named('language_setting').roles, {localizationRole});
     expect(named('app_icon_role').roles, {appIconRole});
@@ -3757,6 +3758,31 @@ void main() {
     final none = await flavorsAppTest(among: (app) => false);
     expect(apps.where(none.appliesTo), isEmpty);
     final all = await flavorsAppTest();
+    expect(apps.where(all.appliesTo), hasLength(apps.length));
+  });
+
+  test(
+      'the test of less motion applies to the apps with every module, '
+      'whichever module provides the app entry, or to those that it is given, '
+      'and needs nothing of the matrix', () async {
+    final motion = named('reduced_motion');
+
+    expect(
+      [
+        for (final app in apps)
+          if (motion.appliesTo(app)) app.name,
+      ],
+      _everyModule,
+    );
+    expect(motion.values, isNull);
+    expect(motion.mocks, isNull);
+    expect(motion.generatedFiles, isNull);
+    // No code of an app can change the setting of a device.
+    expect(motion.startProbe, isNull);
+
+    final none = await reducedMotionAppTest(among: (app) => false);
+    expect(apps.where(none.appliesTo), isEmpty);
+    final all = await reducedMotionAppTest();
     expect(apps.where(all.appliesTo), hasLength(apps.length));
   });
 

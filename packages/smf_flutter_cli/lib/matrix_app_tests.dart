@@ -869,6 +869,13 @@ Future<MatrixAppTests> smfAppTests() async {
       // start. Only in the apps with every module, which run flutter test
       // for other tests already.
       await flavorsAppTest(among: (app) => app.everyModuleWith != null),
+      // Less motion in the whole app for a user who asked the device for it,
+      // whichever module provides the app entry: Reduce Motion of iOS, which
+      // Flutter does not tell of where the code of the app asks, does as
+      // "Remove animations" of Android, on every screen and over them, also
+      // when it changes while the app runs. Only in the apps with every
+      // module, which run flutter test for other tests already.
+      await reducedMotionAppTest(among: (app) => app.everyModuleWith != null),
       // The setting of the language on the settings screen of the apps
       // with the localization role and the settings screen role, whichever
       // modules provide them: its sheet chooses a language of the app,
@@ -3190,6 +3197,30 @@ Future<MatrixAppTest> flavorsAppTest({
         'integration_test/flavors/probe.dart',
         'probeFlavor',
       ),
+    );
+
+/// The test of less motion that the CLI keeps in its
+/// `app_tests/reduced_motion`, for the apps that [among] accepts, or all of
+/// them, whichever module provides the app entry: once the app started with
+/// `main()`, `MediaQuery.disableAnimationsOf` is true below its root while
+/// Reduce Motion of iOS is on, which Flutter tells of only in
+/// `AccessibilityFeatures.reduceMotion`, or "Remove animations" of Android.
+///
+/// The test starts the app with Reduce Motion on, turns it off and on again
+/// while the app runs, and looks at a page, a dialog and a sheet over the
+/// screens, and at the screen of a failed start. So a provider whose root
+/// gives the screens a `MediaQuery` of its own from the view, which hides
+/// what the template of the role puts around the root, fails it.
+///
+/// It has no mocks and no values. It has no probe for the start check: no
+/// code of an app can change the setting of a device.
+Future<MatrixAppTest> reducedMotionAppTest({
+  bool Function(MatrixApp app)? among,
+}) async =>
+    MatrixAppTest(
+      '${await appTestsDirectoryOf('smf_flutter_cli')}/reduced_motion',
+      appliesTo: among ?? (_) => true,
+      roles: {appEntryRole},
     );
 
 /// The test of the theme role that the CLI keeps in its
