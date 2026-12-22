@@ -81,8 +81,7 @@ class OnboardingQuestionPage extends StatelessWidget {
   /// it only in debug mode, where the message shows in place of the page.
   String? _problem() {
     if (answers.length < 2) {
-      return 'The question $id has ${answers.length} answers: it needs two '
-          'or more.';
+      return 'The question $id needs two answers or more.';
     }
     final ids = <String>{};
     for (final answer in answers) {
