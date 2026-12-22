@@ -9,9 +9,9 @@ const agentHeading = 'Paywall';
 /// the module: where its screens are and what shows and closes them, how to
 /// sell from a button, which files are the views and which the state, which
 /// looks the paywall has and what chooses one, what an app with analytics
-/// logs of them, where the plans get their words and a failure its text, what the links need in `.env`, whose a
-/// purchase made before a sign-in is, and what a widget test minds while a
-/// call is on its way.
+/// logs of them, where the plans get their words and a failure its text, what
+/// the links need in `.env`, whose a purchase made before a sign-in is, and
+/// what a widget test minds while a call is on its way.
 ///
 /// What a router does with a guard of the routes is for the router role to
 /// tell, and what `appPurchases` does is for the purchases role: each has

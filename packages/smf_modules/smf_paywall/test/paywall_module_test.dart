@@ -70,7 +70,7 @@ const _look = [
   '$_folder/paywall_look_cards.dart',
   '$_folder/paywall_look_compare.dart',
   '$_folder/paywall_look_trial.dart',
-  _events,
+  '$_folder/paywall_events.dart',
   '$_folder/paywall_benefits.dart',
   '$_folder/paywall_plans.dart',
   '$_folder/paywall_widgets.dart',
@@ -657,10 +657,10 @@ void main() {
         'contributes the brick of the views with the cell of the app, the '
         'keys, the look, the texts and the values of .env, url_launcher, its '
         'routes with the guard, its keys, its parameter of remote config, '
-        'its events for the analytics, the entry of the settings screen with its brick and texts, its '
-        'texts, the step of the onboarding with its brick and texts, its '
-        'step by hand, its section of the README and its notes for coding '
-        'agents', () {
+        'its events for the analytics, the entry of the settings screen with '
+        'its brick and texts, its texts, the step of the onboarding with its '
+        'brick and texts, its step by hand, its section of the README and '
+        'its notes for coding agents', () {
       final contributions = module.contribute(ContractHarness.defaultContext);
 
       expect(contributions, hasLength(18));

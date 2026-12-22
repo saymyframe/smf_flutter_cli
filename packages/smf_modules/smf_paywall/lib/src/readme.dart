@@ -12,10 +12,10 @@ final String _privacy = PaywallModule.privacyKey.name;
 /// section of the purchases role: where the plans come from, how the app
 /// sells from a button and keeps a screen of its own for premium access,
 /// the looks of the paywall and what chooses one, what an app with analytics
-/// logs of the looks, what the paywall shows of the rules of the stores, the lengths of intro offers that it names, the
-/// values of `.env`, where the benefits are, where the screen of the
-/// subscription is reached from, and the step of the onboarding in an app
-/// with one.
+/// logs of the looks, what the paywall shows of the rules of the stores, the
+/// lengths of intro offers that it names, the values of `.env`, where the
+/// benefits are, where the screen of the subscription is reached from, and
+/// the step of the onboarding in an app with one.
 final String readmeSection = '''
 The paywall is at `/paywall`, in `lib/features/paywall/`. It shows the plans of the current offer of the purchases of the app (see the section ${PurchasesRole.readmeHeading}) with the price that the store gives, how often each plan renews and its free trial or lower price at first. A yearly plan that costs less than twelve months of a monthly plan in the same currency is the best value. The button buys the selected plan, and the paywall restores purchases and links to your terms of use and your privacy policy.
 
