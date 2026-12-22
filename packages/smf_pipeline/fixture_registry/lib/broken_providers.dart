@@ -1657,9 +1657,10 @@ List<BrokenProvider> brokenProviders() => const [
             'semantics tree, so a screen reader reads a text of an entry '
             'that has no node of its own as the name of the card, before '
             'every entry.',
-        // A feature with a setting, a row with a node of its own, and the
-        // fixture theme, with the preferences that its role requires: the
-        // title of the entry of the theme mode has no node of its own.
+        // A feature with a setting, and the fixture theme, with the
+        // preferences that its role requires. Neither the text of the
+        // setting, a ListTile without a tap, nor the title of the entry of
+        // the theme mode has a node of its own, so the card takes in both.
         app: [
           FakeRouterModule.id,
           FakeSecondModule.id,
