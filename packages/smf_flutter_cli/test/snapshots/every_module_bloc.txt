@@ -4558,11 +4558,14 @@ final class PostHogAnalyticsService implements AnalyticsService {
 ///
 /// PostHog itself gives each event the name of the screen that it recorded
 /// last, but its `reset()` forgets that screen, which the user still sees, and
-/// on iOS it takes no screen while collection is off. A second `$screen` event
-/// would count the screen twice, and a registered property would stay on the
-/// device and name the screen at the next start too. So the service names the
-/// screen itself. The events that PostHog records on its own, such as
-/// `Application Backgrounded`, name none from a reset until the next screen.
+/// on iOS it takes no screen while collection is off. posthog_flutter has a
+/// copy of the name in Dart, which a reset leaves, but adds it only to an event
+/// with properties, and documents neither, so the service does not rely on it.
+/// A second `$screen` event would count the screen twice, and a registered
+/// property would stay on the device and name the screen at the next start too.
+/// So the service remembers the name and gives it to each event itself. The
+/// events that PostHog records on its own, such as `Application Backgrounded`,
+/// name none from a reset until the next screen.
 Future<void> _capture(String name, Map<String, Object>? properties) =>
     Posthog().capture(
       eventName: name,
