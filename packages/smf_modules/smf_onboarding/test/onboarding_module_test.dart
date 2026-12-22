@@ -2466,6 +2466,12 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
         _argument(_calls(build, 'IgnorePointer').last, 'key').toSource(),
         '_pagesKey',
       );
+      // The page is the one view that Page Down of a keyboard scrolls.
+      expect(
+        _argument(_calls(build, 'SingleChildScrollView').single, 'primary')
+            .toSource(),
+        'false',
+      );
       final layout =
           _calls(build, 'Row').single.parent! as ConditionalExpression;
       expect(layout.condition.toSource(), 'low');

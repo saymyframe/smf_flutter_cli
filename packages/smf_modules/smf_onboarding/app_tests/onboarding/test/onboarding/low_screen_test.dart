@@ -12,6 +12,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/features/onboarding/onboarding_pages.dart';
 import 'package:{{app_name}}/features/onboarding/onboarding_question_page.dart';
@@ -199,6 +200,28 @@ void main() {
                     );
                   }
                 }
+                // Page Down of a keyboard, with the focus on no control.
+                final scroll = tester
+                    .state<ScrollableState>(
+                      find.descendant(
+                        of: question,
+                        matching: find.byType(Scrollable),
+                      ),
+                    )
+                    .position;
+                expect(scroll.pixels, 0, reason: 'At its top, on $page.');
+                await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+                await tester.pumpAndSettle();
+                expect(
+                  tester.takeException(),
+                  isNull,
+                  reason: 'Page Down finds the one view to scroll, on $page.',
+                );
+                expect(
+                  scroll.pixels,
+                  greaterThan(0),
+                  reason: 'Page Down scrolls the question, on $page.',
+                );
                 final lastAnswer = answer(answerTexts.values.last);
                 await tester.ensureVisible(lastAnswer);
                 await tester.pumpAndSettle();

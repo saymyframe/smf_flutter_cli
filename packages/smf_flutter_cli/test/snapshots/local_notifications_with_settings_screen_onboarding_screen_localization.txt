@@ -5721,9 +5721,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         children: [
                           skip,
                           // At the bottom, and scrolls when the text is too
-                          // large for the height.
+                          // large for the height. The page is the primary
+                          // view to scroll: Page Down of a keyboard finds
+                          // only one.
                           Expanded(
                             child: SingleChildScrollView(
+                              primary: false,
                               reverse: true,
                               child: controls,
                             ),
