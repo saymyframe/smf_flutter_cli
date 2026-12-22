@@ -59,12 +59,7 @@ class PaywallWords extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The style in which a Text paints: over that of the text around it,
-    // and bold for a user who asks for bold text.
-    var style = DefaultTextStyle.of(context).style.merge(this.style);
-    if (MediaQuery.boldTextOf(context)) {
-      style = style.merge(const TextStyle(fontWeight: FontWeight.bold));
-    }
+    final style = paintedStyleOf(context, this.style);
     final scaler = MediaQuery.textScalerOf(
       context,
     ).clamp(maxScaleFactor: maxScaleFactor);
@@ -112,6 +107,15 @@ class PaywallWords extends StatelessWidget {
       },
     );
   }
+}
+
+/// The style in which a [Text] with [style] paints: over that of the text
+/// around it, and bold for a user who asks for bold text.
+TextStyle paintedStyleOf(BuildContext context, TextStyle? style) {
+  final painted = DefaultTextStyle.of(context).style.merge(style);
+  return MediaQuery.boldTextOf(context)
+      ? painted.merge(const TextStyle(fontWeight: FontWeight.bold))
+      : painted;
 }
 
 /// Whether the text of the device is no larger than half again its usual

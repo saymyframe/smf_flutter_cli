@@ -256,11 +256,38 @@ class PlanTiles extends StatelessWidget {
   /// Lets the tiles come in.
   final Animation<double> plansIn;
 
+  /// The space between the two tiles.
+  static const _gap = 12.0;
+
   /// Whether the paywall shows [plans] as tiles in a place of [width]: two
-  /// plans, on any phone but the narrowest ones, whose text is not large.
-  /// Any other plans are cards, since a tile has room for few words.
+  /// plans, on any phone but the narrowest ones, whose text is not large and
+  /// whose prices fit their tiles. Any other plans are cards, since a tile
+  /// has room for few words.
   static bool fit(BuildContext context, List<Plan> plans, double width) =>
-      plans.length == 2 && width >= 320 && hasRoomyText(context);
+      plans.length == 2 &&
+      width >= 320 &&
+      hasRoomyText(context) &&
+      _pricesFit(context, plans, (width - _gap) / 2 - 2 * PlanButton.inset);
+
+  /// Whether the price of each of [plans] fits [room] on one line in its
+  /// full size: a price is the most prominent text of its plan, so none
+  /// gets smaller for its tile.
+  static bool _pricesFit(BuildContext context, List<Plan> plans, double room) {
+    final style = paintedStyleOf(context, planPriceStyleOf(context));
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    );
+    final fit = plans.every((plan) {
+      painter
+        ..text = TextSpan(text: plan.price, style: style)
+        ..layout();
+      return painter.width <= room;
+    });
+    painter.dispose();
+    return fit;
+  }
 
   @override
   Widget build(BuildContext context) => Rise(
@@ -301,7 +328,7 @@ class PlanTiles extends StatelessWidget {
   Widget _beside(List<Widget> tiles, {required CrossAxisAlignment alignment}) =>
       Row(
         crossAxisAlignment: alignment,
-        spacing: 12,
+        spacing: _gap,
         children: [for (final tile in tiles) Expanded(child: tile)],
       );
 }
@@ -340,12 +367,8 @@ class _TileWords extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          // The price of a store has no space at which it may break in
-          // some languages, and gets smaller where it is long.
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(words.price, style: planPriceStyleOf(context)),
-          ),
+          // It fits its line (see PlanTiles.fit).
+          Text(words.price, style: planPriceStyleOf(context)),
           if (words.suffix case final suffix?)
             PaywallWords(
               suffix,
