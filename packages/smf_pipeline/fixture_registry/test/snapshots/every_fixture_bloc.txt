@@ -266,7 +266,7 @@ Format only `lib/` and `test/`: `dart format .` also formats what Flutter writes
 - `setAnalyticsCollectionEnabled()` is the one switch of collection, and every provider keeps it on the device across starts. Until the code first chose, the app collects as `analyticsCollectedFromFirstStart` in that file says, and a provider whose SDK starts before Dart has native lines for it, which its section of `README.md` names. Change them together.
 - A new provider implements `AnalyticsService`. The function that creates it gets an entry in `_analyticsServices` in that file, `?_createAlone('<name>', <function>)`, or, if it starts asynchronously, one in `initAnalytics()`, which the file has once a provider needs it.
 
-- `connectAnalytics()` in `lib/core/analytics/analytics_service.dart` sends what the modules of the app give the analytics, and only `bootstrap()` calls it. It has a line for each source: `_connectEvents('<name>', <function>)` for a function that returns a broadcast `Stream` of events, and `_connectUserProperties('<name>', <function>)` for a function that returns a `ValueListenable` of user properties. So never log the events of a source a second time, and name what a new source sends in the section `Analytics` of `README.md`.
+- `connectAnalytics()` in `lib/core/analytics/analytics_service.dart` sends what the modules of the app give the analytics, and only `bootstrap()` calls it. It has a line for each source: `_connectEvents('<name>', <function>)` for a function that returns a broadcast `Stream` of events, and `_connectUserProperties('<name>', <function>)` for a function that returns a `ValueListenable` of user properties. So never log the events of a source a second time, and name what a new source sends in the section `Analytics` of `README.md`. The user properties describe the installation of the app, and the service sets them again for each user who signs in, so a source of them never holds data of an account: set that with `setUserProperty()` after `setUserId()`.
 
 ## Authentication
 
@@ -2106,23 +2106,26 @@ void connectAnalytics() {
 /// What ends each connection that [connectAnalytics] made.
 final List<void Function()> _connections = [];
 
-/// Calls [action], which works with the source of the function [name], on its
-/// own: what it throws reaches nobody, and is printed in debug mode.
-void _withSource(String name, void Function() action) {
+/// Connects the source of the function [name] with [connect], on its own:
+/// what it throws reaches nobody, and is printed in debug mode.
+void _connectAlone(String name, void Function() connect) {
   try {
-    action();
+    connect();
   } on Object catch (error) {
-    _printSourceFailure(name, error);
+    if (kDebugMode) {
+      debugPrint(
+        '$name() failed, so the app sends nothing of it to the analytics: '
+        '$error',
+      );
+    }
   }
 }
 
-/// Prints in debug mode the [error] of the source of the function [name].
-void _printSourceFailure(String name, Object error) {
+/// Prints in debug mode the [error] that the connected source of the function
+/// [name] gave. The source stays connected, so what it gives next is sent.
+void _printSourceError(String name, Object error) {
   if (kDebugMode) {
-    debugPrint(
-      '$name() failed, so the app sends nothing of it to the analytics: '
-      '$error',
-    );
+    debugPrint('$name() gave an error, which the analytics leave out: $error');
   }
 }
 
@@ -2131,37 +2134,55 @@ void _printSourceFailure(String name, Object error) {
 void _connectEvents(
   String name,
   Stream<({String name, Map<String, Object> parameters})> Function() stream,
-) => _withSource(name, () {
+) => _connectAlone(name, () {
   final subscription = stream().listen(
     (event) => unawaited(
       _analyticsService.logEvent(event.name, parameters: event.parameters),
     ),
-    onError: (Object error) => _printSourceFailure(name, error),
+    onError: (Object error) => _printSourceError(name, error),
   );
-  _connections.add(() => unawaited(subscription.cancel()));
+  _connections.add(() async {
+    try {
+      await subscription.cancel();
+    } on Object catch (error) {
+      _printSourceError(name, error);
+    }
+  });
 });
 
 /// Sets each user property of the listenable that [properties], the function
 /// [name], returns, sets one again when its value changes, and clears one
 /// whose key leaves the map.
+///
+/// They describe the installation of the app, never the account of a user:
+/// each user who signs in gets them, see [_setUserPropertiesAgain].
 void _connectUserProperties(
   String name,
   ValueListenable<Map<String, String>> Function() properties,
-) => _withSource(name, () {
+) => _connectAlone(name, () {
   final listenable = properties();
   var last = const <String, String>{};
-  void update() => _withSource(name, () {
-    final before = last;
-    last = Map.of(listenable.value);
-    for (final property in {...before.keys, ...last.keys}) {
-      final value = last[property];
-      if (value != before[property]) _setUserProperty(property, value);
+  void update() {
+    try {
+      final before = last;
+      last = Map.of(listenable.value);
+      for (final property in {...before.keys, ...last.keys}) {
+        final value = last[property];
+        if (value != before[property]) _setUserProperty(property, value);
+      }
+    } on Object catch (error) {
+      _printSourceError(name, error);
+    }
+  }
+
+  listenable.addListener(update);
+  _connections.add(() {
+    try {
+      listenable.removeListener(update);
+    } on Object catch (error) {
+      _printSourceError(name, error);
     }
   });
-  listenable.addListener(update);
-  _connections.add(
-    () => _withSource(name, () => listenable.removeListener(update)),
-  );
   update();
 });
 

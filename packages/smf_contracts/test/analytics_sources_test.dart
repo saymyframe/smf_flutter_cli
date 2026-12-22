@@ -175,8 +175,18 @@ final shopKind = ValueNotifier<Map<String, String>>({});
 /// Whether the functions of the shop throw.
 bool shopBreaks = false;
 
+/// Whether the stream of the shop ends without an error when nobody
+/// listens to it any more.
+bool shopEnds = true;
+
 Stream<({String name, Map<String, Object> parameters})> shopEvents() =>
-    shopBreaks ? throw StateError('No shop.') : shop.stream;
+    shopBreaks
+    ? throw StateError('No shop.')
+    : shopEnds
+    ? shop.stream
+    : Stream.multi((controller) {
+        controller.onCancel = () async => throw StateError('No end.');
+      }, isBroadcast: true);
 
 ValueListenable<Map<String, String>> shopProperties() =>
     shopBreaks ? throw StateError('No kinds.') : shopKind;
@@ -336,6 +346,12 @@ void main() {
             'spaces around it.',
           );
         }
+        // The README of the app puts a period after the description.
+        expect(
+          problemsOf(_shopFile, 'the payments.').single,
+          '$what has a description that ends with a period, though the README '
+          'of the app puts it inside a sentence.',
+        );
         expect(problemsOf(_shopFile, 'a' * 100), isEmpty);
         expect(problemsOf(_shopFile, long), [
           '$what has a description of 101 characters; at most 100 fit.',
@@ -432,6 +448,39 @@ void main() {
       );
     });
 
+    test(
+        'analytics.sources: a source that the module gives twice is reported '
+        'once, since the app would send what it gives twice', () {
+      const events = AnalyticsEvents(
+        stream: FunctionRef('events', import: inBrick),
+        description: 'the payments',
+      );
+      const properties = AnalyticsUserProperties(
+        listenable: FunctionRef('properties', import: inBrick),
+        description: 'the plan',
+      );
+      final issues = moduleIssues(
+        const [
+          events,
+          properties,
+          events,
+          // The function counts, whatever the description says.
+          AnalyticsEvents(
+            stream: FunctionRef('events', import: inBrick),
+            description: 'the payments of the shop',
+          ),
+        ],
+        contributions: [brick],
+      );
+
+      expect(
+        issues.single.message,
+        'The source of analytics events events is given more than once, so '
+        'the app would send what it gives as many times.',
+      );
+      expect(issues.single.origin, ofShop);
+    });
+
     test('the sources of the templates of roles are checked too', () {
       const unnamed = AnalyticsUserProperties(
         listenable: FunctionRef('level', import: _shopFile),
@@ -459,6 +508,24 @@ void main() {
       expect(issue.origin, origin);
       // The rule of the module reports those of a module.
       expect(issuesOf(ofShop), isEmpty);
+
+      final twice = analyticsRole.template.validate(
+        inputOf(
+          analyticsRole,
+          data: [
+            ..._providers,
+            for (var i = 0; i < 2; i++)
+              analyticsRole.data(_shopEvents).withOrigin(origin),
+          ],
+          choice: AnalyticsCollection.on,
+        ),
+      );
+      expect(
+        twice.single.message,
+        startsWith('The source of analytics events shopEvents is given more '
+            'than once'),
+      );
+      expect(twice.single.origin, origin);
     });
 
     test(
@@ -599,6 +666,8 @@ void main() {
           isNot(contains('sends this on its own')),
           isNot(contains('connectAnalytics')),
           isNot(contains('is lost')),
+          isNot(contains('Name it in the privacy policy')),
+          isNot(contains('describe this installation')),
         ),
       );
     });
@@ -606,8 +675,8 @@ void main() {
 
   group('the template of the analytics role in an app with sources', () {
     test(
-        'connects them in the last phase of bootstrap(), once every service '
-        'of the app has started', () async {
+        'connects them in the last phase of bootstrap(), after the platform '
+        'services and the DI container', () async {
       for (final sources in [
         _sources,
         for (final source in _sources) [source],
@@ -648,6 +717,8 @@ void main() {
         'lost while collection is off, and when the user properties are set '
         'and may be held', () async {
       const lost = 'An event that comes while collection is off is lost';
+      const ofInstallation = 'The user properties describe this installation '
+          'of the app, not an account.';
       const held = 'A provider may hold the user properties until the app '
           'identifies a user';
       final both = _readmeOf(await _rendered(_sources));
@@ -660,7 +731,8 @@ void main() {
             '- User properties: the kind of shop that the user looks at.\n'
             '- User properties: the size of the texts that the user chose.\n',
           ),
-          contains('privacy policy'),
+          contains('Name it in the privacy policy too:\n'),
+          contains(ofInstallation),
           contains(lost),
           contains(held),
           contains('after `setUserId()` with the id of a user'),
@@ -673,9 +745,23 @@ void main() {
       );
 
       final events = _readmeOf(await _rendered([_sources[0]]));
-      expect(events, allOf(contains(lost), isNot(contains(held))));
+      expect(
+        events,
+        allOf(
+          contains(lost),
+          isNot(contains(held)),
+          isNot(contains(ofInstallation)),
+        ),
+      );
       final properties = _readmeOf(await _rendered([_sources[2]]));
-      expect(properties, allOf(isNot(contains(lost)), contains(held)));
+      expect(
+        properties,
+        allOf(
+          isNot(contains(lost)),
+          contains(held),
+          contains(ofInstallation),
+        ),
+      );
     });
 
     test(
@@ -704,6 +790,14 @@ void main() {
             reason: '$name with $names',
           );
         }
+        expect(
+          (note.entryValue! as AgentNote)
+              .text
+              .contains('never holds data of an account'),
+          names.contains('_connectUserProperties'),
+          reason: 'The app sets the user properties for each user who signs '
+              'in, so those of an account would reach the next one.',
+        );
       }
     });
   });
@@ -771,6 +865,49 @@ void main() {
         'a key that left': _toBoth(['text_font=null']),
         'a key that came back': _toBoth(['text_font=mono']),
         'printed': <Object?>[],
+      });
+    });
+
+    test(
+        'sees a change of a map that a source changes in place, since it '
+        'keeps a copy of the last one', () async {
+      final notes = await app.run(
+        _script('''
+  connectAnalytics();
+  takeCalls();
+  final size = textSize.value;
+  size['text_size'] = 'large';
+  textSize.value = size;
+  notes['a change in place'] = takeCalls();
+'''),
+      );
+
+      expect(notes, {
+        'a change in place': _toBoth(['text_size=large']),
+      });
+    });
+
+    test(
+        'has the future of setUserId() wait until every provider has the '
+        'user properties again', () async {
+      final notes = await app.run(
+        _script('''
+  connectAnalytics();
+  takeCalls();
+  final hanging = held['first: text_font=serif'] = Completer<void>();
+  var done = false;
+  final signIn = analytics.setUserId('ada').then((_) => done = true);
+  await settle();
+  notes['while the first does not answer'] = done;
+  hanging.complete();
+  await signIn;
+  notes['once it answers'] = done;
+'''),
+      );
+
+      expect(notes, {
+        'while the first does not answer': false,
+        'once it answers': true,
       });
     });
 
@@ -871,6 +1008,31 @@ void main() {
       });
     });
 
+    test(
+        'prints what a stream throws as the last connection ends, and it '
+        'reaches nobody', () async {
+      final notes = await app.run(
+        _script(r'''
+  final uncaught = <String>[];
+  await runZonedGuarded(() async {
+    shopEnds = false;
+    connectAnalytics();
+    connectAnalytics();
+    await settle();
+  }, (error, _) => uncaught.add('$error'));
+  notes['uncaught'] = uncaught;
+  notes['printed'] = debugPrinted;
+'''),
+      );
+
+      const printed = 'shopEvents() gave an error, which the analytics leave '
+          'out: Bad state: No end.';
+      expect(notes, {
+        'uncaught': <Object?>[],
+        'printed': [printed],
+      });
+    });
+
     test('ends the connections of the last call when it runs again', () async {
       final notes = await app.run(
         _script('''
@@ -939,6 +1101,9 @@ void main() {
 
       const failed = 'so the app sends nothing of it to the analytics: Bad '
           'state:';
+      // The source stays connected, and what it gives next is sent.
+      const gaveError = 'gave an error, which the analytics leave out: Bad '
+          'state:';
       expect(notes, {
         'start': _toBoth(['text_size=normal', 'text_font=serif']),
         'printed': [
@@ -947,7 +1112,7 @@ void main() {
         ],
         'after an error of the stream': _toBoth(['checkout_opened {}']),
         'printed of the stream': [
-          'shopEvents() failed, $failed No step.',
+          'shopEvents() $gaveError No step.',
         ],
         'a value that throws': <Object?>[],
         'again': <Object?>[],
@@ -955,7 +1120,7 @@ void main() {
         // connected again.
         'printed of the value': [
           for (final what in ['size', 'listener', 'size'])
-            'textSizeProperties() failed, $failed No $what.',
+            'textSizeProperties() $gaveError No $what.',
         ],
         'at last': _toBoth(['text_size=large', 'checkout_paid {}']),
       });

@@ -160,7 +160,8 @@ final class AnalyticsRole extends Role<AnalyticsData> {
           id: 'analytics.sources',
           description: 'Each source of events or of user properties of a '
               'module is a function of a file of the app that the bricks of '
-              'the module generate, with a description of one line.',
+              'the module generate, given once, with a description of one '
+              'line.',
           check: _checkAnalyticsSources,
         ),
       ];
@@ -431,8 +432,36 @@ _Source? _analyticsSourceOf(AnalyticsData data) => switch (data) {
 /// [input]; see [_checkModuleSources].
 ///
 /// The template of the role checks those of the templates of roles.
-List<SmfIssue> _checkAnalyticsSources(ModuleRuleInput<AnalyticsData> input) =>
-    _checkModuleSources(input, _analyticsSourceOf);
+List<SmfIssue> _checkAnalyticsSources(ModuleRuleInput<AnalyticsData> input) => [
+      ..._checkModuleSources(input, _analyticsSourceOf),
+      ..._repeatedSourceProblems([
+        for (final data in input.data)
+          (data.value, ModuleOrigin(input.module.id)),
+      ]),
+    ];
+
+/// The problem of each source in [sources], each with who gives it, that is
+/// there more than once: the app would connect its function as many times,
+/// and send each event as many times.
+List<SmfIssue> _repeatedSourceProblems(
+  List<(AnalyticsData, ContributionOrigin)> sources,
+) {
+  final given = <(String, String)>{};
+  final repeated = <(String, String)>{};
+  return [
+    for (final (value, origin) in sources)
+      if (_analyticsSourceOf(value) case final source?)
+        if ((source.function.import.uri, source.function.name)
+            case final function
+            when !given.add(function) && repeated.add(function))
+          SmfIssue(
+            'The ${source.name} is given more than once, so the app would '
+            'send what it gives as many times.',
+            hint: 'Give each function to the role once.',
+            origin: origin,
+          ),
+  ];
+}
 
 /// The problems with the functions of the events and of the user properties
 /// of the app in [input]; see [_checkSourceFunctions].
@@ -546,7 +575,7 @@ String _analyticsSourcesNote({required bool events, required bool properties}) {
     if (properties) ofProperties,
   ].join(', and ');
   return '''
-- `connectAnalytics()` in `${AnalyticsRole.file}` sends what the modules of the app give the analytics, and only `bootstrap()` calls it. It has a line for each source: $entries. So never log the events of a source a second time, and name what a new source sends in the section `${AnalyticsRole.readmeHeading}` of `README.md`.
+- `connectAnalytics()` in `${AnalyticsRole.file}` sends what the modules of the app give the analytics, and only `bootstrap()` calls it. It has a line for each source: $entries. So never log the events of a source a second time, and name what a new source sends in the section `${AnalyticsRole.readmeHeading}` of `README.md`.${properties ? ofInstallation : ''}
 ''';
 }
 
@@ -571,6 +600,10 @@ Fragment _analyticsSourcesCode(
     final source = _analyticsSourceOf(value);
     if (source == null) continue;
     final function = source.function;
+  const ofInstallation = ' The user properties describe the installation of '
+      'the app, and the service sets them again for each user who signs in, so '
+      'a source of them never holds data of an account: set that with '
+      '`setUserProperty()` after `setUserId()`.';
     final file = files.putIfAbsent(
       function.import.uri,
       () => function.import.withPrefix('source${files.length}'),
@@ -605,22 +638,27 @@ ${properties ? '  _userProperties.clear();\n' : ''}$connections}
 /// What ends each connection that [connectAnalytics] made.
 final List<void Function()> _connections = [];
 
-/// Calls [action], which works with the source of the function [name], on its
-/// own: what it throws reaches nobody, and is printed in debug mode.
-void _withSource(String name, void Function() action) {
+/// Connects the source of the function [name] with [connect], on its own:
+/// what it throws reaches nobody, and is printed in debug mode.
+void _connectAlone(String name, void Function() connect) {
   try {
-    action();
+    connect();
   } on Object catch (error) {
-    _printSourceFailure(name, error);
+    if (kDebugMode) {
+      debugPrint(
+        '\$name() failed, so the app sends nothing of it to the analytics: '
+        '\$error',
+      );
+    }
   }
 }
 
-/// Prints in debug mode the [error] of the source of the function [name].
-void _printSourceFailure(String name, Object error) {
+/// Prints in debug mode the [error] that the connected source of the function
+/// [name] gave. The source stays connected, so what it gives next is sent.
+void _printSourceError(String name, Object error) {
   if (kDebugMode) {
     debugPrint(
-      '\$name() failed, so the app sends nothing of it to the analytics: '
-      '\$error',
+      '\$name() gave an error, which the analytics leave out: \$error',
     );
   }
 }''',
@@ -642,14 +680,20 @@ const _connectEventsCode = '''
 void _connectEvents(
   String name,
   Stream<({String name, Map<String, Object> parameters})> Function() stream,
-) => _withSource(name, () {
+) => _connectAlone(name, () {
   final subscription = stream().listen(
     (event) => unawaited(
       _analyticsService.logEvent(event.name, parameters: event.parameters),
     ),
-    onError: (Object error) => _printSourceFailure(name, error),
+    onError: (Object error) => _printSourceError(name, error),
   );
-  _connections.add(() => unawaited(subscription.cancel()));
+  _connections.add(() async {
+    try {
+      await subscription.cancel();
+    } on Object catch (error) {
+      _printSourceError(name, error);
+    }
+  });
 });''';
 
 /// The functions of [_analyticsSourcesCode] that connect user properties and
@@ -661,21 +705,30 @@ const _connectUserPropertiesCode = '''
 void _connectUserProperties(
   String name,
   ValueListenable<Map<String, String>> Function() properties,
-) => _withSource(name, () {
+) => _connectAlone(name, () {
   final listenable = properties();
   var last = const <String, String>{};
-  void update() => _withSource(name, () {
-    final before = last;
-    last = Map.of(listenable.value);
-    for (final property in {...before.keys, ...last.keys}) {
-      final value = last[property];
-      if (value != before[property]) _setUserProperty(property, value);
+  void update() {
+    try {
+      final before = last;
+      last = Map.of(listenable.value);
+      for (final property in {...before.keys, ...last.keys}) {
+        final value = last[property];
+        if (value != before[property]) _setUserProperty(property, value);
+      }
+    } on Object catch (error) {
+      _printSourceError(name, error);
+    }
+  }
+
+  listenable.addListener(update);
+  _connections.add(() {
+    try {
+      listenable.removeListener(update);
+    } on Object catch (error) {
+      _printSourceError(name, error);
     }
   });
-  listenable.addListener(update);
-  _connections.add(
-    () => _withSource(name, () => listenable.removeListener(update)),
-  );
   update();
 });
 
@@ -684,6 +737,9 @@ void _connectUserProperties(
 final Map<String, String?> _userProperties = {};
 
 /// Sets the user property [name] to [value], or clears it with `null`, and
+///
+/// They describe the installation of the app, never the account of a user:
+/// each user who signs in gets them, see [_setUserPropertiesAgain].
 /// keeps it for [_setUserPropertiesAgain].
 void _setUserProperty(String name, String? value) {
   _userProperties[name] = value;
@@ -780,6 +836,11 @@ final class _AnalyticsTemplate extends _ServiceTemplate<AnalyticsData> {
             (choice! as AnalyticsCollection).name,
       };
 
+        ..._repeatedSourceProblems([
+          for (final RoleData(:value, :origin) in input.data)
+            if (origin case final RoleTemplateOrigin template)
+              (value, template),
+        ]),
   /// The implementations, whether the app collects from its first start as
   /// the value of the constant `analyticsCollectedFromFirstStart`, the
   /// section of the role in the README of the app, in an app that collects
@@ -805,8 +866,9 @@ final class _AnalyticsTemplate extends _ServiceTemplate<AnalyticsData> {
             ),
           ),
         if (hasSources) ...[
-          // The last phase: the modules whose events and user properties
-          // these are, and what they follow, have started by then.
+          // The last phase: the platform services, the preferences and the
+          // DI container are ready by then. Its order among the start-up
+          // code that other modules have in this phase is not defined.
           SocketContribution.code(
             AppEntryRole.bootstrapLate,
             Fragment('connectAnalytics();', imports: [import]),

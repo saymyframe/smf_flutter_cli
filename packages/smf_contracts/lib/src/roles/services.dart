@@ -313,6 +313,11 @@ List<String> _sourceProblems(
     problems.add(
       '$what has a $textName of ${text.length} characters; at most '
       '$_maxSourceText fit.',
+  } else if (text.endsWith('.')) {
+    problems.add(
+      '$what has a $textName that ends with a period, though the README of '
+      'the app puts it inside a sentence.',
+    );
     );
   }
   return problems;
