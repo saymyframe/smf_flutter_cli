@@ -62,11 +62,11 @@ import 'package:smf_paywall/src/texts.dart';
 /// keys that are empty in a note for the developer, with what the provider
 /// of purchases says is missing.
 ///
-/// ## Look and state
+/// ## Views and state
 ///
-/// The look of the screens is the same in every app: the views
-/// `PaywallView` and `SubscriptionView` and their widgets, plain Flutter
-/// widgets that take the state and callbacks. What keeps the state depends
+/// The views are the same with every state manager: `PaywallView` and
+/// `SubscriptionView` and their widgets, plain Flutter widgets that take
+/// the state and callbacks. What keeps the state depends
 /// on the module that manages state in the app, so the module has
 /// [Variants] of the state management role:
 /// - for [blocVariant], a cubit for each screen, which the screen provides,
@@ -91,8 +91,10 @@ import 'package:smf_paywall/src/texts.dart';
 ///   it, and the plans below it;
 /// - `trial`: how the free trial of a plan goes, step by step, with that
 ///   plan, and a button that shows the other plans. The paywall shows
-///   `cards` instead when no plan has a free trial, since the stores offer
-///   one only once to a user.
+///   `cards` instead when no plan has a free trial of a length that it
+///   names: for a user who had the trial already, since the stores offer
+///   one only once to a user, and for a trial of another length, such as
+///   30 days.
 ///
 /// The module only uses the remote config role. In an app with the role,
 /// its parameter [lookKey] names the look, so that a developer chooses it

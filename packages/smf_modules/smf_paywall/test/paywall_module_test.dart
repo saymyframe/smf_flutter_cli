@@ -346,6 +346,17 @@ final class _SplitArguments extends RecursiveAstVisitor<void> {
   }
 }
 
+/// The switch expressions of a file.
+final class _Switches extends RecursiveAstVisitor<void> {
+  final List<SwitchExpression> expressions = [];
+
+  @override
+  void visitSwitchExpression(SwitchExpression node) {
+    expressions.add(node);
+    super.visitSwitchExpression(node);
+  }
+}
+
 /// The pattern that [expression] is: a string literal, or a call of the
 /// constructor of `RegExp` with one.
 Pattern _patternOf(Expression expression) => switch (expression) {
@@ -1163,6 +1174,34 @@ void main() {
       }
     });
 
+    test(
+        'names every look where it chooses the widget of one, so that a look '
+        'that a developer adds does not compile until it has a widget', () {
+      final app = bare[PaywallModule.blocVariant]!.app!;
+      final looks = _parsed(app, '$_folder/paywall_look.dart')
+          .declarations
+          .whereType<EnumDeclaration>()
+          .single
+          .body
+          .constants
+          .map((value) => 'PaywallLook.${value.name.lexeme}')
+          .toList();
+      final choices = _Switches();
+      _parsed(app, '$_folder/paywall_view.dart').accept(choices);
+      final choice = choices.expressions.singleWhere(
+        (choice) => '${choice.expression}' == 'state.look',
+      );
+      // Only a case without a guard counts for the compiler.
+      expect(
+        [
+          for (final branch in choice.cases)
+            if (branch.guardedPattern.whenClause == null)
+              ...'${branch.guardedPattern.pattern}'.split(' || '),
+        ],
+        unorderedEquals(['null', ...looks]),
+      );
+    });
+
     test('gives the env role its two keys', () {
       final keys = envRole.keysIn(
         envRole.hookInput(bare[PaywallModule.blocVariant]!.hook!),
@@ -1537,6 +1576,9 @@ void main() {
         'benefitAll',
         'benefitNew',
         'benefitSupport',
+        // The first step of the look trial says what opens too.
+        'trialTodayText',
+        'lib/features/paywall/paywall_plans.dart',
       ]) {
         expect(code, contains(name), reason: name);
       }
@@ -1547,6 +1589,7 @@ void main() {
           'benefitAll',
           'benefitNew',
           'benefitSupport',
+          'trialTodayText',
         ]),
       );
     });
@@ -1611,6 +1654,7 @@ void main() {
           'lib/features/paywall/paywall_texts.dart',
           'lib/features/paywall/paywall_look.dart',
           'lib/features/paywall/paywall_benefits.dart',
+          'lib/features/paywall/paywall_look_trial.dart',
           'currentPaywallLook()',
           PaywallModule.lookKey.name,
           'cards',
@@ -1618,6 +1662,8 @@ void main() {
           'trial',
           'benefitBasics',
           'benefitAll',
+          // The first step of the look trial says what opens too.
+          'trialTodayText',
         ]),
       );
       // The section is the same in every app, with an onboarding, a settings

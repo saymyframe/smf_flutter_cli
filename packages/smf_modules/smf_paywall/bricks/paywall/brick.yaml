@@ -1,5 +1,5 @@
 name: paywall
-description: "The look of the paywall of an SMF app: the views of the paywall and of the subscription, their widgets, the card in the colours of Say My Frame, the texts that depend on a plan, the links of the paywall, the values of its state, and the function of the guard of the routes."
+description: "The views of the paywall of an SMF app and of the screen of the subscription, their widgets, the card in the colours of Say My Frame, the texts that depend on a plan, the links of the paywall, the values of its state, and the function of the guard of the routes."
 
 # A brick of the SMF module model. Its files are relative to the root of the
 # generated app. The pipeline renders it with app_name, org_name, the

@@ -233,8 +233,9 @@ PaywallLook? lookBeforePlans(PaywallLook asked) =>
 
 /// The look that a paywall shows, when the app asks for [asked] and [plans]
 /// are the first plans that arrive: [asked], but `cards` in place of
-/// `trial` when no plan has a free trial ([trialPlanOf]). The stores offer a
-/// trial only once to a user, so the paywall promises none then.
+/// `trial` when no plan has a free trial of a length that the paywall has
+/// words for ([trialPlanOf]). The stores offer a trial only once to a user,
+/// so the paywall promises none then.
 PaywallLook shownLookOf(PaywallLook asked, List<Plan> plans) =>
     asked == PaywallLook.trial && trialPlanOf(plans) == null
     ? PaywallLook.cards

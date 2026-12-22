@@ -20,7 +20,9 @@ final class PaywallBenefit {
 
 /// What a user with premium access has: the rows of the table of the look
 /// `compare`, and without what is also free, the benefits of the other
-/// looks. Change it to what premium access gives in your app.
+/// looks. Change it to what premium access gives in your app, and with it
+/// the text of the first step of the look `trial`, in
+/// `paywall_look_trial.dart`, which says what opens today.
 List<PaywallBenefit> paywallBenefits(BuildContext context) => [
   PaywallBenefit({{{text_benefit_basics}}}, alsoFree: true),
   PaywallBenefit({{{text_benefit_all}}}),
