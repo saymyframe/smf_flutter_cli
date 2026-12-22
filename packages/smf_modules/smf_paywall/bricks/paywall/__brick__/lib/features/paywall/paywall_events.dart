@@ -26,9 +26,10 @@ final Stream<({String name, Map<String, Object> parameters})> _stream =
 ///   `look` that the app asked for, and the `shown_look` that the user sees.
 /// - `paywall_purchased`, when the button of the paywall bought a plan that
 ///   gave the user premium access: the same two, and the `plan` by how often
-///   it renews, as [_planOf] writes it. A restore sends nothing, and neither
-///   does a purchase that the store approves later, since the access comes
-///   without the paywall then.
+///   it renews: `week`, `month`, `two_months`, `three_months`, `six_months`,
+///   `year`, `lifetime` or `other`. A restore sends nothing, and neither does
+///   a purchase that the store approves later, since the access comes without
+///   the paywall then.
 ///
 /// An app with analytics logs them. In an app without analytics nothing
 /// listens, and they go nowhere.
