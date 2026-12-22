@@ -23,7 +23,7 @@ lib/main.dart
 test/core/app/fallback_start_screen_test.dart
 ```
 
-The template of the app entry role adds three more files, whichever module provides the role: `lib/core/app/status_bar_icons.dart`, the widget that asks the system for the icons of the status bar that suit the theme, its widget test, `test/core/app/status_bar_icons_test.dart`, and `lib/core/app/failed_start.dart`, the screen that the app shows when its start-up fails.
+The template of the app entry role adds five more files, whichever module provides the role: `lib/core/app/status_bar_icons.dart`, the widget that asks the system for the icons of the status bar that suit the theme, `lib/core/app/reduced_motion.dart`, the widget that makes Reduce Motion of iOS ask for less motion where Flutter code asks, `MediaQuery.disableAnimationsOf(context)`, the widget tests of the two in `test/core/app/`, and `lib/core/app/failed_start.dart`, the screen that the app shows when its start-up fails.
 
 An app with this module alone starts on the fallback start screen. For `my_app` it shows a cell with the symbol `Ma` and the number `5`, both made from the name of the app. Below the cell are `My App`, a hint that the app has no start screen yet, and the path of the file of the screen, which a tap copies. Add a feature whose route can start the app, such as `home`, and the app starts there instead. It then has no fallback start screen and no test of it.
 
@@ -40,7 +40,7 @@ Future<void> main() async {
     showFailedStart(error, stackTrace);
     return;
   }
-  runApp(const App());
+  runApp(ReducedMotion(child: const App()));
 }
 ```
 

@@ -329,6 +329,17 @@ abstract class PageTransitionsBuilder {
 }
 
 abstract class BuildContext {}
+
+abstract class Widget {
+  const Widget();
+}
+
+class Padding extends Widget {
+  const Padding({required this.padding, this.child});
+
+  final EdgeInsetsGeometry padding;
+  final Widget? child;
+}
 ''';
 
 /// A stand-in for what the file of the themes uses of Flutter's cupertino
@@ -506,10 +517,18 @@ class CardThemeData {
   final ShapeBorder? shape;
 }
 
+typedef ButtonLayerBuilder =
+    Widget Function(
+      BuildContext context,
+      Set<WidgetState> states,
+      Widget? child,
+    );
+
 class ButtonStyle {
-  const ButtonStyle({this.textStyle});
+  const ButtonStyle({this.textStyle, this.foregroundBuilder});
 
   final TextStyle? textStyle;
+  final ButtonLayerBuilder? foregroundBuilder;
 }
 
 abstract final class FilledButton {
@@ -517,7 +536,11 @@ abstract final class FilledButton {
     TextStyle? textStyle,
     Size? minimumSize,
     OutlinedBorder? shape,
-  }) => ButtonStyle(textStyle: textStyle);
+    ButtonLayerBuilder? foregroundBuilder,
+  }) => ButtonStyle(
+    textStyle: textStyle,
+    foregroundBuilder: foregroundBuilder,
+  );
 }
 
 abstract final class TextButton {

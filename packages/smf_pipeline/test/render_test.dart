@@ -358,6 +358,11 @@ flutter:
       'setup',
       CodeSocket(),
     );
+    const around = SocketRef<WrapperSocket>.module(
+      ModuleId('parent'),
+      'around',
+      WrapperSocket(),
+    );
     final app = _render([
       scaffold(
         contributions: [
@@ -367,12 +372,15 @@ flutter:
       ),
       TestModule(
         'parent',
-        sockets: [setup],
+        sockets: [setup, around],
         contributions: [
           _brick({
             'lib/parent.dart': 'void setUp() {\n'
                 '  {{{smf_parent__setup}}}\n'
                 '}\n',
+            'lib/around.dart': '''
+final around = {{{smf_parent__around_open}}}1{{{smf_parent__around_close}}};
+''',
           }),
         ],
       ),
@@ -390,7 +398,7 @@ flutter:
     expect(app.files['lib/parent.dart']!.text, 'void setUp() {\n}\n');
     // A tag with other text on its line renders to nothing, and the line
     // stays.
-    expect(app.files['lib/main.dart']!.text, contains('    const App(),\n'));
+    expect(app.files['lib/around.dart']!.text, 'final around = 1;\n');
   });
 
   test('the fragments of render hooks join the contributions in order', () {
@@ -1771,9 +1779,13 @@ flutter:
         hasLength(1),
       );
       // Those of the binding, the root, the start-up and the screen of a
-      // failed start.
-      expect("import '".allMatches(main.text), hasLength(4));
-      expect(main.addedImports, isEmpty);
+      // failed start, and that of the widget that the template of the app
+      // entry role puts around the root.
+      expect("import '".allMatches(main.text), hasLength(5));
+      expect(
+        [for (final added in main.addedImports) added.contributor],
+        [const RoleTemplateOrigin(appEntryRole)],
+      );
     });
 
     test('cannot go into a part file', () {

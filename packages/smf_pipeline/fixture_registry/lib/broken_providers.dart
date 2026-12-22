@@ -130,6 +130,32 @@ const _appEntryDefaultingToRelease = BrokenModule.contributing(
   contributions: _releaseAsDefaultFlavor,
 );
 
+/// The app entry whose root gives the content of the routes a `MediaQuery`
+/// of its own, from the view of the device: flutter_core, the app entry of
+/// the fixtures, with such a widget in the `builder` of its root. So the
+/// screens do not hear of what the root wrappers changed in the `MediaQuery`
+/// around the root, such as that Reduce Motion of iOS asks for less motion.
+///
+/// The root has the tags of every socket where the rules of the role want
+/// them, and the app analyzes: only a running app shows the bug. It is made
+/// here for the reason that the app entry above is.
+const _appEntryWithMediaQueryOfView = BrokenModule(
+  FlutterCoreModule(),
+  id: ModuleId('broken_app_entry_media_query_of_view'),
+  description: 'Flutter app whose routes get the MediaQuery of the view '
+      '(fixture)',
+  file: 'lib/app.dart',
+  changes: [
+    (
+      '{{{smf_app_entry__app_builder_open}}}child!'
+          '{{{smf_app_entry__app_builder_close}}}',
+      'MediaQuery(data: MediaQueryData.fromView(View.of(context)), child: '
+          '{{{smf_app_entry__app_builder_open}}}child!'
+          '{{{smf_app_entry__app_builder_close}}})',
+    ),
+  ],
+);
+
 /// [contributions] with [AppEntryRole.releaseFlavor] as the default flavor of
 /// the `flutter:` section of the pubspec.
 List<Contribution> _releaseAsDefaultFlavor(List<Contribution> contributions) =>
@@ -1731,6 +1757,24 @@ List<BrokenProvider> brokenProviders() => const [
             _flavorTests,
             'the probe of the flavor finds no problem',
             'The app has the flavor that its build asked for.',
+          ),
+        ],
+      ),
+      BrokenProvider(
+        _appEntryWithMediaQueryOfView,
+        role: appEntryRole,
+        bug: 'Its root gives the content of the routes the MediaQuery of the '
+            'view, so the screens do not hear that Reduce Motion of iOS asks '
+            'for less motion.',
+        app: [],
+        failures: [
+          MatrixExpectedFailure(
+            'test/reduced_motion/reduced_motion_test.dart',
+            'Reduce Motion of iOS asks for less motion in the whole app, '
+                'from its start and when the user changes it while the app '
+                'runs, as "Remove animations" of Android does',
+            'An app that starts with Reduce Motion of iOS on asks its '
+                'screens for less motion.',
           ),
         ],
       ),

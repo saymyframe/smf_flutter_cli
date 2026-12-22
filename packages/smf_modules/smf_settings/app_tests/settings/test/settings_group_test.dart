@@ -125,6 +125,13 @@ Future<void> _expectNote(WidgetTester tester) async {
     findsOneWidget,
     reason: 'The screen says that the app has no settings yet.',
   );
+  final note = tester.getSemantics(_onScreen(_noSettings));
+  expect(
+    (note.label, note.flagsCollection.isHeader, note.headingLevel),
+    (_noSettings, true, 2),
+    reason: 'A screen reader announces the title of the note as the heading '
+        'of a part of the screen.',
+  );
   expect(
     _onScreen(_hint),
     findsOneWidget,

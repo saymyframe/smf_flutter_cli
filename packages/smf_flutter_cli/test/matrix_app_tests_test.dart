@@ -18,6 +18,7 @@ import 'package:smf_flutter_cli/matrix_env.dart';
 import 'package:smf_flutter_cli/smf_flutter_cli.dart';
 import 'package:smf_flutter_core/smf_flutter_core.dart';
 import 'package:smf_launcher_icons/smf_launcher_icons.dart';
+import 'package:smf_material_theme/smf_material_theme.dart';
 import 'package:smf_onboarding/smf_onboarding.dart';
 import 'package:smf_paywall/smf_paywall.dart';
 import 'package:smf_pipeline/smf_pipeline.dart' show GeneratedApp;
@@ -718,7 +719,10 @@ void main() {
     // provider of the app entry builds, follows the theme mode.
     expect(named('theme_role').roles, {themeRole, appEntryRole});
     expect(named('theme_setting').roles, {themeRole});
+    // And the test of the provider of the theme role.
+    expect(named('material_theme').roles, isEmpty);
     expect(named('flavors').roles, {appEntryRole});
+    expect(named('reduced_motion').roles, {appEntryRole});
     expect(named('localization_role').roles, {localizationRole});
     expect(named('language_setting').roles, {localizationRole});
     expect(named('app_icon_role').roles, {appIconRole});
@@ -740,6 +744,23 @@ void main() {
       'each takes what a role chose for the app, such as the value of a '
       'mode option, from the roles of the app', () {
     expect(appTests.modeProblems(apps), isEmpty);
+  });
+
+  test('the test of material_theme applies to the apps with the module', () {
+    final test = named('material_theme');
+
+    expect(
+      [
+        for (final app in apps)
+          if (test.appliesTo(app)) app.name,
+      ],
+      allOf(isNotEmpty, [
+        for (final app in apps)
+          if (app.modules.contains(MaterialThemeModule.id)) app.name,
+      ]),
+    );
+    expect(test.mocks, isNull);
+    expect(test.startProbe, isNull);
   });
 
   test(
@@ -3759,6 +3780,31 @@ void main() {
     final none = await flavorsAppTest(among: (app) => false);
     expect(apps.where(none.appliesTo), isEmpty);
     final all = await flavorsAppTest();
+    expect(apps.where(all.appliesTo), hasLength(apps.length));
+  });
+
+  test(
+      'the test of less motion applies to the apps with every module, '
+      'whichever module provides the app entry, or to those that it is given, '
+      'and needs nothing of the matrix', () async {
+    final motion = named('reduced_motion');
+
+    expect(
+      [
+        for (final app in apps)
+          if (motion.appliesTo(app)) app.name,
+      ],
+      _everyModule,
+    );
+    expect(motion.values, isNull);
+    expect(motion.mocks, isNull);
+    expect(motion.generatedFiles, isNull);
+    // No code of an app can change the setting of a device.
+    expect(motion.startProbe, isNull);
+
+    final none = await reducedMotionAppTest(among: (app) => false);
+    expect(apps.where(none.appliesTo), isEmpty);
+    final all = await reducedMotionAppTest();
     expect(apps.where(all.appliesTo), hasLength(apps.length));
   });
 

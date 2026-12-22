@@ -499,7 +499,7 @@ void main() {
 
     test(
         'shows the sheet with the address on the navigator at the root of the '
-        'app, below the status bar, at once with less motion, with a header, '
+        'app, below the status bar, at once with less motion, with a heading, '
         'a button that copies the address and says so to a screen reader', () {
       final code = _codeIn(app, sheetFile);
 
@@ -512,6 +512,7 @@ void main() {
           contains('MediaQuery.disableAnimationsOf(context)'),
           contains('AnimationStyle.noAnimation'),
           contains('header: true'),
+          contains('headingLevel: 1'),
           contains('liveRegion: true'),
           contains('FilledButton('),
           contains('Clipboard.setData(ClipboardData(text: widget.address))'),

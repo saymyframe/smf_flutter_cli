@@ -21,7 +21,8 @@
 // for an account, the sign-in takes the place of every screen. The
 // deletion asks first, in a sheet that is closed before the call. The way
 // out of the sheet, the back button of the system and a tap outside the
-// sheet close it and delete nothing. While a
+// sheet close it and delete nothing. For a user who asked the device for
+// less motion, the sheet does not slide in. While a
 // call is on its way, its action shows it and neither action takes a tap.
 // A deletion that failed leaves the screen with the text of the failure, in
 // words of its own where the provider of sign-in could not revoke the tokens
@@ -551,6 +552,31 @@ void main() {
               'screen of the account.',
         );
       }
+
+      // For a user who asked the device for less motion, as with Reduce
+      // Motion of iOS, the sheet is in place in its first frame.
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(reduceMotion: true);
+      await tester.pumpAndSettle();
+      await tester.tap(deleteAction);
+      await tester.pump();
+      final firstFrame = tester.getRect(deleteSheet);
+      await tester.pumpAndSettle();
+      expect(
+        firstFrame,
+        tester.getRect(deleteSheet),
+        reason: 'For a user who asked for less motion, the first frame of '
+            'the sheet that asks before a deletion has it in place.',
+      );
+      await tester.tap(inDeleteSheet(find.byType(TextButton)));
+      await tester.pumpAndSettle();
+      expect(
+        (deleteSheet.evaluate().length, service.calls.length - calls),
+        (0, 0),
+        reason: 'The way out of that sheet closes it and deletes nothing.',
+      );
+      tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+      await tester.pumpAndSettle();
 
       // A deletion that fails leaves the screen, with the text of the
       // failure.

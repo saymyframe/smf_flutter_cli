@@ -372,6 +372,11 @@ Future<MatrixAppTests> fixtureAppTests() async {
       // entry, the test that the CLI keeps: only in the apps with every
       // module, which run flutter test for other tests already.
       await flavorsAppTest(among: (app) => app.everyModuleWith != null),
+      // Less motion in the whole app for a user who asked the device for it,
+      // whichever module provides the app entry, the test that the CLI keeps:
+      // only in the apps with every module, which run flutter test for other
+      // tests already.
+      await reducedMotionAppTest(among: (app) => app.everyModuleWith != null),
       // A start-up that fails, whichever module provides the app entry:
       // main() shows the screen of a failed start of the template of the
       // role in place of the app, which it does not run, and reports the

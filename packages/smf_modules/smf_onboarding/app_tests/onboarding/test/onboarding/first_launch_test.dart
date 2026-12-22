@@ -162,12 +162,21 @@ void main() {
 
   /// Checks that a screen reader announces [title], the title of the page
   /// that the user sees, as a header.
-  void expectHeader(WidgetTester tester, String title) => expect(
-        tester.getSemantics(shown(find.text(title))),
-        isSemantics(label: title, isHeader: true),
-        reason: 'A screen reader announces the title of a page of the '
-            'onboarding as a header: $title.',
-      );
+  void expectHeader(WidgetTester tester, String title) {
+    final node = tester.getSemantics(shown(find.text(title)));
+    expect(
+      node,
+      isSemantics(label: title, isHeader: true),
+      reason: 'A screen reader announces the title of a page of the '
+          'onboarding as a header: $title.',
+    );
+    expect(
+      node.headingLevel,
+      1,
+      reason: 'TalkBack announces the title of a page of the onboarding as '
+          'a heading only by its level: $title.',
+    );
+  }
 
   /// Checks that the screen of the onboarding shows [text], a text of the
   /// page that the user sees, in full: the texts of a page fade only while

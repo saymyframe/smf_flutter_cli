@@ -17,7 +17,8 @@
 // label in an app that asks for less motion, and nothing else takes a tap.
 // Plans that do not load show that they are not available, with Try again
 // and a note for the developer with the hint of the provider, also after a
-// restore there. The link to the terms of use opens its address of .env
+// restore there. The note says that purchases are not set up only where that is
+// the reason. The link to the terms of use opens its address of .env
 // outside the app; the privacy policy, whose key the matrix leaves empty, has
 // no link, and the note names its key.
 //
@@ -351,11 +352,19 @@ void main() {
       expect(
         (
           find.text('For the developer').evaluate().length,
+          find.text('Purchases are not set up yet:').evaluate().length,
           find.text('A key of the provider is missing.').evaluate().length,
         ),
-        (1, 1),
-        reason: 'In debug mode, a note for the developer shows the hint of '
-            'the provider.',
+        (1, 1, 1),
+        reason: 'In debug mode, a note for the developer says that purchases '
+            'are not set up and shows the hint of the provider.',
+      );
+      final note = tester.getSemantics(find.text('For the developer'));
+      expect(
+        (note.label, note.flagsCollection.isHeader, note.headingLevel),
+        ('For the developer', true, 2),
+        reason: 'A screen reader announces the title of the note as the '
+            'heading of a part of the paywall.',
       );
 
       // A restore there still tells why the plans did not load.
@@ -375,6 +384,31 @@ void main() {
             'are not available, with Try again and the hint of the provider, '
             'rather than grey cards as while the plans load.',
       );
+
+      // The note says that purchases are not set up only where they are not.
+      for (final reason in PurchasesFailureReason.values) {
+        unset.plansFailure = PurchasesFailure(
+          reason,
+          developerHint: 'The plans failed with ${reason.name}.',
+        );
+        await tester.tap(text('tryAgain'));
+        await tester.pumpAndSettle();
+        final notSetUp = reason == PurchasesFailureReason.notConfigured;
+        expect(
+          (
+            find.text('Purchases are not set up yet:').evaluate().length,
+            find.text('The plans did not load:').evaluate().length,
+            find
+                .text('The plans failed with ${reason.name}.')
+                .evaluate()
+                .length,
+          ),
+          notSetUp ? (1, 0, 1) : (0, 1, 1),
+          reason: 'In debug mode, the note for the developer shows the hint of '
+              'plans that failed with ${reason.name}, and says that purchases '
+              'are not set up only for the reason that tells so.',
+        );
+      }
       unset.plansFailure = null;
       await tester.tap(text('tryAgain'));
       await tester.pumpAndSettle();
