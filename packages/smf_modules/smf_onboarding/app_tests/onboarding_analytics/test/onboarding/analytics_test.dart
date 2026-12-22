@@ -81,19 +81,25 @@ void main() {
     addTearDown(() => messenger.allMessagesHandler = null);
   }
 
-  /// The messages since the last call that have the question, those that
-  /// save the answers in the preferences left out, as the events and the user
-  /// properties among them.
-  Future<({List<_Message> events, List<_Message> properties})> sent(
-    WidgetTester tester,
-  ) async {
-    // What the app sends may wait for the answer to what it sent before.
+  /// Lets the app send what waits for the answer to what it sent before. The
+  /// start of the app, which ran in real time, connected the analytics to the
+  /// onboarding, so those answers come only while real time passes.
+  Future<void> sendWaiting(WidgetTester tester) async {
     await inRealTime(
       tester,
       'waiting for the messages',
       () => Future<void>.delayed(const Duration(milliseconds: 50)),
     );
     await tester.pumpAndSettle();
+  }
+
+  /// The messages since the last call that have the question, those that
+  /// save the answers in the preferences left out, as the events and the user
+  /// properties among them.
+  Future<({List<_Message> events, List<_Message> properties})> sent(
+    WidgetTester tester,
+  ) async {
+    await sendWaiting(tester);
     final ofQuestion = [
       for (final message in messages)
         if (message.text.contains(_question) &&
@@ -116,7 +122,8 @@ void main() {
   /// Expects that the event of the answer reached the platform side before
   /// anything about the next screen, and does not name that screen. It reads
   /// [messages], so it comes before [sent], once the app shows that screen.
-  void expectEventOnOnboarding() {
+  Future<void> expectEventOnOnboarding(WidgetTester tester) async {
+    await sendWaiting(tester);
     final screen = messages.indexWhere(
       (message) =>
           message.text.contains(_nextScreen) && !message.text.contains(_event),
@@ -210,7 +217,7 @@ void main() {
 
       await tap('skip');
       expect(onboardingStatus.completed.value, isTrue);
-      expectEventOnOnboarding();
+      await expectEventOnOnboarding(tester);
       found = await sent(tester);
       const event = 'Once the user finishes the onboarding, the event '
           '$_event has the answer.';
