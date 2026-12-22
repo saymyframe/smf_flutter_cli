@@ -27,6 +27,11 @@ import 'onboarding_status.dart';
 /// while the pages turn, such as the second tap of a double tap on Next,
 /// does nothing.
 ///
+/// The marks say in words, for a screen reader, which page the user sees:
+/// its title and its place among the pages. The screen reader reads them
+/// aloud when the page changes, wherever its focus is, so a user who stays
+/// on Next hears that another page shows.
+///
 /// Skip and the last button finish the onboarding. The screen does not
 /// navigate, and nothing navigates to it: the router shows it while the
 /// onboarding is not finished, and then the screen that the app starts on.
@@ -62,6 +67,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   /// The turn of the pages that a button started, until they rest again.
   _Turn? _turn;
 
+  /// Whether the pages have turned since the screen opened. A screen reader
+  /// reads the screen that opens anyway, so the marks tell it on their own
+  /// only of the pages after that.
+  var _turned = false;
+
   /// Whether the action of a step runs: until its future completes, the
   /// pages stay where they are and the buttons of the step take no tap.
   var _running = false;
@@ -83,14 +93,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       return;
     }
     final turn = _Turn(page, _controller.position.viewportDimension);
-    _turn = turn;
+    setState(() {
+      _turn = turn;
+      _turned = true;
+    });
     // Completes once the pages rest, or once the user takes hold of them.
     await _controller.animateToPage(
       page,
       duration: Durations.long2,
       curve: Easing.emphasizedDecelerate,
     );
-    if (_turn == turn) _turn = null;
+    if (mounted && _turn == turn) setState(() => _turn = null);
   }
 
   /// Starts the turn of the pages again when their width changes on the way,
@@ -141,6 +154,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _next();
       }
     }
+  }
+
+  /// What a screen reader says of the page at [index] of [pages]: its title,
+  /// unless it is a page of another kind, and its place among the pages.
+  String _placeOf(List<Widget> pages, int index) {
+    final title = switch (pages.elementAtOrNull(index)) {
+      OnboardingPage(:final title) => title,
+      OnboardingQuestionPage(:final question) => question,
+      _ => null,
+    };
+    final place = {{{text_place}}}
+        .replaceFirst('#page', '${index + 1}')
+        .replaceFirst('#count', '${pages.length}');
+    return [?title, place].join('\n');
   }
 
   @override
@@ -253,7 +280,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       controller: _controller,
                       onPageChanged: (page) {
                         HapticFeedback.selectionClick();
-                        setState(() => _page = page);
+                        setState(() {
+                          _page = page;
+                          _turned = true;
+                        });
                       },
                       children: [
                         for (final (index, page) in pages.indexed)
@@ -282,6 +312,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         child: _PageMarks(
                           controller: _controller,
                           count: pages.length,
+                          // From the tap on Next on, and not from half of
+                          // the turn, so that a page is said only once also
+                          // after a screen of a step that covered the pages.
+                          label: _placeOf(pages, _turn?.page ?? _page),
+                          announces: _turned,
                         ),
                       ),
                       const SizedBox(height: 24),
@@ -371,17 +406,31 @@ class _ButtonLabel extends StatelessWidget {
 
 /// A mark for each of [count] pages, with the one of the page that the user
 /// sees stretched and in the primary colour. The marks follow the pages
-/// while they turn.
+/// while they turn. For a screen reader, they are one element that says
+/// [label], and that it reads aloud when [label] changes if it [announces].
 class _PageMarks extends StatelessWidget {
-  const _PageMarks({required this.controller, required this.count});
+  const _PageMarks({
+    required this.controller,
+    required this.count,
+    required this.label,
+    required this.announces,
+  });
 
   final PageController controller;
   final int count;
+  final String label;
+  final bool announces;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return ExcludeSemantics(
+    return Semantics(
+      container: true,
+      // The way to announce a change on both platforms: Android has given up
+      // announcements that an app sends on its own, and moving the focus to
+      // the page would take it from the button.
+      liveRegion: announces,
+      label: label,
       child: AnimatedBuilder(
         animation: controller,
         builder: (context, _) {

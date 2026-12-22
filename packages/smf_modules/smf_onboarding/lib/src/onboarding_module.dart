@@ -259,6 +259,11 @@ final class OnboardingModule extends SmfModule {
       en: 'Enjoy the app.',
       translations: {'uk': 'Приємного користування!'},
     ),
+    LocalizedText(
+      'place',
+      en: 'Page #page of #count',
+      translations: {'uk': 'Сторінка #page з #count'},
+    ),
     LocalizedText('skip', en: 'Skip', translations: {'uk': 'Пропустити'}),
     LocalizedText('next', en: 'Next', translations: {'uk': 'Далі'}),
     LocalizedText('done', en: 'Get started', translations: {'uk': 'Почати'}),

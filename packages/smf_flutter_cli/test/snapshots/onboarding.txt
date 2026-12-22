@@ -107,6 +107,7 @@ With `go_router`:
 - On the first launch, the guard `onboarding.firstRun` of `routeGuards` shows `OnboardingScreen` of `lib/features/onboarding/onboarding_screen.dart`, the route `onboarding.onboarding` at `/onboarding`, in place of every other screen. So no code navigates to the onboarding or away from it. Once the onboarding is finished, a navigation to that route, such as a link, shows the screen that the app starts on, or the `redirectTo` of another guard while that one does not allow.
 - The pages of the onboarding are the list that `onboardingPages()` returns in `lib/features/onboarding/onboarding_pages.dart`, in the order the user goes through them. To add or reorder a page, change that list. A page is any widget, such as an `OnboardingPage` with a `symbol` or an `icon` for its cell, or an `OnboardingQuestionPage`. The screen keeps Skip above the pages, and below them a mark for each page and its button, which is Next and, on the last page, Get started.
 - Before the last page of that list, the screen shows the steps of `appOnboardingSteps` in `lib/core/onboarding/onboarding_steps.dart`, each on an `OnboardingPage` with the icon of the step. On the page of a step, the button below the pages is the action of the step. It spins while its `run` runs, or is disabled then in an app that asks for less motion. The `later` of the step is a second button below it, and Skip skips the steps too.
+- The marks tell a screen reader which page shows: the title of an `OnboardingPage` or the question of an `OnboardingQuestionPage`, and the place of the page among the pages. A page of another kind has its place alone. They are a live region, which the screen reader reads aloud when the page changes. So announce no page a second time with `SemanticsService`, and do not move the focus to it.
 - An `OnboardingQuestionPage` of `lib/features/onboarding/onboarding_question_page.dart` asks a question with two or more answers, of which the user chooses one or none. The question `heard_from` is an example: edit it, delete it, or add another one with an `id` of its own. The app reads an answer with `onboardingAnswers.value['heard_from']` of `lib/features/onboarding/onboarding_answers.dart`, which is `null` without one and notifies its listeners of a change. It saves the answers in the preferences under `onboarding.answers`, and `restart()` keeps them.
 - Keep the ids of a question and of its answers when their texts change, since the app knows the answers of its users by them, and give a question that asks something else a new id. An id is in lower snake_case. That of a question starts with a letter and has 24 characters at most, and that of an answer has 36 at most and may start with a digit. Ask nothing about health, religion, politics or other sensitive data, and name each question in the privacy policy of the app.
 - In an app with analytics, each answer goes there on its own: as a user property with the id of the question as its name and that of the answer as its value, as soon as the user chooses it and at each start, and, once the onboarding is finished, as the event `onboarding_answered` with the parameters `question` and `answer`. So never log an answer a second time. `onboardingUserProperties()` of `lib/features/onboarding/onboarding_answers.dart` and `onboardingEvents()` of `lib/features/onboarding/onboarding_status.dart` give them to whoever listens. In an app without analytics nobody does, and the app sends the answers nowhere.
@@ -3851,6 +3852,11 @@ import 'onboarding_status.dart';
 /// while the pages turn, such as the second tap of a double tap on Next,
 /// does nothing.
 ///
+/// The marks say in words, for a screen reader, which page the user sees:
+/// its title and its place among the pages. The screen reader reads them
+/// aloud when the page changes, wherever its focus is, so a user who stays
+/// on Next hears that another page shows.
+///
 /// Skip and the last button finish the onboarding. The screen does not
 /// navigate, and nothing navigates to it: the router shows it while the
 /// onboarding is not finished, and then the screen that the app starts on.
@@ -3885,6 +3891,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   /// The turn of the pages that a button started, until they rest again.
   _Turn? _turn;
 
+  /// Whether the pages have turned since the screen opened. A screen reader
+  /// reads the screen that opens anyway, so the marks tell it on their own
+  /// only of the pages after that.
+  var _turned = false;
+
   /// Whether the action of a step runs: until its future completes, the
   /// pages stay where they are and the buttons of the step take no tap.
   var _running = false;
@@ -3906,14 +3917,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       return;
     }
     final turn = _Turn(page, _controller.position.viewportDimension);
-    _turn = turn;
+    setState(() {
+      _turn = turn;
+      _turned = true;
+    });
     // Completes once the pages rest, or once the user takes hold of them.
     await _controller.animateToPage(
       page,
       duration: Durations.long2,
       curve: Easing.emphasizedDecelerate,
     );
-    if (_turn == turn) _turn = null;
+    if (mounted && _turn == turn) setState(() => _turn = null);
   }
 
   /// Starts the turn of the pages again when their width changes on the way,
@@ -3964,6 +3978,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _next();
       }
     }
+  }
+
+  /// What a screen reader says of the page at [index] of [pages]: its title,
+  /// unless it is a page of another kind, and its place among the pages.
+  String _placeOf(List<Widget> pages, int index) {
+    final title = switch (pages.elementAtOrNull(index)) {
+      OnboardingPage(:final title) => title,
+      OnboardingQuestionPage(:final question) => question,
+      _ => null,
+    };
+    final place = 'Page #page of #count'
+        .replaceFirst('#page', '${index + 1}')
+        .replaceFirst('#count', '${pages.length}');
+    return [?title, place].join('\n');
   }
 
   @override
@@ -4076,7 +4104,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       controller: _controller,
                       onPageChanged: (page) {
                         HapticFeedback.selectionClick();
-                        setState(() => _page = page);
+                        setState(() {
+                          _page = page;
+                          _turned = true;
+                        });
                       },
                       children: [
                         for (final (index, page) in pages.indexed)
@@ -4105,6 +4136,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         child: _PageMarks(
                           controller: _controller,
                           count: pages.length,
+                          // From the tap on Next on, and not from half of
+                          // the turn, so that a page is said only once also
+                          // after a screen of a step that covered the pages.
+                          label: _placeOf(pages, _turn?.page ?? _page),
+                          announces: _turned,
                         ),
                       ),
                       const SizedBox(height: 24),
@@ -4194,17 +4230,31 @@ class _ButtonLabel extends StatelessWidget {
 
 /// A mark for each of [count] pages, with the one of the page that the user
 /// sees stretched and in the primary colour. The marks follow the pages
-/// while they turn.
+/// while they turn. For a screen reader, they are one element that says
+/// [label], and that it reads aloud when [label] changes if it [announces].
 class _PageMarks extends StatelessWidget {
-  const _PageMarks({required this.controller, required this.count});
+  const _PageMarks({
+    required this.controller,
+    required this.count,
+    required this.label,
+    required this.announces,
+  });
 
   final PageController controller;
   final int count;
+  final String label;
+  final bool announces;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return ExcludeSemantics(
+    return Semantics(
+      container: true,
+      // The way to announce a change on both platforms: Android has given up
+      // announcements that an app sends on its own, and moving the focus to
+      // the page would take it from the button.
+      liveRegion: announces,
+      label: label,
       child: AnimatedBuilder(
         animation: controller,
         builder: (context, _) {

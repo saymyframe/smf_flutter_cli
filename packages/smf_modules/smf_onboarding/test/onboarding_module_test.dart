@@ -62,6 +62,7 @@ const _texts = {
   'onboardingHeardFromOther': 'Somewhere else',
   'onboardingReadyTitle': 'You are all set',
   'onboardingReady': 'Enjoy the app.',
+  'onboardingPlace': 'Page #page of #count',
   'onboardingSkip': 'Skip',
   'onboardingNext': 'Next',
   'onboardingDone': 'Get started',
@@ -78,6 +79,7 @@ const _ukrainian = {
   'onboardingHeardFromOther': 'Деінде',
   'onboardingReadyTitle': 'Усе готово',
   'onboardingReady': 'Приємного користування!',
+  'onboardingPlace': 'Сторінка #page з #count',
   'onboardingSkip': 'Пропустити',
   'onboardingNext': 'Далі',
   'onboardingDone': 'Почати',
@@ -506,6 +508,7 @@ void main() {
         'text_heard_from_other',
         'text_ready_title',
         'text_ready',
+        'text_place',
         'text_skip',
         'text_next',
         'text_done',
@@ -2219,7 +2222,8 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       expect(constructor.parameters.toSource(), '({super.key})');
       // The page that the user sees is the state of a PageController, next
       // to the steps that the screen shows, the turn of the pages that a
-      // button started and whether the action of a step runs.
+      // button started, whether they have turned at all and whether the
+      // action of a step runs.
       final state = _classOf(unit, '_OnboardingScreenState');
       expect(
         '${state.extendsClause!.superclass}',
@@ -2236,6 +2240,7 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
           '_steps': isNotNull,
           '_page': '0',
           '_turn': isNull,
+          '_turned': 'false',
           '_running': 'false',
         },
       );
@@ -2442,6 +2447,30 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       expect(_calls(unit, '_onPage'), hasLength(3));
       final [skip, ...] = _buttonCalls(unit);
       expect(_calls(skip, '_onPage'), isEmpty);
+    });
+
+    test(
+        'has the marks of the pages say in words which page shows, as a live '
+        'region once the pages have turned, and neither moves the focus of a '
+        'screen reader nor sends it an announcement', () {
+      expect(
+        _methodOf(unit, '_OnboardingScreenState', '_placeOf').body.toSource(),
+        '{final title = switch (pages.elementAtOrNull(index)) '
+        '{OnboardingPage(: final title) => title, '
+        'OnboardingQuestionPage(: final question) => question, _ => null}; '
+        "final place = 'Page #page of #count'.replaceFirst('#page', "
+        r"'${index + 1}').replaceFirst('#count', '${pages.length}'); "
+        r"return [?title, place].join('\n');}",
+      );
+      final marks = _calls(
+        _methodOf(unit, '_PageMarks', 'build'),
+        'Semantics',
+      ).single;
+      expect(_argument(marks, 'container').toSource(), 'true');
+      expect(_argument(marks, 'liveRegion').toSource(), 'announces');
+      expect(_argument(marks, 'label').toSource(), 'label');
+      expect(unit.toSource(), isNot(contains('SemanticsService')));
+      expect(unit.toSource(), isNot(contains('FocusSemanticEvent')));
     });
 
     test(
@@ -2668,7 +2697,7 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
         _calls(_argument(pageView, 'onPageChanged'), 'setState')
             .single
             .toSource(),
-        'setState(() => _page = page)',
+        'setState(() {_page = page; _turned = true;})',
       );
       expect(
         _variablesOf(build),
@@ -2677,7 +2706,8 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       // A mark for each page, which follow the controller of the pages.
       expect(
         _calls(build, '_PageMarks').single.argumentList.toSource(),
-        '(controller: _controller, count: pages.length)',
+        '(controller: _controller, count: pages.length, '
+        'label: _placeOf(pages, _turn?.page ?? _page), announces: _turned)',
       );
       expect(
         _forElementsOf(_methodOf(unit, '_PageMarks', 'build'))
@@ -3207,6 +3237,7 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
         'onboardingReady',
       ]);
       expect(_textsReadIn(screen), [
+        'onboardingPlace',
         'onboardingDone',
         'onboardingNext',
         'onboardingSkip',
