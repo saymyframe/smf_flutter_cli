@@ -34,7 +34,7 @@ In an app with a module that manages state, a widget can follow whether the onbo
 
 The screen takes its colours and its text styles from the theme of the app, in its light and in its dark mode, so it follows a theme of your own. It names no font but the monospaced one of the device, for the number in a cell.
 
-A page scrolls when it is too small for what it shows, as with a large text size on a small phone. Skip grows with the text size of the device, but the labels of the buttons below the pages grow only by half, so the pages keep some room on a small phone. The title of a page is large already, so it also grows only by half. Titles, the texts of the pages and the labels of the buttons break between words and never inside one: a text whose longest word would not fit is as large as that word allows. The letters and the number in a cell keep their size, since they are part of the picture. A screen reader announces the title of each page as a header and passes over the picture. It announces the answers to a question as buttons of one group, and says which one is selected.
+A page scrolls when it is too small for what it shows, as with a large text size on a small phone. Skip grows with the text size of the device, but the labels of the buttons below the pages grow only by half, so the pages keep some room on a small phone. The title of a page is large already, so it also grows only by half. Titles, the texts of the pages and the labels of the buttons break between words and never inside one: a text whose longest word would not fit is as large as that word allows. The letters and the number in a cell keep their size, since they are part of the picture. A screen reader announces the title of each page as a header and passes over the picture. Of the answers to a question, it says which one is chosen: TalkBack reads each as a radio button that is checked or not, and VoiceOver reads the chosen one as a selected button.
 
 The texts of the screen are in English and in Ukrainian. In an app with a module that provides localization, they follow the language of the app. An app without such a module shows them in English.
 
@@ -44,18 +44,18 @@ A question is a page in the list of `onboarding_pages.dart`:
 
 ```dart
 OnboardingQuestionPage(
-  id: 'heard_from',
-  question: 'How did you hear about us?',
+  id: 'goal',
+  question: 'What is your goal?',
   answers: [
     OnboardingAnswer(
-      id: 'store',
-      label: 'In the store',
-      icon: Icons.storefront_outlined,
+      id: 'learn',
+      label: 'Learn something new',
+      icon: Icons.school_outlined,
     ),
     OnboardingAnswer(
-      id: 'friend',
-      label: 'From a friend',
-      icon: Icons.people_alt_outlined,
+      id: 'relax',
+      label: 'Relax',
+      icon: Icons.self_improvement,
     ),
   ],
 ),
@@ -64,13 +64,16 @@ OnboardingQuestionPage(
 The app reads the answer by the id of the question:
 
 ```dart
-final heardFrom = onboardingAnswers.value['heard_from'];
+final goal = onboardingAnswers.value['goal'];
 ```
 
-It is the id of the chosen answer, such as `friend`, or `null` while the user has chosen none. `onboardingAnswers` is a `ValueListenable`, so a widget or a service can follow it. The answers stay on the device: the app sends them nowhere unless your code does.
+It is the id of the chosen answer, such as `learn`, or `null` while the user has chosen none. `onboardingAnswers` is a `ValueListenable`, so a widget or a service can follow it. The answers stay on the device: the app sends them nowhere unless your code does.
 
-- Keep the ids of a question and of its answers when you change or translate their texts. The app knows the answers that its users chose before only by these ids.
-- An id is in lower snake_case. That of a question has 24 characters at most and does not start with `firebase_`, `google_` or `ga_`, and that of an answer has 36 at most. So you can send an answer to Google Analytics as a property of the user. A question has two answers or more. A page that breaks one of these rules says so in debug mode.
+- Give each question an id of its own: two questions with one id would share their answer.
+- Keep the ids of a question and of its answers when you reword or translate their texts. The app finds the answers that its users chose earlier only by these ids. A question that asks something else gets a new id.
+- An id is in lower snake_case. That of a question starts with a letter, has 24 characters at most and does not start with `firebase_`, `google_` or `ga_`. That of an answer has 36 at most and may start with a digit, such as `18_24`. So you can send an answer to Google Analytics as a property of the user.
+- A question has two answers or more.
+- The app checks these rules in debug mode, and shows what is wrong in place of the page or of the onboarding.
 - Ask nothing about health, religion, politics or other sensitive data.
 - Name each question in the privacy policy of the app, with what you use its answers for.
 
