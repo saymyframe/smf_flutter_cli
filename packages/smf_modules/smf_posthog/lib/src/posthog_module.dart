@@ -121,7 +121,7 @@ final class PostHogModule extends SmfModule {
         // version.
         const PubspecContribution.hosted('posthog_flutter', '^5.61.0'),
         analyticsRole.data(
-          const RoleImplementation.async(
+          const AnalyticsImplementation.async(
             type: TypeRef('PostHogAnalyticsService', import: _file),
             init: FactoryRef('initPostHogAnalytics', import: _file),
           ),

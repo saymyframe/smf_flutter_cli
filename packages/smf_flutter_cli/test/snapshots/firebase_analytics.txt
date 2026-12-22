@@ -674,6 +674,8 @@ final class _AnalyticsServices implements AnalyticsService {
   }
 }
 === lib/core/analytics/firebase_analytics_service.dart (firebase_analytics) ===
+import 'dart:async';
+
 import 'package:firebase_analytics/firebase_analytics.dart';
 
 import 'analytics_service.dart';
@@ -685,6 +687,10 @@ import 'analytics_service.dart';
 /// returns and which forwards every call to this one.
 AnalyticsService createFirebaseAnalyticsService() =>
     FirebaseAnalyticsService(FirebaseAnalytics.instance);
+
+/// Completes once Firebase Analytics answered the last user property that it
+/// got, or `null` while none is on its way.
+Future<void>? _userPropertyOnItsWay;
 
 /// Records what users do in the app with Firebase Analytics.
 ///
@@ -717,11 +723,28 @@ final class FirebaseAnalyticsService implements AnalyticsService {
   @override
   Future<void> setUserId(String? userId) => _analytics.setUserId(id: userId);
 
+  /// Sets the user property [name] to [value], or clears it with `null`, once
+  /// Firebase Analytics answered the one before: on Android each call runs on
+  /// a thread of a pool, which keeps no order between two calls, so the older
+  /// of two values could come last and stay.
   @override
   Future<void> setUserProperty({
     required String name,
     required String? value,
-  }) => _analytics.setUserProperty(name: name, value: value);
+  }) async {
+    final before = _userPropertyOnItsWay;
+    final answered = Completer<void>();
+    final onItsWay = _userPropertyOnItsWay = answered.future;
+    if (before != null) await before;
+    try {
+      await _analytics.setUserProperty(name: name, value: value);
+    } finally {
+      answered.complete();
+      if (identical(_userPropertyOnItsWay, onItsWay)) {
+        _userPropertyOnItsWay = null;
+      }
+    }
+  }
 }
 === lib/core/app/failed_start.dart (role:app_entry) ===
 import 'package:flutter/foundation.dart';

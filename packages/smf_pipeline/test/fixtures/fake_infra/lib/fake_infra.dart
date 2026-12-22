@@ -34,6 +34,7 @@ import 'package:fake_infra/bundles/fake_sockets_bundle.dart';
 import 'package:fake_infra/bundles/fake_start_failure_bundle.dart';
 import 'package:fake_infra/bundles/fake_steps_bundle.dart';
 import 'package:fake_infra/bundles/fake_theme_bundle.dart';
+import 'package:fake_infra/bundles/fake_usage_bundle.dart';
 import 'package:smf_contracts/smf_contracts.dart';
 
 const _material = ImportRef(
@@ -550,7 +551,7 @@ final class FakeAnalyticsModule extends SmfModule {
   List<Contribution> contribute(ModuleContext context) => [
         BrickContribution(fakeAnalyticsBundle),
         analyticsRole.data(
-          const RoleImplementation.async(
+          const AnalyticsImplementation.async(
             type: TypeRef('FixtureAnalytics', import: _file),
             init: FactoryRef('initFixtureAnalytics', import: _file),
           ),
@@ -741,7 +742,7 @@ final class FakeServiceLogModule extends SmfModule {
   List<Contribution> contribute(ModuleContext context) => [
         BrickContribution(fakeServiceLogBundle),
         analyticsRole.data(
-          const RoleImplementation(
+          const AnalyticsImplementation(
             type: TypeRef('ServiceLogAnalytics', import: _file),
             create: FactoryRef('createServiceLogAnalytics', import: _file),
           ),
@@ -750,6 +751,51 @@ final class FakeServiceLogModule extends SmfModule {
           const RoleImplementation(
             type: TypeRef('ServiceLogCrashReporter', import: _file),
             create: FactoryRef('createServiceLogCrashReporter', import: _file),
+          ),
+        ),
+      ];
+}
+
+/// A module that tells the analytics what the user does with it and how the
+/// user set it up, and that knows nothing of the analytics: it only feeds
+/// the analytics role, with a source of events and a source of user
+/// properties, whose functions are in its file in every app.
+///
+/// Nothing happens there until a test says so: the stream has no event and
+/// the map of the properties is empty when the app starts, so the tests of
+/// the role that read every call of an analytics service find none of this
+/// module. The source of the events, which the module gives first, throws
+/// when a test says so.
+final class FakeUsageModule extends SmfModule {
+  /// Creates the module.
+  const FakeUsageModule();
+
+  /// The id of the module.
+  static const id = ModuleId('fake_usage');
+
+  static const _file = ImportRef.app('core/fixture_usage/fixture_usage.dart');
+
+  @override
+  ModuleDescriptor get descriptor => const ModuleDescriptor(
+        id: id,
+        description: 'Events and user properties for the analytics (fixture)',
+        kind: ModuleKinds.infrastructure,
+        feeds: {analyticsRole},
+      );
+
+  @override
+  List<Contribution> contribute(ModuleContext context) => [
+        BrickContribution(fakeUsageBundle),
+        analyticsRole.data(
+          const AnalyticsEvents(
+            stream: FunctionRef('fixtureUsageEvents', import: _file),
+            description: 'what the user does with the fixture',
+          ),
+        ),
+        analyticsRole.data(
+          const AnalyticsUserProperties(
+            listenable: FunctionRef('fixtureUsageProperties', import: _file),
+            description: 'how the user set the fixture up',
           ),
         ),
       ];

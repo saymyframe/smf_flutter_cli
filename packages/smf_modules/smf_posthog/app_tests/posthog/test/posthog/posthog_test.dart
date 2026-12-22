@@ -15,8 +15,10 @@
 // keep that collection is on again, and while collection is off the service
 // gives PostHog the user once collection is on again. PostHog ignores an
 // identify of another id while it has identified a user, so the service
-// resets it before it identifies the next user. What the code chose holds at
-// the next start.
+// resets it before it identifies the next user. Meanwhile a property waits,
+// so that it goes to neither the user before nor an anonymous one, and a
+// property that PostHog has already does not go to it again. What the code
+// chose holds at the next start.
 //
 // The app may have other analytics services, which only the tests of their
 // own modules know, so the test uses the service of the module rather than
@@ -24,6 +26,8 @@
 // PostHog on a new device, as a new install does.
 @Timeout(Duration(minutes: 2))
 library;
+
+import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:posthog_flutter/posthog_flutter.dart';
@@ -437,6 +441,175 @@ void main() {
       await service.setUserId('user-c');
       expect(postHogDevice.methods, ['identify', 'getDistinctId']);
       expect(postHogDevice.distinctId, 'user-c');
+    });
+
+    test(
+        'a property that PostHog has already is not sent to it again for the '
+        'same user, and is for the next one and after collection was off',
+        () async {
+      final service = await _start();
+      const values = {'theme': 'dark', 'size': 'large', 'team': null};
+
+      /// Sets each property, as the service of the app does after each id of
+      /// a user and once collection is on.
+      Future<void> setAll() async {
+        for (final MapEntry(key: name, :value) in values.entries) {
+          await service.setUserProperty(name: name, value: value);
+        }
+      }
+
+      /// The calls that gave PostHog properties, since it last asked.
+      List<List<Object?>> takeSent() {
+        final sent = [
+          for (final call in postHogDevice.calls)
+            if (call case ['setPersonProperties' || 'capture', ...]) call,
+        ];
+        postHogDevice.calls.clear();
+        return sent;
+      }
+
+      const each = [
+        [
+          'setPersonProperties',
+          {'theme': 'dark'},
+        ],
+        [
+          'setPersonProperties',
+          {'size': 'large'},
+        ],
+        [
+          'capture',
+          r'$set',
+          {
+            r'$unset': ['team'],
+          },
+        ],
+      ];
+
+      // They wait for the id, and go with it.
+      await setAll();
+      await service.setUserId('user-7');
+      expect(
+          postHogDevice.people['user-7'], {'theme': 'dark', 'size': 'large'});
+      takeSent();
+      await setAll();
+      expect(
+        takeSent(),
+        [each.last],
+        reason: 'PostHog got both values with the id. It may have a value of '
+            'the third from an earlier start, so it gets that it is cleared.',
+      );
+      for (var i = 0; i < 2; i++) {
+        await service.setUserId('user-7');
+        await setAll();
+      }
+      expect(
+        takeSent(),
+        isEmpty,
+        reason: 'Each property would be an event of its own, which PostHog '
+            'bills and which says nothing new.',
+      );
+
+      await service.setUserProperty(name: 'theme', value: 'light');
+      await service.setUserProperty(name: 'theme', value: 'dark');
+      expect(takeSent(), [
+        [
+          'setPersonProperties',
+          {'theme': 'light'},
+        ],
+        each.first,
+      ]);
+
+      await service.setUserId('user-8');
+      await setAll();
+      expect(takeSent(), each, reason: 'The next user has none of them.');
+
+      await service.setAnalyticsCollectionEnabled(false);
+      await service.setAnalyticsCollectionEnabled(true);
+      await setAll();
+      expect(
+        takeSent(),
+        each,
+        reason: 'PostHog drops what it gets while collection turns off.',
+      );
+    });
+
+    test(
+        'a property that changes while another user signs in goes to that '
+        'user, and not to the user whom PostHog kept from an earlier start',
+        () async {
+      var service = await _start();
+      await service.setUserId('user-a');
+      service = await _startAgain();
+      final answer = Completer<void>();
+      postHogDevice.hold = answer.future;
+
+      // PostHog still has user-a until it tells its distinct id.
+      final signIn = service.setUserId('user-b');
+      await pumpEventQueue();
+      final changes = [
+        service.setUserProperty(name: 'theme', value: 'dark'),
+        service.setUserProperty(name: 'theme', value: 'blue'),
+        service.setUserProperty(name: 'team', value: null),
+      ];
+      await pumpEventQueue();
+      answer.complete();
+      await signIn;
+      await Future.wait(changes);
+
+      expect(
+        postHogDevice.people,
+        {
+          'user-a': isEmpty,
+          'user-b': {'theme': 'blue'},
+        },
+        reason: 'user-a left before the property changed.',
+      );
+      expect(postHogDevice.calls.last, [
+        'capture',
+        r'$set',
+        {
+          r'$unset': ['team'],
+        },
+      ]);
+    });
+
+    test(
+        'a property that changes in the moment of a direct change of the user, '
+        'or as collection turns on for another user, waits for that user',
+        () async {
+      final service = await _start();
+      await service.setUserId('user-a');
+
+      await Future.wait([
+        service.setUserId('user-b'),
+        service.setUserProperty(name: 'theme', value: 'blue'),
+      ]);
+      expect(
+        postHogDevice.people,
+        {
+          'user-a': isEmpty,
+          'user-b': {'theme': 'blue'},
+        },
+        reason: 'PostHog has an anonymous user between the two, and would '
+            'make a person profile for it.',
+      );
+
+      await service.setAnalyticsCollectionEnabled(false);
+      await service.setUserId('user-c');
+      await Future.wait([
+        service.setAnalyticsCollectionEnabled(true),
+        service.setUserProperty(name: 'theme', value: 'green'),
+      ]);
+      expect(
+        postHogDevice.people,
+        {
+          'user-a': isEmpty,
+          'user-b': {'theme': 'blue'},
+          'user-c': {'theme': 'green'},
+        },
+        reason: 'PostHog has user-b until the service gives it user-c.',
+      );
     });
 
     test('a sign-out that comes while collection turns off resets nothing',

@@ -149,11 +149,12 @@ Future<MatrixAppTests> smfAppTests() async {
       ),
       // The analytics service of the module reaches Firebase Analytics, and
       // creating it sends nothing, so the setting of collection that Firebase
-      // Analytics keeps holds. The test leaves out the other analytics
-      // services that the app may have. It also reads the native projects:
-      // they turn the collection of Firebase Analytics off by default exactly
-      // when the analytics role chose that the app collects nothing before
-      // its code chose (see _collectedFromFirstStartOf).
+      // Analytics keeps holds, and a user property waits until Firebase
+      // Analytics answered the one before. The test leaves out the other
+      // analytics services that the app may have. It also reads the native
+      // projects: they turn the collection of Firebase Analytics off by
+      // default exactly when the analytics role chose that the app collects
+      // nothing before its code chose (see _collectedFromFirstStartOf).
       MatrixAppTest(
         '$analytics/firebase_analytics',
         appliesTo: _has(FirebaseAnalyticsModule.id),
@@ -189,7 +190,8 @@ Future<MatrixAppTests> smfAppTests() async {
       // module, and registers the flavor of the build (see
       // _posthogValuesOf); each call reaches PostHog as PostHog names it; and
       // setUserId(null) resets PostHog only while it collects, so that the
-      // setting of collection that PostHog keeps holds at the next start.
+      // setting of collection that PostHog keeps holds at the next start. A
+      // property goes only to the user whose it is, and once.
       // Without a project token, the app starts without PostHog. The tests
       // leave out the other analytics services that the app may have. The
       // mocks give posthog_flutter a device in memory, with the semantics of

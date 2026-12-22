@@ -18,6 +18,7 @@
 // matrix sets up the mocks of the platform side of every module of the app
 // before the tests, those of Firebase Analytics among them, which record
 // what reaches it (firebase_analytics_mocks.dart).
+import 'dart:async';
 import 'dart:io';
 
 import 'package:firebase_core/firebase_core.dart';
@@ -110,6 +111,54 @@ void main() {
       ['setUserId', 'user-1'],
       ['setUserProperty', 'plan', 'free'],
       ['setAnalyticsCollectionEnabled', false],
+    ]);
+  });
+
+  test(
+      'a user property reaches Firebase Analytics only once it answered the '
+      'one before, so that the last value stays', () async {
+    final analytics = createFirebaseAnalyticsService();
+    final answer = Completer<void>();
+    analyticsAnswer = answer.future;
+    addTearDown(() => analyticsAnswer = null);
+
+    final sets = [
+      for (final value in ['small', 'large'])
+        analytics.setUserProperty(name: 'text_size', value: value),
+      // Another service of the app sends to the same Firebase Analytics.
+      createFirebaseAnalyticsService()
+          .setUserProperty(name: 'text_size', value: null),
+    ];
+    await pumpEventQueue();
+    const small = ['setUserProperty', 'text_size', 'small'];
+    expect(
+      analyticsCalls,
+      [small],
+      reason: 'On Android each call runs on a thread of a pool, which keeps '
+          'no order between two calls.',
+    );
+
+    answer.complete();
+    await Future.wait(sets);
+    expect(analyticsCalls, [
+      small,
+      ['setUserProperty', 'text_size', 'large'],
+      ['setUserProperty', 'text_size', null],
+    ]);
+  });
+
+  test('a user property that Firebase Analytics refuses holds back no other',
+      () async {
+    final analytics = createFirebaseAnalyticsService();
+
+    final refused =
+        analytics.setUserProperty(name: 'firebase_size', value: 'large');
+    final next = analytics.setUserProperty(name: 'text_size', value: 'large');
+
+    await expectLater(refused, throwsArgumentError);
+    await next;
+    expect(analyticsCalls, [
+      ['setUserProperty', 'text_size', 'large'],
     ]);
   });
 
