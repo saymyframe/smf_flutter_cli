@@ -3964,8 +3964,8 @@ String _navigationOf(String packageName) => ImportRef.app(
       RouterRole.navigationFile.substring('lib/'.length),
     ).resolveUri(packageName);
 
-/// The path in an app of what the matrix writes for the test of the
-/// language of the settings screen that the settings module keeps in its
+/// The path in an app of what the matrix writes for the tests of the
+/// settings screen in each language that the settings module keeps in its
 /// `app_tests/settings`: `appLanguages`, the codes of the languages of the
 /// app ([LocalizationRole.localesIn]), and `chooseLanguage()`, which
 /// chooses one of them for the app as its user does and completes once the
@@ -3983,8 +3983,8 @@ const settingsLanguagesFile = 'test/settings_languages.dart';
 Map<String, String> _settingsLanguagesOf(MatrixApp app, String packageName) {
   const about = '''
 // The languages of the app, which the matrix of SMF writes from the
-// localization role of the app for the test of the language of the
-// settings screen, settings_language_test.dart.''';
+// localization role of the app for the tests of the settings screen in each
+// language, settings_language_test.dart and settings_reading_test.dart.''';
   final hook = app.hook!;
   if (!hook.presentRoles.contains(localizationRole)) {
     return {
