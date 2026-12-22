@@ -28,8 +28,9 @@
 // Both looks fit a phone of 320 by 568, and one of 320 by 480 with the text at
 // three times its size, in each language of the app, in the light and in the
 // dark theme of the device: nothing overflows, no word breaks, the title of a
-// step is no smaller than its text, and the paywall scrolls to its links, which
-// have a dot between two of one line and nowhere else.
+// step is no smaller than its text and no larger than the headline, and the
+// paywall scrolls to its links, which have a dot between two of one line and
+// nowhere else. A wide place has a line with links side by side.
 //
 // The test starts the app once, since the start-up of an app may not run
 // twice, and each expectation gives its reason.
@@ -628,19 +629,29 @@ Future<void> _expectFits(WidgetTester tester, Type look, String when) async {
 }
 
 /// Checks that the title of each step of the look `trial` is as large as its
-/// text at least. [when] names the phone.
+/// text at least, and as the headline at most. [when] names the phone.
 void _expectTitlesOfSteps(WidgetTester tester, String when) {
+  RenderParagraph drawn(String words) => tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: _shown(find.text(words)),
+          matching: find.byType(RichText),
+          matchRoot: true,
+        ),
+      );
   double sizeOf(String words) {
-    final drawn = tester.renderObject<RenderParagraph>(
-      find.descendant(
-        of: _shown(find.text(words)),
-        matching: find.byType(RichText),
-        matchRoot: true,
-      ),
-    );
-    return drawn.textScaler.scale(drawn.text.style!.fontSize!);
+    final paragraph = drawn(words);
+    return paragraph.textScaler.scale(paragraph.text.style!.fontSize!);
   }
 
+  // The headline with the text size of the device, before a long word makes it
+  // smaller: the wide letters of the font of a test do so in some languages
+  // where those of a device do not.
+  final headline = drawn(texts['trialHeadline']!).textScaler.scale(
+        Theme.of(tester.element(_text('trialHeadline')))
+            .textTheme
+            .headlineMedium!
+            .fontSize!,
+      );
   for (final (title, words) in [
     (texts['trialToday']!, texts['trialTodayText']!),
     (texts['trialUntil']!, texts['trialUntilText']!),
@@ -654,6 +665,12 @@ void _expectTitlesOfSteps(WidgetTester tester, String when) {
       greaterThanOrEqualTo(sizeOf(words)),
       reason: '$when, the title "$title" of a step is no smaller than the '
           'text of the step.',
+    );
+    expect(
+      sizeOf(title),
+      lessThanOrEqualTo(headline),
+      reason: '$when, the title "$title" of a step is no larger than the '
+          'headline above the steps.',
     );
   }
 }

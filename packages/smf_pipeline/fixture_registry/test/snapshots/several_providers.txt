@@ -23082,13 +23082,22 @@ class TrialStep extends StatelessWidget {
   static const _cell = 44.0;
   static const _line = 3.0;
 
+  /// By how much the texts of the step grow at most with the text size of
+  /// the device: more than twice, and the title stays smaller than the
+  /// headline of the look, which grows only by half.
+  static const _growth = 2.4;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     // The title grows with the text size of the device as much as the text
     // below it, so it stays the larger one.
-    final title = PaywallWords(this.title, style: theme.textTheme.titleMedium);
+    final title = PaywallWords(
+      this.title,
+      style: theme.textTheme.titleMedium,
+      maxScaleFactor: _growth,
+    );
     return MergeSemantics(
       child: Stack(
         children: [
@@ -23129,6 +23138,7 @@ class TrialStep extends StatelessWidget {
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),
+                        maxScaleFactor: _growth,
                         title: title,
                       ),
                     ],
