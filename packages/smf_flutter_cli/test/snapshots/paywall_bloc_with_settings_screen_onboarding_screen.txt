@@ -7977,7 +7977,6 @@ class PlanCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     return PlanButton(
       words: words,
       selected: selected,
@@ -8020,26 +8019,7 @@ class PlanCard extends StatelessWidget {
                 // device, so that it keeps to its line.
                 MediaQuery.withClampedTextScaling(
                   maxScaleFactor: 1.5,
-                  child: Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: words.price,
-                          style: planPriceStyleOf(context),
-                        ),
-                        // The price and what follows it stay on one line.
-                        if (words.suffix case final suffix?)
-                          TextSpan(
-                            text:
-                                '\u00A0'
-                                '${suffix.replaceAll(' ', '\u00A0')}',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
+                  child: _CardPrice(words),
                 ),
                 if (words.offer case final offer?) ...[
                   const SizedBox(height: 10),
@@ -8050,6 +8030,58 @@ class PlanCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The price of a plan on its [PlanCard] with what follows it, such as
+/// `/ month`: on one line, or where that is too long for the card, below each
+/// other, each with its words whole.
+class _CardPrice extends StatelessWidget {
+  const _CardPrice(this.words);
+
+  final PlanWords words;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final priceStyle = planPriceStyleOf(context);
+    final suffixStyle = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final line = TextSpan(
+      children: [
+        TextSpan(text: words.price, style: priceStyle),
+        if (words.suffix case final suffix?)
+          TextSpan(
+            text: '\u00A0${suffix.replaceAll(' ', '\u00A0')}',
+            style: suffixStyle,
+          ),
+      ],
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(
+            style: paintedStyleOf(context, null),
+            children: [line],
+          ),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        )..layout(maxWidth: constraints.maxWidth);
+        final fits = !painter.didExceedMaxLines;
+        painter.dispose();
+        if (fits) return Text.rich(line);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            PaywallWords(words.price, style: priceStyle),
+            if (words.suffix case final suffix?)
+              PaywallWords(suffix, style: suffixStyle),
+          ],
+        );
+      },
     );
   }
 }
