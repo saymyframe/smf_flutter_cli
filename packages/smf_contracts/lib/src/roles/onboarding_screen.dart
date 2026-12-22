@@ -54,10 +54,11 @@ const onboardingScreenRole = OnboardingScreenRole._();
 ///   until the future completes. It takes such a tap only once its pages
 ///   rest on the page of the step: a tap while they turn to it calls
 ///   nothing, since the user has not read the page yet. Then it goes on to
-///   the next page, also when the future fails, and leaves the error uncaught
-///   or reports it with `FlutterError.reportError`, so that it reaches the
-///   handlers of the errors of the app. The button of `later` goes on
-///   without calling the function;
+///   the next page, also when the future fails or the user turned the phone
+///   while a screen of the action covered the onboarding, and leaves the
+///   error uncaught or reports it with `FlutterError.reportError`, so that
+///   it reaches the handlers of the errors of the app. The button of `later`
+///   goes on without calling the function;
 /// - turns its pages with a swipe too, and calls no [OnboardingStep.run]
 ///   when the user swipes past a step or skips the onboarding;
 /// - works also when code pushes it over the app as a new screen, as a

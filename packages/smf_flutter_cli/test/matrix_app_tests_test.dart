@@ -2894,6 +2894,7 @@ void main() {
         "    'heardFromOther': 'Somewhere else',\n"
         "    'readyTitle': 'You are all set',\n"
         "    'ready': 'Enjoy the app.',\n"
+        "    'place': 'Page #page of #count',\n"
         "    'skip': 'Skip',\n"
         "    'next': 'Next',\n"
         "    'done': 'Get started',\n";
@@ -2923,6 +2924,7 @@ void main() {
         "    'heardFromOther': 'Деінде',\n"
         "    'readyTitle': 'Усе готово',\n"
         "    'ready': 'Приємного користування!',\n"
+        "    'place': 'Сторінка #page з #count',\n"
         "    'skip': 'Пропустити',\n"
         "    'next': 'Далі',\n"
         "    'done': 'Почати',\n"
