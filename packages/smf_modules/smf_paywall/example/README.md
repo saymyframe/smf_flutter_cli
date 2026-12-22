@@ -24,6 +24,6 @@ For a user without premium access, the router opens the paywall over the page fi
 final premium = context.watch<PremiumCubit>().state is PremiumAccess;
 ```
 
-Fill in the addresses of your terms of use and of your privacy policy under `PAYWALL_TERMS_URL` and `PAYWALL_PRIVACY_URL` in `.env`. The README of the app tells what the paywall shows and how to change its benefits.
+Fill in the addresses of your terms of use and of your privacy policy under `PAYWALL_TERMS_URL` and `PAYWALL_PRIVACY_URL` in `.env`. The README of the app tells what the paywall shows, how to change its benefits and how to choose one of its three looks. Add `firebase_remote_config` to `-m` to choose the look from the Firebase console.
 
 The documentation has more on [the paywall module](https://doc.saymyframe.com/modules/paywall).

@@ -416,26 +416,48 @@ const _iarRouter = '$_iar with router';
 const _iarL10n = '$_iar with localization';
 
 /// The apps of the paywall: one for each state manager, with and without
-/// each role that the module uses, the localization, the settings screen
-/// and the onboarding screen, in the order of the matrix.
+/// each role that the module uses, the localization, the settings screen,
+/// the onboarding screen and remote config, in the order of the matrix.
 const List<String> _paywall = [
+  _paywallBlocAll,
+  _paywallRiverpodAll,
   'paywall (bloc) with localization, settings_screen, onboarding_screen',
   'paywall (riverpod) with localization, settings_screen, onboarding_screen',
+  'paywall (bloc) with localization, settings_screen, remote_config',
+  'paywall (riverpod) with localization, settings_screen, remote_config',
+  'paywall (bloc) with localization, onboarding_screen, remote_config',
+  'paywall (riverpod) with localization, onboarding_screen, remote_config',
+  'paywall (bloc) with settings_screen, onboarding_screen, remote_config',
+  'paywall (riverpod) with settings_screen, onboarding_screen, remote_config',
   'paywall (bloc) with localization, settings_screen',
   'paywall (riverpod) with localization, settings_screen',
   'paywall (bloc) with localization, onboarding_screen',
   'paywall (riverpod) with localization, onboarding_screen',
   'paywall (bloc) with settings_screen, onboarding_screen',
   'paywall (riverpod) with settings_screen, onboarding_screen',
+  'paywall (bloc) with localization, remote_config',
+  'paywall (riverpod) with localization, remote_config',
+  'paywall (bloc) with settings_screen, remote_config',
+  'paywall (riverpod) with settings_screen, remote_config',
+  'paywall (bloc) with onboarding_screen, remote_config',
+  'paywall (riverpod) with onboarding_screen, remote_config',
   'paywall (bloc) with localization',
   'paywall (riverpod) with localization',
   'paywall (bloc) with settings_screen',
   'paywall (riverpod) with settings_screen',
   'paywall (bloc) with onboarding_screen',
   'paywall (riverpod) with onboarding_screen',
+  'paywall (bloc) with remote_config',
+  'paywall (riverpod) with remote_config',
   'paywall (bloc)',
   'paywall (riverpod)',
 ];
+
+/// The apps of the paywall with every role that the module uses.
+const _paywallBlocAll = 'paywall (bloc) with localization, settings_screen, '
+    'onboarding_screen, remote_config';
+const _paywallRiverpodAll = 'paywall (riverpod) with localization, '
+    'settings_screen, onboarding_screen, remote_config';
 
 /// The apps of [_paywall] with each of [roles] and none of [without], each
 /// named as the names of the apps name it, such as `localization`, in the
@@ -6317,6 +6339,43 @@ void main() {
     );
   });
 
+  test(
+      'the test of the look of the paywall applies to the apps with the '
+      'module and the remote config role, whichever module provides it, where '
+      'the test of the paywall runs too, and gives and needs nothing else', () {
+    final test = named('paywall_look');
+    final applies = apps.where(test.appliesTo).toList();
+
+    expect(
+      [for (final app in applies) app.name],
+      [
+        for (final app in apps)
+          if (app.modules.contains(PaywallModule.id) &&
+              app.hook!.presentRoles.contains(remoteConfigRole))
+            app.name,
+      ],
+    );
+    expect(
+      [for (final app in applies) app.name],
+      [
+        ..._paywallWith({'remote_config'}),
+        ..._everyModule,
+      ],
+    );
+    // The paywall has the look that remote config asks for, whichever module
+    // provides it.
+    expect(test.roles, {remoteConfigRole});
+    // It uses the helpers, the texts and the mocks of the test of the
+    // paywall.
+    expect(applies.where(named('paywall').appliesTo), applies);
+    expect(test.generatedFiles, isNull);
+    expect(test.mocks, isNull);
+    expect(test.envValues, isNull);
+    expect(test.values, isNull);
+    expect(test.devDependencies, isEmpty);
+    expect(test.startProbe, isNull);
+  });
+
   group('the tests of the purchases role', () {
     MatrixApp appWith(Set<Role> roles, {List<ModuleId>? everyModuleWith}) =>
         MatrixApp(
@@ -7355,8 +7414,9 @@ void main() {
     test(
         'applies to the apps with the role, with parameters and without, '
         'whichever module provides it, or to those of them that it is given: '
-        'in the CLI, the app of firebase_remote_config, the apps of '
-        'update_required and the apps with every module', () async {
+        'in the CLI, the apps of the paywall with the role, the app of '
+        'firebase_remote_config, the apps of update_required and the apps '
+        'with every module', () async {
       final test = await remoteConfigRoleAppTest();
 
       expect(p.basename(test.directory), 'remote_config_role');
@@ -7378,7 +7438,13 @@ void main() {
           for (final app in apps)
             if (test.appliesTo(app)) app.name,
         ],
-        ['firebase_remote_config', _urL10n, _ur, ..._everyModule],
+        [
+          ..._paywallWith({'remote_config'}),
+          'firebase_remote_config',
+          _urL10n,
+          _ur,
+          ..._everyModule,
+        ],
       );
       expect(named('remote_config_role').directory, test.directory);
       for (final app in apps) {
@@ -8166,7 +8232,13 @@ void main() {
         for (final app in apps)
           if (test.appliesTo(app)) app.name,
       ],
-      ['firebase_remote_config', _urL10n, _ur, ..._everyModule],
+      [
+        ..._paywallWith({'remote_config'}),
+        'firebase_remote_config',
+        _urL10n,
+        _ur,
+        ..._everyModule,
+      ],
     );
     // It tests what only this provider of the remote config role does, so
     // it names no role: the test of the role checks what every provider

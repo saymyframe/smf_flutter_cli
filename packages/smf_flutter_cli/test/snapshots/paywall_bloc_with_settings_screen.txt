@@ -251,14 +251,16 @@ With `--dart-define-from-file`:
 - The paywall is `PaywallScreen`, the route `paywall.paywall` at `/paywall`, in `lib/features/paywall/`. The screen of the subscription is `SubscriptionScreen`, the route `paywall.subscription` at `/paywall/subscription`, which asks for the condition `PurchasesRole.premium`. The guard `paywall.hasPremium` of `routeGuards` stands for it, with `paywallHasPremium()` of `lib/features/paywall/paywall_guards.dart`, which returns `appPurchases.hasPremium`.
 - No screen of the paywall closes itself or navigates after a purchase or a restore. The access changes, and the router closes the paywall and shows the route that was asked for. To sell from a button, navigate to a route that needs premium access, such as `context.nav.paywall.subscription().push<void>()`. For a user without the access, the router opens the paywall over the page first. A route of your own needs the access when a module lists `PurchasesRole.premium` in its `conditions`, or when its full name is among the `routes` of `paywall.hasPremium` in `routeGuards`.
 - Never push `/paywall` for a user with premium access: the flow of the guard is over, so the router shows the screen that the app starts on.
-- The look and the state are in different files. The look is `PaywallView` of `lib/features/paywall/paywall_view.dart` and `SubscriptionView` of `lib/features/paywall/subscription_view.dart`, with the widgets of `lib/features/paywall/paywall_widgets.dart` and the card of `lib/features/paywall/paywall_card.dart`. They are plain Flutter widgets: a view gets the state and callbacks, and imports nothing that manages state. Its state is a `PaywallState` of `lib/features/paywall/paywall_state.dart`, which stays busy after a purchase or a restore for as long as the user has premium access.
-- The benefits on the paywall are texts of the module, `benefitAll`, `benefitNew` and `benefitSupport`: change them to what your premium access gives. With localization, `lib/features/paywall/paywall_view.dart` reads them as `context.l10n.paywallBenefitAll` and so on: change them where the provider of the localization keeps the texts of the app, in each language. Without it, they are English texts in that file.
+- The views and the state are in different files. The views are `PaywallView` of `lib/features/paywall/paywall_view.dart` and `SubscriptionView` of `lib/features/paywall/subscription_view.dart`, with the widgets of `lib/features/paywall/paywall_widgets.dart`, the cards of the plans in `lib/features/paywall/paywall_plans.dart` and the card of `lib/features/paywall/paywall_card.dart`. They are plain Flutter widgets: a view gets the state and callbacks, and imports nothing that manages state. Its state is a `PaywallState` of `lib/features/paywall/paywall_state.dart`, which stays busy after a purchase or a restore for as long as the user has premium access.
+- `PaywallView` is the frame of the paywall, and the part between its close button and its button to buy is one of the looks of `PaywallLook` in `lib/features/paywall/paywall_look.dart`, each in a file of its own: `CardsLook` of `lib/features/paywall/paywall_look_cards.dart`, `CompareLook` of `lib/features/paywall/paywall_look_compare.dart` and `TrialLook` of `lib/features/paywall/paywall_look_trial.dart`. `currentPaywallLook()` returns the look that the app asks for: the parameter `paywall_look` in an app with remote config, where an unknown value is `cards`, and otherwise the value written there. A paywall reads it once, when it opens, and the first plans that arrive decide the look that shows (`shownLookOf()` of `lib/features/paywall/paywall_state.dart`): `cards` in place of `trial` when no plan has a free trial of a length in `OfferLength` there, as for a user who had the trial already or for a trial of 30 days. `PaywallState.look` keeps it, and every state names it. Until the plans arrive, `compare` and `trial` show the same grey shapes.
+- The look `trial` never tells of a trial that the selected plan has not, and it promises no reminder, since the app sends none. Keep it so, and add neither a switch that turns the free trial on nor the price of a month to a yearly plan: a review of the stores may refuse them.
+- The benefits on the paywall are the list `paywallBenefits()` of `lib/features/paywall/paywall_benefits.dart`, for all looks. They are texts of the module, `benefitBasics`, `benefitAll`, `benefitNew` and `benefitSupport`: change them to what your app has, together with `trialTodayText`, the text of the look `trial` that says what opens today, and mark with `alsoFree` what a user has without premium access too, which only the table of `compare` shows. With localization, that file reads them as `context.l10n.paywallBenefitAll` and so on: change them where the provider of the localization keeps the texts of the app, in each language. Without it, they are English texts in that file, and `trialTodayText` is one in `lib/features/paywall/paywall_look_trial.dart`.
 - A plan gets its name, the suffix of its price and the length of its intro offer in `lib/features/paywall/paywall_texts.dart`, from the `period` of the plan and of its `introOffer`. A text has no parameters, so the file has a text for each period that the stores have, and the price is the one that the store gives. A failure gets its text in `failureTextOf()` there, which has a text for every `PurchasesFailureReason`, and `PaywallMessage` shows the `developerHint` of a failure in debug mode only.
 - `lib/features/paywall/paywall_links.dart` reads the addresses of the terms of use and of the privacy policy from `PAYWALL_TERMS_URL` and `PAYWALL_PRIVACY_URL` of `.env`, and opens a link with `url_launcher`. While a value is empty, the paywall leaves its link out, but for the terms of use on iOS, which lead to the standard license agreement of Apple, and a debug build names the key in a note for the developer.
 - In an app with sign-in, a user may buy before signing in. A sign-up keeps the purchase in the new account, while a sign-in to an account that exists already leaves it with the user of the device until a restore.
 - While a purchase is on its way, and after one that gave premium access, the button spins, and so does the link of a restore. A widget test that waits with `pumpAndSettle()` returns only once the router closed the paywall, so until then it shows frames with `pump()`.
 
-- The state of each screen is a cubit in a file next to it: `PaywallCubit` and `SubscriptionCubit`. The screen provides its cubit and builds its view from the state. A cubit takes the purchases through its constructor, so a test creates one with an `AppPurchasesController` of its own. `lib/features/paywall/paywall_composition.dart` creates the cubits with `appPurchases`.
+- The state of each screen is a cubit in a file next to it: `PaywallCubit` and `SubscriptionCubit`. The screen provides its cubit and builds its view from the state. A cubit takes the purchases through its constructor, and `PaywallCubit` the look that the app asks for, so a test creates one with an `AppPurchasesController` and a look of its own. `lib/features/paywall/paywall_composition.dart` creates the cubits with `appPurchases`.
 - A widget reads the access of the user with `context.watch<PremiumCubit>().state`, an `AppAccess`. The root of the app provides the `PremiumCubit` of `lib/features/paywall/premium_cubit.dart`, which follows `appPurchases`.
 
 ## Purchases
@@ -455,17 +457,25 @@ Until the provider of purchases has what it needs, such as its keys, the app run
 
 ## Paywall
 
-The paywall is at `/paywall`, in `lib/features/paywall/`. It shows the plans of the current offer of the purchases of the app (see the section Purchases): a card for each plan, with the price that the store gives, how often the plan renews and its free trial or lower price at first. A yearly plan that costs less than twelve months of a monthly plan in the same currency is the best value. The button buys the selected plan, and the paywall restores purchases and links to your terms of use and your privacy policy.
+The paywall is at `/paywall`, in `lib/features/paywall/`. It shows the plans of the current offer of the purchases of the app (see the section Purchases) with the price that the store gives, how often each plan renews and its free trial or lower price at first. A yearly plan that costs less than twelve months of a monthly plan in the same currency is the best value. The button buys the selected plan, and the paywall restores purchases and links to your terms of use and your privacy policy.
 
 The screen of the subscription, at `/paywall/subscription`, is only for a user with premium access. It shows the plan, when it renews or ends, and a button to the page of the store where the user manages or cancels it. A request for it from a user without the access opens the paywall over the page first. In an app with a settings screen, its entry Subscription leads there. In an app without one, open it from a screen of yours with `context.nav.paywall.subscription().push<void>()`, so that the user finds where to cancel.
 
 No screen of the paywall closes itself or navigates after a purchase. The route `/paywall/subscription` asks for premium access, and the guard `paywall.hasPremium` stands for it: once the user has the access, the router closes the paywall and shows the route. To sell from a button of yours, navigate to a route that needs premium access, as above. To keep a screen of your own for users with the access, list `PurchasesRole.premium` in the `conditions` of its route in a module, or add its full name to the `routes` of `paywall.hasPremium` in `routeGuards`. Do not navigate to `/paywall` itself for a user with premium access: the router shows the screen that the app starts on then.
 
+The paywall has three looks, the values of `PaywallLook` in `lib/features/paywall/paywall_look.dart`:
+
+- `cards`: the card of premium access, the benefits and a card for each plan. It is the look of a new app.
+- `compare`: a table of what the app has without premium access and with it, and the plans below it.
+- `trial`: how the free trial of a plan goes, step by step, with that plan and a button that shows the other plans. It selects the first yearly plan with a free trial of a length that the paywall names, or else the first plan with one. When no plan has such a trial, the paywall shows `cards`: for a user who had the trial already, since the stores offer one only once to a user, and for a trial of another length, such as 5 or 30 days. The lengths are listed below.
+
+In an app with remote config, the parameter `paywall_look` names the look, and a value that is none of the three is `cards`. In an app without it, change the look in `currentPaywallLook()` of that file. The paywall reads the look once, when it opens. So a value that arrives while the paywall is open shows the next time, and a paywall that opens before the app got its first values shows the default. The app does not remind the user that a free trial ends, so do not promise it in the texts of `trial`.
+
 The paywall shows what the App Store and Google Play ask of a screen that sells a plan: the full price of each plan most clearly, the length of a free trial and the price after it right below the button, that the plan renews until the user cancels it in the store, a way to restore purchases, the links to the terms of use and the privacy policy, and a close button that stays in sight. A plan paid once says that it is no subscription. The close button is there only when a page is below the paywall, so push `/paywall` rather than go to it: a paywall that `go()` shows alone has no close button.
 
 A text of the app has no parameters, so the paywall names the periods and the lengths of intro offers that the stores have: a plan that renews every week, every 1, 2, 3 or 6 months, or every year, and an intro offer of 3 days, 1 or 2 weeks, 1, 2, 3 or 6 months, or 1 year. A plan of another period shows the title of its product in the store, and an intro offer of another length is a free trial or an introductory price without its length. `lib/features/paywall/paywall_texts.dart` puts these texts together.
 
-The benefits on the paywall are texts of the module, `benefitAll`, `benefitNew` and `benefitSupport`. Change them to what premium access gives in your app. In an app with localization, they are texts of the app, which `lib/features/paywall/paywall_view.dart` reads as `context.l10n.paywallBenefitAll`, `paywallBenefitNew` and `paywallBenefitSupport`: change them where the provider of the localization keeps the texts of the app, in each language. In an app without it, they are the English texts in that file.
+The benefits on the paywall are one list for all looks, `paywallBenefits()` in `lib/features/paywall/paywall_benefits.dart`, and texts of the module: `benefitBasics`, `benefitAll`, `benefitNew` and `benefitSupport`. Change them to what your app has. The first step of `trial` also says what opens with premium access, in the text `trialTodayText`, so change it together with them. A benefit marked `alsoFree`, such as `benefitBasics`, is one that a user has without premium access too: the table of `compare` shows it in both columns, and the other looks leave it out. In an app with localization, they are texts of the app, which that file reads as `context.l10n.paywallBenefitAll` and so on: change them where the provider of the localization keeps the texts of the app, in each language. In an app without it, they are the English texts in that file, and `trialTodayText` is the one in `lib/features/paywall/paywall_look_trial.dart`.
 
 Put the addresses of your terms of use and of your privacy policy into `PAYWALL_TERMS_URL` and `PAYWALL_PRIVACY_URL` in `.env` (see the section Values in .env). The App Store asks a paywall to link to both. While a value is empty or is no web address, the paywall leaves its link out, but on iOS the terms of use then lead to the standard license agreement of Apple. A debug build shows a note for you at the bottom of the paywall, which names the keys that are empty and what the provider of purchases says is missing, such as its key.
 
@@ -4552,6 +4562,87 @@ abstract base class ListenableCubit<T> extends Cubit<T> {
     return super.close();
   }
 }
+=== lib/features/paywall/paywall_benefits.dart (paywall) ===
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+
+import 'paywall_widgets.dart';
+
+/// Something that a user with premium access has.
+@immutable
+final class PaywallBenefit {
+  /// Creates the benefit.
+  const PaywallBenefit(this.text, {this.alsoFree = false});
+
+  /// What the user has, in the language of the app.
+  final String text;
+
+  /// Whether a user without premium access has it too. The table of the
+  /// look `compare` says so, and the list of the benefits leaves it out,
+  /// since it is no reason to buy a plan.
+  final bool alsoFree;
+}
+
+/// What a user with premium access has: the rows of the table of the look
+/// `compare`, and without what is also free, the benefits of the other
+/// looks. Change it to what premium access gives in your app, and with it
+/// the text of the first step of the look `trial`, in
+/// `paywall_look_trial.dart`, which says what opens today.
+List<PaywallBenefit> paywallBenefits(BuildContext context) => [
+  PaywallBenefit('The basics of the app', alsoFree: true),
+  PaywallBenefit('Every feature of the app, without limits'),
+  PaywallBenefit('New features as soon as they arrive'),
+  PaywallBenefit('Support for the work on the app'),
+];
+
+/// What premium access gives, one line below the other, each with a check
+/// in the accent of the theme of the app.
+class BenefitList extends StatelessWidget {
+  /// Creates the list of the benefits that are not also free.
+  const BenefitList({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final benefits = [
+      for (final benefit in paywallBenefits(context))
+        if (!benefit.alsoFree) benefit.text,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, benefit) in benefits.indexed) ...[
+          if (index > 0) const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(
+                  color: colors.secondaryContainer,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.check_rounded,
+                  size: 16,
+                  color: colors.onSecondaryContainer,
+                ),
+              ),
+              const SizedBox(width: 12),
+              // With a large text size, a long word gets smaller rather
+              // than break.
+              Expanded(
+                child: PaywallWords(benefit, style: theme.textTheme.bodyLarge),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
 === lib/features/paywall/paywall_card.dart (paywall) ===
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -4569,12 +4660,6 @@ const _appSymbol = 'Ma';
 /// The number in the cell of the app: how many letters and digits its name
 /// has.
 const _appNumber = 5;
-
-/// The colours of Say My Frame, which the card keeps in the light and in
-/// the dark theme, as the start screen of SMF does.
-const _brandGreen = Color(0xFF0F3326);
-const _brandCream = Color(0xFFF1F1E8);
-const _brandAccent = Color(0xFF4ADE80);
 
 /// The side of the cell of the app in the card, the space between the cell
 /// and the edges of the card, the side of a cell of the table on the right
@@ -4619,7 +4704,7 @@ class PremiumCard extends StatelessWidget {
     final badge = this.badge;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: _brandGreen,
+        color: brandGreen,
         borderRadius: BorderRadius.circular(28),
       ),
       child: ClipRRect(
@@ -4665,7 +4750,7 @@ class PremiumCard extends StatelessWidget {
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
                                   letterSpacing: 2,
-                                  color: _brandAccent,
+                                  color: brandAccent,
                                 ),
                               ),
                             ),
@@ -4678,7 +4763,7 @@ class PremiumCard extends StatelessWidget {
                         PaywallWords(
                           _appName,
                           style: theme.textTheme.headlineMedium?.copyWith(
-                            color: _brandCream,
+                            color: brandCream,
                             fontWeight: FontWeight.w600,
                           ),
                           maxScaleFactor: 1.5,
@@ -4706,21 +4791,21 @@ class _Badge extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: _brandAccent.withValues(alpha: 0.16),
+      color: brandAccent.withValues(alpha: 0.16),
       borderRadius: BorderRadius.circular(999),
-      border: Border.all(color: _brandAccent.withValues(alpha: 0.5)),
+      border: Border.all(color: brandAccent.withValues(alpha: 0.5)),
     ),
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.check_rounded, size: 14, color: _brandAccent),
+          const Icon(Icons.check_rounded, size: 14, color: brandAccent),
           const SizedBox(width: 4),
           Text(
             text,
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: _brandAccent,
+              color: brandAccent,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -4748,8 +4833,8 @@ class _ElementCell extends StatelessWidget {
           width: _cellSide,
           height: _cellSide,
           decoration: BoxDecoration(
-            color: _brandGreen,
-            border: Border.all(color: _brandCream, width: 1.5),
+            color: brandGreen,
+            border: Border.all(color: brandCream, width: 1.5),
           ),
           child: Stack(
             children: [
@@ -4761,7 +4846,7 @@ class _ElementCell extends StatelessWidget {
                   style: monospace.copyWith(
                     fontSize: 10,
                     fontWeight: FontWeight.w500,
-                    color: _brandCream,
+                    color: brandCream,
                   ),
                 ),
               ),
@@ -4772,7 +4857,7 @@ class _ElementCell extends StatelessWidget {
                     fontSize: 36,
                     fontWeight: FontWeight.w500,
                     letterSpacing: -1.2,
-                    color: _brandCream,
+                    color: brandCream,
                   ),
                 ),
               ),
@@ -4824,9 +4909,9 @@ class _UnlockCell extends StatelessWidget {
             width: _tableCell,
             height: _tableCell,
             decoration: BoxDecoration(
-              color: _brandAccent.withValues(alpha: filled),
+              color: brandAccent.withValues(alpha: filled),
               border: Border.all(
-                color: _brandCream.withValues(alpha: 0.14 + 0.86 * filled),
+                color: brandCream.withValues(alpha: 0.14 + 0.86 * filled),
               ),
             ),
             child: Opacity(
@@ -4834,7 +4919,7 @@ class _UnlockCell extends StatelessWidget {
               child: const Icon(
                 Icons.workspace_premium_rounded,
                 size: 24,
-                color: _brandGreen,
+                color: brandGreen,
               ),
             ),
           ),
@@ -4884,7 +4969,7 @@ class _TablePainter extends CustomPainter {
         // that would reach the cell of the app on its left.
         if (rect.left < _cardPadding + _cellSide + _tableGap) continue;
         // The outlines fade towards the cell of the app.
-        outline.color = _brandCream.withValues(alpha: 0.14 - column * 0.03);
+        outline.color = brandCream.withValues(alpha: 0.14 - column * 0.03);
         canvas.drawRect(rect, outline);
         for (final (litColumn, litRow, color, order) in _lit) {
           if (litColumn != column || litRow != row) continue;
@@ -4911,16 +4996,18 @@ class _TablePainter extends CustomPainter {
 import '../../core/purchases/app_purchases.dart';
 import 'paywall_cubit.dart';
 import 'paywall_links.dart';
+import 'paywall_look.dart';
 import 'premium_cubit.dart';
 import 'subscription_cubit.dart';
 
-/// Creates the cubit of the paywall, which loads the plans at once.
+/// Creates the cubit of the paywall, which loads the plans at once, with
+/// the look that the app asks for now.
 ///
 /// The cubits of the paywall get the purchases of the app here, and no
 /// other file of the screens names them: a test creates a cubit with an
-/// `AppPurchasesController` of its own.
+/// `AppPurchasesController` and a look of its own.
 PaywallCubit createPaywallCubit() =>
-    PaywallCubit(appPurchases, openPaywallLink);
+    PaywallCubit(appPurchases, openPaywallLink, currentPaywallLook());
 
 /// Creates the cubit of the screen of the subscription.
 SubscriptionCubit createSubscriptionCubit() =>
@@ -4935,6 +5022,7 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/purchases/app_purchases.dart';
+import 'paywall_look.dart';
 import 'paywall_state.dart';
 
 /// The state of the paywall: it loads the plans of the current offer, buys
@@ -4943,30 +5031,42 @@ import 'paywall_state.dart';
 /// with.
 class PaywallCubit extends Cubit<PaywallState> {
   /// Creates the cubit that buys through [_purchases] and opens a link with
-  /// [_openLink], and loads the plans.
-  PaywallCubit(this._purchases, this._openLink) : super(const PaywallState()) {
+  /// [_openLink], and loads the plans. The app asks for [_askedLook], which
+  /// stays the same for as long as the paywall is open.
+  PaywallCubit(this._purchases, this._openLink, this._askedLook)
+    : super(PaywallState(look: lookBeforePlans(_askedLook))) {
     _purchases.hasPremium.addListener(_follow);
     unawaited(load());
   }
 
   final AppPurchasesController _purchases;
   final Future<void> Function(Uri url) _openLink;
+  final PaywallLook _askedLook;
+
+  /// The look that the paywall shows, once the first plans decided it.
+  PaywallLook? _shownLook;
 
   /// Whether a purchase or a restore of this cubit is on its way.
   var _calling = false;
 
   /// Loads the plans of the current offer, and selects the plan that the
-  /// paywall selects first.
+  /// paywall selects first. The first plans also decide the look.
   Future<void> load() async {
     if (state.busy != null) return;
-    emit(const PaywallState());
+    emit(PaywallState(look: state.look));
     try {
       final plans = await _purchases.plans();
-      if (!isClosed) {
-        emit(PaywallState(plans: plans, selected: preselectedPlan(plans)));
-      }
+      if (isClosed) return;
+      final look = _shownLook ??= shownLookOf(_askedLook, plans);
+      emit(
+        PaywallState(
+          look: look,
+          plans: plans,
+          selected: preselectedPlan(plans, look),
+        ),
+      );
     } on PurchasesFailure catch (failure) {
-      if (!isClosed) emit(PaywallState(loadFailure: failure));
+      if (!isClosed) emit(PaywallState(look: state.look, loadFailure: failure));
     }
   }
 
@@ -5115,6 +5215,1153 @@ Uri? webAddressOf(String? value) {
 Future<void> openPaywallLink(Uri url) async {
   await launchUrl(url, mode: LaunchMode.externalApplication);
 }
+=== lib/features/paywall/paywall_look.dart (paywall) ===
+/// How the paywall sells premium access. The frame around a look is the
+/// same for all of them: the close button, the button that buys, the terms
+/// of the store and the links.
+enum PaywallLook {
+  /// The card of premium access, the benefits, and a card for each plan.
+  cards,
+
+  /// A table of what the app has without premium access and with it, and
+  /// the plans below it.
+  compare,
+
+  /// How the free trial of a plan goes, step by step, with that plan. The
+  /// paywall shows [cards] instead when no plan has a free trial that it
+  /// can tell the length of, as for a user who had the trial already.
+  trial,
+}
+
+/// The look that the app asks for, which a paywall reads once, when it
+/// opens. Change it here to another value of [PaywallLook].
+PaywallLook currentPaywallLook() => PaywallLook.cards;
+=== lib/features/paywall/paywall_look_cards.dart (paywall) ===
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+
+import '../../core/purchases/app_purchases.dart';
+import 'paywall_benefits.dart';
+import 'paywall_card.dart';
+import 'paywall_plans.dart';
+import 'paywall_state.dart';
+import 'paywall_widgets.dart';
+
+/// The look `cards` of the paywall: the card of premium access, what it
+/// gives, and a card for each plan of the current offer.
+///
+/// It is also what the paywall shows in any look while the plans did not
+/// load, since the other looks are about the plans.
+class CardsLook extends StatelessWidget {
+  /// Creates the look.
+  const CardsLook({
+    required this.state,
+    required this.onSelect,
+    required this.onRetry,
+    required this.entrance,
+    required this.plansIn,
+    super.key,
+  });
+
+  /// The state of the paywall.
+  final PaywallState state;
+
+  /// Selects a plan.
+  final void Function(Plan plan) onSelect;
+
+  /// Loads the plans again, after they did not load.
+  final VoidCallback onRetry;
+
+  /// Lets the parts of the paywall rise in one after another.
+  final Animation<double> entrance;
+
+  /// Lets the plans come in one after another once they are there.
+  final Animation<double> plansIn;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Rise(
+        animation: entrance,
+        order: 0,
+        child: PremiumCard(animation: entrance, premium: 'Premium'),
+      ),
+      const SizedBox(height: 24),
+      Rise(animation: entrance, order: 1, child: const BenefitList()),
+      const SizedBox(height: 24),
+      Rise(
+        animation: entrance,
+        order: 2,
+        child: PaywallCrossfade(child: _plans),
+      ),
+    ],
+  );
+
+  /// The plans: grey cards while they load, a card for each of them, or
+  /// what the paywall says when they did not load, with the button that
+  /// loads them again.
+  Widget get _plans {
+    final plans = state.plans;
+    if (plans != null) {
+      return PlanCards(
+        plans: plans,
+        shown: plans,
+        state: state,
+        onSelect: onSelect,
+        plansIn: plansIn,
+      );
+    }
+    if (state.loadFailure != null) return PlansUnavailable(onRetry: onRetry);
+    return const PlanSkeletons();
+  }
+}
+=== lib/features/paywall/paywall_look_compare.dart (paywall) ===
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+
+import '../../core/purchases/app_purchases.dart';
+import 'paywall_benefits.dart';
+import 'paywall_plans.dart';
+import 'paywall_state.dart';
+import 'paywall_texts.dart';
+import 'paywall_widgets.dart';
+
+/// The look `compare` of the paywall: a table of what the app has without
+/// premium access and with it, and the plans below it, two of them side by
+/// side.
+class CompareLook extends StatelessWidget {
+  /// Creates the look.
+  const CompareLook({
+    required this.state,
+    required this.plans,
+    required this.onSelect,
+    required this.entrance,
+    required this.plansIn,
+    super.key,
+  });
+
+  /// The state of the paywall.
+  final PaywallState state;
+
+  /// The plans of [state].
+  final List<Plan> plans;
+
+  /// Selects a plan.
+  final void Function(Plan plan) onSelect;
+
+  /// Lets the parts of the paywall rise in one after another.
+  final Animation<double> entrance;
+
+  /// Lets the plans come in one after another once they are there.
+  final Animation<double> plansIn;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Rise(
+        animation: entrance,
+        order: 0,
+        child: PaywallHeadline('Get more with Premium'),
+      ),
+      const SizedBox(height: 20),
+      Rise(animation: entrance, order: 1, child: const _Table()),
+      const SizedBox(height: 20),
+      Rise(
+        animation: entrance,
+        order: 2,
+        child: LayoutBuilder(
+          builder: (context, constraints) =>
+              PlanTiles.fit(context, plans, constraints.maxWidth)
+              ? PlanTiles(
+                  plans: plans,
+                  state: state,
+                  onSelect: onSelect,
+                  plansIn: plansIn,
+                )
+              : PlanCards(
+                  plans: plans,
+                  shown: plans,
+                  state: state,
+                  onSelect: onSelect,
+                  plansIn: plansIn,
+                ),
+        ),
+      ),
+    ],
+  );
+}
+
+/// What a user has without premium access and with it, a row for each of
+/// the benefits. The column of premium access is a strip in the colours of
+/// the card of premium access.
+///
+/// A screen reader reads a row at once: what the user has, and for each
+/// column whether it is included.
+class _Table extends StatelessWidget {
+  const _Table();
+
+  /// The widths of the two columns with the checks. The texts of the rows
+  /// take the rest.
+  static const _free = 64.0;
+  static const _premium = 92.0;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
+    // The columns are narrow, so their texts grow only by half with the
+    // text size of the device.
+    maxScaleFactor: 1.5,
+    child: Stack(
+      children: [
+        const PositionedDirectional(
+          top: 0,
+          bottom: 0,
+          end: 0,
+          width: _premium,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: brandGreen,
+              borderRadius: BorderRadius.all(Radius.circular(20)),
+            ),
+          ),
+        ),
+        Column(
+          children: [
+            const _TableHead(),
+            for (final benefit in paywallBenefits(context)) _TableRow(benefit),
+            const SizedBox(height: 4),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+/// The names of the columns, which each row tells a screen reader.
+class _TableHead extends StatelessWidget {
+  const _TableHead();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.labelMedium?.copyWith(
+      fontWeight: FontWeight.w600,
+    );
+    Widget name(String text, {required double width, required Color color}) =>
+        SizedBox(
+          width: width,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: PaywallWords(
+              text,
+              textAlign: TextAlign.center,
+              style: style?.copyWith(color: color),
+            ),
+          ),
+        );
+    return ExcludeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        child: Row(
+          children: [
+            const Spacer(),
+            name(
+              'Free',
+              width: _Table._free,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            name('Premium', width: _Table._premium, color: brandAccent),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A row of the table: a benefit, and for each column whether it has it.
+class _TableRow extends StatelessWidget {
+  const _TableRow(this.benefit);
+
+  final PaywallBenefit benefit;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final free = 'Free';
+    final premium = 'Premium';
+    final included = 'Included';
+    final notIncluded = 'Not included';
+    return MergeSemantics(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(
+              color: colors.outlineVariant.withValues(alpha: 0.5),
+            ),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 13),
+          child: Row(
+            children: [
+              Expanded(
+                child: PaywallWords(
+                  benefit.text,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurface,
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: _Table._free,
+                child: benefit.alsoFree
+                    ? Icon(
+                        Icons.check_rounded,
+                        size: 20,
+                        color: colors.onSurface,
+                        semanticLabel: '$free: $included',
+                      )
+                    : Icon(
+                        Icons.remove_rounded,
+                        size: 20,
+                        color: colors.outline,
+                        semanticLabel: '$free: $notIncluded',
+                      ),
+              ),
+              SizedBox(
+                width: _Table._premium,
+                child: Icon(
+                  Icons.check_rounded,
+                  size: 22,
+                  color: brandAccent,
+                  semanticLabel: '$premium: $included',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Two plans side by side, each in a tile as high as the higher one of the
+/// two, for the look `compare`, whose table leaves less room for the plans.
+class PlanTiles extends StatelessWidget {
+  /// Creates the tiles of [plans].
+  const PlanTiles({
+    required this.plans,
+    required this.state,
+    required this.onSelect,
+    required this.plansIn,
+    super.key,
+  });
+
+  /// The plans of the current offer.
+  final List<Plan> plans;
+
+  /// The state of the paywall, with the plan that is selected.
+  final PaywallState state;
+
+  /// Selects a plan. While a call is on its way, the tiles take no tap.
+  final void Function(Plan plan) onSelect;
+
+  /// Lets the tiles come in.
+  final Animation<double> plansIn;
+
+  /// The space between the two tiles.
+  static const _gap = 12.0;
+
+  /// Whether the paywall shows [plans] as tiles in a place of [width]: two
+  /// plans, on any phone but the narrowest ones, whose text is not large and
+  /// whose prices fit their tiles. Any other plans are cards, since a tile
+  /// has room for few words.
+  static bool fit(BuildContext context, List<Plan> plans, double width) =>
+      plans.length == 2 &&
+      width >= 320 &&
+      hasRoomyText(context) &&
+      _pricesFit(context, plans, (width - _gap) / 2 - 2 * PlanButton.inset);
+
+  /// Whether the price of each of [plans] fits [room] on one line in its
+  /// full size: a price is the most prominent text of its plan, so none
+  /// gets smaller for its tile.
+  static bool _pricesFit(BuildContext context, List<Plan> plans, double room) {
+    final style = paintedStyleOf(context, planPriceStyleOf(context));
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    );
+    final fit = plans.every((plan) {
+      painter
+        ..text = TextSpan(text: plan.price, style: style)
+        ..layout();
+      return painter.width <= room;
+    });
+    painter.dispose();
+    return fit;
+  }
+
+  @override
+  Widget build(BuildContext context) => Rise(
+    animation: plansIn,
+    order: 0,
+    // A text that keeps its words whole has no height before its layout, so
+    // no widget can ask the two for it. The words give the row its height,
+    // and the boxes behind them take it.
+    child: Stack(
+      children: [
+        Positioned.fill(
+          child: _beside([
+            for (final plan in plans)
+              PlanButton(
+                words: planWordsOf(context, plan, plans),
+                selected: plan == state.selected,
+                onTap: state.busy == null ? () => onSelect(plan) : null,
+              ),
+          ], alignment: CrossAxisAlignment.stretch),
+        ),
+        // The box of a plan takes the tap and tells the plan to a screen
+        // reader.
+        IgnorePointer(
+          child: ExcludeSemantics(
+            child: _beside([
+              for (final plan in plans)
+                _TileWords(
+                  words: planWordsOf(context, plan, plans),
+                  selected: plan == state.selected,
+                ),
+            ], alignment: CrossAxisAlignment.start),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _beside(List<Widget> tiles, {required CrossAxisAlignment alignment}) =>
+      Row(
+        crossAxisAlignment: alignment,
+        spacing: _gap,
+        children: [for (final tile in tiles) Expanded(child: tile)],
+      );
+}
+
+/// What a tile of [PlanTiles] says of its plan.
+class _TileWords extends StatelessWidget {
+  const _TileWords({required this.words, required this.selected});
+
+  final PlanWords words;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.all(PlanButton.inset),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: PaywallWords(
+                  words.name,
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                selected ? Icons.check_circle_rounded : Icons.circle_outlined,
+                size: 22,
+                color: selected ? colors.secondary : colors.outline,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          // It fits its line (see PlanTiles.fit).
+          Text(words.price, style: planPriceStyleOf(context)),
+          if (words.suffix case final suffix?)
+            PaywallWords(
+              suffix,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          if (words.badge case final badge?) ...[
+            const SizedBox(height: 10),
+            Pill(badge, strong: true),
+          ],
+          if (words.offer case final offer?) ...[
+            SizedBox(height: words.badge == null ? 10 : 6),
+            PaywallWords(
+              offer,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: colors.secondary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+=== lib/features/paywall/paywall_look_trial.dart (paywall) ===
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+
+import '../../core/purchases/app_purchases.dart';
+import 'paywall_benefits.dart';
+import 'paywall_plans.dart';
+import 'paywall_state.dart';
+import 'paywall_texts.dart';
+import 'paywall_widgets.dart';
+
+/// The look `trial` of the paywall: how the free trial of the selected plan
+/// goes, step by step, with the card of that plan, and a button that shows
+/// the other plans too.
+///
+/// The paywall shows it only when a plan has a free trial, and selects that
+/// plan. Once all plans show, the user may select one without a trial. Then
+/// the headline and the steps give way together to what premium access
+/// gives, so that the paywall never tells of a trial that the plan has not.
+/// The cards stay where they are then, under the finger of the user.
+class TrialLook extends StatefulWidget {
+  /// Creates the look.
+  const TrialLook({
+    required this.state,
+    required this.plans,
+    required this.onSelect,
+    required this.entrance,
+    required this.plansIn,
+    super.key,
+  });
+
+  /// The state of the paywall.
+  final PaywallState state;
+
+  /// The plans of [state].
+  final List<Plan> plans;
+
+  /// Selects a plan.
+  final void Function(Plan plan) onSelect;
+
+  /// Lets the parts of the paywall rise in one after another.
+  final Animation<double> entrance;
+
+  /// Lets the plans come in one after another once they are there.
+  final Animation<double> plansIn;
+
+  @override
+  State<TrialLook> createState() => _TrialLookState();
+}
+
+class _TrialLookState extends State<TrialLook> {
+  /// Whether the user asked for all plans.
+  var _asked = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
+    final plans = widget.plans;
+    final selected = state.selected;
+    final trial = selected == null ? null : freeTrialOf(selected);
+    // Only among all plans does the user select another plan than the one
+    // that the look starts with. So they show then, also when the look is
+    // built anew.
+    final all = _asked || selected != trialPlanOf(plans);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Rise(
+          animation: widget.entrance,
+          order: 0,
+          child: Stack(
+            fit: StackFit.passthrough,
+            children: [
+              // First, so that it stays the same widget whatever follows.
+              PaywallCrossfade(
+                child: selected != null && trial != null
+                    ? _TrialSteps(plan: selected, trial: trial)
+                    : const _WithoutTrial(),
+              ),
+              // The steps of the other plans keep their room, unseen and
+              // untold, so that no selection moves the cards below.
+              for (final plan in plans)
+                if (freeTrialOf(plan) case final other? when plan != selected)
+                  Visibility(
+                    visible: false,
+                    maintainState: true,
+                    maintainAnimation: true,
+                    maintainSize: true,
+                    child: _TrialSteps(plan: plan, trial: other),
+                  ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        Rise(
+          animation: widget.entrance,
+          order: 1,
+          child: PlanCards(
+            plans: plans,
+            shown: [
+              for (final plan in plans)
+                if (all || plan == selected) plan,
+            ],
+            state: state,
+            onSelect: widget.onSelect,
+            plansIn: widget.plansIn,
+          ),
+        ),
+        if (!all && plans.length > 1) ...[
+          const SizedBox(height: 12),
+          Center(
+            child: TextButton(
+              onPressed: () => setState(() => _asked = true),
+              child: PaywallWords('See all plans', textAlign: TextAlign.center),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// What the look says over a plan without a free trial: the headline of the
+/// look `compare` and what premium access gives.
+class _WithoutTrial extends StatelessWidget {
+  const _WithoutTrial();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      PaywallHeadline('Get more with Premium'),
+      const SizedBox(height: 24),
+      const BenefitList(),
+    ],
+  );
+}
+
+/// How the free trial of [plan], as long as [trial], goes: what the user
+/// gets today, until when a cancellation costs nothing, and when the plan
+/// starts, with its price.
+class _TrialSteps extends StatelessWidget {
+  const _TrialSteps({required this.plan, required this.trial});
+
+  final Plan plan;
+  final OfferLength trial;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      PaywallHeadline('How your free trial works'),
+      const SizedBox(height: 24),
+      _Step(
+        icon: Icons.lock_open_rounded,
+        title: 'Today',
+        text: 'Every feature of the app opens. You pay nothing.',
+        first: true,
+      ),
+      _Step(
+        icon: Icons.event_available_rounded,
+        title: 'Until the trial ends',
+        text: 'Cancel at least a day before, and you are not charged.',
+      ),
+      _Step(
+        icon: Icons.workspace_premium_rounded,
+        title: afterTrialTextOf(context, trial),
+        text: planStartsTextOf(context, plan),
+        last: true,
+      ),
+    ],
+  );
+}
+
+/// A step of a free trial: a cell with an icon, as those of the card of
+/// premium access, with a line down to the cell of the next step, and what
+/// happens then. A screen reader reads the title and the text of the step
+/// at once.
+class _Step extends StatelessWidget {
+  const _Step({
+    required this.icon,
+    required this.title,
+    required this.text,
+    this.first = false,
+    this.last = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String text;
+
+  /// Whether the step is the first one, whose cell is in the colours of
+  /// the card of premium access, or the last one, which has no line.
+  final bool first;
+  final bool last;
+
+  /// The size of the cell, and the width of the line below its middle.
+  static const _cell = 44.0;
+  static const _line = 3.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return MergeSemantics(
+      child: Stack(
+        children: [
+          // The line is as long as the texts beside it are high.
+          if (!last)
+            PositionedDirectional(
+              start: (_cell - _line) / 2,
+              top: _cell,
+              bottom: 0,
+              width: _line,
+              child: ColoredBox(color: colors.secondaryContainer),
+            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ColoredBox(
+                color: first ? brandGreen : colors.secondaryContainer,
+                child: SizedBox.square(
+                  dimension: _cell,
+                  child: Icon(
+                    icon,
+                    size: 22,
+                    color: first ? brandAccent : colors.onSecondaryContainer,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(top: 2, bottom: last ? 0 : 22),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      PaywallWords(
+                        title,
+                        style: theme.textTheme.titleMedium,
+                        maxScaleFactor: 1.5,
+                      ),
+                      const SizedBox(height: 2),
+                      PaywallWords(
+                        text,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+=== lib/features/paywall/paywall_plans.dart (paywall) ===
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+
+import '../../core/purchases/app_purchases.dart';
+import 'paywall_state.dart';
+import 'paywall_texts.dart';
+import 'paywall_widgets.dart';
+
+/// A card for each plan of [shown], one below the other, which come in one
+/// after another once they are there.
+class PlanCards extends StatelessWidget {
+  /// Creates the cards.
+  const PlanCards({
+    required this.plans,
+    required this.shown,
+    required this.state,
+    required this.onSelect,
+    required this.plansIn,
+    super.key,
+  });
+
+  /// The plans of the current offer, among which a plan is the best value.
+  final List<Plan> plans;
+
+  /// The plans of [plans] that have a card.
+  final List<Plan> shown;
+
+  /// The state of the paywall, with the plan that is selected.
+  final PaywallState state;
+
+  /// Selects a plan. While a call is on its way, the cards take no tap.
+  final void Function(Plan plan) onSelect;
+
+  /// Lets the cards come in.
+  final Animation<double> plansIn;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final (index, plan) in shown.indexed) ...[
+        if (index > 0) const SizedBox(height: 12),
+        Rise(
+          // The card of a plan stays its own when others come in above it.
+          key: ObjectKey(plan),
+          animation: plansIn,
+          order: index,
+          child: PlanCard(
+            words: planWordsOf(context, plan, plans),
+            selected: plan == state.selected,
+            onTap: state.busy == null ? () => onSelect(plan) : null,
+          ),
+        ),
+      ],
+    ],
+  );
+}
+
+/// The button that selects a plan on the paywall: a box with [child], what
+/// the look says of the plan.
+///
+/// The box of the selected plan has a border and a tint in the accent of the
+/// theme of the app, `colorScheme.secondary`, and the others a hairline. A
+/// screen reader reads the [words] of the plan as one button of a group of
+/// which one is selected.
+class PlanButton extends StatelessWidget {
+  /// Creates the button.
+  const PlanButton({
+    required this.words,
+    required this.selected,
+    required this.onTap,
+    this.child,
+    super.key,
+  });
+
+  /// What the paywall says of the plan.
+  final PlanWords words;
+
+  /// Whether the plan is the selected one.
+  final bool selected;
+
+  /// Selects the plan, or `null` while the button takes no tap.
+  final VoidCallback? onTap;
+
+  /// What the box shows, or `null` for a box behind something else.
+  final Widget? child;
+
+  /// The space between the edge of the box and its content. The border of
+  /// the selected plan is wider, and the content stays where it is.
+  static const inset = 17.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final accent = colors.secondary;
+    final radius = BorderRadius.circular(20);
+    final border = selected ? 2.0 : 1.0;
+    return Semantics(
+      container: true,
+      button: true,
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      label: words.spoken,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: AnimatedContainer(
+        duration: _selectionTimeOf(context),
+        curve: Easing.standard,
+        decoration: BoxDecoration(
+          color: selected
+              ? Color.alphaBlend(accent.withValues(alpha: 0.08), colors.surface)
+              : colors.surfaceContainerLow,
+          borderRadius: radius,
+          border: Border.all(
+            color: selected ? accent : colors.outlineVariant,
+            width: border,
+          ),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: onTap,
+            child: Padding(
+              padding: EdgeInsets.all(inset - border),
+              child: child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// How long a plan takes to look selected, or no time in an app that asks
+/// for less motion.
+Duration _selectionTimeOf(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context) ? Duration.zero : Durations.short4;
+
+/// The card of a plan on the paywall, as wide as the paywall: a radio dot,
+/// the name of the plan, its price, the most prominent text of the card,
+/// with what follows it, and what its intro offer gives, if it has one.
+class PlanCard extends StatelessWidget {
+  /// Creates the card.
+  const PlanCard({
+    required this.words,
+    required this.selected,
+    required this.onTap,
+    super.key,
+  });
+
+  /// What the card says of the plan.
+  final PlanWords words;
+
+  /// Whether the plan is the selected one.
+  final bool selected;
+
+  /// Selects the plan, or `null` while the card takes no tap.
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return PlanButton(
+      words: words,
+      selected: selected,
+      onTap: onTap,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: _RadioDot(
+              selected: selected,
+              duration: _selectionTimeOf(context),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // The badge follows the name, and goes below it where both
+                // do not fit one line.
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    // No larger than the price, which grows only by half
+                    // too.
+                    PaywallWords(
+                      words.name,
+                      style: theme.textTheme.titleMedium,
+                      maxScaleFactor: 1.5,
+                    ),
+                    if (words.badge case final badge?)
+                      Pill(badge, strong: true),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                // The price grows only by half with the text size of the
+                // device, so that it keeps to its line.
+                MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.5,
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: words.price,
+                          style: planPriceStyleOf(context),
+                        ),
+                        // The price and what follows it stay on one line.
+                        if (words.suffix case final suffix?)
+                          TextSpan(
+                            text:
+                                '\u00A0'
+                                '${suffix.replaceAll(' ', '\u00A0')}',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (words.offer case final offer?) ...[
+                  const SizedBox(height: 10),
+                  Pill(offer),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The style of the price of a plan, the most prominent text of its card.
+TextStyle? planPriceStyleOf(BuildContext context) =>
+    Theme.of(context).textTheme.headlineSmall?.copyWith(
+      fontWeight: FontWeight.w600,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
+/// The dot of a [PlanCard] that tells whether the plan is selected: a ring
+/// in the accent of the theme with a dot inside for the selected plan, and
+/// a ring of the outline for the others.
+class _RadioDot extends StatelessWidget {
+  const _RadioDot({required this.selected, required this.duration});
+
+  final bool selected;
+  final Duration duration;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return AnimatedContainer(
+      duration: duration,
+      width: 22,
+      height: 22,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: selected ? colors.secondary : Colors.transparent,
+        border: Border.all(
+          color: selected ? colors.secondary : colors.outline,
+          width: 1.5,
+        ),
+      ),
+      child: Center(
+        child: AnimatedContainer(
+          duration: duration,
+          width: selected ? 8 : 0,
+          height: selected ? 8 : 0,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: colors.onSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What the paywall shows in the place of the plans while they load.
+class PlanSkeletons extends StatelessWidget {
+  /// Creates the skeletons.
+  const PlanSkeletons({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [PlanSkeleton(), SizedBox(height: 12), PlanSkeleton()],
+  );
+}
+
+/// What the paywall shows in the place of a plan while the plans load: a
+/// card of the size of a plan with grey bars, which does not move, so that
+/// the paywall settles.
+class PlanSkeleton extends StatelessWidget {
+  /// Creates the skeleton.
+  const PlanSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return ExcludeSemantics(
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: colors.outlineVariant),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: colors.outlineVariant, width: 1.5),
+              ),
+            ),
+            const SizedBox(width: 14),
+            const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(height: 3),
+                SkeletonBar(width: 96, height: 14),
+                SizedBox(height: 12),
+                SkeletonBar(width: 140, height: 22),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// What the paywall shows in the place of the plans when they did not
+/// load: that they are not available, and the button that loads them
+/// again.
+class PlansUnavailable extends StatelessWidget {
+  /// Creates the message.
+  const PlansUnavailable({required this.onRetry, super.key});
+
+  /// Loads the plans again.
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    // As wide as the plans would be.
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Icon(
+              Icons.cloud_off_rounded,
+              size: 32,
+              color: colors.onSurfaceVariant,
+            ),
+            const SizedBox(height: 12),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                'Plans are not available right now.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyLarge,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh_rounded),
+              label: PaywallWords('Try again', textAlign: TextAlign.center),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 === lib/features/paywall/paywall_screen.dart (paywall (bloc)) ===
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -5153,6 +6400,7 @@ class PaywallScreen extends StatelessWidget {
 import 'package:flutter/foundation.dart';
 
 import '../../core/purchases/app_purchases.dart';
+import 'paywall_look.dart';
 
 /// A call of the paywall that is on its way.
 enum PaywallAction {
@@ -5174,14 +6422,15 @@ enum PaywallNotice {
   nothingToRestore,
 }
 
-/// The state of the paywall: the plans of the current offer, or why they
-/// did not load, the plan that the user selected, which call is on its way,
-/// and what the last call ended with.
+/// The state of the paywall: its look, the plans of the current offer, or
+/// why they did not load, the plan that the user selected, which call is on
+/// its way, and what the last call ended with.
 @immutable
 final class PaywallState {
   /// Creates the state, which is loading the plans without [plans] and
   /// [loadFailure].
   const PaywallState({
+    required this.look,
     this.plans,
     this.loadFailure,
     this.selected,
@@ -5189,6 +6438,14 @@ final class PaywallState {
     this.failure,
     this.notice,
   });
+
+  /// The look that the paywall shows, or `null` until the first plans decide
+  /// it (see [shownLookOf]). From then on it stays as it is, also while the
+  /// plans load again.
+  ///
+  /// Every state names it, since a state without it would take the look away
+  /// from the user.
+  final PaywallLook? look;
 
   /// The plans of the current offer, in the order of the provider of
   /// purchases, or `null` while they load or when they did not.
@@ -5225,12 +6482,17 @@ final class PaywallState {
 
   /// The state with [plan] selected, with nothing on its way and nothing to
   /// tell.
-  PaywallState selecting(Plan plan) =>
-      PaywallState(plans: plans, loadFailure: loadFailure, selected: plan);
+  PaywallState selecting(Plan plan) => PaywallState(
+    look: look,
+    plans: plans,
+    loadFailure: loadFailure,
+    selected: plan,
+  );
 
   /// The state while [action] is on its way. The plans, or why they did not
   /// load, stay as they are.
   PaywallState busyWith(PaywallAction action) => PaywallState(
+    look: look,
     plans: plans,
     loadFailure: loadFailure,
     selected: selected,
@@ -5242,6 +6504,7 @@ final class PaywallState {
   /// are.
   PaywallState idle({PurchasesFailure? failure, PaywallNotice? notice}) =>
       PaywallState(
+        look: look,
         plans: plans,
         loadFailure: loadFailure,
         selected: selected,
@@ -5252,6 +6515,7 @@ final class PaywallState {
   @override
   bool operator ==(Object other) =>
       other is PaywallState &&
+      other.look == look &&
       other.plans == plans &&
       other.loadFailure == loadFailure &&
       other.selected == selected &&
@@ -5261,7 +6525,7 @@ final class PaywallState {
 
   @override
   int get hashCode =>
-      Object.hash(plans, loadFailure, selected, busy, failure, notice);
+      Object.hash(look, plans, loadFailure, selected, busy, failure, notice);
 }
 
 /// How often a plan is billed, for the periods that the paywall has words
@@ -5342,9 +6606,51 @@ OfferLength? lengthOf(IntroOffer offer) =>
       _ => null,
     };
 
-/// The plan of [plans] that the paywall selects when it shows them: the
-/// first that renews every year, or else the first plan.
-Plan? preselectedPlan(List<Plan> plans) {
+/// How long the free trial of [plan] lasts, or `null` for a plan without
+/// one, and for a free trial of a length that the paywall has no words for.
+OfferLength? freeTrialOf(Plan plan) => switch (plan.introOffer) {
+  final offer? when offer.isFree => lengthOf(offer),
+  _ => null,
+};
+
+/// The plan of [plans] whose free trial the look `trial` shows: the first
+/// that renews every year and has a free trial, or else the first with one
+/// ([freeTrialOf]), or `null` when none has.
+Plan? trialPlanOf(List<Plan> plans) {
+  final trials = [
+    for (final plan in plans)
+      if (freeTrialOf(plan) != null) plan,
+  ];
+  return _firstYearlyOr(trials);
+}
+
+/// The look that a paywall shows before its first plans, when the app asks
+/// for [asked]: `cards`, which shows more than the plans and is the same
+/// whatever they are, and otherwise `null`, for no look yet.
+PaywallLook? lookBeforePlans(PaywallLook asked) =>
+    asked == PaywallLook.cards ? asked : null;
+
+/// The look that a paywall shows, when the app asks for [asked] and [plans]
+/// are the first plans that arrive: [asked], but `cards` in place of
+/// `trial` when no plan has a free trial of a length that the paywall has
+/// words for ([trialPlanOf]). The stores offer a trial only once to a user,
+/// so the paywall promises none then.
+PaywallLook shownLookOf(PaywallLook asked, List<Plan> plans) =>
+    asked == PaywallLook.trial && trialPlanOf(plans) == null
+    ? PaywallLook.cards
+    : asked;
+
+/// The plan of [plans] that the paywall selects when it shows them in
+/// [look]: for `trial` the plan whose free trial it shows ([trialPlanOf]),
+/// and otherwise, and without such a plan, the first that renews every year,
+/// or else the first plan.
+Plan? preselectedPlan(List<Plan> plans, PaywallLook look) =>
+    (look == PaywallLook.trial ? trialPlanOf(plans) : null) ??
+    _firstYearlyOr(plans);
+
+/// The first plan of [plans] that renews every year, or else the first
+/// plan, or `null` when there are none.
+Plan? _firstYearlyOr(List<Plan> plans) {
   for (final plan in plans) {
     if (_yearly(plan)) return plan;
   }
@@ -5492,6 +6798,72 @@ String purchaseLabelOf(BuildContext context, Plan? plan) => switch (plan) {
   _ => 'Subscribe',
 };
 
+/// What the paywall says of a plan: its [name], its [price] as the store
+/// gives it, what follows the price, such as `/ month`, what its intro
+/// offer gives, and the text of its badge, such as `Best value`. What a plan
+/// does not have is `null`.
+@immutable
+final class PlanWords {
+  /// Creates the words of a plan.
+  const PlanWords({
+    required this.name,
+    required this.price,
+    required this.suffix,
+    required this.offer,
+    required this.badge,
+  });
+
+  /// The name of the plan.
+  final String name;
+
+  /// The price of the plan as the store gives it.
+  final String price;
+
+  /// What follows the price, such as `/ month`, or `null`.
+  final String? suffix;
+
+  /// What the intro offer of the plan gives, or `null` for a plan without
+  /// one.
+  final String? offer;
+
+  /// The text of the badge of the plan, such as `Best value`, or `null`.
+  final String? badge;
+
+  /// The words as a screen reader reads them, one after another.
+  String get spoken => [
+    name,
+    [price, ?suffix].join(' '),
+    ?offer,
+    ?badge,
+  ].join(', ');
+}
+
+/// What the paywall says of [plan], one of [plans].
+PlanWords planWordsOf(BuildContext context, Plan plan, List<Plan> plans) =>
+    PlanWords(
+      name: planNameOf(context, plan),
+      price: plan.price,
+      suffix: priceSuffixOf(context, plan.period),
+      offer: switch (plan.introOffer) {
+        final offer? => offerTextOf(context, offer),
+        null => null,
+      },
+      badge: isBestValue(plan, plans) ? 'Best value' : null,
+    );
+
+/// When a free trial of [length] is over, such as `After 1 week`.
+String afterTrialTextOf(BuildContext context, OfferLength length) {
+  final after = 'After';
+  return '$after ${lengthTextOf(context, length)}';
+}
+
+/// What [plan] costs once its free trial is over, such as `Your plan
+/// starts: $29.99 / year.`
+String planStartsTextOf(BuildContext context, Plan plan) {
+  final starts = 'Your plan starts';
+  return '$starts: ${priceOf(context, plan)}.';
+}
+
 /// What the user agrees to by buying [plan], below the button: that a
 /// plan paid once is no subscription, or that the plan renews until the
 /// user cancels it in the store of the platform, with what the user pays
@@ -5553,18 +6925,26 @@ String noticeTextOf(
 import 'package:flutter/material.dart';
 
 import '../../core/purchases/app_purchases.dart';
-import 'paywall_card.dart';
 import 'paywall_links.dart';
+import 'paywall_look.dart';
+import 'paywall_look_cards.dart';
+import 'paywall_look_compare.dart';
+import 'paywall_look_trial.dart';
+import 'paywall_plans.dart';
 import 'paywall_state.dart';
 import 'paywall_texts.dart';
 import 'paywall_widgets.dart';
 
-/// What the paywall shows: the card of premium access, what it gives, a
-/// card for each plan of the current offer, the button that buys the
-/// selected plan with what the plan costs after its intro offer and the
-/// terms of the store, and the links that restore purchases and lead to the
-/// terms of use and the privacy policy. Its close button is at the top,
-/// outside what scrolls, whenever there is a page below to go back to.
+/// What the paywall shows: what premium access gives and the plans of the
+/// current offer in the look of the state, and around them what every look
+/// has: the button that buys the selected plan with what the plan costs
+/// after its intro offer and the terms of the store, and the links that
+/// restore purchases and lead to the terms of use and the privacy policy.
+/// Its close button is at the top, outside what scrolls, whenever there is
+/// a page below to go back to.
+///
+/// Each look is in a file of its own: `paywall_look_cards.dart`,
+/// `paywall_look_compare.dart` and `paywall_look_trial.dart`.
 ///
 /// It keeps nothing of the calls themselves: the screen gives it the state
 /// of the paywall and takes what the user asks for. So it is the same
@@ -5620,6 +7000,9 @@ class _PaywallViewState extends State<PaywallView>
     duration: const Duration(milliseconds: 700),
   );
 
+  /// Moves what scrolls to the top when the look comes in.
+  final _scroll = ScrollController();
+
   var _started = false;
 
   @override
@@ -5645,6 +7028,14 @@ class _PaywallViewState extends State<PaywallView>
   @override
   void didUpdateWidget(PaywallView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.state.look != widget.state.look) {
+      // The user may have scrolled what was there before the look, as to the
+      // button that tries again. The look starts with its headline. What
+      // listens to a scroll may not hear of one while the app builds.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _scroll.jumpTo(0);
+      });
+    }
     if (oldWidget.state.plans == null && widget.state.plans != null) {
       // An app that asks for less motion shows the plans at once.
       if (MediaQuery.disableAnimationsOf(context)) {
@@ -5659,6 +7050,7 @@ class _PaywallViewState extends State<PaywallView>
   void dispose() {
     _entrance.dispose();
     _plansIn.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -5683,8 +7075,7 @@ class _PaywallViewState extends State<PaywallView>
     // while the rest scrolls. On a small phone, or with a large text size,
     // it scrolls with the rest, so that the plans have room.
     final pinned =
-        MediaQuery.sizeOf(context).height >= 640 &&
-        MediaQuery.textScalerOf(context).scale(16) <= 24;
+        MediaQuery.sizeOf(context).height >= 640 && hasRoomyText(context);
     // What the last call ended with, such as a restore that found nothing.
     final message = PaywallMessage(
       text: failure != null
@@ -5785,6 +7176,7 @@ class _PaywallViewState extends State<PaywallView>
             ),
             Expanded(
               child: SingleChildScrollView(
+                controller: _scroll,
                 // Without the button below it, the paywall scrolls under
                 // what covers the bottom of the screen, such as the bar of
                 // the home gesture, and ends above it.
@@ -5798,32 +7190,7 @@ class _PaywallViewState extends State<PaywallView>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Rise(
-                        animation: _entrance,
-                        order: 0,
-                        child: PremiumCard(
-                          animation: _entrance,
-                          premium: 'Premium',
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      Rise(
-                        animation: _entrance,
-                        order: 1,
-                        child: _Benefits(
-                          benefits: [
-                            'Every feature of the app, without limits',
-                            'New features as soon as they arrive',
-                            'Support for the work on the app',
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      Rise(
-                        animation: _entrance,
-                        order: 2,
-                        child: _plansOf(context, state),
-                      ),
+                      PaywallCrossfade(child: _lookOf(state)),
                       const SizedBox(height: 16),
                       if (!pinned && purchase != null) ...[
                         Rise(animation: _entrance, order: 3, child: purchase),
@@ -5863,62 +7230,40 @@ class _PaywallViewState extends State<PaywallView>
     );
   }
 
-  /// The plans of [state]: grey cards while they load, a card for each of
-  /// them, or what the paywall says when they did not load, with the button
-  /// that loads them again.
-  Widget _plansOf(BuildContext context, PaywallState state) {
+  /// The look of [state], or grey shapes while the plans that decide the
+  /// look load. Without plans that loaded, only `cards` has something to
+  /// show.
+  Widget _lookOf(PaywallState state) {
     final plans = state.plans;
-    final Widget shown;
-    if (plans != null) {
-      shown = Column(
-        key: const ValueKey('plans'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (index, plan) in plans.indexed) ...[
-            if (index > 0) const SizedBox(height: 12),
-            Rise(
-              animation: _plansIn,
-              order: index,
-              child: PlanCard(
-                name: planNameOf(context, plan),
-                price: plan.price,
-                suffix: priceSuffixOf(context, plan.period),
-                offer: switch (plan.introOffer) {
-                  final offer? => offerTextOf(context, offer),
-                  null => null,
-                },
-                badge: isBestValue(plan, plans) ? 'Best value' : null,
-                selected: plan == state.selected,
-                onTap: state.busy == null ? () => widget.onSelect(plan) : null,
-              ),
-            ),
-          ],
-        ],
-      );
-    } else if (state.loadFailure != null) {
-      shown = _Unavailable(
-        key: const ValueKey('unavailable'),
-        onRetry: widget.onRetry,
-      );
-    } else {
-      shown = const Column(
-        key: ValueKey('loading'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [PlanSkeleton(), SizedBox(height: 12), PlanSkeleton()],
-      );
-    }
-    if (MediaQuery.disableAnimationsOf(context)) return shown;
-    return AnimatedSwitcher(
-      duration: Durations.medium2,
-      // The plans that come in and the skeleton that leaves are as wide
-      // as the paywall.
-      layoutBuilder: (current, previous) => Stack(
-        alignment: Alignment.topCenter,
-        fit: StackFit.passthrough,
-        children: [...previous, ?current],
+    return switch (state.look) {
+      PaywallLook.compare when plans != null => CompareLook(
+        state: state,
+        plans: plans,
+        onSelect: widget.onSelect,
+        entrance: _entrance,
+        plansIn: _plansIn,
       ),
-      child: shown,
-    );
+      PaywallLook.trial when plans != null => TrialLook(
+        state: state,
+        plans: plans,
+        onSelect: widget.onSelect,
+        entrance: _entrance,
+        plansIn: _plansIn,
+      ),
+      null ||
+      PaywallLook.compare ||
+      PaywallLook.trial when state.loading => const _Skeleton(),
+      null ||
+      PaywallLook.cards ||
+      PaywallLook.compare ||
+      PaywallLook.trial => CardsLook(
+        state: state,
+        onSelect: widget.onSelect,
+        onRetry: widget.onRetry,
+        entrance: _entrance,
+        plansIn: _plansIn,
+      ),
+    };
   }
 }
 
@@ -5937,96 +7282,36 @@ class _Phone extends StatelessWidget {
   );
 }
 
-/// What premium access gives, one line below the other, each with a check
-/// in the accent of the theme of the app.
-class _Benefits extends StatelessWidget {
-  const _Benefits({required this.benefits});
-
-  final List<String> benefits;
+/// What the paywall shows while the plans load and decide its look: grey
+/// shapes in the places of a headline, of what premium access gives and of
+/// the plans, which promise nothing of the look. A screen reader hears the
+/// name of premium access in their place, as the header of the paywall.
+class _Skeleton extends StatelessWidget {
+  const _Skeleton();
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Column(
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    header: true,
+    label: 'Premium',
+    child: const Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (index, benefit) in benefits.indexed) ...[
-          if (index > 0) const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 24,
-                height: 24,
-                decoration: BoxDecoration(
-                  color: colors.secondaryContainer,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.check_rounded,
-                  size: 16,
-                  color: colors.onSecondaryContainer,
-                ),
-              ),
-              const SizedBox(width: 12),
-              // With a large text size, a long word gets smaller rather
-              // than break.
-              Expanded(
-                child: PaywallWords(benefit, style: theme.textTheme.bodyLarge),
-              ),
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-/// What the paywall shows in the place of the plans when they did not
-/// load: that they are not available, and the button that loads them
-/// again.
-class _Unavailable extends StatelessWidget {
-  const _Unavailable({required this.onRetry, super.key});
-
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    // As wide as the plans would be.
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Icon(
-              Icons.cloud_off_rounded,
-              size: 32,
-              color: colors.onSurfaceVariant,
-            ),
-            const SizedBox(height: 12),
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                'Plans are not available right now.',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyLarge,
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextButton.icon(
-              onPressed: onRetry,
-              icon: const Icon(Icons.refresh_rounded),
-              label: PaywallWords('Try again', textAlign: TextAlign.center),
-            ),
-          ],
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: SkeletonBar(width: 240, height: 32),
         ),
-      ),
-    );
-  }
+        SizedBox(height: 28),
+        SkeletonBar(width: double.infinity, height: 20),
+        SizedBox(height: 16),
+        SkeletonBar(width: double.infinity, height: 20),
+        SizedBox(height: 16),
+        SkeletonBar(width: double.infinity, height: 20),
+        SizedBox(height: 32),
+        PlanSkeletons(),
+      ],
+    ),
+  );
 }
 
 /// The links below the button of the paywall, side by side with a dot
@@ -6059,6 +7344,13 @@ import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+/// The colours of Say My Frame, which the paywall keeps in the light and in
+/// the dark theme, as the start screen of SMF does: the green of its card,
+/// the cream of the letters on it, and its accent.
+const brandGreen = Color(0xFF0F3326);
+const brandCream = Color(0xFFF1F1E8);
+const brandAccent = Color(0xFF4ADE80);
 
 /// The font of a key of `.env` and of a hint for the developer: the
 /// monospaced font of the device, whose name differs between the
@@ -6109,12 +7401,7 @@ class PaywallWords extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The style in which a Text paints: over that of the text around it,
-    // and bold for a user who asks for bold text.
-    var style = DefaultTextStyle.of(context).style.merge(this.style);
-    if (MediaQuery.boldTextOf(context)) {
-      style = style.merge(const TextStyle(fontWeight: FontWeight.bold));
-    }
+    final style = paintedStyleOf(context, this.style);
     final scaler = MediaQuery.textScalerOf(
       context,
     ).clamp(maxScaleFactor: maxScaleFactor);
@@ -6160,6 +7447,71 @@ class PaywallWords extends StatelessWidget {
           textScaler: scaler,
         );
       },
+    );
+  }
+}
+
+/// The style in which a [Text] with [style] paints: over that of the text
+/// around it, and bold for a user who asks for bold text.
+TextStyle paintedStyleOf(BuildContext context, TextStyle? style) {
+  final painted = DefaultTextStyle.of(context).style.merge(style);
+  return MediaQuery.boldTextOf(context)
+      ? painted.merge(const TextStyle(fontWeight: FontWeight.bold))
+      : painted;
+}
+
+/// Whether the text of the device is no larger than half again its usual
+/// size, so that a phone has room for what is beside or below another
+/// thing.
+bool hasRoomyText(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(16) <= 24;
+
+/// The headline of a look of the paywall without the card of premium
+/// access, which a screen reader reads as a header. It is large already, so
+/// it grows only by half with the text size of the device.
+class PaywallHeadline extends StatelessWidget {
+  /// Creates the headline.
+  const PaywallHeadline(this.text, {super.key});
+
+  /// The text of the headline.
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    header: true,
+    child: PaywallWords(
+      text,
+      style: Theme.of(
+        context,
+      ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w600),
+      maxScaleFactor: 1.5,
+    ),
+  );
+}
+
+/// Shows [child], and fades from the one before to a widget of another type.
+/// An app that asks for less motion shows the new one at once.
+///
+/// Both are as wide as the paywall while one leaves and the other comes in.
+class PaywallCrossfade extends StatelessWidget {
+  /// Creates the place of [child].
+  const PaywallCrossfade({required this.child, super.key});
+
+  /// What shows.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    return AnimatedSwitcher(
+      duration: Durations.medium2,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topCenter,
+        fit: StackFit.passthrough,
+        children: [...previous, ?current],
+      ),
+      // An AnimatedSwitcher drops what leaves when it has no key of its own.
+      child: KeyedSubtree(key: ValueKey(child.runtimeType), child: child),
     );
   }
 }
@@ -6340,215 +7692,6 @@ class PaywallLink extends StatelessWidget {
   }
 }
 
-/// The card of a plan on the paywall: a radio dot, the [name] of the plan,
-/// its [price], the most prominent text of the card, with what follows it,
-/// and what its intro offer gives, if it has one.
-///
-/// The selected card has a border and a tint in the accent of the theme of
-/// the app, `colorScheme.secondary`, and the others a hairline. A screen
-/// reader reads a card as one button of a group of which one is selected.
-class PlanCard extends StatelessWidget {
-  /// Creates the card.
-  const PlanCard({
-    required this.name,
-    required this.price,
-    required this.suffix,
-    required this.offer,
-    required this.badge,
-    required this.selected,
-    required this.onTap,
-    super.key,
-  });
-
-  /// The name of the plan.
-  final String name;
-
-  /// The price of the plan as the store gives it.
-  final String price;
-
-  /// What follows the price, such as `/ month`, or `null`.
-  final String? suffix;
-
-  /// What the intro offer of the plan gives, or `null` for a plan without
-  /// one.
-  final String? offer;
-
-  /// The text of the badge of the plan, such as `Best value`, or `null`.
-  final String? badge;
-
-  /// Whether the plan is the selected one.
-  final bool selected;
-
-  /// Selects the plan, or `null` while the card takes no tap.
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final accent = colors.secondary;
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : Durations.short4;
-    final badge = this.badge;
-    final offer = this.offer;
-    final radius = BorderRadius.circular(20);
-    return Semantics(
-      container: true,
-      button: true,
-      selected: selected,
-      inMutuallyExclusiveGroup: true,
-      label: [
-        name,
-        [price, ?suffix].join(' '),
-        ?offer,
-        ?badge,
-      ].join(', '),
-      onTap: onTap,
-      excludeSemantics: true,
-      child: AnimatedContainer(
-        duration: duration,
-        curve: Easing.standard,
-        decoration: BoxDecoration(
-          color: selected
-              ? Color.alphaBlend(accent.withValues(alpha: 0.08), colors.surface)
-              : colors.surfaceContainerLow,
-          borderRadius: radius,
-          border: Border.all(
-            color: selected ? accent : colors.outlineVariant,
-            width: selected ? 2 : 1,
-          ),
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: radius,
-            onTap: onTap,
-            child: Padding(
-              // The border of a selected card is wider, and the content of
-              // the card stays where it is.
-              padding: EdgeInsets.all(selected ? 15 : 16),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: _RadioDot(selected: selected, duration: duration),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // The badge follows the name, and goes below it
-                        // where both do not fit one line.
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            // No larger than the price, which grows only by
-                            // half too.
-                            PaywallWords(
-                              name,
-                              style: theme.textTheme.titleMedium,
-                              maxScaleFactor: 1.5,
-                            ),
-                            ?switch (badge) {
-                              final badge? => Pill(badge, strong: true),
-                              null => null,
-                            },
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        // The price grows only by half with the text size
-                        // of the device, so that it keeps to its line.
-                        MediaQuery.withClampedTextScaling(
-                          maxScaleFactor: 1.5,
-                          child: Text.rich(
-                            TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: price,
-                                  style: theme.textTheme.headlineSmall
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.w600,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
-                                ),
-                                // The price and what follows it stay on
-                                // one line.
-                                if (suffix case final suffix?)
-                                  TextSpan(
-                                    text:
-                                        '\u00A0'
-                                        '${suffix.replaceAll(' ', '\u00A0')}',
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      color: colors.onSurfaceVariant,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        if (offer != null) ...[
-                          const SizedBox(height: 10),
-                          Pill(offer),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The dot of a [PlanCard] that tells whether the plan is selected: a ring
-/// in the accent of the theme with a dot inside for the selected plan, and
-/// a ring of the outline for the others.
-class _RadioDot extends StatelessWidget {
-  const _RadioDot({required this.selected, required this.duration});
-
-  final bool selected;
-  final Duration duration;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return AnimatedContainer(
-      duration: duration,
-      width: 22,
-      height: 22,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: selected ? colors.secondary : Colors.transparent,
-        border: Border.all(
-          color: selected ? colors.secondary : colors.outline,
-          width: 1.5,
-        ),
-      ),
-      child: Center(
-        child: AnimatedContainer(
-          duration: duration,
-          width: selected ? 8 : 0,
-          height: selected ? 8 : 0,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: colors.onSecondary,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// A short text in a pill, such as what an intro offer gives: in the
 /// container colour of the accent, or with [strong] in the accent itself.
 class Pill extends StatelessWidget {
@@ -6575,73 +7718,39 @@ class Pill extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         // A label, which grows only by half with the text size of the
         // device.
-        child: MediaQuery.withClampedTextScaling(
-          maxScaleFactor: 1.5,
-          child: Text(
-            text,
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: strong ? colors.onSecondary : colors.onSecondaryContainer,
-              fontWeight: FontWeight.w600,
-            ),
+        child: PaywallWords(
+          text,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: strong ? colors.onSecondary : colors.onSecondaryContainer,
+            fontWeight: FontWeight.w600,
           ),
+          maxScaleFactor: 1.5,
         ),
       ),
     );
   }
 }
 
-/// What the paywall shows in the place of a plan while the plans load: a
-/// card of the size of a plan with grey bars, which does not move, so that
-/// the paywall settles.
-class PlanSkeleton extends StatelessWidget {
-  /// Creates the skeleton.
-  const PlanSkeleton({super.key});
+/// A grey bar in the place of a text while the plans load.
+class SkeletonBar extends StatelessWidget {
+  /// Creates the bar.
+  const SkeletonBar({required this.width, required this.height, super.key});
+
+  /// The width of the bar, no wider than its place.
+  final double width;
+
+  /// The height of the bar.
+  final double height;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    Widget bar(double width, double height) => Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(6),
-      ),
-    );
-    return ExcludeSemantics(
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: colors.outlineVariant),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 22,
-              height: 22,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: colors.outlineVariant, width: 1.5),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 3),
-                bar(96, 14),
-                const SizedBox(height: 12),
-                bar(140, 22),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Container(
+    width: width,
+    height: height,
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(6),
+    ),
+  );
 }
 
 /// The message of the paywall after a call: why it failed, or what it tells

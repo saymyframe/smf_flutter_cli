@@ -31,6 +31,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/core/env/app_env.dart';
 import 'package:{{app_name}}/core/purchases/app_purchases.dart';
 import 'package:{{app_name}}/core/router/navigation.dart';
+import 'package:{{app_name}}/features/paywall/paywall_plans.dart';
 import 'package:{{app_name}}/features/paywall/paywall_widgets.dart';
 
 import '../paywall_mocks.dart';

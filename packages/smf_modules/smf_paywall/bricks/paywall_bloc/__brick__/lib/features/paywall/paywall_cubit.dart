@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/purchases/app_purchases.dart';
+import 'paywall_look.dart';
 import 'paywall_state.dart';
 
 /// The state of the paywall: it loads the plans of the current offer, buys
@@ -11,30 +12,42 @@ import 'paywall_state.dart';
 /// with.
 class PaywallCubit extends Cubit<PaywallState> {
   /// Creates the cubit that buys through [_purchases] and opens a link with
-  /// [_openLink], and loads the plans.
-  PaywallCubit(this._purchases, this._openLink) : super(const PaywallState()) {
+  /// [_openLink], and loads the plans. The app asks for [_askedLook], which
+  /// stays the same for as long as the paywall is open.
+  PaywallCubit(this._purchases, this._openLink, this._askedLook)
+    : super(PaywallState(look: lookBeforePlans(_askedLook))) {
     _purchases.hasPremium.addListener(_follow);
     unawaited(load());
   }
 
   final AppPurchasesController _purchases;
   final Future<void> Function(Uri url) _openLink;
+  final PaywallLook _askedLook;
+
+  /// The look that the paywall shows, once the first plans decided it.
+  PaywallLook? _shownLook;
 
   /// Whether a purchase or a restore of this cubit is on its way.
   var _calling = false;
 
   /// Loads the plans of the current offer, and selects the plan that the
-  /// paywall selects first.
+  /// paywall selects first. The first plans also decide the look.
   Future<void> load() async {
     if (state.busy != null) return;
-    emit(const PaywallState());
+    emit(PaywallState(look: state.look));
     try {
       final plans = await _purchases.plans();
-      if (!isClosed) {
-        emit(PaywallState(plans: plans, selected: preselectedPlan(plans)));
-      }
+      if (isClosed) return;
+      final look = _shownLook ??= shownLookOf(_askedLook, plans);
+      emit(
+        PaywallState(
+          look: look,
+          plans: plans,
+          selected: preselectedPlan(plans, look),
+        ),
+      );
     } on PurchasesFailure catch (failure) {
-      if (!isClosed) emit(PaywallState(loadFailure: failure));
+      if (!isClosed) emit(PaywallState(look: state.look, loadFailure: failure));
     }
   }
 

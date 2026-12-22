@@ -268,11 +268,43 @@ const _warningApps = <String, List<String>>{
     'router.no_main_navigation',
     'router.no_start',
   ],
+  'paywall (bloc) with localization, settings_screen, onboarding_screen, '
+      'remote_config': [
+    'router.no_main_navigation',
+    'router.no_start',
+  ],
+  'paywall (riverpod) with localization, settings_screen, onboarding_screen, '
+      'remote_config': [
+    'router.no_main_navigation',
+    'router.no_start',
+  ],
   'paywall (bloc) with localization, settings_screen, onboarding_screen': [
     'router.no_main_navigation',
     'router.no_start',
   ],
   'paywall (riverpod) with localization, settings_screen, onboarding_screen': [
+    'router.no_main_navigation',
+    'router.no_start',
+  ],
+  'paywall (bloc) with localization, settings_screen, remote_config': [
+    'router.no_main_navigation',
+    'router.no_start',
+  ],
+  'paywall (riverpod) with localization, settings_screen, remote_config': [
+    'router.no_main_navigation',
+    'router.no_start',
+  ],
+  'paywall (bloc) with localization, onboarding_screen, remote_config': [
+    'router.no_start',
+  ],
+  'paywall (riverpod) with localization, onboarding_screen, remote_config': [
+    'router.no_start',
+  ],
+  'paywall (bloc) with settings_screen, onboarding_screen, remote_config': [
+    'router.no_main_navigation',
+    'router.no_start',
+  ],
+  'paywall (riverpod) with settings_screen, onboarding_screen, remote_config': [
     'router.no_main_navigation',
     'router.no_start',
   ],
@@ -296,6 +328,20 @@ const _warningApps = <String, List<String>>{
     'router.no_main_navigation',
     'router.no_start',
   ],
+  'paywall (bloc) with localization, remote_config': ['router.no_start'],
+  'paywall (riverpod) with localization, remote_config': ['router.no_start'],
+  'paywall (bloc) with settings_screen, remote_config': [
+    'router.no_main_navigation',
+    'router.no_start',
+  ],
+  'paywall (riverpod) with settings_screen, remote_config': [
+    'router.no_main_navigation',
+    'router.no_start',
+  ],
+  'paywall (bloc) with onboarding_screen, remote_config': ['router.no_start'],
+  'paywall (riverpod) with onboarding_screen, remote_config': [
+    'router.no_start',
+  ],
   'paywall (bloc) with localization': ['router.no_start'],
   'paywall (riverpod) with localization': ['router.no_start'],
   'paywall (bloc) with settings_screen': [
@@ -308,6 +354,8 @@ const _warningApps = <String, List<String>>{
   ],
   'paywall (bloc) with onboarding_screen': ['router.no_start'],
   'paywall (riverpod) with onboarding_screen': ['router.no_start'],
+  'paywall (bloc) with remote_config': ['router.no_start'],
+  'paywall (riverpod) with remote_config': ['router.no_start'],
   'paywall (bloc)': ['router.no_start'],
   'paywall (riverpod)': ['router.no_start'],
   'onboarding with localization': ['router.no_start'],
@@ -386,8 +434,9 @@ void main() {
       'of RevenueCat with the sign-in, the settings screen and the '
       'localization and without each, which all get the values of .env, the '
       'apps of the paywall for each state manager with the localization, '
-      'the settings screen and the onboarding screen and without each, which '
-      'get RevenueCat, the values of .env and the router, the app of Firebase '
+      'the settings screen, the onboarding screen and remote config and '
+      'without each, which get RevenueCat, the values of .env and the '
+      'router, the app of Firebase '
       'Remote Config, which gets Firebase, the apps of update_required with '
       'the localization and without, which get the router, remote config and '
       'the reviews, the apps of CI with '
@@ -642,12 +691,38 @@ void main() {
       'revenuecat (revenuecat, flutter_core, dart_define)',
       // The paywall with each state manager and each subset of the roles
       // that it uses, with RevenueCat and its values of .env for the
-      // purchases, and the router. The onboarding gets the preferences.
+      // purchases, and the router. The onboarding gets the preferences, and
+      // remote config its Firebase.
       for (final (uses, others) in [
+        (
+          ' with localization, settings_screen, onboarding_screen, '
+              'remote_config',
+          'gen_l10n, settings, onboarding, firebase_remote_config, '
+              'firebase_core, flutter_core, revenuecat, dart_define, '
+              'go_router, %, shared_preferences',
+        ),
         (
           ' with localization, settings_screen, onboarding_screen',
           'gen_l10n, settings, onboarding, flutter_core, revenuecat, '
               'dart_define, go_router, %, shared_preferences',
+        ),
+        (
+          ' with localization, settings_screen, remote_config',
+          'gen_l10n, settings, firebase_remote_config, firebase_core, '
+              'flutter_core, revenuecat, dart_define, go_router, %, '
+              'shared_preferences',
+        ),
+        (
+          ' with localization, onboarding_screen, remote_config',
+          'gen_l10n, onboarding, firebase_remote_config, firebase_core, '
+              'flutter_core, revenuecat, dart_define, go_router, %, '
+              'shared_preferences',
+        ),
+        (
+          ' with settings_screen, onboarding_screen, remote_config',
+          'settings, onboarding, firebase_remote_config, firebase_core, '
+              'flutter_core, revenuecat, dart_define, go_router, %, '
+              'shared_preferences',
         ),
         (
           ' with localization, settings_screen',
@@ -665,6 +740,21 @@ void main() {
               'go_router, %, shared_preferences',
         ),
         (
+          ' with localization, remote_config',
+          'gen_l10n, firebase_remote_config, firebase_core, flutter_core, '
+              'revenuecat, dart_define, go_router, %, shared_preferences',
+        ),
+        (
+          ' with settings_screen, remote_config',
+          'settings, firebase_remote_config, firebase_core, flutter_core, '
+              'revenuecat, dart_define, go_router, %',
+        ),
+        (
+          ' with onboarding_screen, remote_config',
+          'onboarding, firebase_remote_config, firebase_core, flutter_core, '
+              'revenuecat, dart_define, go_router, %, shared_preferences',
+        ),
+        (
           ' with localization',
           'gen_l10n, flutter_core, revenuecat, dart_define, go_router, %, '
               'shared_preferences',
@@ -677,6 +767,11 @@ void main() {
           ' with onboarding_screen',
           'onboarding, flutter_core, revenuecat, dart_define, go_router, %, '
               'shared_preferences',
+        ),
+        (
+          ' with remote_config',
+          'firebase_remote_config, firebase_core, flutter_core, revenuecat, '
+              'dart_define, go_router, %',
         ),
         ('', 'flutter_core, revenuecat, dart_define, go_router, %'),
       ])

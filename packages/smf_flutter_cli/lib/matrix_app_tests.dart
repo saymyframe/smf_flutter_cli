@@ -583,7 +583,10 @@ Future<MatrixAppTests> smfAppTests() async {
       // key that has none (see _paywallLinksOf); the
       // screen of the subscription tells the plan and when it renews or
       // ends, opens the page of the store and closes once the access ends;
-      // and the paywall fits a small phone with a large text size. For them
+      // the paywall fits a small phone with a large text size; and the looks
+      // `compare` and `trial`, which the app of the test does not ask for,
+      // show the table with two plans side by side and the steps of the free
+      // trial, and fit that phone too. For them
       // the matrix writes the screen that the app starts on, the settings
       // screen of the app with the entry of the module, if the app has one,
       // whether that screen is a destination of the main navigation, and
@@ -633,6 +636,25 @@ Future<MatrixAppTests> smfAppTests() async {
             app.hook!.presentRoles.contains(onboardingScreenRole),
         generatedFiles: _paywallStepOf,
         roles: {routerRole, onboardingScreenRole},
+      ),
+      // The look of the paywall that remote config asks for, in the apps with
+      // the module and the remote config role, whichever module provides it:
+      // with a service of remote config and one of purchases of the test,
+      // the paywall has the look of each value of the parameter of the
+      // module, and `cards` for a value that is no look and for a trial that
+      // no plan has; it reads the value once, when it opens, so one that
+      // the backend publishes while it is open, also while its plans load or
+      // before they load again, is for the next paywall. It uses the helpers,
+      // the texts and the mocks of the test of the paywall, which runs in
+      // every app that this test runs in. It has no probe for the start
+      // check: the backend of the apps of the checks asks for no look, and the
+      // walk of the routes shows the paywall on a device.
+      MatrixAppTest(
+        '$paywall/paywall_look',
+        appliesTo: (app) =>
+            app.modules.contains(PaywallModule.id) &&
+            app.hook!.presentRoles.contains(remoteConfigRole),
+        roles: {remoteConfigRole},
       ),
       // The reviews of the module on in_app_review: what each call of its
       // service sends to the platform side of in_app_review and of
