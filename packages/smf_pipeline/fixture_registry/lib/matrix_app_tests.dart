@@ -1303,6 +1303,19 @@ Future<MatrixAppTests> severalProvidersAppTests() async {
         appliesTo: (app) => _withEveryModule(app, analyticsRole),
         roles: {analyticsRole},
       ),
+      // The events and the user properties that a module gives the analytics
+      // role, here the fixture usage, which only feeds the role: they reach
+      // every analytics service from the start of the app on, and the user
+      // properties again once a service has the id of a user or collection
+      // is on. A source that throws keeps no other from them. The apps it
+      // applies to have the tests of analytics_role, whose helpers it uses.
+      MatrixAppTest(
+        '$appTests/analytics_sources',
+        appliesTo: (app) =>
+            _withEveryModule(app, analyticsRole) &&
+            app.modules.contains(FakeUsageModule.id),
+        roles: {analyticsRole},
+      ),
       // Each call of the crash reporter of the app, and each error that
       // nothing catches, reaches every crash reporter once. A crash
       // reporter that fails keeps no other from it and is not reported to

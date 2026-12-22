@@ -111,7 +111,7 @@ final class FirebaseAnalyticsModule extends SmfModule {
         BrickContribution(firebaseAnalyticsBundle),
         const PubspecContribution.hosted('firebase_analytics', '^12.6.0'),
         analyticsRole.data(
-          const RoleImplementation(
+          const AnalyticsImplementation(
             type: TypeRef('FirebaseAnalyticsService', import: _file),
             create: FactoryRef('createFirebaseAnalyticsService', import: _file),
           ),
@@ -161,15 +161,14 @@ final class FirebaseAnalyticsModule extends SmfModule {
 /// an app that collects nothing before its code chose: Firebase Analytics
 /// starts before any Dart code runs, so only the native projects can keep it
 /// from collecting at the first start of the app.
-final class _FirebaseAnalyticsProvider
-    extends RoleProvider<RoleImplementation> {
+final class _FirebaseAnalyticsProvider extends RoleProvider<AnalyticsData> {
   const _FirebaseAnalyticsProvider();
 
   @override
-  Role<RoleImplementation> get role => analyticsRole;
+  Role<AnalyticsData> get role => analyticsRole;
 
   @override
-  RoleOutput render(RoleHookInput<RoleImplementation> input) => RoleOutput(
+  RoleOutput render(RoleHookInput<AnalyticsData> input) => RoleOutput(
         fragments: [
           if (analyticsRole.collectionIn(input) == AnalyticsCollection.off) ...[
             AppEntryRole.androidManifestApplicationMeta.entry(

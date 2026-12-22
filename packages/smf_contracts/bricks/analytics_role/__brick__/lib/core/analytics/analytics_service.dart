@@ -65,6 +65,7 @@ final AnalyticsService _analyticsService =
     _AnalyticsServices(_analyticsServices);
 
 {{{smf_analytics__implementations}}}
+{{{analytics_sources}}}
 
 final class _AnalyticsServices implements AnalyticsService {
   const _AnalyticsServices(this._services);
@@ -100,11 +101,11 @@ final class _AnalyticsServices implements AnalyticsService {
 
   @override
   Future<void> setAnalyticsCollectionEnabled(bool enabled) =>
-      _forAll((service) => service.setAnalyticsCollectionEnabled(enabled));
+      _forAll({{{analytics_set_collection}}});
 
   @override
   Future<void> setUserId(String? userId) =>
-      _forAll((service) => service.setUserId(userId));
+      _forAll({{{analytics_set_user_id}}});
 
   @override
   Future<void> setUserProperty({

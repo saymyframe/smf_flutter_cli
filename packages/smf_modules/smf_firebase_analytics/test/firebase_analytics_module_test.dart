@@ -174,7 +174,7 @@ final class _OtherAnalyticsModule extends SmfModule {
           }),
         ),
         analyticsRole.data(
-          const RoleImplementation(
+          const AnalyticsImplementation(
             type: TypeRef('OtherAnalyticsService', import: _file),
             create: FactoryRef('createOtherAnalyticsService', import: _file),
           ),
@@ -593,8 +593,8 @@ void main() {
 
       final data = contributions[2] as RoleData<Object>;
       expect(data.role, analyticsRole);
-      final implementation = data.value as RoleImplementation;
-      expect(implementation.isAsync, isFalse);
+      final implementation = data.value as AnalyticsImplementation;
+      expect(implementation.init, isNull);
       expect(implementation.type.name, 'FirebaseAnalyticsService');
       expect(implementation.create!.name, 'createFirebaseAnalyticsService');
       expect(implementation.create!.deps, isEmpty);
@@ -866,6 +866,7 @@ void main() {
             '$directive',
         ],
         [
+          "import 'dart:async';",
           "import 'package:firebase_analytics/firebase_analytics.dart';",
           "import 'analytics_service.dart';",
         ],
@@ -941,9 +942,12 @@ void main() {
           '_analytics.setAnalyticsCollectionEnabled(enabled)',
         );
         expect(callOf('setUserId'), '_analytics.setUserId(id: userId)');
+        // It waits for the property before, which the app test of the module
+        // sees in a running app.
         expect(
-          callOf('setUserProperty'),
-          '_analytics.setUserProperty(name: name, value: value)',
+          '_analytics.setUserProperty(name: name, value: value)'
+              .allMatches('${methods['setUserProperty']!.body}'),
+          hasLength(1),
         );
       });
     });
@@ -1100,6 +1104,7 @@ void main() {
             '$directive',
         ],
         [
+          "import 'dart:async';",
           "import 'package:firebase_analytics/firebase_analytics.dart';",
           ..._listenerImports,
           "import 'analytics_service.dart';",
