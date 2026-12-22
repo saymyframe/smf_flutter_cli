@@ -269,6 +269,7 @@ With `--dart-define-from-file`:
 - Before the last page of that list, the screen shows the steps of `appOnboardingSteps` in `lib/core/onboarding/onboarding_steps.dart`, each on an `OnboardingPage` with the icon of the step. On the page of a step, the button below the pages is the action of the step. It spins while its `run` runs, or is disabled then in an app that asks for less motion. The `later` of the step is a second button below it, and Skip skips the steps too.
 - An `OnboardingQuestionPage` of `lib/features/onboarding/onboarding_question_page.dart` asks a question with two or more answers, of which the user chooses one or none. The question `heard_from` is an example: edit it, delete it, or add another one with an `id` of its own. The app reads an answer with `onboardingAnswers.value['heard_from']` of `lib/features/onboarding/onboarding_answers.dart`, which is `null` without one and notifies its listeners of a change. It saves the answers in the preferences under `onboarding.answers`, and `restart()` keeps them.
 - Keep the ids of a question and of its answers when their texts change, since the app knows the answers of its users by them, and give a question that asks something else a new id. An id is in lower snake_case. That of a question starts with a letter and has 24 characters at most, and that of an answer has 36 at most and may start with a digit. Ask nothing about health, religion, politics or other sensitive data, and name each question in the privacy policy of the app.
+- In an app with analytics, each answer goes there on its own: as a user property with the id of the question as its name and that of the answer as its value, and, once the onboarding is finished, as the event `onboarding_answered` with the parameters `question` and `answer`. So never log an answer a second time. `onboardingUserProperties()` of `lib/features/onboarding/onboarding_answers.dart` and `onboardingEvents()` of `lib/features/onboarding/onboarding_status.dart` give them to whoever listens. In an app without analytics nobody does, and the answers stay on the device.
 - The pages animate when they are first shown and while they turn, and each of these animations ends. Keep it so in a page of your own: a test that waits for the app to settle with `pumpAndSettle()` never ends on a screen that animates without end.
 - `onboardingStatus` in `lib/features/onboarding/onboarding_status.dart` has what the guard reads, and saves it in the preferences under `onboarding.completed`. Its `complete()`, which Skip and the button on the last page call, finishes the onboarding, and its `restart()` starts it again. Nothing else shows the onboarding again: call `restart()` where the user asks to see it, and do not navigate. The router shows the onboarding and, once it is finished, the screen that the user was on, or the screen below the pages pushed over it.
 - In a test that starts the app to check another screen, call `onboardingStatus.complete()` before the app starts. It saves nothing then, and the app does not show the onboarding.
@@ -5390,6 +5391,9 @@ final onboardingAnswers = OnboardingAnswers._();
 /// keeps an answer also once the app no longer asks its question. The
 /// answers stay when the onboarding starts again, and its pages show them
 /// as chosen.
+///
+/// In an app with analytics, each answer is a user property there too: see
+/// [onboardingUserProperties].
 final class OnboardingAnswers implements ValueListenable<Map<String, String>> {
   OnboardingAnswers._();
 
@@ -5462,6 +5466,16 @@ final class OnboardingAnswers implements ValueListenable<Map<String, String>> {
   }
 }
 
+/// The answers of the user as user properties for the analytics of the app:
+/// the id of the chosen answer under the id of its question, such as
+/// `friend` under `heard_from`. It is the same listenable at each call.
+///
+/// An app with analytics sets them as it starts, and one again when the user
+/// chooses another answer. In an app without analytics nothing calls this,
+/// and the answers stay on the device.
+ValueListenable<Map<String, String>> onboardingUserProperties() =>
+    onboardingAnswers;
+
 /// Restores from [preferences], which the app opened, the answers of the
 /// user, and keeps them for when the user chooses another: the restorer of
 /// the onboarding calls it, before the first frame of the app.
@@ -5491,7 +5505,8 @@ import 'onboarding_question_page.dart';
 /// `onboardingAnswers.value['heard_from']`. Keep the ids when the texts
 /// change, and give a question that asks something else a new id. Ask for no
 /// sensitive data, such as the health, the religion or the politics of the
-/// user, and name each question in the privacy policy of the app.
+/// user, and name each question in the privacy policy of the app. In an app
+/// with analytics, the answers go there too.
 List<Widget> onboardingPages(BuildContext context) => [
   OnboardingPage(
     symbol: 'Ma',
@@ -6146,10 +6161,11 @@ class OnboardingQuestionPage extends StatelessWidget {
   /// earlier only by this id. A page that asks something else has an id of
   /// its own.
   ///
-  /// The limits of Google Analytics for a property of a user hold for the
-  /// ids too, so that an app can send it the answers as they are: the
-  /// lengths, and no name of a property, which [id] is, that starts with
-  /// `firebase_`, `google_` or `ga_`, or with anything but a letter.
+  /// In an app with analytics, an answer is a user property, whose name is
+  /// this id and whose value is the id of the answer. So the ids keep to the
+  /// limits of Google Analytics for a user property: the lengths, and no
+  /// name that starts with `firebase_`, `google_` or `ga_`, or with anything
+  /// but a letter.
   final String id;
 
   /// The question, which is the title of the page.
@@ -6739,6 +6755,8 @@ class _PageMarks extends StatelessWidget {
   );
 }
 === lib/features/onboarding/onboarding_status.dart (onboarding) ===
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../core/preferences/app_preferences.dart';
@@ -6768,6 +6786,16 @@ final class OnboardingStatus {
 
   final ValueNotifier<bool> _completed = ValueNotifier(false);
 
+  /// Tells who listens to [onboardingEvents] what the user answered. It
+  /// keeps nothing: without a listener, as in an app without analytics, an
+  /// event goes nowhere.
+  final StreamController<({String name, Map<String, Object> parameters})>
+  _events = StreamController.broadcast();
+
+  /// The stream of [_events], which has another object for it at each read.
+  late final Stream<({String name, Map<String, Object> parameters})> _answered =
+      _events.stream;
+
   /// Whether the user has finished the onboarding. It notifies its
   /// listeners when that changes.
   ValueListenable<bool> get completed => _completed;
@@ -6779,12 +6807,28 @@ final class OnboardingStatus {
   /// The router leaves the onboarding as soon as this is called, so call it
   /// outside the build of a frame, such as in the handler of a tap.
   ///
+  /// When the onboarding was not finished before, it also tells
+  /// [onboardingEvents] each answer of the user, before it saves anything.
+  ///
   /// If the preferences fail to save it, the future completes with their
   /// error. The app has left the onboarding by then, and its next launch
   /// shows the onboarding again.
   Future<void> complete() async {
+    final finishedBefore = _completed.value;
     _completed.value = true;
+    if (!finishedBefore) _tellAnswers();
     await _preferences?.setBool(_key, true);
+  }
+
+  /// Tells who listens to [onboardingEvents] each answer of the user.
+  void _tellAnswers() {
+    for (final MapEntry(key: question, value: answer)
+        in onboardingAnswers.value.entries) {
+      _events.add((
+        name: 'onboarding_answered',
+        parameters: {'question': question, 'answer': answer},
+      ));
+    }
   }
 
   /// Starts the onboarding again, at once, and saves that: the future
@@ -6830,6 +6874,19 @@ final class OnboardingStatus {
 /// of the onboarding asks it: while the value is `false`, the router shows
 /// the onboarding in place of every other screen.
 ValueListenable<bool> onboardingCompleted() => onboardingStatus.completed;
+
+/// What the onboarding tells the analytics of the app: the event
+/// `onboarding_answered` for each answer of the user, with the ids of its
+/// `question` and of the `answer`, once the user finishes the onboarding,
+/// with the button on its last page or with Skip. It is the same broadcast
+/// stream at each call.
+///
+/// A user who goes through the onboarding again, after
+/// [OnboardingStatus.restart], sends them again. A start of an app whose
+/// onboarding is finished sends nothing. An app with analytics logs the
+/// events. In an app without analytics nothing listens, and they go nowhere.
+Stream<({String name, Map<String, Object> parameters})> onboardingEvents() =>
+    onboardingStatus._answered;
 
 /// Restores from [preferences], which the app opened, whether the user has
 /// finished the onboarding and the answers that the user chose in it, and
