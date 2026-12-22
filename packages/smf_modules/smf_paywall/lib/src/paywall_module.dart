@@ -112,9 +112,10 @@ import 'package:smf_paywall/src/texts.dart';
 /// The module feeds the [AnalyticsRole] the [events] of
 /// `lib/features/paywall/paywall_events.dart`, a stream that knows nothing of
 /// the analytics, so that the looks can be compared:
-/// - `paywall_shown`, once for each paywall, when its first plans arrive,
-///   with the `look` that the app asked for and the `shown_look` that the
-///   user sees, which is `cards` for a `trial` that no plan has;
+/// - `paywall_shown`, once for each paywall, when its first plans arrive
+///   while the user has no premium access, with the `look` that the app asked
+///   for and the `shown_look` that the user sees, which is `cards` for a
+///   `trial` that no plan has;
 /// - `paywall_purchased`, once a purchase on the paywall gave the user
 ///   premium access, with both looks and the `plan`: `week`, `month`,
 ///   `two_months`, `three_months`, `six_months`, `year`, `lifetime` or
@@ -124,9 +125,11 @@ import 'package:smf_paywall/src/texts.dart';
 /// same for a paywall that the guard, the settings screen, the step of the
 /// onboarding or code of the app shows. The purchase is told before anything
 /// asks whether the paywall is still open, since the router may have closed
-/// it by then. A restore, a cancelled or failed purchase and one that the
-/// store approves later are no such event. The module renders the same files
-/// without analytics, where nothing listens to the stream.
+/// it by then. The router also reports the next screen before the purchase
+/// returns, so analytics that give an event the current screen may give the
+/// purchase that one. A restore, a cancelled or failed purchase and one that
+/// the store approves later are no such event. The module renders the same
+/// files without analytics, where nothing listens to the stream.
 ///
 /// ## The settings screen
 ///

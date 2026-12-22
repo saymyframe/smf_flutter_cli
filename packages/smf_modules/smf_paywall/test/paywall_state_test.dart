@@ -783,6 +783,23 @@ const _eventScenarios = r'''
     service.holdPlans!.complete();
     result['left before the plans'] = await events();
   }
+
+  // The access of the user arrives while the plans load, as after a slow
+  // start or for a purchase that a paywall before this one made: the paywall
+  // is still open then, since the router takes a moment to close it.
+  {
+    final service = Scripted()..holdPlans = Completer<void>();
+    final purchases = await purchasesOf(service);
+    final paywall = paywallOf(purchases, []);
+    await turn();
+    service.tell(premium);
+    await turn();
+    result['access before the plans: access'] = purchases.hasPremium.value;
+    service.holdPlans!.complete();
+    result['access before the plans'] = await events();
+    result['access before the plans: state'] = lookOf(paywall.state());
+    await paywall.leave();
+  }
   for (final fails in [true, false]) {
     final service = Scripted()..hold = Completer<void>();
     final paywall = paywallOf(await purchasesOf(service), []);
@@ -1337,6 +1354,18 @@ void main() {
           result['left, then a success'],
           [boughtOn('cards', 'year')],
         );
+      });
+
+      test(
+          'logs no paywall whose user got premium access before its plans '
+          'arrived, though it is open still', () {
+        expect(result['access before the plans: access'], isTrue);
+        expect(
+          result['access before the plans: state'],
+          'cards, yearly',
+          reason: 'The plans reached the paywall.',
+        );
+        expect(result['access before the plans'], isEmpty);
       });
 
       test(

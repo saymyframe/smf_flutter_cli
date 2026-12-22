@@ -56,11 +56,12 @@ class PaywallCubit extends Cubit<PaywallState> {
 
   /// Reads the look that the app asks for, now that the first [plans] of the
   /// paywall are there, decides with them which one it shows, and tells
-  /// [paywallEvents] both.
+  /// [paywallEvents] both, unless the user has premium access by now: the
+  /// paywall is about to close then, though it is open still.
   PaywallLooks _decideLooks(List<Plan> plans) {
     final asked = _askedLook();
     final looks = (asked: asked, shown: shownLookOf(asked, plans));
-    tellPaywallShown(looks);
+    if (!_purchases.hasPremium.value) tellPaywallShown(looks);
     return looks;
   }
 
