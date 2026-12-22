@@ -673,7 +673,7 @@ void main() {
       // PostHog ignores an identify of another id while it has identified a
       // user: the service resets it first, or once the identify of a user
       // of an earlier start changed nothing.
-      final sendUser = _functionOf(unit, '_sendUser');
+      final sendUser = _functionOf(unit, '_identifyOrReset');
       expect(
         _postHogCallsIn(sendUser),
         ['identify', 'getDistinctId', 'identify'],
