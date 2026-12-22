@@ -325,7 +325,7 @@ void _expectPricesOfStore(
 }
 
 /// Checks that the paywall fits the phone of the test: its words are whole
-/// and it scrolls to its links. An overflow fails the test by itself.
+/// and it scrolls to its links. Flutter fails the test at an overflow.
 Future<void> _expectFits(WidgetTester tester, Type look, String when) async {
   final scrollable = _shown(find.byType(Scrollable)).first;
   await tester.drag(scrollable, const Offset(0, 5000));
