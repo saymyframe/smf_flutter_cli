@@ -1653,7 +1653,8 @@ void main() {
     test(
         'has the question as a header, in the size of the title of every '
         'page, and its answers as buttons of a group of which one is '
-        'selected', () {
+        'checked, and selected too only where a screen reader does not '
+        'announce that', () {
       final header = _calls(build, 'Semantics').single;
       expect(_argument(header, 'header').toSource(), 'true');
       expect(_argumentsOf(_argument(header, 'child') as MethodInvocation), {
@@ -1668,8 +1669,11 @@ void main() {
         {
           'container': 'true',
           'button': 'true',
-          'selected': 'chosen',
           'inMutuallyExclusiveGroup': 'true',
+          'checked': 'chosen',
+          'selected': 'switch (defaultTargetPlatform) '
+              '{TargetPlatform.iOS || TargetPlatform.macOS => chosen, '
+              '_ => null}',
         },
       );
     });
@@ -1678,6 +1682,7 @@ void main() {
         'follows the answers of the app and only chooses one of them on a '
         'tap: it neither turns the pages nor finishes the onboarding', () {
       expect(_importsOf(unit), [
+        'package:flutter/foundation.dart',
         'package:flutter/material.dart',
         'onboarding_answers.dart',
         'onboarding_pages.dart',

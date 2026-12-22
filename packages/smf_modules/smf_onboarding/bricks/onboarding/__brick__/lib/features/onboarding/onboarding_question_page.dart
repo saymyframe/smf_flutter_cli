@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
@@ -40,8 +41,10 @@ class OnboardingAnswer {
 /// the user chose before is chosen when the page is shown again.
 ///
 /// The page scrolls when it is too small for its answers, and its texts keep
-/// their words whole. A screen reader announces the question as a header,
-/// and the answers as buttons of a group of which one can be selected.
+/// their words whole. A screen reader announces the question as a header
+/// and which of the answers is chosen: TalkBack reads each as a radio button
+/// that is checked or not, and VoiceOver as a button, of which the chosen
+/// one is selected.
 class OnboardingQuestionPage extends StatelessWidget {
   /// Creates the page.
   const OnboardingQuestionPage({
@@ -175,8 +178,15 @@ class _AnswerTile extends StatelessWidget {
     return Semantics(
       container: true,
       button: true,
-      selected: chosen,
       inMutuallyExclusiveGroup: true,
+      // As the radio buttons of Flutter do: Android takes an answer for one
+      // of a group only with a checked state. VoiceOver does not announce
+      // that state, so there the chosen answer is selected too.
+      checked: chosen,
+      selected: switch (defaultTargetPlatform) {
+        TargetPlatform.iOS || TargetPlatform.macOS => chosen,
+        _ => null,
+      },
       child: AnimatedContainer(
         duration: duration,
         curve: Easing.standard,
