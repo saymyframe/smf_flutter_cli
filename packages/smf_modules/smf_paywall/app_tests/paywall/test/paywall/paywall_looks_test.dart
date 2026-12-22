@@ -8,7 +8,9 @@
 // at once what the user has without premium access and with it. Two plans are
 // tiles of one height side by side, which show what they tell a screen reader.
 // Three plans, one plan, a narrow phone, a large text and a price that does not
-// fit a tile have a card for each plan instead.
+// fit a tile have a card for each plan instead. In the light and in the dark
+// theme of the app, each text and each icon that tells something stands out
+// from what is behind it.
 //
 // The look `trial` tells how the free trial of the selected plan goes, with
 // the price that the store gives, and shows that plan alone until the user
@@ -31,9 +33,11 @@
 // The test starts the app once, since the start-up of an app may not run
 // twice, and each expectation gives its reason.
 import 'dart:async';
+import 'dart:typed_data';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/core/purchases/app_purchases.dart';
 import 'package:{{app_name}}/core/router/navigation.dart';
@@ -515,6 +519,78 @@ void _expectPricesOfStore(
   );
 }
 
+/// How much two colours differ in brightness, from 1 for the same one to 21
+/// for black and white, as the accessibility guidelines of the web define
+/// it.
+double _contrast(Color one, Color other) {
+  final a = one.computeLuminance() + 0.05;
+  final b = other.computeLuminance() + 0.05;
+  return a > b ? a / b : b / a;
+}
+
+/// Checks that each text and each icon of the look `compare` stands out from
+/// what is behind it by the contrasts that the accessibility guidelines of the
+/// web (WCAG) ask of a text and of an icon that tells something. What is behind
+/// one is what the screen shows right beside it.
+Future<void> _expectStandsOut(WidgetTester tester, String when) async {
+  final view = tester.binding.renderViews.single;
+  final bounds = view.paintBounds;
+  late final ByteData pixels;
+  await tester.runAsync(() async {
+    final image = await (view.debugLayer! as OffsetLayer).toImage(bounds);
+    pixels = (await image.toByteData())!;
+    image.dispose();
+  });
+  Color beside(Rect rect) {
+    final (x, y) = (rect.left.floor() - 2, rect.center.dy.floor());
+    final at = 4 * (y * bounds.width.toInt() + x);
+    return Color.fromARGB(
+      pixels.getUint8(at + 3),
+      pixels.getUint8(at),
+      pixels.getUint8(at + 1),
+      pixels.getUint8(at + 2),
+    );
+  }
+
+  Finder inLook(Finder matching) => _shown(
+        find.descendant(of: find.byType(CompareLook), matching: matching),
+      );
+  final words = inLook(find.byType(Text));
+  // The empty ring of a plan that is not selected tells nothing: the selected
+  // plan has a check instead.
+  final icons = inLook(
+    find.byWidgetPredicate(
+      (widget) => widget is Icon && widget.icon != Icons.circle_outlined,
+    ),
+  );
+  expect(
+    (words.evaluate().length, icons.evaluate().length),
+    (15, 9),
+    reason: '$when, the look shows its headline, its table and two tiles.',
+  );
+  for (final (found, contrast) in [(words, 4.5), (icons, 3.0)]) {
+    for (var index = 0; index < found.evaluate().length; index++) {
+      final part = found.at(index);
+      final widget = tester.widget(part);
+      final what = widget is Text
+          ? 'the text "${widget.data}"'
+          : 'the icon "${(widget as Icon).semanticLabel ?? 'selected'}"';
+      // An icon draws its symbol as a text, in the middle of its place.
+      final drawn = find.descendant(
+        of: part,
+        matching: find.byType(RichText),
+      );
+      final color = tester.widget<RichText>(drawn).text.style!.color!;
+      expect(color.a, 1, reason: '$when, $what is not transparent.');
+      expect(
+        _contrast(color, beside(tester.getRect(drawn))),
+        greaterThanOrEqualTo(contrast),
+        reason: '$when, $what stands out from what is behind it.',
+      );
+    }
+  }
+}
+
 /// Checks that the paywall fits the phone of the test: its words are whole
 /// and it scrolls to its links. Flutter fails the test at an overflow.
 Future<void> _expectFits(WidgetTester tester, Type look, String when) async {
@@ -671,6 +747,24 @@ void main() {
           when: 'In the look ${look.name}',
         );
       }
+
+      // In an app whose theme has a dark mode, the device asks for it. The
+      // free trial is on the selected tile, and then on the other one.
+      for (final brightness in Brightness.values) {
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        for (final plan in _two) {
+          await _show(
+            tester,
+            _stateOf(PaywallLook.compare, _two).selecting(plan),
+          );
+          await _expectStandsOut(
+            tester,
+            'In the ${brightness.name} theme, with the ${plan.id} plan '
+            'selected',
+          );
+        }
+      }
+      tester.platformDispatcher.clearPlatformBrightnessTestValue();
 
       // From which width, up to which text size and with which prices two
       // plans are tiles. The letters of the font of a test are as wide as

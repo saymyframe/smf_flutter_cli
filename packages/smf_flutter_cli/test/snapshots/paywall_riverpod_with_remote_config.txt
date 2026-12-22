@@ -5754,7 +5754,7 @@ class _TableRow extends StatelessWidget {
                     : Icon(
                         Icons.remove_rounded,
                         size: 20,
-                        color: colors.outline,
+                        color: colors.onSurfaceVariant,
                         semanticLabel: '$free: $notIncluded',
                       ),
               ),
@@ -5928,7 +5928,7 @@ class _TileWords extends StatelessWidget {
             PaywallWords(
               offer,
               style: theme.textTheme.labelMedium?.copyWith(
-                color: colors.secondary,
+                color: colors.onSecondaryContainer,
                 fontWeight: FontWeight.w600,
               ),
             ),
