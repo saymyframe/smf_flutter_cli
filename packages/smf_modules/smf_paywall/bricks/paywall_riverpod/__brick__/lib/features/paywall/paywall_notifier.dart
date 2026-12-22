@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/purchases/app_purchases.dart';
+import 'paywall_events.dart';
 import 'paywall_look.dart';
 import 'paywall_state.dart';
 import 'purchases_provider.dart';
@@ -24,18 +25,19 @@ class PaywallNotifier extends Notifier<PaywallState> {
   /// Whether a purchase or a restore of this notifier is on its way.
   var _calling = false;
 
-  /// The look that the app asked for when the paywall opened, which stays
-  /// the same for as long as the paywall is open.
-  late PaywallLook _askedLook;
+  /// What tells the look that the app asks for at the moment, which counts
+  /// once the first plans arrive.
+  late PaywallLook Function() _askedLook;
 
-  /// The look that the paywall shows, once the first plans decided it.
-  PaywallLook? _shownLook;
+  /// The look that the app asked for when the first plans arrived and the
+  /// one that the paywall shows, once these plans decided them.
+  PaywallLooks? _looks;
 
   @override
   PaywallState build() {
     final purchases = ref.watch(appPurchasesProvider);
-    _askedLook = ref.watch(askedPaywallLookProvider)();
-    _shownLook = null;
+    _askedLook = ref.watch(askedPaywallLookProvider);
+    _looks = null;
     // Ends the busy state that a call left once the user has no premium
     // access: the access ended again before the router took the paywall
     // away, and the paywall is back.
@@ -50,19 +52,20 @@ class PaywallNotifier extends Notifier<PaywallState> {
     scheduleMicrotask(() {
       if (ref.mounted) unawaited(load());
     });
-    return PaywallState(look: lookBeforePlans(_askedLook));
+    return PaywallState(look: lookBeforePlans(_askedLook()));
   }
 
   /// Loads the plans of the current offer, and selects the plan that the
-  /// paywall selects first. The first plans also decide the look.
+  /// paywall selects first. The first plans that arrive also decide the look
+  /// for as long as the paywall is open.
   Future<void> load() async {
     if (state.busy != null) return;
     final purchases = ref.read(appPurchasesProvider);
-    state = PaywallState(look: state.look);
+    state = PaywallState(look: _looks?.shown ?? lookBeforePlans(_askedLook()));
     try {
       final plans = await purchases.plans();
       if (!ref.mounted) return;
-      final look = _shownLook ??= shownLookOf(_askedLook, plans);
+      final look = (_looks ??= _decideLooks(plans)).shown;
       state = PaywallState(
         look: look,
         plans: plans,
@@ -73,6 +76,16 @@ class PaywallNotifier extends Notifier<PaywallState> {
         state = PaywallState(look: state.look, loadFailure: failure);
       }
     }
+  }
+
+  /// Reads the look that the app asks for, now that the first [plans] of the
+  /// paywall are there, decides with them which one it shows, and tells
+  /// [paywallEvents] both.
+  PaywallLooks _decideLooks(List<Plan> plans) {
+    final asked = _askedLook();
+    final looks = (asked: asked, shown: shownLookOf(asked, plans));
+    tellPaywallShown(looks);
+    return looks;
   }
 
   /// Selects [plan], unless a call is on its way.
@@ -89,11 +102,15 @@ class PaywallNotifier extends Notifier<PaywallState> {
   /// approval tells the user so.
   Future<void> purchase() async {
     final plan = state.selected;
-    if (plan == null) return;
-    await _run(
-      PaywallAction.purchase,
-      (purchases) => purchases.purchase(plan),
-    );
+    final looks = _looks;
+    if (plan == null || looks == null) return;
+    await _run(PaywallAction.purchase, (purchases) async {
+      final bought = await purchases.purchase(plan);
+      // Also when the paywall is closed by now, as by the router, which
+      // hears of the access first.
+      if (bought) tellPaywallPurchased(looks, plan);
+      return bought;
+    });
   }
 
   /// Restores what the store account of the user bought.

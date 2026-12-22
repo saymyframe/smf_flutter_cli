@@ -18,8 +18,9 @@ final paywallLinkOpenerProvider = Provider<Future<void> Function(Uri url)>(
   (ref) => openPaywallLink,
 );
 
-/// What tells the look that the app asks for, which a paywall calls once,
-/// when it opens. A test overrides it to choose the look.
+/// What tells the look that the app asks for at the moment. A paywall takes
+/// it when its first plans arrive, and until then only while they load. A
+/// test overrides it to choose the look.
 final askedPaywallLookProvider = Provider<PaywallLook Function()>(
   (ref) => currentPaywallLook,
 );
