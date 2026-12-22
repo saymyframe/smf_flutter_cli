@@ -185,6 +185,11 @@ class _AnswerTile extends StatelessWidget {
               ? Color.alphaBlend(accent.withValues(alpha: 0.08), colors.surface)
               : colors.surfaceContainerLow,
           borderRadius: radius,
+        ),
+        // The border is painted over the answer and takes no room, so that
+        // nothing moves while it grows wider on the chosen answer.
+        foregroundDecoration: BoxDecoration(
+          borderRadius: radius,
           border: Border.all(
             color: chosen ? accent : colors.outlineVariant,
             width: chosen ? 2 : 1,
@@ -196,9 +201,7 @@ class _AnswerTile extends StatelessWidget {
             borderRadius: radius,
             onTap: onTap,
             child: Padding(
-              // The border of the chosen answer is wider, and what is in it
-              // stays where it is.
-              padding: EdgeInsets.all(chosen ? 11 : 12),
+              padding: const EdgeInsets.all(13),
               child: Row(
                 children: [
                   AnimatedContainer(
@@ -219,13 +222,9 @@ class _AnswerTile extends StatelessWidget {
                       style: theme.textTheme.titleMedium,
                     ),
                   ),
-                  // The check mark has its place on every answer, so that
-                  // the lines of a label stay as they are when the user
-                  // chooses it.
-                  Visibility.maintain(
-                    visible: chosen,
-                    child: Icon(Icons.check_rounded, color: accent),
-                  ),
+                  // The check mark takes room only on the chosen answer: on
+                  // a narrow phone, the other labels need theirs.
+                  if (chosen) Icon(Icons.check_rounded, color: accent),
                   const SizedBox(width: 4),
                 ],
               ),
