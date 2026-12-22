@@ -181,6 +181,45 @@ void main() {
   });
 
   test(
+      'a call that the app makes once an earlier one is answered still waits '
+      'for a later one that is on its way', () async {
+    final analytics = createFirebaseAnalyticsService();
+    final answerToProperty = holdAnalyticsAnswers();
+
+    final property =
+        analytics.setUserProperty(name: 'text_size', value: 'large');
+    final event = analytics.logEvent('smf_test');
+    await pumpEventQueue();
+    // The answer to the property sends the event, whose own answer is held
+    // back.
+    final answerToEvent = holdAnalyticsAnswers();
+    answerToProperty.complete();
+    await property;
+    await pumpEventQueue();
+    final id = analytics.setUserId('user-1');
+    await pumpEventQueue();
+
+    const inOrder = [
+      ['setUserProperty', 'text_size', 'large'],
+      [
+        'logEvent',
+        {'eventName': 'smf_test', 'parameters': null},
+      ],
+      ['setUserId', 'user-1'],
+    ];
+    expect(
+      analyticsCalls,
+      inOrder.take(2),
+      reason: 'The answer to the property says nothing about the event, '
+          'which the id could overtake on Android.',
+    );
+
+    answerToEvent.complete();
+    await Future.wait([event, id]);
+    expect(analyticsCalls, inOrder);
+  });
+
+  test(
       'a call reaches Firebase Analytics in the turn of the event loop in '
       'which the app makes it while no other is on its way', () async {
     final analytics = createFirebaseAnalyticsService();
