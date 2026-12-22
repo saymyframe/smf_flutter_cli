@@ -149,6 +149,19 @@ TextTheme _textThemeOf(ColorScheme scheme) {
   );
 }
 
+/// The label of a filled button with room above and below it: Material gives
+/// the button none, so a label that is higher than the least height of the
+/// button would touch its edges.
+///
+/// It is no `padding` of the button, which would replace the one that Material
+/// gives the button at the sides, narrower for a larger text, and which a
+/// button with a padding of its own would not have.
+Widget _withRoom(
+  BuildContext context,
+  Set<WidgetState> states,
+  Widget? label,
+) => Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: label);
+
 /// The theme of [brightness]. What both themes of the app share goes here:
 /// its colours, its font and text styles, and the look of its components.
 ThemeData _themeOf(Brightness brightness) {
@@ -222,6 +235,7 @@ ThemeData _themeOf(Brightness brightness) {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size(64, 60),
+        foregroundBuilder: _withRoom,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         textStyle: const TextStyle(
           fontFamily: _fontFamily,

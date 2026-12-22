@@ -25,6 +25,10 @@
 // and what follows it are on one line, or below each other where the card has
 // no room for both, and no word of them breaks. A screen reader hears which
 // plan is selected in the words of its platform.
+//
+// And two more show the links on their own, whose dots are only between two
+// links of one line, and a step of the look `trial`, whose text is never larger
+// than its title.
 import 'dart:async';
 import 'dart:ui' show CheckedState;
 
@@ -36,9 +40,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/core/purchases/app_purchases.dart';
 import 'package:{{app_name}}/core/router/navigation.dart';
 import 'package:{{app_name}}/features/paywall/paywall_card.dart';
+import 'package:{{app_name}}/features/paywall/paywall_look_trial.dart';
 import 'package:{{app_name}}/features/paywall/paywall_plans.dart';
 import 'package:{{app_name}}/features/paywall/paywall_screen.dart';
 import 'package:{{app_name}}/features/paywall/paywall_texts.dart';
+import 'package:{{app_name}}/features/paywall/paywall_widgets.dart';
 
 import '../paywall_mocks.dart';
 import 'of_app.dart';
@@ -434,6 +440,122 @@ void main() {
         reason: 'The price gets smaller only where it would not fit a line of '
             'its own: $heights.',
       );
+    },
+  );
+
+  testWidgets(
+    'the links have a dot between two of one line and nowhere else, and keep '
+    'apart with a large text',
+    (tester) async {
+      // The letters of the font of a test are as wide as they are high, 14 at
+      // the usual size of the text. So the three links are about 114, 86 and
+      // 114 wide, and the widths are far from those at which a line changes.
+      for (final direction in TextDirection.values) {
+        for (final (width, size, scale, lines) in [
+          (400.0, 14.0, 1.0, 1),
+          (270.0, 14.0, 1.0, 2),
+          (170.0, 14.0, 1.0, 3),
+          (400.0, 20.0, 1.0, 1),
+          (700.0, 14.0, 2.0, 1),
+          (400.0, 14.0, 3.0, 3),
+        ]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(scale),
+                ),
+                child: Directionality(textDirection: direction, child: child!),
+              ),
+              // The dot is in the style of the text around the links, and the
+              // links are in one of their own.
+              theme: ThemeData(
+                textTheme: TextTheme(bodyMedium: TextStyle(fontSize: size)),
+              ),
+              home: Material(
+                child: Center(
+                  child: SizedBox(
+                    width: width,
+                    child: PaywallLinks(
+                      links: [
+                        for (final label in ['Restore', 'Terms', 'Privacy'])
+                          PaywallLink(label: label, onPressed: () {}),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          // The app goes over to the style of a new theme in a few frames.
+          await tester.pumpAndSettle();
+          final when = 'In a place $width wide with a text of $size at $scale '
+              'times its size, ${direction.name}';
+          final links = find.byType(PaywallLink);
+          expect(
+            {
+              for (var index = 0; index < 3; index++)
+                tester.getCenter(links.at(index)).dy,
+            },
+            hasLength(lines),
+            reason: '$when, the links take $lines lines.',
+          );
+          expectDotsBetweenLinks(tester, links, when: when);
+          expect(
+            {for (final dot in dotsAmong(tester, links)) dot.height.round()},
+            {if (lines < 3) (size * scale).round()},
+            reason: '$when, a dot is as large as the text around it, also '
+                'where that one changes while the links show.',
+          );
+          final labels = [
+            for (final label in ['Restore', 'Terms', 'Privacy'])
+              tester.getRect(find.text(label)),
+          ];
+          for (var index = 1; index < 3; index++) {
+            if (labels[index].top < labels[index - 1].bottom) continue;
+            expect(
+              labels[index].top - labels[index - 1].bottom,
+              greaterThanOrEqualTo(16),
+              reason: '$when, a link is apart from the one on the line above.',
+            );
+          }
+        }
+      }
+    },
+  );
+
+  testWidgets(
+    'the text of a step of a trial is no larger than its title, whose longest '
+    'word makes it smaller',
+    (tester) async {
+      for (final (title, smaller) in [('Now', false), ('Tomorrow', true)]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Material(
+              child: Center(
+                // The cell of the step and the space beside it take 60.
+                child: SizedBox(
+                  width: 140,
+                  child: TrialStep(
+                    icon: Icons.lock_open_rounded,
+                    title: title,
+                    text: 'It is on',
+                    last: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        double sizeOf(String words) =>
+            tester.widget<Text>(find.text(words)).style!.fontSize!;
+        expect(
+          (sizeOf(title) < 14, sizeOf('It is on')),
+          (smaller, smaller ? sizeOf(title) : 14),
+          reason: 'Below "$title", which is ${sizeOf(title)} large, the text '
+              'is as large as it asks and no larger than its title.',
+        );
+      }
     },
   );
 
