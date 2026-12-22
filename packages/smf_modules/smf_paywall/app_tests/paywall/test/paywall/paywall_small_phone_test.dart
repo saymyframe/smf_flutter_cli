@@ -27,7 +27,8 @@
 // plan is selected in the words of its platform.
 //
 // And two more show the links on their own, whose dots are only between two
-// links of one line, and a text below a title, which is never the larger one.
+// links of one line, and a step of the look `trial`, whose text is never larger
+// than its title.
 import 'dart:async';
 import 'dart:ui' show CheckedState;
 
@@ -39,6 +40,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/core/purchases/app_purchases.dart';
 import 'package:{{app_name}}/core/router/navigation.dart';
 import 'package:{{app_name}}/features/paywall/paywall_card.dart';
+import 'package:{{app_name}}/features/paywall/paywall_look_trial.dart';
 import 'package:{{app_name}}/features/paywall/paywall_plans.dart';
 import 'package:{{app_name}}/features/paywall/paywall_screen.dart';
 import 'package:{{app_name}}/features/paywall/paywall_texts.dart';
@@ -516,24 +518,23 @@ void main() {
   );
 
   testWidgets(
-    'a text is no larger than its title, whose longest word makes it smaller',
+    'the text of a step of a trial is no larger than its title, whose longest '
+    'word makes it smaller',
     (tester) async {
       for (final (title, smaller) in [('Now', false), ('Tomorrow', true)]) {
-        final above = PaywallWords(title, style: const TextStyle(fontSize: 16));
         await tester.pumpWidget(
           MaterialApp(
-            home: Center(
-              child: SizedBox(
-                width: 80,
-                child: Column(
-                  children: [
-                    above,
-                    PaywallWords(
-                      'It is on',
-                      style: const TextStyle(fontSize: 14),
-                      title: above,
-                    ),
-                  ],
+            home: Material(
+              child: Center(
+                // The cell of the step and the space beside it take 60.
+                child: SizedBox(
+                  width: 140,
+                  child: TrialStep(
+                    icon: Icons.lock_open_rounded,
+                    title: title,
+                    text: 'It is on',
+                    last: true,
+                  ),
                 ),
               ),
             ),

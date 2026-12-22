@@ -153,18 +153,18 @@ class _TrialSteps extends StatelessWidget {
     children: [
       PaywallHeadline({{{text_trial_headline}}}),
       const SizedBox(height: 24),
-      _Step(
+      TrialStep(
         icon: Icons.lock_open_rounded,
         title: {{{text_trial_today}}},
         text: {{{text_trial_today_text}}},
         first: true,
       ),
-      _Step(
+      TrialStep(
         icon: Icons.event_available_rounded,
         title: {{{text_trial_until}}},
         text: {{{text_trial_until_text}}},
       ),
-      _Step(
+      TrialStep(
         icon: Icons.workspace_premium_rounded,
         title: afterTrialTextOf(context, trial),
         text: planStartsTextOf(context, plan),
@@ -178,22 +178,31 @@ class _TrialSteps extends StatelessWidget {
 /// premium access, with a line down to the cell of the next step, and what
 /// happens then. A screen reader reads the title and the text of the step
 /// at once.
-class _Step extends StatelessWidget {
-  const _Step({
+class TrialStep extends StatelessWidget {
+  /// Creates the step.
+  const TrialStep({
     required this.icon,
     required this.title,
     required this.text,
     this.first = false,
     this.last = false,
+    super.key,
   });
 
+  /// The icon in the cell of the step.
   final IconData icon;
+
+  /// When the step is, such as today.
   final String title;
+
+  /// What happens then.
   final String text;
 
   /// Whether the step is the first one, whose cell is in the colours of
-  /// the card of premium access, or the last one, which has no line.
+  /// the card of premium access.
   final bool first;
+
+  /// Whether the step is the last one, which has no line.
   final bool last;
 
   /// The size of the cell, and the width of the line below its middle.
