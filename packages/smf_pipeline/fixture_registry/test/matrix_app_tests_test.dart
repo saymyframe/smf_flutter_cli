@@ -2561,6 +2561,7 @@ void main() {
           'purchases_session',
           'purchases_setting',
           'paywall',
+          'paywall_look',
           'email_feedback',
           'feedback_role',
           'feedback_setting',

@@ -23,6 +23,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
@@ -239,6 +240,33 @@ Future<void> waitInRealTime(
 }) async {
   await inRealTime(tester, what, () => _framesUntil(tester, until));
   await _settleAfterRealTime(tester);
+}
+
+/// Checks that [shown], a text of the paywall with the text [text], keeps its
+/// words whole on a small phone: each word is on one line.
+void expectWholeWords(
+  WidgetTester tester,
+  Finder shown,
+  String text, {
+  required String when,
+}) {
+  final paragraph = tester.renderObject<RenderParagraph>(
+    find.descendant(
+        of: shown, matching: find.byType(RichText), matchRoot: true),
+  );
+  // A line may also break after a hyphen, which is between two words too.
+  for (final match in RegExp('[^ -]+-?').allMatches(text)) {
+    final boxes = paragraph.getBoxesForSelection(
+      TextSelection(baseOffset: match.start, extentOffset: match.end),
+    );
+    expect(
+      {for (final box in boxes) box.top},
+      hasLength(1),
+      reason: '$when, "$text" breaks between its words and not inside '
+          '"${match[0]}": where a word would not fit, the text is as large as '
+          'the word allows.',
+    );
+  }
 }
 
 /// How many ids of users the tests of the file made.

@@ -72,34 +72,6 @@ double _largestSizeOf(RenderParagraph paragraph) {
   return largest;
 }
 
-/// Checks that [shown], a text of the paywall on top with the text [text],
-/// keeps its words whole on the small phone: each word is on one line.
-void _expectWholeWords(
-  WidgetTester tester,
-  Finder shown,
-  String text, {
-  required String when,
-}) {
-  final paragraph = tester.renderObject<RenderParagraph>(
-    find.descendant(
-        of: shown, matching: find.byType(RichText), matchRoot: true),
-  );
-  var start = 0;
-  for (final word in text.split(' ')) {
-    final boxes = paragraph.getBoxesForSelection(
-      TextSelection(baseOffset: start, extentOffset: start + word.length),
-    );
-    expect(
-      {for (final box in boxes) box.top},
-      hasLength(1),
-      reason: '$when, "$text" breaks between its words and not inside '
-          '"$word": where a word would not fit, the text is as large as the '
-          'word allows.',
-    );
-    start += word.length + 1;
-  }
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   WidgetController.hitTestWarningShouldBeFatal = true;
@@ -181,7 +153,7 @@ void main() {
             texts['planYearly']!,
             texts['benefitNew']!,
           ]) {
-            _expectWholeWords(
+            expectWholeWords(
               tester,
               _inPaywall(find.text(text)).first,
               text,
