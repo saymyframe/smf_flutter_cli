@@ -35,7 +35,9 @@ const settingsScreenRole = SettingsScreenRole._();
 /// node of their own, such as a title above a control, which a node around
 /// several entries, such as that of a `Card`, would read before all of
 /// them. A child of a `ListView` has such a node, and
-/// `Semantics(container: true)` around an entry gives it one elsewhere.
+/// `Semantics(container: true)` around an entry gives it one elsewhere. The
+/// controls of an entry keep their own nodes, which a `MergeSemantics`
+/// around the entry would take away, so that a screen reader reaches each.
 ///
 /// An entry may show only at times, such as on one platform: its
 /// [SettingsEntry.showIf] says whether the screen shows it. The screen

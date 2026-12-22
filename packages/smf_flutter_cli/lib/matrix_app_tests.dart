@@ -849,8 +849,9 @@ Future<MatrixAppTests> smfAppTests() async {
       // with the theme role and the settings screen role, whichever modules
       // provide them: the screen shows the entry, which shows the mode of
       // the app, also one that other code chose, and a tap on a mode
-      // chooses it. On a small phone with a large text size, its title
-      // keeps its words whole.
+      // chooses it, also for a screen reader, which stops at each mode. On
+      // a small phone with a large text size, its title keeps its words
+      // whole.
       MatrixAppTest(
         '$cli/theme_setting',
         appliesTo: (app) => app.hook!.presentRoles

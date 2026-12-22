@@ -17,6 +17,7 @@ import 'package:fake_broken/bundles/broken_layout_labels_bundle.dart';
 import 'package:fake_broken/bundles/broken_layout_strip_bundle.dart';
 import 'package:fake_broken/bundles/broken_onboarding_bundle.dart';
 import 'package:fake_broken/bundles/broken_settings_bundle.dart';
+import 'package:fake_broken/bundles/broken_settings_merges_entries_bundle.dart';
 import 'package:fake_broken/bundles/broken_settings_read_as_one_bundle.dart';
 import 'package:fake_broken/bundles/broken_settings_shows_hidden_bundle.dart';
 import 'package:fake_broken/bundles/broken_settings_unread_bundle.dart';
@@ -2053,6 +2054,39 @@ final class BrokenSettingsUnreadModule extends SmfModule {
         BrickContribution(brokenSettingsUnreadBundle),
         ..._screenOf(
           'features/broken_settings_unread/broken_settings_screen.dart',
+        ),
+      ];
+}
+
+/// A provider of the settings screen role with one known bug: a feature
+/// whose screen merges each entry into one node of the semantics tree, the
+/// controls of the entry too. So a screen reader has one stop for the entry
+/// of the theme mode, on which its user cannot choose a mode.
+///
+/// A screen reader reads every entry on its own and in the order of the
+/// role, which is all that the test of the role can ask of an entry that it
+/// does not know: the test of an entry with several controls shows the bug.
+final class BrokenSettingsMergesEntriesModule extends SmfModule {
+  /// Creates the module.
+  const BrokenSettingsMergesEntriesModule();
+
+  /// The id of the module.
+  static const id = ModuleId('broken_settings_merges_entries');
+
+  @override
+  ModuleDescriptor get descriptor => const ModuleDescriptor(
+        id: id,
+        description: 'A settings screen that merges the controls of an entry '
+            '(fixture)',
+        kind: ModuleKinds.feature,
+        providers: [_BrokenSettingsProvider(asksFunctions: true)],
+      );
+
+  @override
+  List<Contribution> contribute(ModuleContext context) => [
+        BrickContribution(brokenSettingsMergesEntriesBundle),
+        ..._screenOf(
+          'features/broken_settings_merges_entries/broken_settings_screen.dart',
         ),
       ];
 }

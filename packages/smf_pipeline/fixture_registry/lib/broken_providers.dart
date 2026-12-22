@@ -1694,6 +1694,32 @@ List<BrokenProvider> brokenProviders() => const [
         ],
       ),
       BrokenProvider(
+        BrokenSettingsMergesEntriesModule(),
+        role: settingsScreenRole,
+        bug: 'Its screen merges each entry into one node of the semantics '
+            'tree, with its controls, so a user of a screen reader cannot '
+            'choose a theme mode.',
+        // The fixture theme, with the preferences that its role requires:
+        // the entry of the theme mode has a control for each mode. The test
+        // of the settings screen role knows nothing of the controls of an
+        // entry, so the test of this entry shows the bug.
+        app: [
+          FakeRouterModule.id,
+          FakeThemeModule.id,
+          FakePreferencesModule.id,
+        ],
+        failures: [
+          MatrixExpectedFailure(
+            'test/theme_setting/theme_setting_test.dart',
+            'the settings screen shows the entry of the theme mode, which '
+                'shows the mode of the app and chooses the mode that the '
+                'user taps',
+            'A screen reader stops at each mode of the entry on its own, '
+                'where its user can tap it.',
+          ),
+        ],
+      ),
+      BrokenProvider(
         BrokenOnboardingModule(),
         role: onboardingScreenRole,
         bug: 'Its screen shows a page for each step of the onboarding, also '
