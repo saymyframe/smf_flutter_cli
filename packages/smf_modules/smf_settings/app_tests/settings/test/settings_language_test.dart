@@ -55,6 +55,12 @@ void main() {
           reason: 'The title is the header of the screen for a screen '
               'reader, in $language.',
         );
+        expect(
+          tester.getSemantics(title).headingLevel,
+          1,
+          reason: 'TalkBack announces the title as a heading only by its '
+              'level, in $language.',
+        );
       }
     },
     timeout: const Timeout(Duration(minutes: 2)),

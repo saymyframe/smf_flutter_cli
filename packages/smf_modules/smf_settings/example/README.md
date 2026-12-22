@@ -38,6 +38,7 @@ class SettingsScreen extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Semantics(
         header: true,
+        headingLevel: 1,
         // A title that is too long for its line, as with a large text
         // size, gets smaller rather than break inside a word.
         child: FittedBox(
