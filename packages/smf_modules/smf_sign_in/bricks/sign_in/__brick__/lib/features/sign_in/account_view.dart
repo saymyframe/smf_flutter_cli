@@ -131,10 +131,11 @@ String deletionFailureText(BuildContext context, AuthFailureReason reason) =>
 /// Asks the user whether to delete the account, in a sheet over the page of
 /// [context], as the settings of the app ask in sheets, and returns whether
 /// the user said yes. A sheet that the user dismisses in another way, as
-/// with the back button of the system or a tap outside it, is a no.
+/// with the back button of the system or a tap outside it, is a no. It comes
+/// and goes at once in an app that asks for less motion.
 ///
-/// When it returns, the route of the sheet is popped: the sheet still
-/// slides away for a moment, but it takes no tap any more. So the deletion
+/// When it returns, the route of the sheet is popped: the sheet may still
+/// slide away for a moment, but it takes no tap any more. So the deletion
 /// may start then. A router that closes the page below while the sheet
 /// slides away closes a route that is leaving already.
 Future<bool> confirmDeleteAccount(BuildContext context) async {
@@ -145,6 +146,9 @@ Future<bool> confirmDeleteAccount(BuildContext context) async {
     showDragHandle: true,
     // As tall as what it shows, up to the height of the screen.
     isScrollControlled: true,
+    sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+        ? AnimationStyle.noAnimation
+        : null,
     builder: (context) => const _DeleteAccountSheet(),
   );
   return confirmed ?? false;

@@ -569,13 +569,14 @@ on request staging
             .validation!.socketOrders[AppEntryRole.rootWrappers]!.contributions
             .map((collected) => '${collected.origin}'),
         // The fixture of the theme puts the colour of its themes around the
-        // root, the template of the localization role the language that the
-        // user chose, and that of the theme role the theme mode that the
-        // user selected.
+        // root, the template of the app entry role less motion, that of the
+        // localization role the language that the user chose, and that of the
+        // theme role the theme mode that the user selected.
         [
           'fake_riverpod',
           'fake_sockets',
           'fake_theme',
+          'role:app_entry',
           'role:localization',
           'role:theme',
         ],
@@ -1828,7 +1829,7 @@ on request staging
       );
       expect(
         rendered(AppEntryRole.rootWrappers),
-        'AppLocaleScope(notifier: appLocale, child: |)',
+        'ReducedMotion(child: AppLocaleScope(notifier: appLocale, child: |))',
       );
       final plist = rendered(AppEntryRole.infoPlist);
       expect(plist, contains('<key>CFBundleLocalizations</key>'));

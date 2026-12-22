@@ -2534,6 +2534,26 @@ void main() {
     });
 
     test(
+        'opens the sheet that asks before a deletion over the main '
+        'navigation of the app, and at once with less motion', () {
+      final app = localized[SignInModule.blocVariant]!.app!;
+
+      expect(
+        _callsOf(_parsed(app, _accountView), 'showModalBottomSheet').single,
+        {
+          'context': 'context',
+          'useRootNavigator': 'true',
+          'showDragHandle': 'true',
+          'isScrollControlled': 'true',
+          // A sheet of Flutter does not ask itself.
+          'sheetAnimationStyle': 'MediaQuery.disableAnimationsOf(context) ? '
+              'AnimationStyle.noAnimation : null',
+          'builder': '(context) => const _DeleteAccountSheet()',
+        },
+      );
+    });
+
+    test(
         'lets a page and the sheet that asks before a deletion scroll under '
         'what covers the bottom of the screen, and end above it', () {
       final app = localized[SignInModule.blocVariant]!.app!;
