@@ -657,9 +657,17 @@ void main() {
         reason: 'PostHog keeps the user of an earlier start, which the '
             'service does not know.',
       );
-      expect(_postHogCallsIn(methods['logEvent']!), ['capture']);
-      expect('${methods['logSignIn']}', contains("eventName: 'login'"));
-      expect('${methods['logSignUp']}', contains("eventName: 'sign_up'"));
+      expect('${methods['logEvent']}', contains('_capture(name, parameters)'));
+      expect('${methods['logSignIn']}', contains("_capture('login', "));
+      expect('${methods['logSignUp']}', contains("_capture('sign_up', "));
+      final capture = _functionOf(unit, '_capture');
+      expect(_postHogCallsIn(capture), ['capture']);
+      expect(
+        '$capture',
+        contains('(eventName: name, properties: properties)'),
+        reason: 'An app without a router records no screen, so its events '
+            'name none.',
+      );
       expect(
         _postHogCallsIn(methods['setAnalyticsCollectionEnabled']!),
         ['optOut', 'optIn'],
@@ -745,6 +753,12 @@ void main() {
             contains('filter the insights and the dashboards of PostHog on '
                 '`app_flavor` equal to `prod`'),
             contains(r'a `$screen` event under the name of its route'),
+            contains('Each event that the app records from then on has that '
+                r'name in its property `$screen_name`'),
+            contains('the events of the app keep its name, and PostHog gets '
+                r'no second `$screen` event for it'),
+            contains('such as `Application Backgrounded`, then name no screen '
+                'until the next one'),
             contains('The app has no `PosthogObserver`'),
             contains('`routeFilter: (_) => false`'),
             contains('Surveys, which the app does not show, need '
@@ -917,6 +931,39 @@ void main() {
       );
       expect(_postHogCallsIn(listener), ['screen']);
       expect('$listener', contains(r"debugPrint('PostHog: $error')"));
+    });
+
+    test(
+        'names the screen that it recorded last on each event of the app, '
+        'since a reset of PostHog forgets it, and neither records the screen '
+        'again nor registers its name', () {
+      expect(
+        '${_functionOf(unit, _listener)}',
+        contains('_screenName = name;'),
+      );
+      expect(
+        '${_functionOf(unit, 'initPostHogAnalytics')}',
+        contains('_screenName = null;'),
+      );
+      expect(_postHogCallsIn(_functionOf(unit, '_capture')), ['capture']);
+      expect(
+        app.files[serviceFile]!.text,
+        contains(
+          r"properties: {r'$screen_name': ?_screenName, ...?properties}",
+        ),
+        reason: 'A name that the event has itself wins.',
+      );
+      expect(
+        _postHogCallsIn(_functionOf(unit, '_reset')),
+        ['reset', 'optOut', 'optIn'],
+        reason: r'A second $screen event would count the screen twice.',
+      );
+      expect(
+        '${_functionOf(unit, '_registerFlavor')}',
+        isNot(contains('screen')),
+        reason: 'PostHog keeps a registered property on the device, for the '
+            'first events of the next start too.',
+      );
     });
 
     test('has the note of the screens after the note of the module', () {
