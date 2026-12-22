@@ -2,27 +2,31 @@
 
 The SMF module of the onboarding of the app. It is a feature: a screen with its route, which the module that provides the router renders, and a guard of the routes, which that module asks.
 
-On its first launch, the app shows the onboarding in place of every other screen. The onboarding has two pages: a welcome with the name of the app, and a page that ends it. A page is a picture with a title and a text below it. The picture is a cell of the periodic table among smaller cells, over a grid that fades at its edges. The cell of the first page has the symbol of the app, which SMF makes from its name: `Ma` for `my_app`. The cell of the last page has an icon.
+On its first launch, the app shows the onboarding in place of every other screen. The onboarding has three pages: a welcome with the name of the app, a question whose answer the app remembers, and a page that ends it. The first and the last page are a picture with a title and a text below it. The picture is a cell of the periodic table among smaller cells, over a grid that fades at its edges. The cell of the first page has the symbol of the app, which SMF makes from its name: `Ma` for `my_app`. The cell of the last page has an icon.
 
 Skip is above the pages. Below them are a mark for each page and one button of the whole width: Next, and Get started on the last page, where Skip is gone. Skip and Get started finish the onboarding. The app then shows the screen that it starts on, and later launches start there.
+
+The question is "How did you hear about us?", with five answers below it. The user taps one of them, or none: Next goes on either way, and a tap on another answer changes the choice. It is an example, so edit it, delete it or add questions of your own. See [Ask your own questions](#ask-your-own-questions).
 
 The module provides the onboarding screen role, so other modules can add steps to the onboarding, such as a page that asks for a permission. Each step gets a page of its own before the last page, in the same look as the others, with the icon of the step in the cell. On the page of a step, the button below the pages runs the action of the step. It spins until the action is done, or is disabled until then on a device that asks for less motion. Then it shows the next page, also when the action fails. A tap while the pages turn does nothing, so a quick double tap on Next does not run the action of the step whose page is coming in. A step can have a second button below it, such as Not now, which goes on without the action. Skip skips the steps too. The template of the role writes the steps into `lib/core/onboarding/onboarding_steps.dart` as the list `appOnboardingSteps`, and the screen reads them from there. When the screen opens, it asks each step once whether to show it.
 
 While the pages turn, the cells move at different speeds, the background blends into the colour of the last page, and the marks follow. No animation runs without end, so a widget test that waits for the screen with `pumpAndSettle()` returns. On a device that asks for less motion, the cells are there at once and Next shows the next page without the turn.
 
-The module generates three files in `lib/features/onboarding/`:
+The module generates five files in `lib/features/onboarding/`:
 
 - `onboarding_screen.dart` has `OnboardingScreen`, at `/onboarding`, which shows the pages and the steps one at a time, with Skip, the marks and the buttons around them.
 - `onboarding_pages.dart` has the pages: the list that `onboardingPages()` returns, and `OnboardingPage`, the widget of a page, which takes a `symbol` or an `icon` for its cell, a title and a text. Replace the pages with your own, and the screen keeps what is around them. The screen puts an `OnboardingPageScope` around each page. Its `turned` tells how far the pages are turned away from the page, so a page of your own can move with them, as `OnboardingPage` does.
+- `onboarding_question_page.dart` has `OnboardingQuestionPage`, the widget of a page with a question, and `OnboardingAnswer`, an answer to it.
+- `onboarding_answers.dart` has `onboardingAnswers`, the answers that the user chose.
 - `onboarding_status.dart` has `onboardingStatus`, which knows whether the user has finished the onboarding. Its `complete()` finishes the onboarding at once and saves that, and its `restart()` starts it again.
 
 The screen does not navigate. The guard keeps the user in the onboarding until it is finished, and the router leaves it then. The guard has the stage `welcome`. In an app with another guard that asks who the user is, such as the guard of a sign-in, the onboarding comes first, whichever order the modules were named in.
 
-To show the onboarding again, call `onboardingStatus.restart()`, for example where the user taps a row of the settings. The app shows the onboarding at once, in place of the screen that the user is on, and saves that it is not finished. Once the user finishes it again, they are back on the screen that they were on. From a page pushed over another screen, they come back to the screen below the pushed pages. Do not navigate to `/onboarding` to show it: the guard decides when the app shows the onboarding. Once the onboarding is finished, a navigation to that route, such as a link, shows the screen that the app starts on, or the screen of another guard of the app while that one does not allow.
+To show the onboarding again, call `onboardingStatus.restart()`, for example where the user taps a row of the settings. The app shows the onboarding at once, in place of the screen that the user is on, and saves that it is not finished. Once the user finishes it again, they are back on the screen that they were on. From a page pushed over another screen, they come back to the screen below the pushed pages. The answers to the questions stay, and their pages show them as chosen. Do not navigate to `/onboarding` to show it: the guard decides when the app shows the onboarding. Once the onboarding is finished, a navigation to that route, such as a link, shows the screen that the app starts on, or the screen of another guard of the app while that one does not allow.
 
 While you edit the pages, the app shows the onboarding once for each install. To see it again, clear the data of the app or install it anew. For the time being, you can also call `onboardingStatus.restart()` in `main()` after `bootstrap()`. Before `bootstrap()` the call has no lasting effect, because the start-up takes what the preferences have saved.
 
-The module requires a module that provides the preferences, which remember that the onboarding is finished. The app saves it under `onboarding.completed` and reads it before its first frame, so a later launch never shows the onboarding first. Nothing is saved before the user finishes: an app that is closed in the middle of the onboarding starts it from its first page the next time.
+The module requires a module that provides the preferences, which remember that the onboarding is finished. The app saves it under `onboarding.completed` and reads it before its first frame, so a later launch never shows the onboarding first. An answer to a question is saved as soon as the user chooses it, under `onboarding.answers`. Nothing else is saved before the user finishes: an app that is closed in the middle of the onboarding starts it from its first page the next time, with the answers still chosen.
 
 The page that the user sees is the state of a `PageController` in the screen, so the module works with any module that manages state, or with none. It adds no package to the app.
 
@@ -30,9 +34,45 @@ In an app with a module that manages state, a widget can follow whether the onbo
 
 The screen takes its colours and its text styles from the theme of the app, in its light and in its dark mode, so it follows a theme of your own. It names no font but the monospaced one of the device, for the number in a cell.
 
-A page scrolls when it is too small for what it shows, as with a large text size on a small phone. Skip grows with the text size of the device, but the labels of the buttons below the pages grow only by half, so the pages keep some room on a small phone. The title of a page is large already, so it also grows only by half. Titles, the texts of the pages and the labels of the buttons break between words and never inside one: a text whose longest word would not fit is as large as that word allows. The letters and the number in a cell keep their size, since they are part of the picture. A screen reader announces the title of each page as a header and passes over the picture.
+A page scrolls when it is too small for what it shows, as with a large text size on a small phone. Skip grows with the text size of the device, but the labels of the buttons below the pages grow only by half, so the pages keep some room on a small phone. The title of a page is large already, so it also grows only by half. Titles, the texts of the pages and the labels of the buttons break between words and never inside one: a text whose longest word would not fit is as large as that word allows. The letters and the number in a cell keep their size, since they are part of the picture. A screen reader announces the title of each page as a header and passes over the picture. It announces the answers to a question as buttons of one group, and says which one is selected.
 
 The texts of the screen are in English and in Ukrainian. In an app with a module that provides localization, they follow the language of the app. An app without such a module shows them in English.
+
+## Ask your own questions
+
+A question is a page in the list of `onboarding_pages.dart`:
+
+```dart
+OnboardingQuestionPage(
+  id: 'heard_from',
+  question: 'How did you hear about us?',
+  answers: [
+    OnboardingAnswer(
+      id: 'store',
+      label: 'In the store',
+      icon: Icons.storefront_outlined,
+    ),
+    OnboardingAnswer(
+      id: 'friend',
+      label: 'From a friend',
+      icon: Icons.people_alt_outlined,
+    ),
+  ],
+),
+```
+
+The app reads the answer by the id of the question:
+
+```dart
+final heardFrom = onboardingAnswers.value['heard_from'];
+```
+
+It is the id of the chosen answer, such as `friend`, or `null` while the user has chosen none. `onboardingAnswers` is a `ValueListenable`, so a widget or a service can follow it. The answers stay on the device: the app sends them nowhere unless your code does.
+
+- Keep the ids of a question and of its answers when you change or translate their texts. The app knows the answers that its users chose before only by these ids.
+- An id is in lower snake_case. That of a question has 24 characters at most and does not start with `firebase_`, `google_` or `ga_`, and that of an answer has 36 at most. So you can send an answer to Google Analytics as a property of the user. A question has two answers or more. A page that breaks one of these rules says so in debug mode.
+- Ask nothing about health, religion, politics or other sensitive data.
+- Name each question in the privacy policy of the app, with what you use its answers for.
 
 ## Use with the SMF CLI
 

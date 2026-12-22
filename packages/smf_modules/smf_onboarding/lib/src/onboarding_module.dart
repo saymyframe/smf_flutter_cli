@@ -6,8 +6,9 @@ import 'package:smf_onboarding/src/agents.dart';
 /// screen, `OnboardingScreen`, a new user goes through on the first launch
 /// of the app, before every other screen.
 ///
-/// The screen shows two neutral pages, a welcome with the name of the app
-/// and a page that ends the onboarding. A page is a cell of the periodic
+/// The screen shows three pages: a welcome with the name of the app, a
+/// question with answers to choose from, and a page that ends the
+/// onboarding. The first and the last page are each a cell of the periodic
 /// table among smaller cells, with a title and a text below them. The
 /// cell of the first page has the symbol of the app, such as `Ma` for
 /// `my_app`, which the module takes from the name of the app when it
@@ -18,6 +19,19 @@ import 'package:smf_onboarding/src/agents.dart';
 /// list that `onboardingPages()` returns in
 /// `lib/features/onboarding/onboarding_pages.dart`, which the app replaces
 /// with its own.
+///
+/// The question, "How did you hear about us?", is an example of an
+/// `OnboardingQuestionPage`, which the app edits, deletes or repeats with
+/// other ids. The user chooses one answer or none: a tap chooses an answer,
+/// a tap on another one changes it, and Next leads on either way. The app
+/// keeps the answers in `onboardingAnswers`, a listenable top-level object
+/// of `lib/features/onboarding/onboarding_answers.dart` with the id of the
+/// answer by the id of its question, and saves them at once under one key,
+/// [answersKey], as a list of `question=answer`, since the preferences do
+/// not tell which keys they have. An entry of another form is left out when
+/// they are restored. In debug mode, a page with fewer than two answers, or
+/// with an id that could not be saved so, says what is wrong. The app only
+/// keeps the answers and sends them nowhere.
 ///
 /// The module provides the [OnboardingScreenRole]: the screen shows the
 /// steps that the modules of the app add to the onboarding, the list
@@ -75,8 +89,10 @@ import 'package:smf_onboarding/src/agents.dart';
 /// saved, so `complete()` before the app starts, which changes only memory,
 /// opens the guard for a test of another screen.
 ///
-/// Nothing is saved before the user finishes: an app that is closed in the
-/// middle of the onboarding starts it from its first page the next time.
+/// The same restorer takes the answers to the questions. The app saves an
+/// answer as soon as the user chooses it, and nothing else before the user
+/// finishes: an app that is closed in the middle of the onboarding starts it
+/// from its first page the next time, with the answers still chosen.
 ///
 /// The module feeds the [StateManagementRole] whether the user has finished
 /// the onboarding, as an entry, [completedState]: in an app with a state
@@ -93,7 +109,8 @@ import 'package:smf_onboarding/src/agents.dart';
 /// on a page pushed over another screen: the guard brings the user back,
 /// as a guard does unless it says otherwise ([RouteGuard.resumes]). Before
 /// the start-up of the app opened the preferences, `restart()` changes only
-/// memory, and the start-up then takes what is saved.
+/// memory, and the start-up then takes what is saved. The answers to the
+/// questions stay.
 ///
 /// So the app shows the screen of the onboarding exactly while the
 /// onboarding is not finished, and nothing navigates to it. The route is
@@ -128,6 +145,11 @@ final class OnboardingModule extends SmfModule {
   /// has, and `false` once the onboarding starts again.
   static const completedKey = 'onboarding.completed';
 
+  /// The key of the preferences of the app under which the app saves the
+  /// answers that the user chose on the question pages: a list with a
+  /// `question=answer` of their ids for each question that has one.
+  static const answersKey = 'onboarding.answers';
+
   /// Whether the user has finished the onboarding, as an entry of the
   /// [StateManagementRole]: in an app with a state manager, a bridge of the
   /// provider of that role follows `onboardingStatus.completed`, through
@@ -141,14 +163,45 @@ final class OnboardingModule extends SmfModule {
         '`onboardingStatus.complete()` and `restart()` change it.',
   );
 
-  /// The texts of the screen: what its two pages say, but for the name of
-  /// the app, and its buttons. `done` is the label of the button on the
-  /// last page.
+  /// The texts of the screen: what its three pages say, but for the name of
+  /// the app, and its buttons. `heardFrom` is the question of the second
+  /// page, and the texts after it are its answers. `done` is the label of
+  /// the button on the last page.
   static const texts = TextsData([
     LocalizedText(
       'welcome',
       en: 'Welcome! We are glad you are here.',
       translations: {'uk': 'Вітаємо! Раді, що ви з нами.'},
+    ),
+    LocalizedText(
+      'heardFrom',
+      en: 'How did you hear about us?',
+      translations: {'uk': 'Звідки ви про нас дізналися?'},
+    ),
+    LocalizedText(
+      'heardFromStore',
+      en: 'In the store',
+      translations: {'uk': 'У магазині застосунків'},
+    ),
+    LocalizedText(
+      'heardFromFriend',
+      en: 'From a friend',
+      translations: {'uk': 'Від друзів'},
+    ),
+    LocalizedText(
+      'heardFromSocial',
+      en: 'On social media',
+      translations: {'uk': 'У соцмережах'},
+    ),
+    LocalizedText(
+      'heardFromSearch',
+      en: 'In a search',
+      translations: {'uk': 'Через пошук'},
+    ),
+    LocalizedText(
+      'heardFromOther',
+      en: 'Somewhere else',
+      translations: {'uk': 'Деінде'},
     ),
     LocalizedText(
       'readyTitle',
@@ -191,6 +244,7 @@ final class OnboardingModule extends SmfModule {
           onboardingBundle,
           vars: {
             'completed_key': SmfNames.dartString(completedKey),
+            'answers_key': SmfNames.dartString(answersKey),
             'symbol': SmfNames.dartString(
               SmfNames.elementSymbolOf(context.appName),
             ),

@@ -1,20 +1,62 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'onboarding_question_page.dart';
+
 /// The pages of the onboarding, in the order in which the user goes through
-/// them: a welcome with the name of the app, and a page that ends it.
+/// them: a welcome with the name of the app, a question whose answer the app
+/// remembers, and a page that ends it.
 ///
 /// To change what the onboarding shows, change this list. A page is any
-/// widget, such as an [OnboardingPage]. The screen of the onboarding shows
-/// them one at a time, with Skip above them and, below them, a mark for
-/// each page and the button that leads on. Before the last page of the
-/// list, it shows the steps that the modules of the app add to the
-/// onboarding, each on an [OnboardingPage] with the icon of the step.
+/// widget, such as an [OnboardingPage] or an [OnboardingQuestionPage]. The
+/// screen of the onboarding shows them one at a time, with Skip above them
+/// and, below them, a mark for each page and the button that leads on.
+/// Before the last page of the list, it shows the steps that the modules of
+/// the app add to the onboarding, each on an [OnboardingPage] with the icon
+/// of the step.
+///
+/// The question is an example: edit it, delete it, or add another one with
+/// an id of its own. The app reads the answer with
+/// `onboardingAnswers.value['heard_from']`. Keep the ids when the texts
+/// change, ask for no sensitive data, such as the health, the religion or
+/// the politics of the user, and name each question in the privacy policy
+/// of the app.
 List<Widget> onboardingPages(BuildContext context) => [
   OnboardingPage(
     symbol: {{{symbol}}},
     title: '{{app_name.titleCase()}}',
     text: {{{text_welcome}}},
+  ),
+  OnboardingQuestionPage(
+    id: 'heard_from',
+    question: {{{text_heard_from}}},
+    answers: [
+      OnboardingAnswer(
+        id: 'store',
+        label: {{{text_heard_from_store}}},
+        icon: Icons.storefront_outlined,
+      ),
+      OnboardingAnswer(
+        id: 'friend',
+        label: {{{text_heard_from_friend}}},
+        icon: Icons.people_alt_outlined,
+      ),
+      OnboardingAnswer(
+        id: 'social',
+        label: {{{text_heard_from_social}}},
+        icon: Icons.forum_outlined,
+      ),
+      OnboardingAnswer(
+        id: 'search',
+        label: {{{text_heard_from_search}}},
+        icon: Icons.search_rounded,
+      ),
+      OnboardingAnswer(
+        id: 'other',
+        label: {{{text_heard_from_other}}},
+        icon: Icons.more_horiz_rounded,
+      ),
+    ],
   ),
   OnboardingPage(
     icon: Icons.check_rounded,
