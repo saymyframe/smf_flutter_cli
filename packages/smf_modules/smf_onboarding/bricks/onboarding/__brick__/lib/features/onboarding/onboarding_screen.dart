@@ -75,7 +75,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   /// Skip, the pages, and the marks with the buttons, which are the same
   /// ones when the phone turns and the screen lays them out in another way:
-  /// each keeps its state and the focus.
+  /// each keeps its state and the focus. The element that a screen reader
+  /// finds each of them in has to stay too: the engine of Flutter for iOS
+  /// before 3.47.9 loses the place of an element that goes into another one.
   final _skipKey = GlobalKey();
   final _pagesKey = GlobalKey();
   final _controlsKey = GlobalKey();
@@ -318,7 +320,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ),
     );
     final controls = Padding(
-      key: _controlsKey,
       // Beside the page, whose own margin is between the two.
       padding: EdgeInsetsDirectional.fromSTEB(low ? 0 : 28, 20, 28, 16),
       // The labels of the buttons grow only by half with the text
@@ -391,6 +392,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
       ),
     );
+    // Beside the page of a low screen, the controls scroll when the text is
+    // too large for the height. Below the pages, the view is as high as the
+    // controls and has nothing to scroll. It is there too, since it is the
+    // element that a screen reader finds them in. The page is the primary view
+    // to scroll: Page Down of a keyboard finds only one.
+    final scrollable = Actions(
+      key: _controlsKey,
+      actions: {ScrollIntent: _ScrollPageAction(_pagesKey)},
+      child: SingleChildScrollView(
+        primary: false,
+        reverse: true,
+        child: controls,
+      ),
+    );
     return Scaffold(
       body: ValueListenableBuilder(
         valueListenable: _position,
@@ -412,23 +427,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       child: Column(
                         children: [
                           skip,
-                          // At the bottom, and scrolls when the text is too
-                          // large for the height. The page is the primary
-                          // view to scroll: Page Down of a keyboard finds
-                          // only one.
-                          Expanded(
-                            child: SingleChildScrollView(
-                              primary: false,
-                              reverse: true,
-                              child: controls,
-                            ),
-                          ),
+                          Expanded(child: scrollable),
                         ],
                       ),
                     ),
                   ],
                 )
-              : Column(children: [skip, Expanded(child: shown), controls]),
+              : Column(children: [skip, Expanded(child: shown), scrollable]),
         ),
       ),
     );
@@ -442,6 +447,28 @@ class _Turn {
 
   final int page;
   final double width;
+}
+
+/// Scrolls the page that the user sees, which is in [pages], as if the focus
+/// of the keyboard were on no control: with the focus on a button below the
+/// pages, Page Down would scroll the view that the button is in. It scrolls
+/// nothing while the pages turn, when two of them are there to scroll.
+class _ScrollPageAction extends ScrollAction {
+  _ScrollPageAction(this.pages);
+
+  final GlobalKey pages;
+
+  @override
+  bool isEnabled(ScrollIntent intent, [BuildContext? context]) =>
+      switch (pages.currentContext) {
+        final context? =>
+          PrimaryScrollController.maybeOf(context)?.positions.length == 1,
+        _ => false,
+      };
+
+  @override
+  void invoke(ScrollIntent intent, [BuildContext? context]) =>
+      super.invoke(intent, pages.currentContext);
 }
 
 /// The label of the button below the pages, or what spins in its place

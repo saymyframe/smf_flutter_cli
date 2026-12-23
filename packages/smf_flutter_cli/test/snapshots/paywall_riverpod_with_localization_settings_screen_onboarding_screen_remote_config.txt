@@ -6340,10 +6340,11 @@ class OnboardingPageScope extends InheritedWidget {
 /// A page of the onboarding: a cell of the periodic table with [symbol] or
 /// [icon], among smaller cells, and a title and a text below them. The
 /// cells and the texts move at their own pace while the pages turn. The
-/// page scrolls when it is too small for them, as with a large text size on
-/// a small phone, where the texts keep their words whole. A screen reader
-/// announces the title as a header, and passes over the cells, which are a
-/// picture.
+/// cells have the room that the texts leave, and get smaller on a small
+/// phone. The page scrolls when it is too small for the texts even so, as
+/// with a large text size, and the texts keep their words whole. A screen
+/// reader announces the title as a header, and passes over the cells, which
+/// are a picture.
 class OnboardingPage extends StatelessWidget {
   /// Creates the page.
   const OnboardingPage({
@@ -6373,7 +6374,6 @@ class OnboardingPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final scope = OnboardingPageScope.maybeOf(context);
     final theme = Theme.of(context);
-    final low = OnboardingPageScope.isLow(MediaQuery.sizeOf(context));
     return LayoutBuilder(
       builder: (context, constraints) {
         // The texts, built once for a width and not on each frame while the
@@ -6405,7 +6405,7 @@ class OnboardingPage extends StatelessWidget {
           ],
         );
         if (scope == null) {
-          return _build(constraints, texts, low: low, turned: 0, index: 0);
+          return _build(constraints, texts, turned: 0, index: 0);
         }
         return AnimatedBuilder(
           animation: scope.position,
@@ -6413,7 +6413,6 @@ class OnboardingPage extends StatelessWidget {
           builder: (context, texts) => _build(
             constraints,
             texts!,
-            low: low,
             turned: scope.turned,
             index: scope.index,
           ),
@@ -6423,12 +6422,10 @@ class OnboardingPage extends StatelessWidget {
   }
 
   /// The page at [index] in [constraints], with [texts] below its cells,
-  /// while the pages are [turned] away from it. The cells are not as high
-  /// on a [low] screen.
+  /// while the pages are [turned] away from it.
   Widget _build(
     BoxConstraints constraints,
     Widget texts, {
-    required bool low,
     required double turned,
     required int index,
   }) {
@@ -6443,16 +6440,26 @@ class OnboardingPage extends StatelessWidget {
             children: [
               Expanded(
                 child: ConstrainedBox(
-                  // Low enough on a low screen for the title to show.
-                  constraints: BoxConstraints(minHeight: low ? 180 : 280),
-                  child: ExcludeSemantics(
-                    child: _Cells(
-                      mirrored: index.isOdd,
-                      turned: turned,
-                      number: index + 1,
-                      symbol: symbol,
-                      icon: icon,
-                    ),
+                  // The cells have the room that the texts leave, and give way
+                  // to them down to this height, so that the title shows at
+                  // once on a small phone too.
+                  constraints: const BoxConstraints(minHeight: 120),
+                  child: Stack(
+                    children: [
+                      // Positioned, so that the page does not ask for the
+                      // height that the cells would like to have.
+                      Positioned.fill(
+                        child: ExcludeSemantics(
+                          child: _Cells(
+                            mirrored: index.isOdd,
+                            turned: turned,
+                            number: index + 1,
+                            symbol: symbol,
+                            icon: icon,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -6577,10 +6584,11 @@ class OnboardingWords extends StatelessWidget {
   }
 }
 
-/// The picture of a page: the cell of the page in the middle, over a grid
-/// that fades at its edges, with smaller cells around it. They come in
-/// once, when the page is first shown, and each moves at its own pace while
-/// the pages turn.
+/// The picture of a page: the cell of the page in the middle, as large as the
+/// height of the picture lets it be, over a grid that fades at its edges, with
+/// smaller cells around it, which get smaller with it. They come in once, when
+/// the page is first shown, and each moves at its own pace while the pages
+/// turn.
 class _Cells extends StatelessWidget {
   const _Cells({
     required this.turned,
@@ -6603,8 +6611,21 @@ class _Cells extends StatelessWidget {
   final String? symbol;
   final IconData? icon;
 
+  /// What the cell of the page leaves free above it and below it.
+  static const double _margin = 8;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => _build(
+      context,
+      // How large the cells are, of their size: all of it where the picture
+      // is high enough for the cell of the page.
+      ((constraints.maxHeight - 2 * _margin) / _Cell.side).clamp(0.0, 1.0),
+    ),
+  );
+
+  /// The picture, with its cells at [scale] times their size.
+  Widget _build(BuildContext context, double scale) {
     final colors = Theme.of(context).colorScheme;
     // The smaller cells: where each is, its size, its colour, whether it is
     // only an outline, and how far it moves while the page turns.
@@ -6683,25 +6704,30 @@ class _Cells extends StatelessWidget {
             ),
           ),
           for (final (order, cell) in around.indexed)
-            Align(
-              alignment: mirrored ? Alignment(-cell.at.x, cell.at.y) : cell.at,
-              child: _entering(
-                entered,
-                order: order + 1,
-                opacity: leaving,
-                offset: Offset(-turned * cell.travel, 0),
-                child: Container(
-                  width: cell.size,
-                  height: cell.size,
-                  decoration: BoxDecoration(
-                    color: cell.outlined ? null : cell.color,
-                    border: cell.outlined
-                        ? Border.all(color: cell.color)
-                        : null,
+            // In a low picture, the two near the middle would show only as
+            // thin strips behind the cell of the page.
+            if (scale == 1 || cell.at.x.abs() > 0.5)
+              Align(
+                alignment: mirrored
+                    ? Alignment(-cell.at.x, cell.at.y)
+                    : cell.at,
+                child: _entering(
+                  entered,
+                  order: order + 1,
+                  opacity: leaving,
+                  offset: Offset(-turned * cell.travel, 0),
+                  child: Container(
+                    width: cell.size * scale,
+                    height: cell.size * scale,
+                    decoration: BoxDecoration(
+                      color: cell.outlined ? null : cell.color,
+                      border: cell.outlined
+                          ? Border.all(color: cell.color)
+                          : null,
+                    ),
                   ),
                 ),
               ),
-            ),
           _entering(
             entered,
             order: 0,
@@ -6709,7 +6735,14 @@ class _Cells extends StatelessWidget {
             offset: Offset(-turned * 28, 0),
             scale: 1 - turned.abs() * 0.14,
             angle: turned * 0.07,
-            child: _Cell(number: number, symbol: symbol, icon: icon),
+            // Smaller where the picture is not high enough for it.
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: _margin),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: _Cell(number: number, symbol: symbol, icon: icon),
+              ),
+            ),
           ),
         ],
       ),
@@ -6758,6 +6791,9 @@ class _Cell extends StatelessWidget {
   final String? symbol;
   final IconData? icon;
 
+  /// How wide and how high the cell is, where it has the room.
+  static const double side = 164;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -6768,8 +6804,8 @@ class _Cell extends StatelessWidget {
     // fixed size: they do not grow with the text size of the device.
     return MediaQuery.withNoTextScaling(
       child: Container(
-        width: 164,
-        height: 164,
+        width: side,
+        height: side,
         decoration: BoxDecoration(
           color: filled ? colors.primary : colors.surfaceContainerLowest,
           border: Border.all(color: filled ? colors.primary : ink, width: 2),
@@ -7198,7 +7234,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   /// Skip, the pages, and the marks with the buttons, which are the same
   /// ones when the phone turns and the screen lays them out in another way:
-  /// each keeps its state and the focus.
+  /// each keeps its state and the focus. The element that a screen reader
+  /// finds each of them in has to stay too: the engine of Flutter for iOS
+  /// before 3.47.9 loses the place of an element that goes into another one.
   final _skipKey = GlobalKey();
   final _pagesKey = GlobalKey();
   final _controlsKey = GlobalKey();
@@ -7443,7 +7481,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ),
     );
     final controls = Padding(
-      key: _controlsKey,
       // Beside the page, whose own margin is between the two.
       padding: EdgeInsetsDirectional.fromSTEB(low ? 0 : 28, 20, 28, 16),
       // The labels of the buttons grow only by half with the text
@@ -7514,6 +7551,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
       ),
     );
+    // Beside the page of a low screen, the controls scroll when the text is
+    // too large for the height. Below the pages, the view is as high as the
+    // controls and has nothing to scroll. It is there too, since it is the
+    // element that a screen reader finds them in. The page is the primary view
+    // to scroll: Page Down of a keyboard finds only one.
+    final scrollable = Actions(
+      key: _controlsKey,
+      actions: {ScrollIntent: _ScrollPageAction(_pagesKey)},
+      child: SingleChildScrollView(
+        primary: false,
+        reverse: true,
+        child: controls,
+      ),
+    );
     return Scaffold(
       body: ValueListenableBuilder(
         valueListenable: _position,
@@ -7535,17 +7586,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       child: Column(
                         children: [
                           skip,
-                          // At the bottom, and scrolls when the text is too
-                          // large for the height. The page is the primary
-                          // view to scroll: Page Down of a keyboard finds
-                          // only one.
-                          Expanded(
-                            child: SingleChildScrollView(
-                              primary: false,
-                              reverse: true,
-                              child: controls,
-                            ),
-                          ),
+                          Expanded(child: scrollable),
                         ],
                       ),
                     ),
@@ -7555,7 +7596,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   children: [
                     skip,
                     Expanded(child: shown),
-                    controls,
+                    scrollable,
                   ],
                 ),
         ),
@@ -7571,6 +7612,28 @@ class _Turn {
 
   final int page;
   final double width;
+}
+
+/// Scrolls the page that the user sees, which is in [pages], as if the focus
+/// of the keyboard were on no control: with the focus on a button below the
+/// pages, Page Down would scroll the view that the button is in. It scrolls
+/// nothing while the pages turn, when two of them are there to scroll.
+class _ScrollPageAction extends ScrollAction {
+  _ScrollPageAction(this.pages);
+
+  final GlobalKey pages;
+
+  @override
+  bool isEnabled(ScrollIntent intent, [BuildContext? context]) =>
+      switch (pages.currentContext) {
+        final context? =>
+          PrimaryScrollController.maybeOf(context)?.positions.length == 1,
+        _ => false,
+      };
+
+  @override
+  void invoke(ScrollIntent intent, [BuildContext? context]) =>
+      super.invoke(intent, pages.currentContext);
 }
 
 /// The label of the button below the pages, or what spins in its place

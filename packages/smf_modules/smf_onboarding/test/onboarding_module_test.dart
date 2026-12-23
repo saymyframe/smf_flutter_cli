@@ -2491,7 +2491,30 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       expect(layout.condition.toSource(), 'low');
       expect(
         layout.elseExpression.toSource(),
-        'Column(children: [skip, Expanded(child: shown), controls])',
+        'Column(children: [skip, Expanded(child: shown), scrollable])',
+      );
+      // Both layouts have the marks and the buttons in one scroll view, the
+      // element that a screen reader finds them in.
+      expect(
+        _variablesOf(build)['scrollable'],
+        'Actions(key: _controlsKey, '
+        'actions: {ScrollIntent : _ScrollPageAction(_pagesKey)}, '
+        'child: SingleChildScrollView(primary: false, reverse: true, '
+        'child: controls))',
+      );
+      // Page Down with the focus on a button scrolls the page, and nothing
+      // while the pages turn, when two of them are there to scroll.
+      expect(
+        _methodOf(_parsed(app, _screen), '_ScrollPageAction', 'isEnabled')
+            .body
+            .toSource(),
+        '=> switch (pages.currentContext) {final context? => '
+        'PrimaryScrollController.maybeOf(context)?.positions.length == 1, '
+        '_ => false};',
+      );
+      expect(
+        layout.thenExpression.toSource(),
+        contains('Column(children: [skip, Expanded(child: scrollable)])'),
       );
       expect(
         _methodOf(
@@ -3037,8 +3060,43 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       );
       expect(
         _methodOf(unit, 'OnboardingPage', '_build').parameters!.toSource(),
-        '(BoxConstraints constraints, Widget texts, {required bool low, '
-        'required double turned, required int index})',
+        '(BoxConstraints constraints, Widget texts, '
+        '{required double turned, required int index})',
+      );
+      // The cells give way to the texts, down to a height that leaves the
+      // title of the page and the start of its text on a small phone. The one
+      // of the page gets smaller then.
+      expect(
+        [
+          for (final cells in _calls(unit, 'ConstrainedBox').skip(1))
+            _argument(cells, 'constraints').toSource(),
+        ],
+        ['const BoxConstraints(minHeight: 120)'],
+      );
+      expect(
+        _enclosing(_calls(unit, '_Cell').single, 'FittedBox').toSource(),
+        startsWith('FittedBox(fit: BoxFit.scaleDown, '),
+      );
+      // The cells around it get smaller by as much.
+      expect(
+        _calls(_methodOf(unit, '_Cells', 'build'), '_build')
+            .single
+            .argumentList
+            .toSource(),
+        '(context, '
+        '((constraints.maxHeight - 2 * _margin) / '
+        '_Cell.side).clamp(0.0, 1.0))',
+      );
+      expect(
+        [
+          for (final side in ['width', 'height'])
+            for (final cell in _calls(
+              _methodOf(unit, '_Cells', '_build'),
+              'Container',
+            ))
+              _argument(cell, side).toSource(),
+        ],
+        ['cell.size * scale', 'cell.size * scale'],
       );
       expect(
         (_methodOf(unit, 'OnboardingPage', '_build').body as BlockFunctionBody)
@@ -3096,15 +3154,14 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       expect(withoutScope.expression.toSource(), 'scope == null');
       expect(
         withoutScope.thenStatement.toSource(),
-        '{return _build(constraints, texts, low: low, turned: 0, index: 0);}',
+        '{return _build(constraints, texts, turned: 0, index: 0);}',
       );
       // With a scope, the page follows the position of the pages.
       final following = _calls(build, 'AnimatedBuilder').single;
       expect(_argument(following, 'animation').toSource(), 'scope.position');
       expect(
         _calls(following, '_build').single.argumentList.toSource(),
-        '(constraints, texts!, low: low, turned: scope.turned, '
-        'index: scope.index)',
+        '(constraints, texts!, turned: scope.turned, index: scope.index)',
       );
     });
 
@@ -3176,7 +3233,11 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
           for (final side in ['width', 'height'])
             _argument(box, side).toSource(),
         ],
-        ['164', '164'],
+        ['side', 'side'],
+      );
+      expect(
+        _classOf(unit, '_Cell').toSource(),
+        contains('static const double side = 164;'),
       );
       expect(_textsOf(box), [r"'$number'", 'symbol!']);
       // No other text of the file is kept from the text size of the device:
