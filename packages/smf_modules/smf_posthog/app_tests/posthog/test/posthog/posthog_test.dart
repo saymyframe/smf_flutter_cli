@@ -413,6 +413,32 @@ void main() {
     });
 
     test(
+        'the events of an app that turns collection on at a later start and '
+        'sets the user right after it have that user, though the user before '
+        'signed out while collection was off', () async {
+      for (final userId in ['user-b', null]) {
+        var service = await _start();
+        await service.setUserId('user-a');
+        await service.setAnalyticsCollectionEnabled(false);
+        await service.setUserId(null);
+
+        service = await _startAgain();
+        await Future.wait([
+          service.setAnalyticsCollectionEnabled(true),
+          service.setUserId(userId),
+          service.logEvent('of_later_start'),
+        ]);
+
+        expect(
+          postHogDevice.events.last.distinctId,
+          userId ?? 'anonymous-2',
+          reason: 'The sign-out is lost with the start before, and PostHog '
+              'kept user-a on the device.',
+        );
+      }
+    });
+
+    test(
         'at a later start, a user other than the one that PostHog kept on the '
         'device gets PostHog reset, while an anonymous user and the same user '
         'keep their events', () async {
