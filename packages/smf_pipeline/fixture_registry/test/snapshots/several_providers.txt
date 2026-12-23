@@ -377,6 +377,9 @@ With `google_mobile_ads`:
 
 With `firebase_analytics`:
 
+- While collection is off, Firebase Analytics drops a new user and a sign-out. The service gives it the last one of `setUserId()` once collection is on again, but only in the same run of the app. So code that turns collection on at a later start calls `setUserId()` right after `setAnalyticsCollectionEnabled(true)`, with the id of the user who is signed in, or with `null` when nobody is.
+- A user property that the code sets with `setUserProperty()` while collection is off is lost: set it again once collection is on.
+
 - Screen views need no code: the router calls `logFirebaseScreenView()` with each screen that the user sees, and it logs the screen under the name of its route.
 - A screen that code pushes itself with `Navigator.of(context, rootNavigator: true)` is logged under the name of its route too, so pass that route `RouteSettings(name: 'my_feature.offer')` as its settings. A dialog, a sheet and a route without a name are not logged.
 - `android/app/src/main/AndroidManifest.xml` and `ios/Runner/Info.plist` turn off the screen views that Firebase Analytics logs itself, which would name the one activity or view controller of Flutter rather than a screen.
@@ -387,6 +390,7 @@ With `posthog_flutter`:
 - Every event has `app_flavor`, the flavor of the build, but those that PostHog records while it starts on a new install.
 - `setUserId(null)` starts a new anonymous user in PostHog: call it when the user signs out, not at each start.
 - After each start, call `setUserId(id)` for a user who is signed in: until then, the properties of `setUserProperty()` wait in memory, and they are lost if the app closes.
+- While collection is off, a new user, a sign-out and a property wait in memory, and PostHog gets them once collection is on again, but only in the same run of the app. So code that turns collection on at a later start calls `setUserId()` right after `setAnalyticsCollectionEnabled(true)`, with the id of the user who is signed in, or with `null` when nobody is. `setUserId(null)` drops the properties that still wait, as those of a user without an id do until the next id: after it, set the properties of your code again.
 - Record through `AnalyticsService`, and never call `Posthog().optIn()`, `Posthog().optOut()` or `Posthog().reset()`: `reset()` erases the setting of collection that PostHog keeps on the device, which the service keeps.
 
 - Screens need no code: the router calls `logPostHogScreen()` with each screen that the user sees, and it records the screen under the name of its route. Add no `PosthogObserver` with its defaults, which would record each screen a second time.
@@ -861,6 +865,8 @@ The link belongs to the project, and every app of the project sends its events t
 
 Firebase Analytics keeps what `setAnalyticsCollectionEnabled()` chose on the device, across starts. It starts before any Dart code runs, and records the first open of the app and the start of a session there. So in an app generated with `--analytics-collection=off`, its collection is off by default in the native projects too: `firebase_analytics_collection_enabled` is `false` in `android/app/src/main/AndroidManifest.xml`, and `FIREBASE_ANALYTICS_COLLECTION_ENABLED` is `false` in `ios/Runner/Info.plist`. An app generated with `--analytics-collection=on`, or without the option, has neither line. To change what the app does before its code chose, change those lines together with `analyticsCollectedFromFirstStart`, as the section Analytics tells. An install whose user turns collection on later records its `first_open` event then, with the parameter `deferred_analytics_collection`.
 
+While collection is off, Firebase Analytics drops the id that `setUserId()` gives it, and a sign-out too. The analytics service keeps the last one in memory, and gives it to Firebase Analytics once collection is on again in the same run of the app. Firebase Analytics keeps its user on the device from one start to the next, but the service does not know that user. So if your code turns collection on at a later start, call `setUserId()` right after `setAnalyticsCollectionEnabled(true)`, with the id of the user who is signed in, or with `null` when nobody is. Otherwise the events may join a user who signed out while collection was off. Firebase Analytics also drops a user property that your code sets with `setUserProperty()` while collection is off, and the service does not keep it: set it again once collection is on.
+
 Firebase Analytics adds the permission `com.google.android.gms.permission.AD_ID` to the Android app, so the declaration of the advertising ID in Play Console applies to the app: declare that it uses the advertising ID, for analytics.
 
 ## Firebase Authentication
@@ -1185,7 +1191,7 @@ PostHog is set up to record no more than the analytics of the app need:
 
 `setAnalyticsCollectionEnabled()` of the analytics service opts PostHog in and out, and PostHog keeps that on the device, as the section Analytics tells. PostHog starts from Dart, so `analyticsCollectedFromFirstStart` alone decides what it does before the code chose, and it has no native lines for that: `com.posthog.posthog.AUTO_INIT` is `false` in `android/app/src/main/AndroidManifest.xml` and in `ios/Runner/Info.plist`, so that its SDKs for the platforms do not start on their own before Dart. On iOS, PostHog keeps nothing when the code chose what `analyticsCollectedFromFirstStart` says already. So an app that changes that constant from `false` to `true` collects on the devices of iOS whose users declined before. PostHog keeps the events that it has not sent yet in a queue on the device, and opting out does not empty it: events that the app logged before `setAnalyticsCollectionEnabled(false)` may still leave with the next batch of PostHog, also at a later start. While collection is off, PostHog still asks its host for the configuration of the project at each start, which sends no event but reaches PostHog with the IP address of the device.
 
-`setUserId(null)` starts a new anonymous user in PostHog, so call it when the user signs out, not at each start. PostHog ignores an identify of another id while it has identified a user, also one of an earlier start, so `setUserId(id)` of another user resets PostHog first: the events of the next user never join the user before, and those of an anonymous user stay linked to the user whom PostHog identifies. The app need not wait for `setUserId()`: the events and the screens that come right after it wait until PostHog has the new user, so each has that user and `app_flavor`. A property that `setUserProperty()` sets for a user without an id waits for the next id. PostHog keeps the user on the device from one start to the next, but the analytics service does not know that user: after each start, call `setUserId(id)` for a user who is signed in. Until then, the properties that `setUserProperty()` sets wait in memory, and they are lost if the app closes. While collection is off, PostHog gets neither a new user nor a property, and gets them once collection is on again.
+`setUserId(null)` starts a new anonymous user in PostHog, so call it when the user signs out, not at each start. PostHog ignores an identify of another id while it has identified a user, also one of an earlier start, so `setUserId(id)` of another user resets PostHog first: the events of the next user never join the user before, and those of an anonymous user stay linked to the user whom PostHog identifies. The app need not wait for `setUserId()`: the events and the screens that come right after it wait until PostHog has the new user, so each has that user and `app_flavor`. A property that `setUserProperty()` sets for a user without an id waits for the next id. PostHog keeps the user on the device from one start to the next, but the analytics service does not know that user: after each start, call `setUserId(id)` for a user who is signed in. Until then, the properties that `setUserProperty()` sets wait in memory, and they are lost if the app closes. While collection is off, PostHog gets neither a new user, nor a sign-out, nor a property. The analytics service holds them in memory, and gives them to PostHog once collection is on again in the same run of the app. So if your code turns collection on at a later start, call `setUserId()` right after `setAnalyticsCollectionEnabled(true)`, with the id of the user who is signed in, or with `null` when nobody is. Otherwise the events may join a user who signed out while collection was off. `setUserId(null)` drops the properties that still wait, as those of a user without an id do until the next id, so after it, set the properties of your code again.
 
 posthog_flutter takes the SDKs of PostHog for Android and iOS in a range of versions, so each build of the app takes the newest of the range, and each release of posthog_flutter raises the lowest. So the app does not pin them, or the next `flutter pub upgrade` would stop its build. To ship a build for a store with versions that you checked, pin the SDK for Android in `android/app/build.gradle.kts`:
 
@@ -1383,7 +1389,7 @@ In an app with remote config, the parameter `paywall_look` names the look, and a
 In an app with analytics, the paywall logs two events on its own, wherever it opens, so that you can compare the looks. In an app without analytics they go nowhere:
 
 - `paywall_shown`, once for each paywall, when its plans arrive while the user has no premium access. Its parameter `look` is the look that the app asked for, and `shown_look` is the one that the user sees: `cards` for a user of `trial` whose plans have no free trial.
-- `paywall_purchased`, when the button of the paywall bought a plan that gave the user premium access. It has the same two parameters, and `plan`: `week`, `month`, `two_months`, `three_months`, `six_months`, `year`, `lifetime` for a plan paid once, or `other` for another period. It is never the id of the product.
+- `paywall_purchased`, when the button of the paywall bought a plan that gave the user premium access. It has the same two parameters, and `plan`: `week`, `month`, `two_months`, `three_months`, `six_months`, `year`, `lifetime` for a plan paid once, or `other` for another period. It is never the id of the product. The event belongs to the look, not to the buyer: if the user signs out or changes before the store answers, it is logged for whoever is the user then, though the buyer got the access.
 
 In an A/B test, `look` is the group of a user, also of one who saw `cards` in its place. Count a user from `paywall_shown` on, so that users who never saw the paywall do not count. `look` is `cards` also for a user whose app got no value of remote config yet, which the event does not tell from a value that you set. Compare purchases by `look` and not by the screen: the paywall closes as soon as the access arrives, so analytics that give an event the current screen may give `paywall_purchased` the screen that comes after the paywall. That event leaves out a restore, and a purchase that the store approves later, such as one that a parent approves: the access comes without the paywall then. So it compares looks, and the provider of purchases counts the sales.
 
@@ -4031,11 +4037,23 @@ Future<void> _inOrder(Future<void> Function() call) async {
 ///
 /// A sign-in and a sign-up are the standard `login` and `sign_up` events of
 /// Firebase Analytics, with the method in their `method` parameter.
+///
+/// While collection is off, Firebase Analytics drops the id of a user that it
+/// gets, and a sign-out too. The service keeps the last one, and gives it to
+/// Firebase Analytics once collection is on again in the same run of the app.
+/// Firebase Analytics keeps its user on the device from one start to the next,
+/// but the service does not know that user. So an app that turns collection on
+/// at a later start calls `setUserId()` right after it, with the id of the user
+/// who is signed in, or with `null` when nobody is.
 final class FirebaseAnalyticsService implements AnalyticsService {
   /// Creates the service on the given [FirebaseAnalytics].
   FirebaseAnalyticsService(this._analytics);
 
   final FirebaseAnalytics _analytics;
+
+  /// The user that the code of the app set last in this run, whose id is `null`
+  /// after a sign-out, or `null` while it set none.
+  ({String? id})? _user;
 
   @override
   Future<void> logEvent(String name, {Map<String, Object>? parameters}) =>
@@ -4055,13 +4073,26 @@ final class FirebaseAnalyticsService implements AnalyticsService {
     () => _analytics.logSignUp(signUpMethod: method, parameters: parameters),
   );
 
+  /// Turns collection on or off, which Firebase Analytics keeps on the device.
+  ///
+  /// Once it is on, the service gives Firebase Analytics the user that the code
+  /// set last in this run once more, before any later call: Firebase Analytics
+  /// dropped a user who came while collection was off. The same user a second
+  /// time changes nothing.
   @override
   Future<void> setAnalyticsCollectionEnabled(bool enabled) =>
-      _inOrder(() => _analytics.setAnalyticsCollectionEnabled(enabled));
+      _inOrder(() async {
+        await _analytics.setAnalyticsCollectionEnabled(enabled);
+        if (!enabled) return;
+        if (_user case (:final id)) await _analytics.setUserId(id: id);
+      });
 
   @override
-  Future<void> setUserId(String? userId) =>
-      _inOrder(() => _analytics.setUserId(id: userId));
+  Future<void> setUserId(String? userId) => _inOrder(() {
+    // In its turn: the events before it belong to the user before.
+    _user = (id: userId);
+    return _analytics.setUserId(id: userId);
+  });
 
   @override
   Future<void> setUserProperty({
@@ -4341,8 +4372,13 @@ Future<void> _record(Future<void> Function() call) =>
 /// service does not know that user, so after each start the app calls
 /// `setUserId(id)` for a user who is signed in: until then, a property waits
 /// in memory, and it is lost if the app closes. While collection is off,
-/// PostHog gets neither a new user nor a property, and gets them once
-/// collection is on again.
+/// PostHog gets neither a new user, nor a sign-out, nor a property. The service
+/// holds them in memory, and gives them to PostHog once collection is on again
+/// in the same run of the app. So an app that turns collection on at a later
+/// start calls `setUserId()` right after it, with the id of the user who is
+/// signed in, or with `null` when nobody is. `setUserId(null)` drops the
+/// properties that still wait, as those of a user without an id do until the
+/// next id, so the app sets its own again after it.
 final class PostHogAnalyticsService implements AnalyticsService {
   /// Creates the service, which records to the PostHog that
   /// [initPostHogAnalytics] started.
@@ -4365,7 +4401,8 @@ final class PostHogAnalyticsService implements AnalyticsService {
   /// Turns collection on or off, which PostHog keeps on the device.
   ///
   /// Once it is on again, PostHog gets the user that the code set or
-  /// cleared while it was off, and the properties that it set then.
+  /// cleared while it was off in this run of the app, and the properties that
+  /// it set then.
   @override
   Future<void> setAnalyticsCollectionEnabled(bool enabled) =>
       _inOrder(() async {
@@ -22691,6 +22728,9 @@ final Stream<({String name, Map<String, Object> parameters})> _stream =
 ///   the paywall then. The paywall closes as soon as the access arrives, which
 ///   is before the purchase returns, so analytics that give an event the
 ///   current screen may give this one the screen that comes after the paywall.
+///   It belongs to the look, not to the buyer: if the user signs out or changes
+///   before the store answers, it is logged for whoever is the user then, though
+///   the buyer got the access.
 ///
 /// An app with analytics logs them. In an app without analytics nothing
 /// listens, and they go nowhere.

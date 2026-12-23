@@ -152,11 +152,14 @@ Future<MatrixAppTests> smfAppTests() async {
       // The analytics service of the module reaches Firebase Analytics, and
       // creating it sends nothing, so the setting of collection that Firebase
       // Analytics keeps holds, and each call waits until Firebase Analytics
-      // answered the one before. The test leaves out the other analytics
-      // services that the app may have. It also reads the native
-      // projects: they turn the collection of Firebase Analytics off by
-      // default exactly when the analytics role chose that the app collects
-      // nothing before its code chose (see _collectedFromFirstStartOf).
+      // answered the one before. The events after collection is on again have
+      // the user who signed in while it was off, and none after a sign-out:
+      // the mocks are a device in memory that drops what the SDKs drop then.
+      // The test leaves out the other analytics services that the app may
+      // have. It also reads the native projects: they turn the collection of
+      // Firebase Analytics off by default exactly when the analytics role
+      // chose that the app collects nothing before its code chose (see
+      // _collectedFromFirstStartOf).
       MatrixAppTest(
         '$analytics/firebase_analytics',
         appliesTo: _has(FirebaseAnalyticsModule.id),

@@ -1361,6 +1361,24 @@ void main() {
       }
     });
 
+    test(
+        'says in its README and in the doc of its events that a purchase is '
+        'logged for the user at the answer of the store', () {
+      const sentence = 'belongs to the look, not to the buyer: if the user '
+          'signs out or changes before the store answers, it is logged for '
+          'whoever is the user then, though the buyer got the access.';
+
+      expect(readmeSection, contains('The event $sentence'));
+      for (final variant in _variants) {
+        final doc = full[variant.id]!
+            .app!
+            .files[_events]!
+            .text
+            .replaceAll(RegExp(r'\s*\n///\s*'), ' ');
+        expect(doc, contains('It $sentence'), reason: '$variant');
+      }
+    });
+
     test('imports no file of the analytics into a file of its own', () {
       for (final variant in _variants) {
         final app = full[variant.id]!.app!;

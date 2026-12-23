@@ -273,6 +273,26 @@ void main() {
     });
 
     test(
+        'setUserId(null) right after collection is turned on drops the '
+        'properties that wait, and one that the code sets after it goes to the '
+        'next user', () async {
+      final service = await _start(collecting: false);
+      await service.setUserProperty(name: 'plan', value: 'free');
+      await service.setUserProperty(name: 'size', value: 'large');
+
+      await service.setAnalyticsCollectionEnabled(true);
+      await service.setUserId(null);
+      await service.setUserProperty(name: 'size', value: 'large');
+      await service.setUserId('user-2');
+
+      expect(
+        postHogDevice.people['user-2'],
+        {'size': 'large'},
+        reason: 'The properties that wait belong to the user who leaves.',
+      );
+    });
+
+    test(
         'setUserId(null) while PostHog collects starts a new anonymous user '
         'with the flavor, and the next start still collects', () async {
       final service = await _start();
@@ -410,6 +430,32 @@ void main() {
         postHogDevice.methods,
         ['enable', 'reset', 'register', ..._onAgain, 'identify', 'capture'],
       );
+    });
+
+    test(
+        'the events of an app that turns collection on at a later start and '
+        'sets the user right after it have that user, though the user before '
+        'signed out while collection was off', () async {
+      for (final userId in ['user-b', null]) {
+        var service = await _start();
+        await service.setUserId('user-a');
+        await service.setAnalyticsCollectionEnabled(false);
+        await service.setUserId(null);
+
+        service = await _startAgain();
+        await Future.wait([
+          service.setAnalyticsCollectionEnabled(true),
+          service.setUserId(userId),
+          service.logEvent('of_later_start'),
+        ]);
+
+        expect(
+          postHogDevice.events.last.distinctId,
+          userId ?? 'anonymous-2',
+          reason: 'The sign-out is lost with the start before, and PostHog '
+              'kept user-a on the device.',
+        );
+      }
     });
 
     test(

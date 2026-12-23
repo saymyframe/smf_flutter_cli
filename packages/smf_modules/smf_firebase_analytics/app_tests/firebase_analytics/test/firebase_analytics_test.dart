@@ -5,11 +5,14 @@
 // Analytics, and creating it sends nothing, so the setting of collection
 // that Firebase Analytics keeps on the device holds. A platform side that
 // answers late shows that Firebase Analytics gets the calls one after
-// another, in the order in which the app made them. The test also reads the
-// native projects of the app as smf create left them: an app that collects
-// nothing before its code chose turns the collection of Firebase Analytics
-// off by default there, since Firebase Analytics starts before any Dart
-// code runs.
+// another, in the order in which the app made them. The SDKs of Firebase
+// Analytics drop the id of a user, and a sign-out, that they get while
+// collection is off, so the service gives them the last one again once
+// collection is on, before the events that come after. The test also reads
+// the native projects of the app as smf create left them: an app that
+// collects nothing before its code chose turns the collection of Firebase
+// Analytics off by default there, since Firebase Analytics starts before any
+// Dart code runs.
 //
 // The app may have other analytics services, which only the tests of their
 // own modules know, so the test uses the service of the module rather than
@@ -69,6 +72,13 @@ List<String> _plistValues(String name) {
   ];
 }
 
+/// The call with which the event [name] without parameters reaches the
+/// platform side of Firebase Analytics.
+List<Object?> _event(String name) => [
+      'logEvent',
+      {'eventName': name, 'parameters': null},
+    ];
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -76,7 +86,10 @@ void main() {
     await Firebase.initializeApp(options: firebaseOptionsOfFlavor);
   });
 
-  setUp(analyticsCalls.clear);
+  setUp(() {
+    analyticsCalls.clear();
+    analyticsDevice = FirebaseAnalyticsDevice();
+  });
 
   test('the analytics service of the module reaches Firebase Analytics',
       () async {
@@ -291,6 +304,211 @@ void main() {
     expect(analyticsCalls, [
       ['setUserId', 'user-1'],
       ['setUserId', null],
+    ]);
+  });
+
+  test(
+      'the events after collection is on again have the user who signed in '
+      'while it was off, though the SDKs drop the id that they get then',
+      () async {
+    final analytics = createFirebaseAnalyticsService();
+
+    await analytics.setAnalyticsCollectionEnabled(false);
+    await analytics.setUserId('ann');
+    await analytics.setUserProperty(name: 'text_size', value: 'large');
+    await analytics.logEvent('while_off');
+    expect(analyticsDevice.userId, isNull);
+    expect(analyticsDevice.userProperties, isEmpty);
+    expect(analyticsDevice.events, isEmpty);
+
+    // The app need not await a call, so it logs the event before Firebase
+    // Analytics has the user.
+    await Future.wait([
+      analytics.setAnalyticsCollectionEnabled(true),
+      analytics.logEvent('of_ann'),
+    ]);
+
+    expect(analyticsDevice.events, [
+      ['of_ann', 'ann', <String, Object?>{}],
+    ]);
+    expect(analyticsCalls, [
+      ['setAnalyticsCollectionEnabled', false],
+      ['setUserId', 'ann'],
+      ['setUserProperty', 'text_size', 'large'],
+      _event('while_off'),
+      ['setAnalyticsCollectionEnabled', true],
+      ['setUserId', 'ann'],
+      _event('of_ann'),
+    ]);
+
+    // The analytics role sets the user properties of the app again once that
+    // call completed.
+    await analytics.setUserProperty(name: 'text_size', value: 'large');
+    await analytics.logEvent('with_property');
+    expect(analyticsDevice.events.last, [
+      'with_property',
+      'ann',
+      {'text_size': 'large'},
+    ]);
+  });
+
+  test(
+      'the events after collection is on again have no user when the user '
+      'signed out while it was off, rather than the user who left', () async {
+    final analytics = createFirebaseAnalyticsService();
+    await analytics.setAnalyticsCollectionEnabled(true);
+    await analytics.setUserId('ann');
+
+    await analytics.setAnalyticsCollectionEnabled(false);
+    await analytics.setUserId(null);
+    expect(analyticsDevice.userId, 'ann');
+    await analytics.setAnalyticsCollectionEnabled(true);
+    await analytics.logEvent('of_nobody');
+
+    expect(analyticsDevice.events, [
+      ['of_nobody', null, <String, Object?>{}],
+    ]);
+  });
+
+  test(
+      'the first events of an app that collects nothing before its code chose '
+      'have the user who signed in before the code turned collection on',
+      () async {
+    // An app that collects from its first start has the user already, and
+    // gives Firebase Analytics the same id a second time.
+    final analytics = createFirebaseAnalyticsService();
+
+    await analytics.setUserId('ann');
+    await analytics.setAnalyticsCollectionEnabled(true);
+    await analytics.logEvent('of_ann');
+
+    expect(analyticsDevice.events, [
+      ['of_ann', 'ann', <String, Object?>{}],
+    ]);
+  });
+
+  test(
+      'Firebase Analytics gets the user after it answered that collection is '
+      'on, and a change of the user that comes later in its own turn',
+      () async {
+    final analytics = createFirebaseAnalyticsService();
+    await analytics.setAnalyticsCollectionEnabled(false);
+    await analytics.setUserId('ann');
+    analyticsCalls.clear();
+    var answer = holdAnalyticsAnswers();
+
+    final made = [
+      analytics.setAnalyticsCollectionEnabled(true),
+      analytics.logEvent('of_ann'),
+      analytics.setUserId('ben'),
+      analytics.logEvent('of_ben'),
+    ];
+    final inOrder = [
+      ['setAnalyticsCollectionEnabled', true],
+      ['setUserId', 'ann'],
+      _event('of_ann'),
+      ['setUserId', 'ben'],
+      _event('of_ben'),
+    ];
+    for (var sent = 1; sent <= inOrder.length; sent++) {
+      await pumpEventQueue();
+      expect(analyticsCalls, inOrder.take(sent));
+      final answered = answer;
+      answer = holdAnalyticsAnswers();
+      answered.complete();
+    }
+    await Future.wait(made);
+
+    expect(analyticsCalls, inOrder);
+    expect(analyticsDevice.events, [
+      ['of_ann', 'ann', <String, Object?>{}],
+      ['of_ben', 'ben', <String, Object?>{}],
+    ]);
+  });
+
+  test(
+      'a second call that turns collection off or on loses no user, and the '
+      'last of the users who changed while it was off counts', () async {
+    final analytics = createFirebaseAnalyticsService();
+
+    await analytics.setAnalyticsCollectionEnabled(false);
+    await analytics.setUserId('ann');
+    await analytics.setUserId(null);
+    await analytics.setUserId('ben');
+    await analytics.setAnalyticsCollectionEnabled(false);
+    await analytics.setAnalyticsCollectionEnabled(true);
+    await analytics.logEvent('first');
+    await analytics.setAnalyticsCollectionEnabled(true);
+    await analytics.logEvent('second');
+
+    expect(analyticsDevice.events, [
+      ['first', 'ben', <String, Object?>{}],
+      ['second', 'ben', <String, Object?>{}],
+    ]);
+  });
+
+  test(
+      'the service gives Firebase Analytics no user while the code set none in '
+      'this run, so an app that turns collection on at a later start sets the '
+      'user right after it', () async {
+    final before = createFirebaseAnalyticsService();
+    await before.setAnalyticsCollectionEnabled(true);
+    await before.setUserId('ann');
+    await before.setAnalyticsCollectionEnabled(false);
+    await before.setUserId(null);
+    analyticsCalls.clear();
+
+    // The next start: Firebase Analytics keeps on the device what it had, and
+    // the new service knows nothing of the sign-out.
+    final analytics = createFirebaseAnalyticsService();
+    await analytics.setAnalyticsCollectionEnabled(true);
+    expect(
+      analyticsCalls,
+      [
+        ['setAnalyticsCollectionEnabled', true],
+      ],
+      reason: 'A user whom the code did not name may still be signed in, so '
+          'the service clears none.',
+    );
+    expect(analyticsDevice.userId, 'ann');
+
+    await analytics.setUserId(null);
+    await analytics.logEvent('of_nobody');
+    expect(analyticsDevice.events, [
+      ['of_nobody', null, <String, Object?>{}],
+    ]);
+  });
+
+  test(
+      'a user whom Firebase Analytics refused goes to it again once collection '
+      'is turned on, and none while that call fails', () async {
+    final analytics = createFirebaseAnalyticsService();
+    Future<void> refused(Future<void> Function() call) async {
+      final answer = holdAnalyticsAnswers();
+      final fails = expectLater(call(), throwsA(isA<PlatformException>()));
+      await pumpEventQueue();
+      answerAnalyticsAtOnce();
+      answer.completeError(PlatformException(code: 'firebase_analytics'));
+      await fails;
+    }
+
+    await analytics.setAnalyticsCollectionEnabled(false);
+    await refused(() => analytics.setUserId('ann'));
+    analyticsCalls.clear();
+    await refused(() => analytics.setAnalyticsCollectionEnabled(true));
+    expect(
+      analyticsCalls,
+      [
+        ['setAnalyticsCollectionEnabled', true],
+      ],
+      reason: 'Collection is still off, so Firebase Analytics would drop the '
+          'user.',
+    );
+
+    await analytics.setAnalyticsCollectionEnabled(true);
+    await analytics.logEvent('of_ann');
+    expect(analyticsDevice.events, [
+      ['of_ann', 'ann', <String, Object?>{}],
     ]);
   });
 

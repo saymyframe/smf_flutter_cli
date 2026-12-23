@@ -651,9 +651,18 @@ void main() {
                     'PostHogAnalyticsService',
               ),
         ),
-        contains('so after each start the app calls `setUserId(id)` for a '
-            'user who is signed in: until then, a property waits in memory, '
-            'and it is lost if the app closes.'),
+        allOf(
+          contains('so after each start the app calls `setUserId(id)` for a '
+              'user who is signed in: until then, a property waits in memory, '
+              'and it is lost if the app closes.'),
+          contains('gives them to PostHog once collection is on again in the '
+              'same run of the app. So an app that turns collection on at a '
+              'later start calls `setUserId()` right after it, with the id of '
+              'the user who is signed in, or with `null` when nobody is. '
+              '`setUserId(null)` drops the properties that still wait, as '
+              'those of a user without an id do until the next id, so the app '
+              'sets its own again after it.'),
+        ),
         reason: 'PostHog keeps the user of an earlier start, which the '
             'service does not know.',
       );
@@ -829,6 +838,15 @@ void main() {
                 'is signed in. Until then, the properties that '
                 '`setUserProperty()` sets wait in memory, and they are lost if '
                 'the app closes'),
+            contains('gives them to PostHog once collection is on again in '
+                'the same run of the app'),
+            contains('if your code turns collection on at a later start, call '
+                '`setUserId()` right after '
+                '`setAnalyticsCollectionEnabled(true)`, with the id of the '
+                'user who is signed in, or with `null` when nobody is'),
+            contains('`setUserId(null)` drops the properties that still wait, '
+                'as those of a user without an id do until the next id, so '
+                'after it, set the properties of your code again'),
             contains('version { strictly("<version>") }'),
             contains('raise that version whenever `flutter pub upgrade` raises '
                 'posthog_flutter'),
@@ -879,6 +897,26 @@ void main() {
         expect(
           guide.indexOf(agentNote.trim()),
           greaterThan(guide.indexOf('\n## ${analyticsRole.description}\n')),
+        );
+      });
+
+      test(
+          'tells that a user who changes while collection is off waits only in '
+          'the same run of the app, and what code does that turns it on at a '
+          'later start', () {
+        expect(
+          agentNote,
+          allOf(
+            contains('PostHog gets them once collection is on again, but only '
+                'in the same run of the app'),
+            contains('code that turns collection on at a later start calls '
+                '`setUserId()` right after '
+                '`setAnalyticsCollectionEnabled(true)`, with the id of the '
+                'user who is signed in, or with `null` when nobody is'),
+            contains('`setUserId(null)` drops the properties that still wait, '
+                'as those of a user without an id do until the next id: after '
+                'it, set the properties of your code again'),
+          ),
         );
       });
 

@@ -88,6 +88,23 @@ enum AnalyticsCollection {
 /// It may also follow the router, with `when: {routerRole}`: log the screens
 /// the user sees with a listener in [RouterRole.screenListeners], or watch
 /// the navigators of the router with observers in [RouterRole.observers].
+///
+/// The app does not wait for one call before it makes the next: its code need
+/// not await a call, and `connectAnalytics()` awaits none. So a provider whose
+/// SDK may finish the calls in another order sends each call, and each screen
+/// view of its listener of the router, only once the one before was answered.
+/// Otherwise an event may come before the id of its user or with the name of
+/// the next screen, and the older of two values of a user property may come
+/// last and stay.
+///
+/// The user may sign in or out while collection is off, when an SDK may drop
+/// the id that it gets. The provider then keeps the last id of `setUserId()`,
+/// `null` included, and gives it to its SDK once
+/// `setAnalyticsCollectionEnabled(true)` turned collection on, before that
+/// call completes and before any later call. It may keep the id in memory:
+/// an app that turns collection on at a later start calls `setUserId()` right
+/// after it, with the id of the user who is signed in, or with `null` when
+/// nobody is.
 final class AnalyticsRole extends Role<AnalyticsData> {
   const AnalyticsRole._();
 

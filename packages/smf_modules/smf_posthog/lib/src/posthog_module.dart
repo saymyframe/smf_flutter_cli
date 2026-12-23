@@ -36,10 +36,11 @@ import 'package:smf_posthog/src/readme.dart';
 ///
 /// `reset()` of PostHog, with which `setUserId(null)` starts a new anonymous
 /// user, forgets the setting of collection that PostHog kept on the device.
-/// So the service never resets while collection is off, and gives PostHog
-/// the user that the code set or cleared then once collection is on again.
-/// After a reset, in an app that collects nothing before its code chose, it
-/// has PostHog keep that collection is on again.
+/// So the service never resets while collection is off. It holds the user that
+/// the code set or cleared then in memory, and gives it to PostHog once
+/// collection is on again in the same run of the app. After a reset, in an app
+/// that collects nothing before its code chose, it has PostHog keep that
+/// collection is on again.
 ///
 /// A change of the user is several calls of PostHog, and until the last one it
 /// has an anonymous user or the one before. The app need not await

@@ -49,11 +49,23 @@ Future<void> _inOrder(Future<void> Function() call) async {
 ///
 /// A sign-in and a sign-up are the standard `login` and `sign_up` events of
 /// Firebase Analytics, with the method in their `method` parameter.
+///
+/// While collection is off, Firebase Analytics drops the id of a user that it
+/// gets, and a sign-out too. The service keeps the last one, and gives it to
+/// Firebase Analytics once collection is on again in the same run of the app.
+/// Firebase Analytics keeps its user on the device from one start to the next,
+/// but the service does not know that user. So an app that turns collection on
+/// at a later start calls `setUserId()` right after it, with the id of the user
+/// who is signed in, or with `null` when nobody is.
 final class FirebaseAnalyticsService implements AnalyticsService {
   /// Creates the service on the given [FirebaseAnalytics].
   FirebaseAnalyticsService(this._analytics);
 
   final FirebaseAnalytics _analytics;
+
+  /// The user that the code of the app set last in this run, whose id is `null`
+  /// after a sign-out, or `null` while it set none.
+  ({String? id})? _user;
 
   @override
   Future<void> logEvent(String name, {Map<String, Object>? parameters}) =>
@@ -77,13 +89,26 @@ final class FirebaseAnalyticsService implements AnalyticsService {
         ),
       );
 
+  /// Turns collection on or off, which Firebase Analytics keeps on the device.
+  ///
+  /// Once it is on, the service gives Firebase Analytics the user that the code
+  /// set last in this run once more, before any later call: Firebase Analytics
+  /// dropped a user who came while collection was off. The same user a second
+  /// time changes nothing.
   @override
   Future<void> setAnalyticsCollectionEnabled(bool enabled) =>
-      _inOrder(() => _analytics.setAnalyticsCollectionEnabled(enabled));
+      _inOrder(() async {
+        await _analytics.setAnalyticsCollectionEnabled(enabled);
+        if (!enabled) return;
+        if (_user case (:final id)) await _analytics.setUserId(id: id);
+      });
 
   @override
-  Future<void> setUserId(String? userId) =>
-      _inOrder(() => _analytics.setUserId(id: userId));
+  Future<void> setUserId(String? userId) => _inOrder(() {
+        // In its turn: the events before it belong to the user before.
+        _user = (id: userId);
+        return _analytics.setUserId(id: userId);
+      });
 
   @override
   Future<void> setUserProperty({

@@ -239,8 +239,13 @@ Future<void> _record(Future<void> Function() call) =>
 /// service does not know that user, so after each start the app calls
 /// `setUserId(id)` for a user who is signed in: until then, a property waits
 /// in memory, and it is lost if the app closes. While collection is off,
-/// PostHog gets neither a new user nor a property, and gets them once
-/// collection is on again.
+/// PostHog gets neither a new user, nor a sign-out, nor a property. The service
+/// holds them in memory, and gives them to PostHog once collection is on again
+/// in the same run of the app. So an app that turns collection on at a later
+/// start calls `setUserId()` right after it, with the id of the user who is
+/// signed in, or with `null` when nobody is. `setUserId(null)` drops the
+/// properties that still wait, as those of a user without an id do until the
+/// next id, so the app sets its own again after it.
 final class PostHogAnalyticsService implements AnalyticsService {
   /// Creates the service, which records to the PostHog that
   /// [initPostHogAnalytics] started.
@@ -264,7 +269,8 @@ final class PostHogAnalyticsService implements AnalyticsService {
   /// Turns collection on or off, which PostHog keeps on the device.
   ///
   /// Once it is on again, PostHog gets the user that the code set or
-  /// cleared while it was off, and the properties that it set then.
+  /// cleared while it was off in this run of the app, and the properties that
+  /// it set then.
   @override
   Future<void> setAnalyticsCollectionEnabled(bool enabled) =>
       _inOrder(() async {
