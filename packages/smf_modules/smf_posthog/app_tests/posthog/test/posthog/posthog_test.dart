@@ -24,8 +24,8 @@
 // the user is on its way waits for that change, and has the flavor and the
 // new user, though PostHog takes a change in several calls and forgets the
 // flavor with the first. The other calls keep their order too, a change that
-// fails holds none of them back, and while none is on its way an event
-// reaches PostHog at once.
+// PostHog refuses or that fails holds none of them back, and an event reaches
+// PostHog at once while PostHog has all of the calls before it.
 //
 // The app may have other analytics services, which only the tests of their
 // own modules know, so the test uses the service of the module rather than
@@ -863,6 +863,22 @@ void main() {
             'bills.',
       );
 
+      // Each of those that went together learns that they failed, and one that
+      // the app sets again goes out again.
+      final first = set('theme', 'light');
+      postHogDevice.failing = {'setPersonProperties'};
+      final together = [set('theme', 'red'), set('size', 'tiny')];
+      await Future.wait([
+        first,
+        for (final each in together) expectLater(each, throwsStateError),
+      ]);
+      postHogDevice.failing = {};
+      await set('size', 'tiny');
+      expect(
+        postHogDevice.people['user-b'],
+        {'theme': 'light', 'size': 'tiny'},
+      );
+
       // One that comes once those that waited are out goes after them.
       postHogDevice.calls.clear();
       final sets = [set('theme', 'green'), set('size', 'small')];
@@ -959,6 +975,72 @@ void main() {
       expect(postHogDevice.events.last.distinctId, 'user-a');
     });
 
+    test(
+        'an event waits neither for the answer to a property that PostHog has '
+        'already nor for that to an event that waited, but it waits for a '
+        'property or a change of the user that still waits', () async {
+      final service = await _start();
+      await service.setUserId('user-a');
+      Future<void> set(String name) =>
+          service.setUserProperty(name: name, value: 'new');
+      var answer = Completer<void>();
+      postHogDevice
+        ..calls.clear()
+        ..hold = answer.future
+        ..held = {'setPersonProperties'};
+
+      final made = [set('plan'), service.logEvent('after_plan')];
+      expect(postHogDevice.methods, ['setPersonProperties', 'capture']);
+      made.addAll([set('team'), service.logEvent('after_team')]);
+      await pumpEventQueue();
+      expect(postHogDevice.methods, ['setPersonProperties', 'capture']);
+      answer.complete();
+      await Future.wait(made);
+      expect(
+        postHogDevice.methods,
+        [
+          for (var i = 0; i < 2; i++) ...['setPersonProperties', 'capture'],
+        ],
+        reason: 'The order of the app holds.',
+      );
+
+      answer = Completer<void>();
+      postHogDevice
+        ..events.clear()
+        ..hold = answer.future
+        ..held = {'capture'};
+      final change = service.setUserId(null);
+      made.add(service.logEvent('waited'));
+      await change;
+      await pumpEventQueue();
+      made.add(service.logEvent('at_once'));
+      expect(
+        [for (final (event, _, _) in _usersOfEvents()) event],
+        ['waited', 'at_once'],
+      );
+
+      // The change waits for the answer to the event before it.
+      postHogDevice.events.clear();
+      final next = service.setUserId('user-b');
+      made
+        ..add(service.logEvent('of_user_b'))
+        ..add(service.setUserId('user-c'));
+      answer.complete();
+      await next;
+      answer = Completer<void>();
+      postHogDevice.hold = answer.future;
+      await pumpEventQueue();
+      made.add(service.logEvent('of_user_c'));
+      answer.complete();
+      await Future.wait(made);
+      expect(_usersOfEvents(), const [
+        (r'$identify', 'user-b', '{{default_flavor}}'),
+        ('of_user_b', 'user-b', '{{default_flavor}}'),
+        (r'$identify', 'user-c', '{{default_flavor}}'),
+        ('of_user_c', 'user-c', '{{default_flavor}}'),
+      ]);
+    });
+
     testWidgets(
         'an event waits for a change of the user however late PostHog '
         'answers, with no timer, which would fail a widget test that ends '
@@ -994,6 +1076,33 @@ void main() {
         _usersOfEvents(),
         const [('of_the_next_start', 'anonymous-1', '{{default_flavor}}')],
       );
+    });
+
+    test(
+        'the calls that still wait when PostHog starts again in the same run, '
+        'as in a test, are not made in the new start', () async {
+      var service = await _start();
+      await service.setUserId('user-a');
+      postHogDevice.answersLate = true;
+      final before = [
+        service.setUserProperty(name: 'plan', value: 'pro'),
+        service.setUserId('user-b'),
+        service.logEvent('of_user_b'),
+        service.setUserProperty(name: 'team', value: 'b'),
+      ];
+
+      service = await _start();
+      await service.setUserId('user-c');
+      await service.logEvent('first');
+      await Future.wait(before);
+      await service.logEvent('last');
+
+      expect(_usersOfEvents(), const [
+        (r'$identify', 'user-c', '{{default_flavor}}'),
+        ('first', 'user-c', '{{default_flavor}}'),
+        ('last', 'user-c', '{{default_flavor}}'),
+      ]);
+      expect(postHogDevice.people, {'user-c': isEmpty});
     });
 
     test('a sign-out that comes while collection turns off resets nothing',

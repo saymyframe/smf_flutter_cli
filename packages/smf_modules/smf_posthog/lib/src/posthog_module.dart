@@ -41,11 +41,12 @@ import 'package:smf_posthog/src/readme.dart';
 /// After a reset, in an app that collects nothing before its code chose, it
 /// has PostHog keep that collection is on again.
 ///
-/// A change of the user is several calls of PostHog, and between them it has
-/// an anonymous user and no flavor. The app need not await `setUserId()`, so
-/// the service gives PostHog the calls in the order in which the app made
-/// them, and an event or a screen that comes while a change is on its way
-/// waits for it. While none is, an event goes out at once.
+/// A change of the user is several calls of PostHog, and until the last one it
+/// has an anonymous user or the one before. The app need not await
+/// `setUserId()`, so the service gives PostHog the calls in the order in which
+/// the app made them. An event or a screen that comes while a change of the
+/// user or of the setting of collection is on its way, or while a property of
+/// the user waits for its turn, goes out after it, and any other at once.
 ///
 /// When the app has a router, the module gives it `logPostHogScreen` of its
 /// file, a listener of the screen the user sees, which records a screen each

@@ -734,12 +734,17 @@ void main() {
       }
       expect(
         '${_functionOf(unit, '_record').functionExpression.body}',
-        '=> _lastCall == null ? call() : _inOrder(call);',
+        '=> _lastCall == null || _lastHandedOver ? call() : '
+            '_inOrder(call, atOnce: true);',
       );
       expect(
         '${_functionOf(unit, 'initPostHogAnalytics')}',
-        contains('_lastCall = null; _waitingProperties = null;'),
-        reason: 'A start waits for no call of the one before.',
+        allOf(
+          contains('_starts++;'),
+          contains('_lastCall = null; _waitingProperties = null;'),
+        ),
+        reason: 'A start waits for no call of the one before, and does not '
+            'make those that still wait.',
       );
       final file = app.files[serviceFile]!.text;
       for (final limit in ['Timer', 'timeout(', 'Duration']) {

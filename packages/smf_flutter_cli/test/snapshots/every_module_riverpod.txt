@@ -4376,11 +4376,19 @@ final Map<String, Object?> _sentProperties = {};
 /// `null` while it has none on its way.
 Completer<void>? _lastCall;
 
-/// The properties of the last call that [_inOrder] took, while that call
-/// waits and is one of `setUserProperty()`, or `null`. The next call of
-/// `setUserProperty()` adds its own to them, so that properties that wait in a
+/// Whether PostHog has all of that call and only has to answer it, so that an
+/// event need not wait for the answer.
+bool _lastHandedOver = false;
+
+/// The properties of that call and its outcome, while it waits and is one of
+/// `setUserProperty()`, or `null`. The next call of `setUserProperty()` adds
+/// its own to them and shares the outcome, so that properties that wait in a
 /// row are one event of PostHog rather than one each.
-Map<String, String?>? _waitingProperties;
+({Map<String, String?> values, Future<void> sent})? _waitingProperties;
+
+/// How often PostHog started in this run: more than once only in tests. A
+/// call that still waits when it starts again is not made in the new start.
+int _starts = 0;
 
 /// The name of the screen that [logPostHogScreen] was told last in this run,
 /// or `null` before the first one: the screen that the user sees, for the
@@ -4426,6 +4434,7 @@ Future<AnalyticsService> initPostHogAnalytics() async {
     ..capturePushNotificationOpened = false;
   if (host != null) config.host = host;
   _started = false;
+  _starts++;
   _userId = null;
   _identifiedId = null;
   _identityKnown = false;
@@ -4486,46 +4495,55 @@ Future<void> _registerFlavor() =>
 ///
 /// Every call that changes the user, its properties or the setting of
 /// collection goes through here, and so does an event that comes meanwhile
-/// (see [_record]). A change of the user is several calls of PostHog: the
-/// first resets it, so that until the others it has an anonymous user and no
-/// flavor, which such an event would get.
+/// (see [_record]). A change of the user is several calls of PostHog, and until
+/// the last one it has an anonymous user or the one before, whom such an event
+/// would join. A [call] that hands PostHog all that it has to before it waits
+/// for an answer says so with [atOnce].
 ///
 /// A call that fails does so for its own caller, and the next one goes out
-/// all the same. The wait has no limit: posthog_flutter answers every call,
-/// and past a limit an event could join the wrong user again.
-///
-/// A call of `setUserProperty()` gives its [properties]; see
-/// [_waitingProperties].
+/// all the same. What the SDK of PostHog refuses is no such error:
+/// posthog_flutter prints it in a debug build and tells no caller. The wait
+/// has no limit: posthog_flutter answers every call, and past a limit an event
+/// could join the wrong user again.
 Future<void> _inOrder(
   Future<void> Function() call, {
-  Map<String, String?>? properties,
+  bool atOnce = false,
 }) async {
+  final start = _starts;
   final before = _lastCall;
   final last = _lastCall = Completer<void>();
-  _waitingProperties = before == null ? null : properties;
+  _lastHandedOver = false;
+  _waitingProperties = null;
   if (before != null) await before.future;
-  if (identical(_lastCall, last)) _waitingProperties = null;
   try {
-    await call();
+    if (start != _starts) return;
+    final answer = call();
+    if (identical(_lastCall, last)) {
+      _lastHandedOver = atOnce;
+      _waitingProperties = null;
+    }
+    await answer;
   } finally {
     last.complete();
     if (identical(_lastCall, last)) _lastCall = null;
   }
 }
 
-/// Makes [call], which records an event: at once while [_inOrder] has no call
-/// on its way, and else in its turn, once PostHog has the user and the flavor.
+/// Makes [call], which records an event: at once if PostHog has all of the
+/// calls that [_inOrder] took, and else in its turn, once PostHog has the user.
 ///
 /// An event that goes out at once holds nothing back, since posthog_flutter
 /// hands the calls to PostHog in the order in which it gets them.
 Future<void> _record(Future<void> Function() call) =>
-    _lastCall == null ? call() : _inOrder(call);
+    _lastCall == null || _lastHandedOver
+    ? call()
+    : _inOrder(call, atOnce: true);
 
 /// Records what users do in the app with PostHog.
 ///
 /// The app need not await a call: PostHog gets them in the order in which the
 /// app made them, and an event that comes after `setUserId()` waits until
-/// PostHog has the new user and the flavor.
+/// PostHog has the new user.
 ///
 /// A sign-in and a sign-up are the events `login` and `sign_up`, with the
 /// method in their property `method`, as Firebase Analytics names them.
@@ -4605,12 +4623,13 @@ final class PostHogAnalyticsService implements AnalyticsService {
   @override
   Future<void> setUserProperty({required String name, required String? value}) {
     if (_waitingProperties case final waiting?) {
-      waiting[name] = value;
-      return _lastCall!.future;
+      waiting.values[name] = value;
+      return waiting.sent;
     }
-    final properties = {name: value};
-    return _inOrder(properties: properties, () async {
-      _pendingProperties.addAll(properties);
+    final waits = _lastCall != null;
+    final values = {name: value};
+    final sent = _inOrder(atOnce: true, () async {
+      _pendingProperties.addAll(values);
       // PostHog would make a person profile for a user without an id, so the
       // properties wait for the next id. One that the code cleared has nothing
       // to wait for.
@@ -4619,6 +4638,8 @@ final class PostHogAnalyticsService implements AnalyticsService {
       }
       await _sendProperties();
     });
+    if (waits) _waitingProperties = (values: values, sent: sent);
+    return sent;
   }
 }
 
