@@ -1,3 +1,19 @@
+## 0.11.0
+
+> Note: This release has breaking changes.
+
+ - **FIX**(firebase_remote_config): start the app without waiting for the network on Android ([#425](https://github.com/saymyframe/smf_flutter_cli/issues/425)). ([95308f60](https://github.com/saymyframe/smf_flutter_cli/commit/95308f6014d8f15e3f3f8c3f9c80a86f4345f992))
+ - **FIX**(firebase_messaging): ask Firebase for the push address again on Android after a registration that failed ([#423](https://github.com/saymyframe/smf_flutter_cli/issues/423)). ([da36d902](https://github.com/saymyframe/smf_flutter_cli/commit/da36d902db9818485833983650b9439fdf760fe4))
+ - **FIX**(firebase_analytics): give Firebase the user who signed in or out while collection was off ([#439](https://github.com/saymyframe/smf_flutter_cli/issues/439)). ([07390fc8](https://github.com/saymyframe/smf_flutter_cli/commit/07390fc8cdfab7b29db051ce1da6037513ed3c12))
+ - **FIX**(settings): let a screen reader read each setting in its place ([#436](https://github.com/saymyframe/smf_flutter_cli/issues/436)). ([f0b93745](https://github.com/saymyframe/smf_flutter_cli/commit/f0b937459b3edaa855c847bd9d508d2cfc428423))
+ - **FIX**(onboarding): show one page, with its texts, marks and button, whatever the size of the screen ([#435](https://github.com/saymyframe/smf_flutter_cli/issues/435)). ([cf272293](https://github.com/saymyframe/smf_flutter_cli/commit/cf272293f6b8c4014190b557afbb3db2aa7363e5))
+ - **FIX**(contracts): take Reduce Motion of iOS for less motion in the whole app ([#431](https://github.com/saymyframe/smf_flutter_cli/issues/431)). ([4a447eed](https://github.com/saymyframe/smf_flutter_cli/commit/4a447eed22b438c3c335de838cdddbaf3c711180))
+ - **FIX**: mark the titles of the screens as headings for TalkBack and VoiceOver ([#429](https://github.com/saymyframe/smf_flutter_cli/issues/429)). ([eb903b0e](https://github.com/saymyframe/smf_flutter_cli/commit/eb903b0eaca41fdad61d5c96182e0ceb95b9a430))
+ - **FIX**(onboarding): keep the page when the phone turns during a step, tell a screen reader which page shows, and leave room for the page on a low screen ([#428](https://github.com/saymyframe/smf_flutter_cli/issues/428)). ([61ae7f90](https://github.com/saymyframe/smf_flutter_cli/commit/61ae7f90cf7a058c46ab6c0e0a5abedc67d49c04))
+ - **FEAT**(paywall): add a comparison look and a free trial look, chosen by remote config ([#422](https://github.com/saymyframe/smf_flutter_cli/issues/422)). ([c03590a0](https://github.com/saymyframe/smf_flutter_cli/commit/c03590a078256142a30b4a09dd1af5072cb0536c))
+ - **DOCS**: split AGENTS.md into a short root guide and guides next to the code ([#418](https://github.com/saymyframe/smf_flutter_cli/issues/418)). ([b187bb78](https://github.com/saymyframe/smf_flutter_cli/commit/b187bb78e495f379bf24b6774b6c178835fe32e7))
+ - **BREAKING** **FEAT**(contracts): let modules give the analytics role events and user properties ([#420](https://github.com/saymyframe/smf_flutter_cli/issues/420)). ([644da668](https://github.com/saymyframe/smf_flutter_cli/commit/644da668d21e8ece16d5ace4888817934a6767f7))
+
 ## 0.10.0
 
 > Note: This release has breaking changes.

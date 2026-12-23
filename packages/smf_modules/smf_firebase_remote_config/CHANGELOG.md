@@ -1,3 +1,9 @@
+## 0.9.2
+
+ - **FIX**(firebase_remote_config): start the app without waiting for the network on Android ([#425](https://github.com/saymyframe/smf_flutter_cli/issues/425)). ([95308f60](https://github.com/saymyframe/smf_flutter_cli/commit/95308f6014d8f15e3f3f8c3f9c80a86f4345f992))
+ - **FEAT**(paywall): add a comparison look and a free trial look, chosen by remote config ([#422](https://github.com/saymyframe/smf_flutter_cli/issues/422)). ([c03590a0](https://github.com/saymyframe/smf_flutter_cli/commit/c03590a078256142a30b4a09dd1af5072cb0536c))
+ - **DOCS**: split AGENTS.md into a short root guide and guides next to the code ([#418](https://github.com/saymyframe/smf_flutter_cli/issues/418)). ([b187bb78](https://github.com/saymyframe/smf_flutter_cli/commit/b187bb78e495f379bf24b6774b6c178835fe32e7))
+
 ## 0.9.1
 
  - Update a dependency to the latest release.

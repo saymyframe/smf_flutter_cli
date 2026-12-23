@@ -1,3 +1,8 @@
+## 0.8.1
+
+ - **FIX**(firebase_messaging): ask Firebase for the push address again on Android after a registration that failed ([#423](https://github.com/saymyframe/smf_flutter_cli/issues/423)). ([da36d902](https://github.com/saymyframe/smf_flutter_cli/commit/da36d902db9818485833983650b9439fdf760fe4))
+ - **DOCS**: split AGENTS.md into a short root guide and guides next to the code ([#418](https://github.com/saymyframe/smf_flutter_cli/issues/418)). ([b187bb78](https://github.com/saymyframe/smf_flutter_cli/commit/b187bb78e495f379bf24b6774b6c178835fe32e7))
+
 ## 0.8.0
 
 > Note: This release has breaking changes.

@@ -1,3 +1,12 @@
+## 0.8.0
+
+> Note: This release has breaking changes.
+
+ - **FIX**(firebase_analytics): give Firebase the user who signed in or out while collection was off ([#439](https://github.com/saymyframe/smf_flutter_cli/issues/439)). ([07390fc8](https://github.com/saymyframe/smf_flutter_cli/commit/07390fc8cdfab7b29db051ce1da6037513ed3c12))
+ - **FIX**(firebase_analytics): send the calls in the order of the app, so that an event keeps its screen on Android ([#434](https://github.com/saymyframe/smf_flutter_cli/issues/434)). ([6d53dc5c](https://github.com/saymyframe/smf_flutter_cli/commit/6d53dc5ccf7400753ecd0e5f9fd622908f34fcd5))
+ - **DOCS**: split AGENTS.md into a short root guide and guides next to the code ([#418](https://github.com/saymyframe/smf_flutter_cli/issues/418)). ([b187bb78](https://github.com/saymyframe/smf_flutter_cli/commit/b187bb78e495f379bf24b6774b6c178835fe32e7))
+ - **BREAKING** **FEAT**(contracts): let modules give the analytics role events and user properties ([#420](https://github.com/saymyframe/smf_flutter_cli/issues/420)). ([644da668](https://github.com/saymyframe/smf_flutter_cli/commit/644da668d21e8ece16d5ace4888817934a6767f7))
+
 ## 0.7.0
 
 > Note: This release has breaking changes.

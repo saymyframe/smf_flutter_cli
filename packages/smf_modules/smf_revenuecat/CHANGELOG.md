@@ -1,3 +1,7 @@
+## 0.7.4
+
+ - Update a dependency to the latest release.
+
 ## 0.7.3
 
  - **FIX**(revenuecat): tell the developer to run the prod flavor to try the sandbox of a store ([#376](https://github.com/saymyframe/smf_flutter_cli/issues/376)). ([6ea23cb7](https://github.com/saymyframe/smf_flutter_cli/commit/6ea23cb729884cfa136778cc275e9055913202d7))
