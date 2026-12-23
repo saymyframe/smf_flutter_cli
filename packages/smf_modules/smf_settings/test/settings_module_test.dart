@@ -999,7 +999,8 @@ void main() {
       expect(
         _argument(column, 'children').toSource(),
         '[for (final (index, child) in children.indexed) ...[if (index > 0) '
-        'const Divider(height: 1, indent: 56), child]]',
+        'const Divider(height: 1, indent: 56), '
+        'Semantics(container: true, child: child)]]',
       );
       // No blank line around the entries.
       expect(app.files[_screen]!.text, isNot(contains('\n\n\n')));
@@ -1196,7 +1197,8 @@ void main() {
           'children',
         ).toSource(),
         '[for (final (index, child) in children.indexed) ...[if (index > 0) '
-        'const Divider(height: 1, indent: 56), child]]',
+        'const Divider(height: 1, indent: 56), '
+        'Semantics(container: true, child: child)]]',
       );
       // An entry always shows, so the screen never shows the note of an
       // app without settings, and the app has none of its code.

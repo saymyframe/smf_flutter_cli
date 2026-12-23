@@ -1651,6 +1651,77 @@ List<BrokenProvider> brokenProviders() => const [
         ],
       ),
       BrokenProvider(
+        BrokenSettingsReadAsOneModule(),
+        role: settingsScreenRole,
+        bug: 'Its screen shows the entries on a card that is one node of the '
+            'semantics tree, so a screen reader reads a text of an entry '
+            'that has no node of its own as the name of the card, before '
+            'every entry.',
+        // A feature with a setting, and the fixture theme, with the
+        // preferences that its role requires. Neither the text of the
+        // setting, a ListTile without a tap, nor the title of the entry of
+        // the theme mode has a node of its own, so the card takes in both.
+        app: [
+          FakeRouterModule.id,
+          FakeSecondModule.id,
+          FakeThemeModule.id,
+          FakePreferencesModule.id,
+        ],
+        failures: [
+          MatrixExpectedFailure(
+            'test/settings_screen_role/settings_entries_test.dart',
+            _settingsEntriesTest,
+            'The node of the semantics tree that takes in the texts of an '
+                'entry holds no other entry, so that a screen reader reads '
+                'each entry on its own.',
+          ),
+        ],
+      ),
+      BrokenProvider(
+        BrokenSettingsUnreadModule(),
+        role: settingsScreenRole,
+        bug: 'Its screen keeps every entry out of the semantics tree, so a '
+            'screen reader reads none of them.',
+        // A feature with a setting.
+        app: [FakeRouterModule.id, FakeSecondModule.id],
+        failures: [
+          MatrixExpectedFailure(
+            'test/settings_screen_role/settings_entries_test.dart',
+            _settingsEntriesTest,
+            'A screen reader reads each entry, but it finds nothing to read '
+                'in ',
+          ),
+        ],
+      ),
+      BrokenProvider(
+        BrokenSettingsMergesEntriesModule(),
+        role: settingsScreenRole,
+        bug: 'Its screen merges each entry into one node of the semantics '
+            'tree, with its controls, so a user of a screen reader cannot '
+            'choose a theme mode.',
+        // A feature that the app starts on, and the fixture theme, with the
+        // preferences that its role requires: the entry of the theme mode
+        // has a control for each mode. The test of the settings screen role
+        // knows nothing of the controls of an entry, so the test of this
+        // entry shows the bug.
+        app: [
+          FakeRouterModule.id,
+          FakeSecondModule.id,
+          FakeThemeModule.id,
+          FakePreferencesModule.id,
+        ],
+        failures: [
+          MatrixExpectedFailure(
+            'test/theme_setting/theme_setting_test.dart',
+            'the settings screen shows the entry of the theme mode, which '
+                'shows the mode of the app and chooses the mode that the '
+                'user taps',
+            'A screen reader stops at each mode of the entry on its own, '
+                'where its user can tap it.',
+          ),
+        ],
+      ),
+      BrokenProvider(
         BrokenOnboardingModule(),
         role: onboardingScreenRole,
         bug: 'Its screen shows a page for each step of the onboarding, also '
