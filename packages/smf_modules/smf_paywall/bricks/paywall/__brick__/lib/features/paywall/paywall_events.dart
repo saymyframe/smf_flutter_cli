@@ -34,6 +34,9 @@ final Stream<({String name, Map<String, Object> parameters})> _stream =
 ///   the paywall then. The paywall closes as soon as the access arrives, which
 ///   is before the purchase returns, so analytics that give an event the
 ///   current screen may give this one the screen that comes after the paywall.
+///   It counts a sale of the look: if the user signs out or changes before the
+///   store answers, it is logged for whoever is the user then, though the buyer
+///   got the access.
 ///
 /// An app with analytics logs them. In an app without analytics nothing
 /// listens, and they go nowhere.

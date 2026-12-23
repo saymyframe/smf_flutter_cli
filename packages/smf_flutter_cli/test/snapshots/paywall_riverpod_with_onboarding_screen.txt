@@ -502,7 +502,7 @@ In an app with remote config, the parameter `paywall_look` names the look, and a
 In an app with analytics, the paywall logs two events on its own, wherever it opens, so that you can compare the looks. In an app without analytics they go nowhere:
 
 - `paywall_shown`, once for each paywall, when its plans arrive while the user has no premium access. Its parameter `look` is the look that the app asked for, and `shown_look` is the one that the user sees: `cards` for a user of `trial` whose plans have no free trial.
-- `paywall_purchased`, when the button of the paywall bought a plan that gave the user premium access. It has the same two parameters, and `plan`: `week`, `month`, `two_months`, `three_months`, `six_months`, `year`, `lifetime` for a plan paid once, or `other` for another period. It is never the id of the product.
+- `paywall_purchased`, when the button of the paywall bought a plan that gave the user premium access. It has the same two parameters, and `plan`: `week`, `month`, `two_months`, `three_months`, `six_months`, `year`, `lifetime` for a plan paid once, or `other` for another period. It is never the id of the product. The event counts a sale of the look: if the user signs out or changes before the store answers, it is logged for whoever is the user then, though the buyer got the access.
 
 In an A/B test, `look` is the group of a user, also of one who saw `cards` in its place. Count a user from `paywall_shown` on, so that users who never saw the paywall do not count. `look` is `cards` also for a user whose app got no value of remote config yet, which the event does not tell from a value that you set. Compare purchases by `look` and not by the screen: the paywall closes as soon as the access arrives, so analytics that give an event the current screen may give `paywall_purchased` the screen that comes after the paywall. That event leaves out a restore, and a purchase that the store approves later, such as one that a parent approves: the access comes without the paywall then. So it compares looks, and the provider of purchases counts the sales.
 
@@ -7062,6 +7062,9 @@ final Stream<({String name, Map<String, Object> parameters})> _stream =
 ///   the paywall then. The paywall closes as soon as the access arrives, which
 ///   is before the purchase returns, so analytics that give an event the
 ///   current screen may give this one the screen that comes after the paywall.
+///   It counts a sale of the look: if the user signs out or changes before the
+///   store answers, it is logged for whoever is the user then, though the buyer
+///   got the access.
 ///
 /// An app with analytics logs them. In an app without analytics nothing
 /// listens, and they go nowhere.
