@@ -6713,17 +6713,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   /// of a turn on, so the second tap of a double tap on Next would otherwise
   /// take the button of a page that the user has not read yet, such as the
   /// action of a step, which may ask for a permission, or Get started.
+  ///
+  /// Nor does it do anything while the action of a step runs. The buttons of
+  /// the step change only with the next frame, so a second tap may come
+  /// before: it would call the action again, or go on without waiting for it.
   VoidCallback _onPage(int page, VoidCallback action) => () {
-    if (_restsOn(page)) action();
+    if (!_running && _restsOn(page)) action();
   };
 
   /// Calls the action of [step] with the context of the screen, and shows
   /// the next page once its future completes, also when it fails: the error
   /// goes on to the handlers of the errors of the app that nothing caught.
-  /// A tap while the action runs, such as one that comes before the button
-  /// changes, calls it no second time.
   Future<void> _run(OnboardingStep step) async {
-    if (_running) return;
     setState(() => _running = true);
     try {
       await step.run(context);

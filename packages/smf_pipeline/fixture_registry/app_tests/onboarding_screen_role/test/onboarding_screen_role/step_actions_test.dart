@@ -3,8 +3,9 @@
 // module provides the role: the button of the action of a step calls the
 // action once, with the context of the onboarding screen, also for two
 // taps before the next frame, takes no tap on the buttons of the step
-// until the future of the action completes, and then shows the next page,
-// also when the action fails. A tap on it while the pages still turn to
+// until the future of the action completes, also none on later right after
+// the one on the action, and then shows the next page, also when the action
+// fails. A tap on it while the pages still turn to
 // the page of the step calls nothing. The error of such
 // an action reaches the handlers of the errors of the app: the provider
 // leaves it uncaught or reports it with FlutterError.reportError. The
@@ -22,8 +23,8 @@
 //
 // It uses the step `ask` of the fixture steps, whose action notes each call
 // in fixtureStepCalls, fails when fixtureAskFails, and otherwise shows
-// FixtureAskScreen over the app until the screen is closed and then waits
-// for fixtureAskHold, and the step `confirm`, which comes after it, whose
+// FixtureAskScreen over the app until the screen is closed, unless
+// fixtureAskOpensScreen is false, and then waits for fixtureAskHold, and the step `confirm`, which comes after it, whose
 // action notes its call and waits for fixtureConfirmHold. The
 // matrix writes guards_of_app.dart next to this file: in an app with the
 // fixture gates, keepOnGate() keeps the user on the target of a gate, as an
@@ -96,6 +97,7 @@ void main() {
         fixtureAskHold = null;
         fixtureConfirmHold = null;
         fixtureAskFails = false;
+        fixtureAskOpensScreen = true;
         fixtureStepCalls.clear();
         keepOnGate(keep: false);
       });
@@ -252,6 +254,44 @@ void main() {
         await closeScreen(tester);
       }
       fixtureConfirmHold = null;
+
+      // A tap on the button of the action and one on later before the next
+      // frame. The action shows no screen here either, as one that has the
+      // system ask for a permission: the app knows nothing of that dialog, so
+      // nothing but the onboarding stops the second tap.
+      fixtureAskOpensScreen = false;
+      final answer = fixtureAskHold = Completer<void>();
+      await showNewScreen(tester);
+      await swipeToStep(tester, ask, language);
+      fixtureStepCalls.clear();
+      final both = [
+        for (final label in [texts.action, texts.later!])
+          tester.getCenter(shown(find.text(label))),
+      ];
+      for (final at in both) {
+        await tester.tapAt(at);
+      }
+      await pumpFor(tester, const Duration(seconds: 1));
+      expect(
+        stepShown(tester, language),
+        ask,
+        reason: 'A tap on later right after one on the action of a step, '
+            'before the next frame, does not show the next page while the '
+            'action runs.',
+      );
+      answer.complete();
+      await pumpFor(tester, const Duration(seconds: 2));
+      expect(
+        stepShown(tester, language),
+        confirm,
+        reason: 'After a tap on the action of a step and one on its later '
+            'before the next frame, the onboarding goes on once: it shows the '
+            'page after the step and not the one after that.',
+      );
+      expect(fixtureStepCalls, ['ask']);
+      await closeScreen(tester);
+      fixtureAskHold = null;
+      fixtureAskOpensScreen = true;
 
       // A tap on the button of the action while the pages still turn to the
       // page of its step, as the second tap of a double tap on a button that

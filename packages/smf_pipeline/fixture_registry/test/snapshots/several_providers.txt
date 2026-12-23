@@ -8548,6 +8548,11 @@ Completer<void>? fixtureAskHold;
 /// test sets it.
 bool fixtureAskFails = false;
 
+/// Whether the action of the step `ask` shows [FixtureAskScreen], as a test
+/// sets it. Without the screen, the action only waits for [fixtureAskHold],
+/// as one that has the system ask for a permission waits for the answer.
+bool fixtureAskOpensScreen = true;
+
 /// What the action of the step `confirm` waits for once it noted its call,
 /// as a test sets it to hold the action back, or `null` for nothing.
 Completer<void>? fixtureConfirmHold;
@@ -8558,7 +8563,8 @@ Route<void>? fixtureAskRoute;
 
 /// The action of the step `ask`: notes its call in [fixtureStepCalls],
 /// fails if [fixtureAskFails], shows [FixtureAskScreen] over the app until
-/// that screen is closed, and then waits for [fixtureAskHold].
+/// that screen is closed, unless [fixtureAskOpensScreen] is `false`, and then
+/// waits for [fixtureAskHold].
 ///
 /// It shows the screen as a step shows a screen of its own over the
 /// onboarding: with a page route with a name and without a page on the
@@ -8569,15 +8575,17 @@ Future<void> askFixture(BuildContext context) async {
   if (fixtureAskFails) {
     throw StateError('The action of the fixture step ask fails.');
   }
-  final route = fixtureAskRoute = MaterialPageRoute<void>(
-    fullscreenDialog: true,
-    settings: const RouteSettings(name: 'fake_steps.ask'),
-    builder: (context) => const FixtureAskScreen(),
-  );
-  try {
-    await Navigator.of(context, rootNavigator: true).push(route);
-  } finally {
-    if (fixtureAskRoute == route) fixtureAskRoute = null;
+  if (fixtureAskOpensScreen) {
+    final route = fixtureAskRoute = MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      settings: const RouteSettings(name: 'fake_steps.ask'),
+      builder: (context) => const FixtureAskScreen(),
+    );
+    try {
+      await Navigator.of(context, rootNavigator: true).push(route);
+    } finally {
+      if (fixtureAskRoute == route) fixtureAskRoute = null;
+    }
   }
   await fixtureAskHold?.future;
 }
@@ -21384,17 +21392,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   /// of a turn on, so the second tap of a double tap on Next would otherwise
   /// take the button of a page that the user has not read yet, such as the
   /// action of a step, which may ask for a permission, or Get started.
+  ///
+  /// Nor does it do anything while the action of a step runs. The buttons of
+  /// the step change only with the next frame, so a second tap may come
+  /// before: it would call the action again, or go on without waiting for it.
   VoidCallback _onPage(int page, VoidCallback action) => () {
-    if (_restsOn(page)) action();
+    if (!_running && _restsOn(page)) action();
   };
 
   /// Calls the action of [step] with the context of the screen, and shows
   /// the next page once its future completes, also when it fails: the error
   /// goes on to the handlers of the errors of the app that nothing caught.
-  /// A tap while the action runs, such as one that comes before the button
-  /// changes, calls it no second time.
   Future<void> _run(OnboardingStep step) async {
-    if (_running) return;
     setState(() => _running = true);
     try {
       await step.run(context);

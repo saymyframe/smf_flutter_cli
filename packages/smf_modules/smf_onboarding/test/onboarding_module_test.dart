@@ -2416,12 +2416,9 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
         'completes, also when it fails, leaving the error to the handlers '
         'of the errors of the app', () {
       final run = _methodOf(unit, '_OnboardingScreenState', '_run');
-      final [guard, start, attempt as TryStatement] =
+      final [start, attempt as TryStatement] =
           (run.body as BlockFunctionBody).block.statements;
 
-      // A second tap before the button changes calls the action no second
-      // time.
-      expect(guard.toSource(), 'if (_running) return;');
       expect(start.toSource(), 'setState(() => _running = true);');
       expect(attempt.body.toSource(), '{await step.run(context);}');
       // Nothing catches the error.
@@ -2437,7 +2434,8 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
 
     test(
         'lets a button below the pages act only on the page that it was '
-        'built for, once the pages rest there, and not while they turn', () {
+        'built for, once the pages rest there, and neither while they turn nor '
+        'while the action of a step runs', () {
       expect(
         _methodOf(unit, '_OnboardingScreenState', '_restsOn').body.toSource(),
         '=> _page == page && '
@@ -2446,7 +2444,7 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
       );
       expect(
         _methodOf(unit, '_OnboardingScreenState', '_onPage').body.toSource(),
-        '=> () {if (_restsOn(page)) action();};',
+        '=> () {if (!_running && _restsOn(page)) action();};',
       );
       // Each button below the pages but Skip, which does the same on every
       // page, goes through it.
