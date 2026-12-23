@@ -62,11 +62,8 @@ class _BrokenOnboardingScreenState extends State<BrokenOnboardingScreen> {
 
   /// Calls the action of [step] with the context of the screen and shows
   /// the next page once its future completes, also when it fails: the error
-  /// goes on to the handlers of the uncaught errors of the app. A tap while
-  /// the action runs, such as one that comes before the button changes,
-  /// calls it no second time.
+  /// goes on to the handlers of the uncaught errors of the app.
   Future<void> _run(OnboardingStep step) async {
-    if (_running) return;
     setState(() => _running = true);
     try {
       await step.run(context);
@@ -77,6 +74,15 @@ class _BrokenOnboardingScreenState extends State<BrokenOnboardingScreen> {
       }
     }
   }
+
+  /// What a button of a step does: [action], and nothing while the action
+  /// of the step runs, also for a tap that comes before the button changes
+  /// with the next frame.
+  VoidCallback? _unlessRunning(VoidCallback action) => _running
+      ? null
+      : () {
+          if (!_running) action();
+        };
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -90,8 +96,8 @@ class _BrokenOnboardingScreenState extends State<BrokenOnboardingScreen> {
             for (final step in appOnboardingSteps)
               _StepPage(
                 step: step,
-                onAction: _running ? null : () => _run(step),
-                onLater: _running ? null : _next,
+                onAction: _unlessRunning(() => _run(step)),
+                onLater: _unlessRunning(_next),
               ),
             const _OwnPage('The onboarding of the app is over'),
           ],

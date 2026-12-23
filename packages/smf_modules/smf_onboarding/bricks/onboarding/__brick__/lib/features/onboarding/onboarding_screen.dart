@@ -1,6 +1,7 @@
 import 'dart:math' show min;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -63,8 +64,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       if (step.showIf?.call() ?? true) step,
   ];
 
+  /// How far the user has turned the pages, in pages, as
+  /// [OnboardingPageScope.position] says. All that the screen shows of the
+  /// pages follows from it, so what is on them, beside them and below them is
+  /// always that of one page. [_readPosition] takes it from the pages.
+  final _position = ValueNotifier<double>(0);
+
   /// The index of the page that the user sees.
-  var _page = 0;
+  int get _page => _position.value.round();
 
   /// Skip, the pages, and the marks with the buttons, which are the same
   /// ones when the phone turns and the screen lays them out in another way:
@@ -88,6 +95,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   void dispose() {
     _controller.dispose();
+    _position.dispose();
     super.dispose();
   }
 
@@ -99,34 +107,60 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _turnTo(int page) async {
     if (MediaQuery.disableAnimationsOf(context)) {
       _controller.jumpToPage(page);
-      return;
+    } else {
+      final turn = _Turn(page, _controller.position.viewportDimension);
+      setState(() {
+        _turn = turn;
+        _turned = true;
+      });
+      // Completes once the pages rest, or once the user takes hold of them.
+      await _controller.animateToPage(
+        page,
+        duration: Durations.long2,
+        curve: Easing.emphasizedDecelerate,
+      );
+      if (!mounted || _turn != turn) return;
+      setState(() => _turn = null);
     }
-    final turn = _Turn(page, _controller.position.viewportDimension);
-    setState(() {
-      _turn = turn;
-      _turned = true;
-    });
-    // Completes once the pages rest, or once the user takes hold of them.
-    await _controller.animateToPage(
-      page,
-      duration: Durations.long2,
-      curve: Easing.emphasizedDecelerate,
-    );
-    if (mounted && _turn == turn) setState(() => _turn = null);
+    // Pages that have no width turn without a scroll, which would tell of it.
+    // They have none while a screen of a step covers them and the user turned
+    // a phone with a cut-out: until that screen closes, they are laid out in
+    // the width of the upright phone, less the insets and the buttons of the
+    // phone on its side.
+    _readPosition();
   }
 
-  /// Starts the turn of the pages again when their width changes on the way,
-  /// as when the user turns the phone. A turn runs to the place that its page
-  /// had in the width at its start, which is that of another page in the new
-  /// width. The width may also change while a screen of a step covers the
-  /// pages: they get it only once that screen closes, after [_run] started
-  /// the turn.
-  bool _onMetrics(ScrollMetricsNotification notification) {
-    if (_turn case final turn?
-        when notification.depth == 0 &&
-            notification.metrics.viewportDimension != turn.width) {
-      _turnTo(turn.page);
-    }
+  /// Takes the position of the pages from their controller. The screen does
+  /// so each time that something may have moved them: a scroll, a turn that a
+  /// button started, or a layout in another size.
+  void _readPosition() {
+    final before = _page;
+    _position.value = _controller.page!;
+    if (_page == before) return;
+    HapticFeedback.selectionClick();
+    setState(() => _turned = true);
+  }
+
+  /// Reads the position of the pages once they scrolled or were laid out in
+  /// another size.
+  ///
+  /// Starts their turn again when their width changes on the way, as when the
+  /// user turns the phone. A turn runs to the place that its page had in the
+  /// width at its start, which is that of another page in the new width. The
+  /// width may also change while a screen of a step covers the pages: they
+  /// get it only once that screen closes, after [_run] started the turn.
+  bool _onPages(Notification notification) {
+    final width = switch (notification) {
+      ScrollUpdateNotification(depth: 0, :final metrics) ||
+      ScrollMetricsNotification(
+        depth: 0,
+        :final metrics,
+      ) => metrics.viewportDimension,
+      _ => null,
+    };
+    if (width == null) return false;
+    _readPosition();
+    if (_turn case final turn? when turn.width != width) _turnTo(turn.page);
     return false;
   }
 
@@ -143,17 +177,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   /// of a turn on, so the second tap of a double tap on Next would otherwise
   /// take the button of a page that the user has not read yet, such as the
   /// action of a step, which may ask for a permission, or Get started.
+  ///
+  /// Nor does it do anything while the action of a step runs. The buttons of
+  /// the step change only with the next frame, so a second tap may come
+  /// before: it would call the action again, or go on without waiting for it.
   VoidCallback _onPage(int page, VoidCallback action) => () {
-    if (_restsOn(page)) action();
+    if (!_running && _restsOn(page)) action();
   };
 
   /// Calls the action of [step] with the context of the screen, and shows
   /// the next page once its future completes, also when it fails: the error
   /// goes on to the handlers of the errors of the app that nothing caught.
-  /// A tap while the action runs, such as one that comes before the button
-  /// changes, calls it no second time.
   Future<void> _run(OnboardingStep step) async {
-    if (_running) return;
     setState(() => _running = true);
     try {
       await step.run(context);
@@ -267,22 +302,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final shown = IgnorePointer(
       key: _pagesKey,
       ignoring: _running,
-      child: NotificationListener<ScrollMetricsNotification>(
-        onNotification: _onMetrics,
+      child: NotificationListener(
+        onNotification: _onPages,
         child: PageView(
           controller: _controller,
-          onPageChanged: (page) {
-            HapticFeedback.selectionClick();
-            setState(() {
-              _page = page;
-              _turned = true;
-            });
-          },
           children: [
             for (final (index, page) in pages.indexed)
               OnboardingPageScope(
                 index: index,
-                controller: _controller,
+                position: _position,
                 child: page,
               ),
           ],
@@ -304,7 +332,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             Align(
               alignment: Alignment.centerLeft,
               child: _PageMarks(
-                controller: _controller,
+                position: _position,
                 count: pages.length,
                 // From the tap on Next on, and not from half of
                 // the turn, so that a page is said only once also
@@ -318,6 +346,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               onPressed: onPressed,
               child: AnimatedSwitcher(
                 duration: fade,
+                // The fade that the switcher has anyway, but without the key
+                // of the label. A finger around the middle between two pages
+                // changes the label back and forth before the labels before
+                // it are gone, and two of them would have the same key.
+                transitionBuilder: (child, animation) =>
+                    FadeTransition(opacity: animation, child: child),
                 child: _ButtonLabel(
                   label,
                   spins: spins,
@@ -358,17 +392,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ),
     );
     return Scaffold(
-      body: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, child) => ColoredBox(
+      body: ValueListenableBuilder(
+        valueListenable: _position,
+        builder: (context, position, child) => ColoredBox(
           color: Color.lerp(
             colors.surface,
             end,
-            pages.length < 2
-                ? 0
-                : (OnboardingPageScope.turnedOf(_controller) /
-                          (pages.length - 1))
-                      .clamp(0, 1),
+            pages.length < 2 ? 0 : (position / (pages.length - 1)).clamp(0, 1),
           )!,
           child: child,
         ),
@@ -446,18 +476,19 @@ class _ButtonLabel extends StatelessWidget {
 }
 
 /// A mark for each of [count] pages, with the one of the page that the user
-/// sees stretched and in the primary colour. The marks follow the pages
-/// while they turn. For a screen reader, they are one element that says
-/// [label], and that it reads aloud when [label] changes if it [announces].
+/// sees stretched and in the primary colour. The marks follow the [position]
+/// of the pages while they turn. For a screen reader, they are one element
+/// that says [label], and that it reads aloud when [label] changes if it
+/// [announces].
 class _PageMarks extends StatelessWidget {
   const _PageMarks({
-    required this.controller,
+    required this.position,
     required this.count,
     required this.label,
     required this.announces,
   });
 
-  final PageController controller;
+  final ValueListenable<double> position;
   final int count;
   final String label;
   final bool announces;
@@ -472,22 +503,19 @@ class _PageMarks extends StatelessWidget {
       // the page would take it from the button.
       liveRegion: announces,
       label: label,
-      child: AnimatedBuilder(
-        animation: controller,
-        builder: (context, _) {
-          final turned = OnboardingPageScope.turnedOf(controller);
-          return Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var index = 0; index < count; index++)
-                _mark(
-                  colors,
-                  // How much the mark is that of the page on the screen.
-                  (1 - (turned - index).abs()).clamp(0, 1),
-                ),
-            ],
-          );
-        },
+      child: ValueListenableBuilder(
+        valueListenable: position,
+        builder: (context, position, _) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var index = 0; index < count; index++)
+              _mark(
+                colors,
+                // How much the mark is that of the page on the screen.
+                (1 - (position - index).abs()).clamp(0, 1),
+              ),
+          ],
+        ),
       ),
     );
   }
