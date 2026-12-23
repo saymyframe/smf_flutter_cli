@@ -20,6 +20,11 @@ Completer<void>? fixtureAskHold;
 /// test sets it.
 bool fixtureAskFails = false;
 
+/// Whether the action of the step `ask` shows [FixtureAskScreen], as a test
+/// sets it. Without the screen, the action only waits for [fixtureAskHold],
+/// as one that has the system ask for a permission waits for the answer.
+bool fixtureAskOpensScreen = true;
+
 /// What the action of the step `confirm` waits for once it noted its call,
 /// as a test sets it to hold the action back, or `null` for nothing.
 Completer<void>? fixtureConfirmHold;
@@ -30,7 +35,8 @@ Route<void>? fixtureAskRoute;
 
 /// The action of the step `ask`: notes its call in [fixtureStepCalls],
 /// fails if [fixtureAskFails], shows [FixtureAskScreen] over the app until
-/// that screen is closed, and then waits for [fixtureAskHold].
+/// that screen is closed, unless [fixtureAskOpensScreen] is `false`, and then
+/// waits for [fixtureAskHold].
 ///
 /// It shows the screen as a step shows a screen of its own over the
 /// onboarding: with a page route with a name and without a page on the
@@ -41,15 +47,17 @@ Future<void> askFixture(BuildContext context) async {
   if (fixtureAskFails) {
     throw StateError('The action of the fixture step ask fails.');
   }
-  final route = fixtureAskRoute = MaterialPageRoute<void>(
-    fullscreenDialog: true,
-    settings: const RouteSettings(name: 'fake_steps.ask'),
-    builder: (context) => const FixtureAskScreen(),
-  );
-  try {
-    await Navigator.of(context, rootNavigator: true).push(route);
-  } finally {
-    if (fixtureAskRoute == route) fixtureAskRoute = null;
+  if (fixtureAskOpensScreen) {
+    final route = fixtureAskRoute = MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      settings: const RouteSettings(name: 'fake_steps.ask'),
+      builder: (context) => const FixtureAskScreen(),
+    );
+    try {
+      await Navigator.of(context, rootNavigator: true).push(route);
+    } finally {
+      if (fixtureAskRoute == route) fixtureAskRoute = null;
+    }
   }
   await fixtureAskHold?.future;
 }

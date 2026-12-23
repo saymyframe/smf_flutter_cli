@@ -453,14 +453,15 @@ Future<MatrixAppTests> smfAppTests() async {
       // the app: the test goes through the languages of the app that the
       // module has its title in, which the matrix writes from the
       // localization role of the app, English alone for an app without the
-      // role. Below the title it shows the entries of the app in one
-      // group, also on iOS, where an entry may not show, or, while it has
-      // none to show, a note for its developer with the path of the file
-      // of the screen, which a tap copies. And it has a back button only on
-      // top of another screen, where the button leads back. For these, the
-      // matrix writes how many entries the screen shows and whether it is a
-      // destination of the main navigation, where code cannot push it (see
-      // _settingsOfAppOf).
+      // role. In each of them, a screen reader reads the entries in the
+      // order of the screen. Below the title it shows the entries of the
+      // app in one group, also on iOS, where an entry may not show, or,
+      // while it has none to show, a note for its developer with the path
+      // of the file of the screen, which a tap copies. And it has a back
+      // button only on top of another screen, where the button leads back.
+      // For these, the matrix writes how many entries the screen shows and
+      // whether it is a destination of the main navigation, where code
+      // cannot push it (see _settingsOfAppOf).
       MatrixAppTest(
         '$settings/settings',
         appliesTo: _has(SettingsModule.id),
@@ -832,8 +833,8 @@ Future<MatrixAppTests> smfAppTests() async {
       // whichever module provides it: the route that the provider names
       // shows the screen, and the screen shows every entry that the
       // modules of the app give the role once, one below the other in the
-      // order of the role, also on iOS, where it shows no entry whose
-      // function says that it does not show there.
+      // order of the role, also for a screen reader, and also on iOS, where
+      // it shows no entry whose function says that it does not show there.
       MatrixAppTest(
         '$cli/settings_screen_role',
         appliesTo: (app) => app.hook!.presentRoles.contains(settingsScreenRole),
@@ -851,8 +852,9 @@ Future<MatrixAppTests> smfAppTests() async {
       // with the theme role and the settings screen role, whichever modules
       // provide them: the screen shows the entry, which shows the mode of
       // the app, also one that other code chose, and a tap on a mode
-      // chooses it. On a small phone with a large text size, its title
-      // keeps its words whole.
+      // chooses it, also for a screen reader, which stops at each mode. On
+      // a small phone with a large text size, its title keeps its words
+      // whole.
       MatrixAppTest(
         '$cli/theme_setting',
         appliesTo: (app) => app.hook!.presentRoles
@@ -3966,8 +3968,8 @@ String _navigationOf(String packageName) => ImportRef.app(
       RouterRole.navigationFile.substring('lib/'.length),
     ).resolveUri(packageName);
 
-/// The path in an app of what the matrix writes for the test of the
-/// language of the settings screen that the settings module keeps in its
+/// The path in an app of what the matrix writes for the tests of the
+/// settings screen in each language that the settings module keeps in its
 /// `app_tests/settings`: `appLanguages`, the codes of the languages of the
 /// app ([LocalizationRole.localesIn]), and `chooseLanguage()`, which
 /// chooses one of them for the app as its user does and completes once the
@@ -3985,8 +3987,8 @@ const settingsLanguagesFile = 'test/settings_languages.dart';
 Map<String, String> _settingsLanguagesOf(MatrixApp app, String packageName) {
   const about = '''
 // The languages of the app, which the matrix of SMF writes from the
-// localization role of the app for the test of the language of the
-// settings screen, settings_language_test.dart.''';
+// localization role of the app for the tests of the settings screen in each
+// language, settings_language_test.dart and settings_reading_test.dart.''';
   final hook = app.hook!;
   if (!hook.presentRoles.contains(localizationRole)) {
     return {

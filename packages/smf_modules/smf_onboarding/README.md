@@ -15,7 +15,7 @@ While the pages turn, the cells move at different speeds, the background blends 
 The module generates five files in `lib/features/onboarding/`:
 
 - `onboarding_screen.dart` has `OnboardingScreen`, at `/onboarding`, which shows the pages and the steps one at a time, with Skip, the marks and the buttons around them.
-- `onboarding_pages.dart` has the pages: the list that `onboardingPages()` returns, and `OnboardingPage`, the widget of a page, which takes a `symbol` or an `icon` for its cell, a title and a text. Replace the pages with your own, and the screen keeps what is around them. The screen puts an `OnboardingPageScope` around each page. Its `turned` tells how far the pages are turned away from the page, so a page of your own can move with them, as `OnboardingPage` does.
+- `onboarding_pages.dart` has the pages: the list that `onboardingPages()` returns, and `OnboardingPage`, the widget of a page, which takes a `symbol` or an `icon` for its cell, a title and a text. Replace the pages with your own, and the screen keeps what is around them. The screen puts an `OnboardingPageScope` around each page. Its `turned` tells how far the pages are turned away from the page, and its `position` notifies while they turn, so a page of your own can move with them, as `OnboardingPage` does.
 - `onboarding_question_page.dart` has `OnboardingQuestionPage`, the widget of a page with a question, and `OnboardingAnswer`, an answer to it.
 - `onboarding_answers.dart` has `onboardingAnswers`, the answers that the user chose.
 - `onboarding_status.dart` has `onboardingStatus`, which knows whether the user has finished the onboarding. Its `complete()` finishes the onboarding at once and saves that, and its `restart()` starts it again.

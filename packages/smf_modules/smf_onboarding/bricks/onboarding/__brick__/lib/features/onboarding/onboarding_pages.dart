@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
@@ -72,14 +73,14 @@ List<Widget> onboardingPages(BuildContext context) => [
 ];
 
 /// What a page of the onboarding knows of the pages around it: its place
-/// among them, and the controller that tells how far the user has turned
-/// them. The screen of the onboarding puts one around each page, so that
-/// the parts of a page can move at their own pace while the pages turn.
+/// among them, and how far the user has turned them. The screen of the
+/// onboarding puts one around each page, so that the parts of a page can move
+/// at their own pace while the pages turn.
 class OnboardingPageScope extends InheritedWidget {
   /// Creates the scope of the page at [index].
   const OnboardingPageScope({
     required this.index,
-    required this.controller,
+    required this.position,
     required super.child,
     super.key,
   });
@@ -87,25 +88,19 @@ class OnboardingPageScope extends InheritedWidget {
   /// The place of the page among the pages, from zero.
   final int index;
 
-  /// The controller of the pages.
-  final PageController controller;
+  /// How far the user has turned the pages, in pages: zero on the first
+  /// page, one on the second, and a fraction in between while they turn.
+  ///
+  /// The screen of the onboarding tells it, and not the controller of the
+  /// pages, whose page is a wrong one while the pages are laid out in another
+  /// size, as when the user turns the phone. A page builds its parts for the
+  /// new size just then.
+  final ValueListenable<double> position;
 
   /// The scope of the page around [context], or `null` for a page that is
   /// shown outside the screen of the onboarding.
   static OnboardingPageScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<OnboardingPageScope>();
-
-  /// How far the user has turned the pages of [controller], in pages: zero
-  /// on the first page, one on the second, and a fraction in between while
-  /// they turn. Before the pages are first laid out, it is the page that
-  /// they start on.
-  ///
-  /// The controller knows its page from the first layout on, also right
-  /// after its pages got a new scroll position, as when the language of the
-  /// device changes: a page that is built then stays where it is.
-  static double turnedOf(PageController controller) =>
-      (controller.hasClients ? controller.page : null) ??
-      controller.initialPage.toDouble();
 
   /// Whether a screen of [size] is low, as that of a phone on its side is,
   /// and wide enough for a page with the buttons beside it.
@@ -114,20 +109,21 @@ class OnboardingPageScope extends InheritedWidget {
   /// How far the pages are turned away from this page: zero while it is the
   /// one on the screen, up to one once the user has turned on to the next
   /// page, and down to minus one before the user has reached it.
-  double get turned => (turnedOf(controller) - index).clamp(-1, 1);
+  double get turned => (position.value - index).clamp(-1, 1);
 
   @override
   bool updateShouldNotify(OnboardingPageScope oldWidget) =>
-      oldWidget.index != index || oldWidget.controller != controller;
+      oldWidget.index != index || oldWidget.position != position;
 }
 
 /// A page of the onboarding: a cell of the periodic table with [symbol] or
 /// [icon], among smaller cells, and a title and a text below them. The
 /// cells and the texts move at their own pace while the pages turn. The
-/// page scrolls when it is too small for them, as with a large text size on
-/// a small phone, where the texts keep their words whole. A screen reader
-/// announces the title as a header, and passes over the cells, which are a
-/// picture.
+/// cells have the room that the texts leave, and get smaller on a small
+/// phone. The page scrolls when it is too small for the texts even so, as
+/// with a large text size, and the texts keep their words whole. A screen
+/// reader announces the title as a header, and passes over the cells, which
+/// are a picture.
 class OnboardingPage extends StatelessWidget {
   /// Creates the page.
   const OnboardingPage({
@@ -157,7 +153,6 @@ class OnboardingPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final scope = OnboardingPageScope.maybeOf(context);
     final theme = Theme.of(context);
-    final low = OnboardingPageScope.isLow(MediaQuery.sizeOf(context));
     return LayoutBuilder(
       builder: (context, constraints) {
         // The texts, built once for a width and not on each frame while the
@@ -189,15 +184,14 @@ class OnboardingPage extends StatelessWidget {
           ],
         );
         if (scope == null) {
-          return _build(constraints, texts, low: low, turned: 0, index: 0);
+          return _build(constraints, texts, turned: 0, index: 0);
         }
         return AnimatedBuilder(
-          animation: scope.controller,
+          animation: scope.position,
           child: texts,
           builder: (context, texts) => _build(
             constraints,
             texts!,
-            low: low,
             turned: scope.turned,
             index: scope.index,
           ),
@@ -207,12 +201,10 @@ class OnboardingPage extends StatelessWidget {
   }
 
   /// The page at [index] in [constraints], with [texts] below its cells,
-  /// while the pages are [turned] away from it. The cells are not as high
-  /// on a [low] screen.
+  /// while the pages are [turned] away from it.
   Widget _build(
     BoxConstraints constraints,
     Widget texts, {
-    required bool low,
     required double turned,
     required int index,
   }) {
@@ -227,16 +219,26 @@ class OnboardingPage extends StatelessWidget {
             children: [
               Expanded(
                 child: ConstrainedBox(
-                  // Low enough on a low screen for the title to show.
-                  constraints: BoxConstraints(minHeight: low ? 180 : 280),
-                  child: ExcludeSemantics(
-                    child: _Cells(
-                      mirrored: index.isOdd,
-                      turned: turned,
-                      number: index + 1,
-                      symbol: symbol,
-                      icon: icon,
-                    ),
+                  // The cells have the room that the texts leave, and give way
+                  // to them down to this height, so that the title shows at
+                  // once on a small phone too.
+                  constraints: const BoxConstraints(minHeight: 120),
+                  child: Stack(
+                    children: [
+                      // Positioned, so that the page does not ask for the
+                      // height that the cells would like to have.
+                      Positioned.fill(
+                        child: ExcludeSemantics(
+                          child: _Cells(
+                            mirrored: index.isOdd,
+                            turned: turned,
+                            number: index + 1,
+                            symbol: symbol,
+                            icon: icon,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -358,10 +360,11 @@ class OnboardingWords extends StatelessWidget {
   }
 }
 
-/// The picture of a page: the cell of the page in the middle, over a grid
-/// that fades at its edges, with smaller cells around it. They come in
-/// once, when the page is first shown, and each moves at its own pace while
-/// the pages turn.
+/// The picture of a page: the cell of the page in the middle, as large as the
+/// height of the picture lets it be, over a grid that fades at its edges, with
+/// smaller cells around it, which get smaller with it. They come in once, when
+/// the page is first shown, and each moves at its own pace while the pages
+/// turn.
 class _Cells extends StatelessWidget {
   const _Cells({
     required this.turned,
@@ -384,8 +387,21 @@ class _Cells extends StatelessWidget {
   final String? symbol;
   final IconData? icon;
 
+  /// What the cell of the page leaves free above it and below it.
+  static const double _margin = 8;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => _build(
+      context,
+      // How large the cells are, of their size: all of it where the picture
+      // is high enough for the cell of the page.
+      ((constraints.maxHeight - 2 * _margin) / _Cell.side).clamp(0.0, 1.0),
+    ),
+  );
+
+  /// The picture, with its cells at [scale] times their size.
+  Widget _build(BuildContext context, double scale) {
     final colors = Theme.of(context).colorScheme;
     // The smaller cells: where each is, its size, its colour, whether it is
     // only an outline, and how far it moves while the page turns.
@@ -464,25 +480,30 @@ class _Cells extends StatelessWidget {
             ),
           ),
           for (final (order, cell) in around.indexed)
-            Align(
-              alignment: mirrored ? Alignment(-cell.at.x, cell.at.y) : cell.at,
-              child: _entering(
-                entered,
-                order: order + 1,
-                opacity: leaving,
-                offset: Offset(-turned * cell.travel, 0),
-                child: Container(
-                  width: cell.size,
-                  height: cell.size,
-                  decoration: BoxDecoration(
-                    color: cell.outlined ? null : cell.color,
-                    border: cell.outlined
-                        ? Border.all(color: cell.color)
-                        : null,
+            // In a low picture, the two near the middle would show only as
+            // thin strips behind the cell of the page.
+            if (scale == 1 || cell.at.x.abs() > 0.5)
+              Align(
+                alignment: mirrored
+                    ? Alignment(-cell.at.x, cell.at.y)
+                    : cell.at,
+                child: _entering(
+                  entered,
+                  order: order + 1,
+                  opacity: leaving,
+                  offset: Offset(-turned * cell.travel, 0),
+                  child: Container(
+                    width: cell.size * scale,
+                    height: cell.size * scale,
+                    decoration: BoxDecoration(
+                      color: cell.outlined ? null : cell.color,
+                      border: cell.outlined
+                          ? Border.all(color: cell.color)
+                          : null,
+                    ),
                   ),
                 ),
               ),
-            ),
           _entering(
             entered,
             order: 0,
@@ -490,7 +511,14 @@ class _Cells extends StatelessWidget {
             offset: Offset(-turned * 28, 0),
             scale: 1 - turned.abs() * 0.14,
             angle: turned * 0.07,
-            child: _Cell(number: number, symbol: symbol, icon: icon),
+            // Smaller where the picture is not high enough for it.
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: _margin),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: _Cell(number: number, symbol: symbol, icon: icon),
+              ),
+            ),
           ),
         ],
       ),
@@ -539,6 +567,9 @@ class _Cell extends StatelessWidget {
   final String? symbol;
   final IconData? icon;
 
+  /// How wide and how high the cell is, where it has the room.
+  static const double side = 164;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -549,8 +580,8 @@ class _Cell extends StatelessWidget {
     // fixed size: they do not grow with the text size of the device.
     return MediaQuery.withNoTextScaling(
       child: Container(
-        width: 164,
-        height: 164,
+        width: side,
+        height: side,
         decoration: BoxDecoration(
           color: filled ? colors.primary : colors.surfaceContainerLowest,
           border: Border.all(color: filled ? colors.primary : ink, width: 2),
