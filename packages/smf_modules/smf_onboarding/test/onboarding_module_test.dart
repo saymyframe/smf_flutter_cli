@@ -3077,6 +3077,27 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
         _enclosing(_calls(unit, '_Cell').single, 'FittedBox').toSource(),
         startsWith('FittedBox(fit: BoxFit.scaleDown, '),
       );
+      // The cells around it get smaller by as much.
+      expect(
+        _calls(_methodOf(unit, '_Cells', 'build'), '_build')
+            .single
+            .argumentList
+            .toSource(),
+        '(context, '
+        '((constraints.maxHeight - 2 * _margin) / _Cell.side)'
+        '.clamp(0.0, 1.0))',
+      );
+      expect(
+        [
+          for (final side in ['width', 'height'])
+            for (final cell in _calls(
+              _methodOf(unit, '_Cells', '_build'),
+              'Container',
+            ))
+              _argument(cell, side).toSource(),
+        ],
+        ['cell.size * scale', 'cell.size * scale'],
+      );
       expect(
         (_methodOf(unit, 'OnboardingPage', '_build').body as BlockFunctionBody)
             .block
@@ -3212,7 +3233,11 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
           for (final side in ['width', 'height'])
             _argument(box, side).toSource(),
         ],
-        ['164', '164'],
+        ['side', 'side'],
+      );
+      expect(
+        _classOf(unit, '_Cell').toSource(),
+        contains('static const double side = 164;'),
       );
       expect(_textsOf(box), [r"'$number'", 'symbol!']);
       // No other text of the file is kept from the text size of the device:

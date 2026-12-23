@@ -4,11 +4,11 @@
 // that a user who reads "Allow notifications" on the button sees what the
 // button is for, unless the texts of a step are too long even below the
 // smallest cell. The cells above them give way: the cell of the page gets
-// smaller there, stays whole and keeps off the title. A phone with room has
-// the cell at its size. The user reaches the end of each text also with a
-// large text size, where the page scrolls. The test starts the app once, since
-// the start-up of an app may not run twice, and each expectation gives its
-// reason.
+// smaller there, stays a whole square and keeps its margin, and the cells
+// around it show at least by half and keep off each other. A phone with room
+// has the cell at its size. The user reaches the end of each text also with a large
+// text size, where the page scrolls. The test starts the app once, since the
+// start-up of an app may not run twice, and each expectation gives its reason.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -55,10 +55,11 @@ void main() {
       final count =
           tester.widget<PageView>(pages).childrenDelegate.estimatedChildCount!;
 
-      // The size of the icon in the cell of a page on a phone with room.
-      const iconSize = 84.0;
-      // How small the cell gets, of its size.
-      const smallestCell = 104 / 164;
+      // The side of the cell of a page on a phone with room, how small the
+      // cell gets, and what it leaves above and below it.
+      const cellSide = 164.0;
+      const smallestSide = 104.0;
+      const margin = 8.0;
       for (final language in onboardingTexts.keys) {
         for (final scale in [1.0, largeTextScale]) {
           for (final (:size, :top, :bottom, :room) in phones) {
@@ -95,15 +96,32 @@ void main() {
               final shown = tester.getRect(pages);
               final title = tester.getRect(words.first);
               final text = tester.getRect(words.last);
-              final icon = find.descendant(
+              // The cells of the page, each a box with a colour or a border:
+              // its own one, which has its number, and those around it.
+              final cells = find.descendant(
                 of: page,
-                matching: find.byType(Icon),
+                matching: find.byWidgetPredicate(
+                  (widget) => widget is Container && widget.decoration != null,
+                ),
               );
+              final own = find.ancestor(
+                of: find.descendant(
+                  of: page,
+                  matching: find.text('${index + 1}'),
+                ),
+                matching: cells,
+              );
+              final cell = tester.getRect(own);
+              final around = [
+                for (final element in cells.evaluate())
+                  if (element != own.evaluate().single)
+                    tester
+                        .getRect(find.byElementPredicate((e) => e == element)),
+              ];
               // The texts of a step are those of another module, and may be
               // too long for the phone even below the smallest cell.
               final step = index > 0 && index < count - 1;
-              final smallest = step &&
-                  tester.getRect(icon).width < iconSize * smallestCell + 0.01;
+              final smallest = step && cell.height < smallestSide + 0.01;
               if (scale == 1 && !smallest) {
                 expect(
                   title.bottom,
@@ -117,24 +135,58 @@ void main() {
                   reason: 'The first line of the text shows at once, $where.',
                 );
               }
-              if (icon.evaluate().isNotEmpty) {
-                final cell = tester.getRect(icon);
+              expect(
+                cell.width,
+                closeTo(cell.height, 0.01),
+                reason: 'The cell of the page stays a whole square, $where.',
+              );
+              expect(
+                cell.height,
+                room && scale == 1
+                    ? closeTo(cellSide, 0.01)
+                    : inInclusiveRange(smallestSide - 0.01, cellSide + 0.01),
+                reason: 'The cell has its size on a phone with room, and gets '
+                    'smaller only to a point on a small one, $where.',
+              );
+              expect(
+                [cell.top - shown.top, title.top - margin - cell.bottom],
+                everyElement(greaterThanOrEqualTo(margin - 0.01)),
+                reason: 'The cell keeps its margin above it and below it, '
+                    '$where. It is at $cell, the pages start at ${shown.top}, '
+                    'and the title is at $title, with a margin of its own.',
+              );
+              expect(
+                around.length,
+                greaterThanOrEqualTo(4),
+                reason: 'The smaller cells are around the one of the page, '
+                    '$where.',
+              );
+              expect(
+                [
+                  for (final (place, one) in around.indexed)
+                    for (final other in around.skip(place + 1))
+                      if (one.deflate(0.01).overlaps(other)) (one, other),
+                ],
+                isEmpty,
+                reason: 'No two of the cells around the one of the page run '
+                    'into each other, $where.',
+              );
+              // Where the cell of the page just has its full size, two of the
+              // others stand out from behind it, as they always have on a
+              // phone on its side.
+              if (cell.height < cellSide - 0.01 || room && scale == 1) {
                 expect(
-                  cell.width,
-                  room && scale == 1
-                      ? closeTo(iconSize, 0.01)
-                      : inInclusiveRange(
-                          iconSize * smallestCell - 0.01,
-                          iconSize + 0.01,
-                        ),
-                  reason: 'The cell has its size on a phone with room, and '
-                      'gets smaller only to a point on a small one, $where.',
-                );
-                expect(
-                  [cell.top >= shown.top, cell.bottom < title.top],
-                  [true, true],
-                  reason: 'The icon of the cell is between Skip and the title, '
-                      '$where. It is at $cell, and the title at $title.',
+                  [
+                    for (final other in around)
+                      if (cell.overlaps(other))
+                        if (cell.intersect(other) case final hidden
+                            when hidden.width * hidden.height >
+                                other.width * other.height / 2)
+                          other,
+                  ],
+                  isEmpty,
+                  reason: 'No cell shows only as a strip behind the one of the '
+                      'page, $where, which is at $cell.',
                 );
               }
               await tester.drag(pages, const Offset(0, -3000));

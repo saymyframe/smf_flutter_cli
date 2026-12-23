@@ -5510,8 +5510,9 @@ class OnboardingWords extends StatelessWidget {
 
 /// The picture of a page: the cell of the page in the middle, as large as the
 /// height of the picture lets it be, over a grid that fades at its edges, with
-/// smaller cells around it. They come in once, when the page is first shown,
-/// and each moves at its own pace while the pages turn.
+/// smaller cells around it, which get smaller with it. They come in once, when
+/// the page is first shown, and each moves at its own pace while the pages
+/// turn.
 class _Cells extends StatelessWidget {
   const _Cells({
     required this.turned,
@@ -5534,8 +5535,21 @@ class _Cells extends StatelessWidget {
   final String? symbol;
   final IconData? icon;
 
+  /// What the cell of the page leaves free above it and below it.
+  static const double _margin = 8;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => _build(
+      context,
+      // How large the cells are, of their size: all of it where the picture
+      // is high enough for the cell of the page.
+      ((constraints.maxHeight - 2 * _margin) / _Cell.side).clamp(0.0, 1.0),
+    ),
+  );
+
+  /// The picture, with its cells at [scale] times their size.
+  Widget _build(BuildContext context, double scale) {
     final colors = Theme.of(context).colorScheme;
     // The smaller cells: where each is, its size, its colour, whether it is
     // only an outline, and how far it moves while the page turns.
@@ -5614,25 +5628,30 @@ class _Cells extends StatelessWidget {
             ),
           ),
           for (final (order, cell) in around.indexed)
-            Align(
-              alignment: mirrored ? Alignment(-cell.at.x, cell.at.y) : cell.at,
-              child: _entering(
-                entered,
-                order: order + 1,
-                opacity: leaving,
-                offset: Offset(-turned * cell.travel, 0),
-                child: Container(
-                  width: cell.size,
-                  height: cell.size,
-                  decoration: BoxDecoration(
-                    color: cell.outlined ? null : cell.color,
-                    border: cell.outlined
-                        ? Border.all(color: cell.color)
-                        : null,
+            // In a low picture, the two near the middle would show only as
+            // thin strips behind the cell of the page.
+            if (scale == 1 || cell.at.x.abs() > 0.5)
+              Align(
+                alignment: mirrored
+                    ? Alignment(-cell.at.x, cell.at.y)
+                    : cell.at,
+                child: _entering(
+                  entered,
+                  order: order + 1,
+                  opacity: leaving,
+                  offset: Offset(-turned * cell.travel, 0),
+                  child: Container(
+                    width: cell.size * scale,
+                    height: cell.size * scale,
+                    decoration: BoxDecoration(
+                      color: cell.outlined ? null : cell.color,
+                      border: cell.outlined
+                          ? Border.all(color: cell.color)
+                          : null,
+                    ),
                   ),
                 ),
               ),
-            ),
           _entering(
             entered,
             order: 0,
@@ -5642,7 +5661,7 @@ class _Cells extends StatelessWidget {
             angle: turned * 0.07,
             // Smaller where the picture is not high enough for it.
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: const EdgeInsets.symmetric(vertical: _margin),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: _Cell(number: number, symbol: symbol, icon: icon),
@@ -5696,6 +5715,9 @@ class _Cell extends StatelessWidget {
   final String? symbol;
   final IconData? icon;
 
+  /// How wide and how high the cell is, where it has the room.
+  static const double side = 164;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -5706,8 +5728,8 @@ class _Cell extends StatelessWidget {
     // fixed size: they do not grow with the text size of the device.
     return MediaQuery.withNoTextScaling(
       child: Container(
-        width: 164,
-        height: 164,
+        width: side,
+        height: side,
         decoration: BoxDecoration(
           color: filled ? colors.primary : colors.surfaceContainerLowest,
           border: Border.all(color: filled ? colors.primary : ink, width: 2),
