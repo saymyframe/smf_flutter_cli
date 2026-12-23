@@ -1433,10 +1433,11 @@ String _restoresWhenNotFound(
 ///   for each prefix of the keys of the writers.
 /// - A job, or a workflow, with the permission `actions: write`, which
 ///   such a deletion needs, but for the jobs that delete the entries and
-///   the jobs that only start runs of workflows with gh workflow run, and
-///   such a job with any other permission. The jobs that build the apps
-///   run the code of their dependencies, which must not get a token that
-///   can delete caches or start and cancel runs.
+///   the jobs that only start runs of workflows with gh workflow run, or
+///   queue the jobs of a run again with rerun-failed-jobs, and such a job
+///   with any other permission. The jobs that build the apps run the code
+///   of their dependencies, which must not get a token that can delete
+///   caches or start and cancel runs.
 List<String> nativeCacheWriterProblemsOf(Map<String, String> workflows) {
   final roots = {
     for (final MapEntry(:key, :value) in workflows.entries)
@@ -1612,16 +1613,17 @@ Map<Object?, YamlMap> _deletingJobsOf(YamlMap root) => {
     };
 
 /// The jobs of [root], a workflow, that only start runs of workflows of the
-/// repository: a step of each runs gh workflow run, and none uses an
-/// action, so they check out nothing and run no code of a dependency, by
-/// their ids.
+/// repository, or jobs of a run again: a step of each runs gh workflow run
+/// or asks for rerun-failed-jobs, and none uses an action, so they check out
+/// nothing and run no code of a dependency, by their ids.
 Map<Object?, YamlMap> _startingJobsOf(YamlMap root) => {
       for (final MapEntry(key: job, :value) in _jobsOf(root).entries)
         if (_stepsOf(value as YamlMap) case final steps
             when steps.every((step) => !step.containsKey('uses')) &&
                 steps.any(
-                  (step) => RegExp(r'\bgh\s+workflow\s+run\b')
-                      .hasMatch('${step['run'] ?? ''}'),
+                  (step) => RegExp(
+                    r'\bgh\s+workflow\s+run\b|/rerun-failed-jobs\b',
+                  ).hasMatch('${step['run'] ?? ''}'),
                 ))
           job: value,
     };
@@ -1773,13 +1775,13 @@ String _notDeleted(
 
 /// The problem that [where], a workflow or a job of one, has the permission
 /// `actions: write` without deleting the entries of the caches or only
-/// starting runs of workflows.
+/// starting runs of workflows or their jobs again.
 String _writesActions(String where) =>
     '$where has the permission actions: write, but neither deletes entries '
-    'of the caches nor only starts runs of workflows with gh workflow run, '
-    'the only jobs that need it. The jobs that build the apps run the code '
-    'of their dependencies, which must not get a token that can delete '
-    'caches or start and cancel runs.';
+    'of the caches nor only starts runs of workflows with gh workflow run '
+    'or jobs again with rerun-failed-jobs, the only jobs that need it. The '
+    'jobs that build the apps run the code of their dependencies, which must '
+    'not get a token that can delete caches or start and cancel runs.';
 
 /// The problem that the job [job] of the workflow [file] starts runs of
 /// workflows with [permissions] other than `actions: write` alone.
@@ -4500,9 +4502,10 @@ jobs:
           equals(
             'apps.yml has the permission actions: write, but neither deletes '
             'entries of the caches nor only starts runs of workflows with gh '
-            'workflow run, the only jobs that need it. The jobs that build the '
-            'apps run the code of their dependencies, which must not get a '
-            'token that can delete caches or start and cancel runs.',
+            'workflow run or jobs again with rerun-failed-jobs, the only jobs '
+            'that need it. The jobs that build the apps run the code of their '
+            'dependencies, which must not get a token that can delete caches '
+            'or start and cancel runs.',
           ),
           startsWith(
             'apps.yml, job android-start has the permission actions: write, '
@@ -4533,56 +4536,59 @@ jobs:
     });
 
     test(
-        'lets a job that only starts runs of workflows with gh workflow run '
-        'have the permission actions: write, and nothing else', () {
-      const retarget = r'''
+        'lets a job that only starts runs of workflows with gh workflow run, '
+        'or jobs again with rerun-failed-jobs, have the permission actions: '
+        'write, and nothing else', () {
+      for (final command in [
+        r'gh workflow run build.yml --ref "$GITHUB_HEAD_REF"',
+        r'gh api --method POST "repos/x/actions/runs/$RUN_ID/rerun-failed-jobs"',
+      ]) {
+        final starting = '''
 jobs:
-  build:
+  start:
     runs-on: ubuntu-latest
     permissions:
       actions: write
     steps:
-      - run: gh workflow run build.yml --ref "$GITHUB_HEAD_REF"
+      - run: $command
 ''';
-      final workflows = {'apps.yml': apps, 'build.yml': build};
-      expect(
-        nativeCacheWriterProblemsOf({...workflows, 'retarget.yml': retarget}),
-        isEmpty,
-      );
-      expect(
-        nativeCacheWriterProblemsOf({
-          ...workflows,
-          'retarget.yml': retarget.replaceFirst(
-            '      actions: write\n',
-            '      actions: write\n      contents: read\n',
+        List<String> problemsOf(String workflow) => nativeCacheWriterProblemsOf(
+              {'apps.yml': apps, 'build.yml': build, 'start.yml': workflow},
+            );
+        expect(problemsOf(starting), isEmpty);
+        expect(
+          problemsOf(
+            starting.replaceFirst(
+              '      actions: write\n',
+              '      actions: write\n      contents: read\n',
+            ),
           ),
-        }),
-        [
-          equals(
-            'retarget.yml, job build starts runs of workflows with the '
-            'permissions {actions: write, contents: read}: give it actions: '
-            'write, and nothing else.',
+          [
+            equals(
+              'start.yml, job start starts runs of workflows with the '
+              'permissions {actions: write, contents: read}: give it actions: '
+              'write, and nothing else.',
+            ),
+          ],
+        );
+        // A job that checks out the repository may run the code of its
+        // dependencies.
+        expect(
+          problemsOf(
+            starting.replaceFirst(
+              '    steps:\n',
+              '    steps:\n      - uses: actions/checkout@v7\n',
+            ),
           ),
-        ],
-      );
-      // A job that checks out the repository may run the code of its
-      // dependencies.
-      expect(
-        nativeCacheWriterProblemsOf({
-          ...workflows,
-          'retarget.yml': retarget.replaceFirst(
-            '    steps:\n',
-            '    steps:\n      - uses: actions/checkout@v7\n',
-          ),
-        }),
-        [
-          startsWith(
-            'retarget.yml, job build has the permission actions: write, but '
-            'neither deletes entries of the caches nor only starts runs of '
-            'workflows',
-          ),
-        ],
-      );
+          [
+            startsWith(
+              'start.yml, job start has the permission actions: write, but '
+              'neither deletes entries of the caches nor only starts runs of '
+              'workflows',
+            ),
+          ],
+        );
+      }
     });
   });
 
