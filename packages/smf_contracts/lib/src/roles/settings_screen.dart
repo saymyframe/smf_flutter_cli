@@ -29,6 +29,16 @@ const settingsScreenRole = SettingsScreenRole._();
 /// puts no limit on its height, so an entry is as tall as it takes. The
 /// entries need not reach the edges of the list, which may inset them.
 ///
+/// A screen reader reads each entry on its own, in the order of the screen:
+/// each entry has a node of the semantics tree around it that holds nothing
+/// of another entry. The node takes in the texts of the entry that have no
+/// node of their own, such as a title above a control, which a node around
+/// several entries, such as that of a `Card`, would read before all of
+/// them. A child of a `ListView` has such a node, and
+/// `Semantics(container: true)` around an entry gives it one elsewhere. The
+/// controls of an entry keep their own nodes, which a `MergeSemantics`
+/// around the entry would take away, so that a screen reader reaches each.
+///
 /// An entry may show only at times, such as on one platform: its
 /// [SettingsEntry.showIf] says whether the screen shows it. The screen
 /// asks the function of each such entry each time it builds, and shows the
@@ -48,9 +58,9 @@ const settingsScreenRole = SettingsScreenRole._();
 /// rule `settings_screen.entry_widgets`), so the tests of a module that
 /// contributes an entry check it through [entriesIn], not in the files of a
 /// provider. What only a running app shows is for a test of the role in
-/// running apps: each entry once, their order, the list that scrolls, the
-/// `Material`, the width and the height of each, and no entry whose
-/// function returns `false`.
+/// running apps: each entry once, their order, also for a screen reader, the
+/// list that scrolls, the `Material`, the width and the height of each, and
+/// no entry whose function returns `false`.
 ///
 /// How the user gets to the screen is up to the provider and the rest of
 /// the app: a provider may make its route a destination of the main
@@ -169,8 +179,10 @@ sealed class SettingsData {
 /// too, as `const ThemeModeSetting()`. The screen puts it on a `Material`,
 /// sets its width, the same as that of every other entry, and puts no
 /// limit on its height, so it may be a `ListTile`, or a column of them,
-/// as tall as it takes. The widget counts on nothing else from the
-/// screen: it reads and changes its setting itself.
+/// as tall as it takes. A screen reader reads the widget on its own, with
+/// those of its texts that have no semantics node of their own together,
+/// before its controls that have one. The widget counts on nothing else
+/// from the screen: it reads and changes its setting itself.
 ///
 /// ```dart
 /// settingsScreenRole.data(
