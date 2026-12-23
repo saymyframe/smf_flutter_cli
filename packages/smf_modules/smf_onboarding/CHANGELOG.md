@@ -1,3 +1,14 @@
+## 0.7.2
+
+ - **FIX**(onboarding): show the title of a page on a small phone, and keep the buttons where VoiceOver finds them after a turn ([#437](https://github.com/saymyframe/smf_flutter_cli/issues/437)). ([f19517a7](https://github.com/saymyframe/smf_flutter_cli/commit/f19517a717b6d7966d5862588265e8a24f0b2d04))
+ - **FIX**(onboarding): show one page, with its texts, marks and button, whatever the size of the screen ([#435](https://github.com/saymyframe/smf_flutter_cli/issues/435)). ([cf272293](https://github.com/saymyframe/smf_flutter_cli/commit/cf272293f6b8c4014190b557afbb3db2aa7363e5))
+ - **FIX**(firebase_analytics): send the calls in the order of the app, so that an event keeps its screen on Android ([#434](https://github.com/saymyframe/smf_flutter_cli/issues/434)). ([6d53dc5c](https://github.com/saymyframe/smf_flutter_cli/commit/6d53dc5ccf7400753ecd0e5f9fd622908f34fcd5))
+ - **FIX**: mark the titles of the screens as headings for TalkBack and VoiceOver ([#429](https://github.com/saymyframe/smf_flutter_cli/issues/429)). ([eb903b0e](https://github.com/saymyframe/smf_flutter_cli/commit/eb903b0eaca41fdad61d5c96182e0ceb95b9a430))
+ - **FIX**(onboarding): keep the page when the phone turns during a step, tell a screen reader which page shows, and leave room for the page on a low screen ([#428](https://github.com/saymyframe/smf_flutter_cli/issues/428)). ([61ae7f90](https://github.com/saymyframe/smf_flutter_cli/commit/61ae7f90cf7a058c46ab6c0e0a5abedc67d49c04))
+ - **FEAT**(onboarding): give analytics the answers of the question pages ([#424](https://github.com/saymyframe/smf_flutter_cli/issues/424)). ([5f220c92](https://github.com/saymyframe/smf_flutter_cli/commit/5f220c9238f54595a87e1db22cffb2a9e4122903))
+ - **FEAT**(onboarding): add question pages whose answers the app keeps ([#421](https://github.com/saymyframe/smf_flutter_cli/issues/421)). ([b523c839](https://github.com/saymyframe/smf_flutter_cli/commit/b523c839a274bc961b4c051443c1b0c3e59b4ec0))
+ - **DOCS**: split AGENTS.md into a short root guide and guides next to the code ([#418](https://github.com/saymyframe/smf_flutter_cli/issues/418)). ([b187bb78](https://github.com/saymyframe/smf_flutter_cli/commit/b187bb78e495f379bf24b6774b6c178835fe32e7))
+
 ## 0.7.1
 
  - Update a dependency to the latest release.

@@ -1,3 +1,9 @@
+## 0.5.2
+
+ - **FIX**(settings): let a screen reader read each setting in its place ([#436](https://github.com/saymyframe/smf_flutter_cli/issues/436)). ([f0b93745](https://github.com/saymyframe/smf_flutter_cli/commit/f0b937459b3edaa855c847bd9d508d2cfc428423))
+ - **FIX**: mark the titles of the screens as headings for TalkBack and VoiceOver ([#429](https://github.com/saymyframe/smf_flutter_cli/issues/429)). ([eb903b0e](https://github.com/saymyframe/smf_flutter_cli/commit/eb903b0eaca41fdad61d5c96182e0ceb95b9a430))
+ - **DOCS**: split AGENTS.md into a short root guide and guides next to the code ([#418](https://github.com/saymyframe/smf_flutter_cli/issues/418)). ([b187bb78](https://github.com/saymyframe/smf_flutter_cli/commit/b187bb78e495f379bf24b6774b6c178835fe32e7))
+
 ## 0.5.1
 
  - Update a dependency to the latest release.

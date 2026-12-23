@@ -1,3 +1,9 @@
+## 0.8.2
+
+ - **FIX**(contracts): take Reduce Motion of iOS for less motion in the whole app ([#431](https://github.com/saymyframe/smf_flutter_cli/issues/431)). ([4a447eed](https://github.com/saymyframe/smf_flutter_cli/commit/4a447eed22b438c3c335de838cdddbaf3c711180))
+ - **FIX**: mark the titles of the screens as headings for TalkBack and VoiceOver ([#429](https://github.com/saymyframe/smf_flutter_cli/issues/429)). ([eb903b0e](https://github.com/saymyframe/smf_flutter_cli/commit/eb903b0eaca41fdad61d5c96182e0ceb95b9a430))
+ - **DOCS**: split AGENTS.md into a short root guide and guides next to the code ([#418](https://github.com/saymyframe/smf_flutter_cli/issues/418)). ([b187bb78](https://github.com/saymyframe/smf_flutter_cli/commit/b187bb78e495f379bf24b6774b6c178835fe32e7))
+
 ## 0.8.1
 
  - **FIX**(sign_in): lead "I already have an account" and "Back to sign in" to the sign-in whatever page is below ([#379](https://github.com/saymyframe/smf_flutter_cli/issues/379)). ([fe9dc8b3](https://github.com/saymyframe/smf_flutter_cli/commit/fe9dc8b3e2cb603d86b69159078bcd77f82508c0))
