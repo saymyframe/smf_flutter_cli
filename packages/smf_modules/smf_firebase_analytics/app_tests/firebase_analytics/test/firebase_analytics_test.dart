@@ -3,7 +3,9 @@
 // without a Firebase project: what the analytics service of the module,
 // which createFirebaseAnalyticsService() creates, records reaches Firebase
 // Analytics, and creating it sends nothing, so the setting of collection
-// that Firebase Analytics keeps on the device holds. It also reads the
+// that Firebase Analytics keeps on the device holds. A platform side that
+// answers late shows that Firebase Analytics gets the calls one after
+// another, in the order in which the app made them. The test also reads the
 // native projects of the app as smf create left them: an app that collects
 // nothing before its code chose turns the collection of Firebase Analytics
 // off by default there, since Firebase Analytics starts before any Dart
@@ -22,6 +24,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xml/xml.dart';
 import 'package:{{app_name}}/core/analytics/firebase_analytics_service.dart';
@@ -115,50 +118,179 @@ void main() {
   });
 
   test(
-      'a user property reaches Firebase Analytics only once it answered the '
-      'one before, so that the last value stays', () async {
+      'each call reaches Firebase Analytics only once it answered the one '
+      'before, so that it gets them in the order in which the app made them',
+      () async {
     final analytics = createFirebaseAnalyticsService();
-    final answer = Completer<void>();
-    analyticsAnswer = answer.future;
-    addTearDown(() => analyticsAnswer = null);
+    var answer = holdAnalyticsAnswers();
 
-    final sets = [
-      for (final value in ['small', 'large'])
-        analytics.setUserProperty(name: 'text_size', value: value),
+    final made = [
+      analytics.setAnalyticsCollectionEnabled(true),
+      analytics.setUserId('user-1'),
+      analytics.logSignIn(method: 'email'),
+      analytics.setUserProperty(name: 'text_size', value: 'small'),
+      analytics.setUserProperty(name: 'text_size', value: 'large'),
+      analytics.logEvent('smf_test'),
+      analytics.logSignUp(method: 'email'),
       // Another service of the app sends to the same Firebase Analytics.
       createFirebaseAnalyticsService()
           .setUserProperty(name: 'text_size', value: null),
+      analytics.setAnalyticsCollectionEnabled(false),
     ];
+    final inOrder = [
+      ['setAnalyticsCollectionEnabled', true],
+      ['setUserId', 'user-1'],
+      [
+        'logEvent',
+        {
+          'eventName': 'login',
+          'parameters': {'method': 'email'},
+        },
+      ],
+      ['setUserProperty', 'text_size', 'small'],
+      ['setUserProperty', 'text_size', 'large'],
+      [
+        'logEvent',
+        {'eventName': 'smf_test', 'parameters': null},
+      ],
+      [
+        'logEvent',
+        {
+          'eventName': 'sign_up',
+          'parameters': {'method': 'email'},
+        },
+      ],
+      ['setUserProperty', 'text_size', null],
+      ['setAnalyticsCollectionEnabled', false],
+    ];
+    for (var sent = 1; sent <= inOrder.length; sent++) {
+      await pumpEventQueue();
+      expect(
+        analyticsCalls,
+        inOrder.take(sent),
+        reason: 'On Android each call runs on a thread of a pool, which keeps '
+            'no order between two calls.',
+      );
+      // Answers this call, and holds back the answer to the next one.
+      final answered = answer;
+      answer = holdAnalyticsAnswers();
+      answered.complete();
+    }
+    await Future.wait(made);
+    expect(analyticsCalls, inOrder);
+  });
+
+  test(
+      'a call that the app makes once an earlier one is answered still waits '
+      'for a later one that is on its way', () async {
+    final analytics = createFirebaseAnalyticsService();
+    final answerToProperty = holdAnalyticsAnswers();
+
+    final property =
+        analytics.setUserProperty(name: 'text_size', value: 'large');
+    final event = analytics.logEvent('smf_test');
     await pumpEventQueue();
-    const small = ['setUserProperty', 'text_size', 'small'];
+    // The answer to the property sends the event, whose own answer is held
+    // back.
+    final answerToEvent = holdAnalyticsAnswers();
+    answerToProperty.complete();
+    await property;
+    await pumpEventQueue();
+    final id = analytics.setUserId('user-1');
+    await pumpEventQueue();
+
+    const inOrder = [
+      ['setUserProperty', 'text_size', 'large'],
+      [
+        'logEvent',
+        {'eventName': 'smf_test', 'parameters': null},
+      ],
+      ['setUserId', 'user-1'],
+    ];
     expect(
       analyticsCalls,
-      [small],
-      reason: 'On Android each call runs on a thread of a pool, which keeps '
-          'no order between two calls.',
+      inOrder.take(2),
+      reason: 'The answer to the property says nothing about the event, '
+          'which the id could overtake on Android.',
     );
 
-    answer.complete();
-    await Future.wait(sets);
+    answerToEvent.complete();
+    await Future.wait([event, id]);
+    expect(analyticsCalls, inOrder);
+  });
+
+  test(
+      'a call reaches Firebase Analytics in the turn of the event loop in '
+      'which the app makes it while no other is on its way', () async {
+    final analytics = createFirebaseAnalyticsService();
+    var turned = false;
+    Timer.run(() => turned = true);
+
+    // The second call finds none on its way either, since the first is
+    // answered.
+    await analytics.logEvent('first');
+    await analytics.logEvent('second');
+
+    expect(turned, isFalse);
+    expect(analyticsCalls, hasLength(2));
+  });
+
+  test(
+      'a call that Firebase Analytics refuses fails for its own caller and '
+      'holds back no other', () async {
+    final analytics = createFirebaseAnalyticsService();
+    final answer = holdAnalyticsAnswers();
+
+    final refused = expectLater(
+      analytics.logEvent('smf_test'),
+      throwsA(
+        isA<PlatformException>()
+            .having((error) => error.message, 'message', 'refused'),
+      ),
+    );
+    // The package refuses this one before it reaches the platform side.
+    final refusedByName = expectLater(
+      analytics.setUserProperty(name: 'firebase_size', value: 'large'),
+      throwsArgumentError,
+    );
+    final next = analytics.setUserProperty(name: 'text_size', value: 'large');
+    await pumpEventQueue();
+    answerAnalyticsAtOnce();
+    answer.completeError(
+      PlatformException(code: 'firebase_analytics', message: 'refused'),
+    );
+
+    await refused;
+    await refusedByName;
+    await next;
     expect(analyticsCalls, [
-      small,
+      [
+        'logEvent',
+        {'eventName': 'smf_test', 'parameters': null},
+      ],
       ['setUserProperty', 'text_size', 'large'],
-      ['setUserProperty', 'text_size', null],
     ]);
   });
 
-  test('a user property that Firebase Analytics refuses holds back no other',
-      () async {
+  testWidgets(
+      'a call waits for the answer to the one before however late it is, and '
+      'with no timer, which would fail a widget test that ends meanwhile',
+      (tester) async {
     final analytics = createFirebaseAnalyticsService();
+    final answer = holdAnalyticsAnswers();
 
-    final refused =
-        analytics.setUserProperty(name: 'firebase_size', value: 'large');
-    final next = analytics.setUserProperty(name: 'text_size', value: 'large');
-
-    await expectLater(refused, throwsArgumentError);
-    await next;
+    final made = [analytics.setUserId('user-1'), analytics.setUserId(null)];
+    // The time of a widget test is fake, so an hour takes none.
+    await tester.pump(const Duration(hours: 1));
     expect(analyticsCalls, [
-      ['setUserProperty', 'text_size', 'large'],
+      ['setUserId', 'user-1'],
+    ]);
+
+    answer.complete();
+    await Future.wait(made);
+    expect(analyticsCalls, [
+      ['setUserId', 'user-1'],
+      ['setUserId', null],
     ]);
   });
 
