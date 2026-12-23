@@ -674,6 +674,33 @@ void main() {
     });
 
     test(
+        'an event right after the first setUserId() of a start, which the app '
+        'did not await, belongs to that user and not to the one that PostHog '
+        'kept from an earlier start', () async {
+      var service = await _start();
+      await service.setUserId('user-a');
+      service = await _startAgain();
+      postHogDevice
+        ..events.clear()
+        ..answersLate = true;
+
+      await Future.wait([
+        service.setUserId('user-b'),
+        service.logEvent('of_user_b'),
+      ]);
+
+      expect(
+        _usersOfEvents(),
+        const [
+          (r'$identify', 'user-b', '{{default_flavor}}'),
+          ('of_user_b', 'user-b', '{{default_flavor}}'),
+        ],
+        reason: 'The service knows that PostHog kept user-a only once PostHog '
+            'told its distinct id.',
+      );
+    });
+
+    test(
         'an event that the app logs at any moment of a change of the user '
         'waits for the end of the change, and none is lost', () async {
       for (final next in [null, 'user-b']) {
@@ -829,48 +856,56 @@ void main() {
     });
 
     test(
-        'a change of the user that fails tells only its own caller, and the '
-        'events after it reach PostHog', () async {
-      for (final failing in ['reset', 'identify']) {
-        final service = await _start();
-        await service.setUserId('user-a');
-        postHogDevice
-          ..events.clear()
-          ..answersLate = true
-          ..failing = {failing};
+        'a change of the user that PostHog refuses, or that fails, holds back '
+        'no event, and only its own caller gets its error', () async {
+      for (final method in ['reset', 'identify']) {
+        for (final fails in [false, true]) {
+          final service = await _start();
+          await service.setUserId('user-a');
+          postHogDevice
+            ..events.clear()
+            ..answersLate = true
+            ..refused = {if (!fails) method}
+            ..failing = {if (fails) method};
 
-        final refused =
-            expectLater(service.setUserId('user-b'), throwsStateError);
-        final logged = [
-          service.logEvent('first'),
-          service.logSignIn(method: 'email'),
-        ];
-        await refused;
-        await Future.wait(logged);
+          final change = expectLater(
+            service.setUserId('user-b'),
+            fails ? throwsStateError : completes,
+          );
+          final logged = [
+            service.logEvent('first'),
+            service.logSignIn(method: 'email'),
+          ];
+          await change;
+          await Future.wait(logged);
 
-        expect(
-          _usersOfEvents(),
-          [
-            for (final event in ['first', 'login'])
-              (
-                event,
-                failing == 'reset' ? 'user-a' : 'anonymous-2',
-                '{{default_flavor}}',
-              ),
-          ],
-          reason: failing,
-        );
+          final reason = '$method ${fails ? 'fails' : 'is refused'}.';
+          expect(
+            _usersOfEvents(),
+            [
+              for (final event in ['first', 'login'])
+                (
+                  event,
+                  method == 'reset' ? 'user-a' : 'anonymous-2',
+                  '{{default_flavor}}',
+                ),
+            ],
+            reason: reason,
+          );
 
-        postHogDevice.failing = {};
-        await Future.wait([
-          service.setUserId('user-b'),
-          service.logEvent('of_user_b'),
-        ]);
-        expect(
-          _usersOfEvents().last,
-          ('of_user_b', 'user-b', '{{default_flavor}}'),
-          reason: 'The next change makes up for the one that failed: $failing.',
-        );
+          postHogDevice
+            ..refused = {}
+            ..failing = {};
+          await Future.wait([
+            service.setUserId('user-c'),
+            service.logEvent('of_user_c'),
+          ]);
+          expect(
+            _usersOfEvents().last,
+            ('of_user_c', 'user-c', '{{default_flavor}}'),
+            reason: 'The next user is right again. $reason',
+          );
+        }
       }
     });
 

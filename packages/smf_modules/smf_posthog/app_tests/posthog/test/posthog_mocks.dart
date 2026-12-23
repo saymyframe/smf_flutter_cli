@@ -28,7 +28,8 @@
 // - it does what a call asks for when the call reaches it, one call after
 //   another, and answers later: a call that comes before the answer to a
 //   reset() already finds neither the user nor the registered properties. A
-//   test sets how late the answers come, and which calls fail;
+//   test sets how late the answers come, and which calls the SDK refuses or
+//   fail;
 // - once it identified a user, it ignores an identify of another id until a
 //   reset, and keeps that user across starts: PostHog for Android and iOS
 //   log "already identified" and change nothing then, so that the events of
@@ -119,8 +120,14 @@ final class MockPostHog extends PosthogFlutterPlatformInterface {
   /// fake time of a widget test.
   bool answersLate = false;
 
+  /// The methods whose calls the SDK refuses: they change nothing on the
+  /// device and complete without an error, since posthog_flutter catches the
+  /// error of the SDK, prints it in a debug build and tells no caller.
+  Set<String> refused = {};
+
   /// The methods whose calls fail with a [StateError] and change nothing on
-  /// the device.
+  /// the device. No error of an SDK comes so today (see [refused]), but
+  /// posthog_flutter does not promise that.
   Set<String> failing = {};
 
   int _anonymous = 1;
@@ -148,7 +155,7 @@ final class MockPostHog extends PosthogFlutterPlatformInterface {
     calls.add(call);
     final method = call.first;
     final fails = failing.contains(method);
-    final result = fails ? null : run();
+    final result = fails || refused.contains(method) ? null : run();
     if (held.contains(method)) await hold;
     if (answersLate) await Future<void>.delayed(Duration.zero);
     if (fails) throw StateError('$method failed on the device.');
