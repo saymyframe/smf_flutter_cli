@@ -48,14 +48,16 @@ import 'package:smf_update_required/smf_update_required.dart';
 /// the app sees to what gets the app released, as a developer thinks about an
 /// app, and `test/questions_test.dart` pins the questions it makes.
 ///
-/// A role first appears with the first module that provides, requires or
-/// uses it, and brings with it the roles that it requires or uses. The app
-/// entry brings the router, the layout, the localization, the preferences, the
-/// DI container and the settings screen that way, and the preferences come
-/// after every role that requires them, the push messages and the notifications
-/// too, wherever their modules stand. So the place of a module here decides
-/// only the question of a role that none of them brings, as `firebase_auth`
-/// before `dio` keeps the authentication before the REST API that uses it.
+/// A role first appears with the first module that provides, requires or uses
+/// it, and brings with it the roles that it requires or uses. A module that
+/// only feeds a role, as `onboarding` does with the analytics, does not bring
+/// it. The app entry brings the router, the layout, the localization, the
+/// preferences, the DI container and the settings screen that way, and the
+/// preferences come after every role that requires them, the push messages and
+/// the notifications too, wherever their modules stand. So the place of a
+/// module here decides only the question of a role that none of them brings,
+/// as `firebase_auth` before `dio` keeps the authentication before the REST
+/// API that uses it.
 ///
 /// The apps with every module list their modules in this order too, and their
 /// tabs, the entries of their settings screen and the services of their DI

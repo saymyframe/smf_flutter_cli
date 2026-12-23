@@ -22,14 +22,7 @@ const Map<String, String> _withoutNote = {};
 /// The modules whose notes are all for the apps with another role, each by
 /// `the module <id>`, with that role and the reason. Such a module has a
 /// note in every app with it and with the role, and in no other app.
-const Map<String, (Role, String)> _onlyWith = {
-  'the module firebase_analytics': (
-    routerRole,
-    'It tells only of the screen views, which it logs through the router. '
-        'What an app without a router does with the analytics is in the '
-        'note of the analytics role.',
-  ),
-};
+const Map<String, (Role, String)> _onlyWith = {};
 
 /// Where the repository tells how the notes of the guide are written.
 const _convention = 'The convention of the notes is in the AGENTS.md of the '

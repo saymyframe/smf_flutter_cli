@@ -11,7 +11,8 @@
 // screen. In an app with a settings screen, the entry of the subscription
 // tells whether the user has premium access, and its tap leads through the
 // paywall and a purchase to the screen of the subscription over the
-// settings screen.
+// settings screen, and that paywall tells the analytics that it was shown and
+// that the user bought the yearly plan there.
 //
 // The matrix writes of_app.dart next to this file, with the settings screen
 // of the app and the entry of the module, if the app has one. The test
@@ -24,6 +25,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/core/purchases/app_purchases.dart';
 import 'package:{{app_name}}/core/router/navigation.dart';
+import 'package:{{app_name}}/features/paywall/paywall_card.dart';
 
 import '../paywall_mocks.dart';
 import 'of_app.dart';
@@ -45,6 +47,7 @@ void main() {
       await useLanguage(tester, languages.first);
       await startApp(tester);
       final links = recordLinks();
+      final events = recordPaywallEvents();
       final manage = Uri.parse('https://example.com/manage');
       final ends = DateTime.utc(2031, 3, 4, 12);
 
@@ -106,6 +109,27 @@ void main() {
             (1, 1),
             reason: '$when, the screen tells when the plan renews or ends, '
                 'or that the access is for good.',
+          );
+          final title = tester.getSemantics(text('subscriptionTitle'));
+          final card = tester.getSemantics(
+            find
+                .descendant(
+                  of: find.byType(PremiumCard),
+                  matching: find.bySemanticsLabel(
+                    RegExp(RegExp.escape(texts['premium']!)),
+                  ),
+                )
+                .first,
+          );
+          expect(
+            [
+              for (final node in [title, card])
+                (node.flagsCollection.isHeader, node.headingLevel),
+            ],
+            [(true, 1), (true, 2)],
+            reason: '$when, a screen reader announces the title as the '
+                'heading of the screen, and the card of premium access as '
+                'that of a part of it.',
           );
           final plan = switch (access.period) {
             BillingPeriod(unit: BillingUnit.year) => 'planYearly',
@@ -219,6 +243,11 @@ void main() {
               'user has no premium access.',
         );
       }
+      expect(
+        await events.take(tester),
+        isEmpty,
+        reason: 'The screen of the subscription and its entry are no paywall.',
+      );
       await tester.tap(row);
       await tester.pumpAndSettle();
       expect(
@@ -239,6 +268,12 @@ void main() {
         reason: 'Once the user bought a plan, the router closes the paywall '
             'and shows the screen of the subscription over the settings '
             'screen.',
+      );
+      expect(
+        await events.take(tester),
+        [shownEvent(), purchasedEvent(plan: 'year')],
+        reason: 'The paywall that the entry opened tells the analytics that '
+            'it was shown and that the user bought the yearly plan there.',
       );
       expect(await pressSystemBack(tester), isTrue);
       expect(

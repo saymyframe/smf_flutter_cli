@@ -82,6 +82,7 @@ List<SmfModule> fixtureModules({Set<DiCapability>? diCapabilities}) => [
       const FakeOverlapModule(),
       const FakeL10nModule(),
       const FakeAnalyticsModule(),
+      const FakeUsageModule(),
       const FakeScreenLogModule(),
       const FakeCrashModule(),
       const FakeEventsModule(),
@@ -145,6 +146,7 @@ List<ModuleId> everyFixture({
       FakeL10nModule.id,
       FakeRegistrationsModule.id,
       FakeCodegenModule.id,
+      FakeUsageModule.id,
       FakeScreenLogModule.id,
       FakeCrashModule.id,
       FakeEventsModule.id,
@@ -183,6 +185,8 @@ List<ModuleId> everyFixture({
 /// providers of the same roles, whose start-up and services go through
 /// platform channels of their own; a fixture that provides both roles and
 /// notes each call that reaches it, which the tests of the roles look at;
+/// a fixture that feeds the analytics role with events and user properties,
+/// which the tests of that role follow to each of its providers;
 /// a fixture module whose start-up waits for a timer; flutter_core and
 /// go_router, the app entry and a router, for the screens that Firebase
 /// Analytics logs; get_it, a DI container, in which those roles register
@@ -248,8 +252,9 @@ List<ModuleId> everyFixture({
 /// the paywall of the CLI, for the app tests that it keeps, which buy over
 /// the purchases of RevenueCat: that of the paywall, whose entry of the
 /// subscription the settings screen shows below the entries of the other
-/// features, and that of its step of the onboarding, which comes after the
-/// steps of the fixture steps and of the notifications role. After them
+/// features, that of its step of the onboarding, which comes after the
+/// steps of the fixture steps and of the notifications role, and that of its
+/// look, which remote config asks for there. After them
 /// comes admob, the provider of the ads role that the CLI has, for the app
 /// test that it keeps and for the tests of that role that the CLI keeps, of
 /// the role, of its entry "Privacy" of the settings screen, and of the
@@ -269,7 +274,8 @@ List<ModuleId> everyFixture({
 /// Then comes update_required, the screen "Update required" of the CLI, for
 /// the app test that it keeps, whose guard of the routes comes after that of
 /// the onboarding there, and whose parameter of remote config the tests of
-/// that role and of Firebase Remote Config read there too.
+/// that role and of Firebase Remote Config read there too, next to that of
+/// the paywall.
 ///
 /// With two state managers, the registry has two apps with every module,
 /// one for each. Its tool checks the first one, in which the screens of the
@@ -295,6 +301,7 @@ List<SmfModule> severalProvidersModules() => const [
       FakeCrashModule(),
       FakeAnalyticsModule(),
       FakeServiceLogModule(),
+      FakeUsageModule(),
       FakeEventsModule(),
       SharedPreferencesModule(),
       FakeSlowStartModule(),

@@ -180,6 +180,7 @@ The app is plain Flutter code that nothing regenerates. Change it by hand, unles
 - The root of the app is a `MaterialApp` of Flutter's own Material library, `package:flutter/material.dart`, and the screens are written for it. Flutter 3.50 deprecates that library, `package:flutter/cupertino.dart` and their localizations, `GlobalMaterialLocalizations` and `GlobalCupertinoLocalizations`, for `package:material_ui` and `package:cupertino_ui`, while the app also allows older Flutter. So each import of the two libraries, and each name of the two localizations, has `// ignore: deprecated_member_use` on the line above it: `flutter analyze` finds no issue on any Flutter that the app allows, and `dart fix` leaves the code as it is. Do the same in new code. Move no file to `package:material_ui` or `package:cupertino_ui`, also not through `dart fix`: their widgets find neither the theme nor the localizations of this root.
 - Put code that features share into `lib/core/<concern>/`, one directory for each concern. Put a feature, with its screens and their state, into `lib/features/<feature>/`.
 - The root of the app asks the system for the icons of the status bar that suit the theme, around every screen, with `StatusBarIcons` of `lib/core/app/status_bar_icons.dart`: dark icons on a light theme, light ones on a dark theme. A screen without an app bar needs no `AnnotatedRegion` for them. Add one only to a screen whose top has another brightness than the theme, such as a picture behind the status bar.
+- Before code moves something, such as a page that slides, it asks `MediaQuery.disableAnimationsOf(context)` and goes to the end at once when that is true. The root of the app makes it true for "Remove animations" of Android and for Reduce Motion of iOS, with `ReducedMotion` of `lib/core/app/reduced_motion.dart` around it, and it follows the setting while the app runs. Do not ask `AccessibilityFeatures` instead, nor `MediaQuery.reduceMotionOf`: Flutter before 3.50, which the app allows, does not have it, and it is false for "Remove animations" of Android. A sheet does not ask itself, so on iOS it slides in unless the code that opens it asks and gives `sheetAnimationStyle` of `showModalBottomSheet` the value `AnimationStyle.noAnimation`. An `Image` with frames, such as a GIF, stands still while the user asks for less motion, on its first frame when it opens then: use one whose first frame makes sense on its own, and never as the only sign of progress. Give no widget a `MediaQuery` with new data of the view: change that of the context with `copyWith`.
 - The app has the flavors `dev`, `staging` and `prod`. A `flutter` command without `--flavor` builds `dev`, in release mode too, so a build for a store takes `--flavor prod`. Code reads the flavor from `appFlavor` of `package:flutter/services.dart`. The app has one entry: add no `main_<flavor>.dart`. A new, renamed or removed flavor changes the native projects and each file that a section of this guide names for a new or renamed flavor, and `default-flavor` in `pubspec.yaml` names a flavor that stays.
 
 - The section "Finish the setup" of the README lists the steps of the setup that no command can do, such as a step in the web console of a service that the app uses. Only the developer of the app does them: when a task depends on one of them, point the developer to that section, and do not try to do the step yourself.
@@ -265,6 +266,8 @@ Format only `lib/` and `test/`: `dart format .` also formats what Flutter writes
 - The service never fails, and you need not await a call: in debug mode it prints the failure of a provider.
 - `setAnalyticsCollectionEnabled()` is the one switch of collection, and every provider keeps it on the device across starts. Until the code first chose, the app collects as `analyticsCollectedFromFirstStart` in that file says, and a provider whose SDK starts before Dart has native lines for it, which its section of `README.md` names. Change them together.
 - A new provider implements `AnalyticsService`. The function that creates it gets an entry in `_analyticsServices` in that file, `?_createAlone('<name>', <function>)`, or, if it starts asynchronously, one in `initAnalytics()`, which the file has once a provider needs it.
+
+- `connectAnalytics()` in `lib/core/analytics/analytics_service.dart` sends what the modules of the app give the analytics, and only `bootstrap()` calls it. It has a line for each source: `_connectEvents('<name>', <function>)` for a function that returns a broadcast `Stream` of events, and `_connectUserProperties('<name>', <function>)` for a function that returns a `ValueListenable` of user properties. So never log the events of a source a second time, and name what a new source sends in the section `Analytics` of `README.md`. The user properties describe the installation of the app, and the service sets them again for each user who signs in, so a source of them never holds data of an account: set that with `setUserProperty()` after `setUserId()`.
 
 ## Authentication
 
@@ -494,6 +497,15 @@ In the European Economic Area, the ePrivacy rules generally need the consent of 
 Apple's App Review Guideline 5.1.1(ii) asks for an easily accessible and understandable way to withdraw consent: give the settings screen a switch that calls `setAnalyticsCollectionEnabled()`.
 
 The App Store and Google Play ask for a link to a privacy policy in the listing of the app and inside the app. Say there what the analytics of the app collect.
+
+Besides what its code logs through the analytics service, and what an SDK records itself, the app sends this on its own. Name it in the privacy policy too:
+
+- Events: what the user does with the fixture.
+- User properties: how the user set the fixture up.
+
+An event that comes while collection is off is lost: the app does not keep it until collection is on.
+
+The user properties describe this installation of the app, not an account. The app sets them at each start, sets one again when it changes, and sets all of them again after `setUserId()` with the id of a user and after `setAnalyticsCollectionEnabled(true)`. A provider may hold the user properties until the app identifies a user with `setUserId()`, so its backend may not show them before.
 
 Crash reports are another role, which this setting does not stop.
 
@@ -1236,6 +1248,7 @@ Future<void> bootstrap() async {
   debugPrint('late');
   await startFixtureOrFail();
   await initAds();
+  connectAnalytics();
   await initReview();
 }
 === lib/core/ads/ads_service.dart (role:ads) ===
@@ -1966,8 +1979,11 @@ class _AppBannerAdState extends State<AppBannerAd> {
   }
 }
 === lib/core/analytics/analytics_service.dart (role:analytics) ===
+import 'dart:async';
+
 import 'package:fixture_app/core/fixture_analytics/fixture_analytics.dart'
     as impl0;
+import 'package:fixture_app/core/fixture_usage/fixture_usage.dart' as source0;
 import 'package:flutter/foundation.dart';
 
 /// Records what users do in the app.
@@ -2063,6 +2079,138 @@ Future<AnalyticsService?> _startAlone(
   }
 }
 
+/// Connects the analytics to what the modules of the app tell them:
+/// - each event of their streams is logged;
+/// - each of their user properties is set, and set again when it changes.
+///
+/// `bootstrap()` calls it in its last phase, and nothing else in the app
+/// does. Each source is connected on its own: one that throws keeps no other
+/// from the analytics, nor the app from its start, and in debug mode its
+/// error is printed.
+///
+/// It may run again, as a test does to see what the next launch of the app
+/// sends: it ends the connections that it made before, so that nothing is
+/// sent twice.
+void connectAnalytics() {
+  for (final disconnect in _connections) {
+    disconnect();
+  }
+  _connections.clear();
+  _userProperties.clear();
+  _connectEvents('fixtureUsageEvents', source0.fixtureUsageEvents);
+  _connectUserProperties(
+    'fixtureUsageProperties',
+    source0.fixtureUsageProperties,
+  );
+}
+
+/// What ends each connection that [connectAnalytics] made.
+final List<void Function()> _connections = [];
+
+/// Connects the source of the function [name] with [connect], on its own:
+/// what it throws reaches nobody, and is printed in debug mode.
+void _connectAlone(String name, void Function() connect) {
+  try {
+    connect();
+  } on Object catch (error) {
+    if (kDebugMode) {
+      debugPrint(
+        '$name() failed, so the app sends nothing of it to the analytics: '
+        '$error',
+      );
+    }
+  }
+}
+
+/// Prints in debug mode the [error] that the connected source of the function
+/// [name] gave. The source stays connected, so what it gives next is sent.
+void _printSourceError(String name, Object error) {
+  if (kDebugMode) {
+    debugPrint('$name() gave an error, which the analytics leave out: $error');
+  }
+}
+
+/// Logs each event of the stream that [stream], the function [name],
+/// returns.
+void _connectEvents(
+  String name,
+  Stream<({String name, Map<String, Object> parameters})> Function() stream,
+) => _connectAlone(name, () {
+  final subscription = stream().listen(
+    (event) => unawaited(
+      _analyticsService.logEvent(event.name, parameters: event.parameters),
+    ),
+    onError: (Object error) => _printSourceError(name, error),
+  );
+  _connections.add(() async {
+    try {
+      await subscription.cancel();
+    } on Object catch (error) {
+      _printSourceError(name, error);
+    }
+  });
+});
+
+/// Sets each user property of the listenable that [properties], the function
+/// [name], returns, sets one again when its value changes, and clears one
+/// whose key leaves the map.
+///
+/// They describe the installation of the app, never the account of a user:
+/// each user who signs in gets them, see [_setUserPropertiesAgain].
+void _connectUserProperties(
+  String name,
+  ValueListenable<Map<String, String>> Function() properties,
+) => _connectAlone(name, () {
+  final listenable = properties();
+  var last = const <String, String>{};
+  void update() {
+    try {
+      final before = last;
+      last = Map.of(listenable.value);
+      for (final property in {...before.keys, ...last.keys}) {
+        final value = last[property];
+        if (value != before[property]) _setUserProperty(property, value);
+      }
+    } on Object catch (error) {
+      _printSourceError(name, error);
+    }
+  }
+
+  listenable.addListener(update);
+  _connections.add(() {
+    try {
+      listenable.removeListener(update);
+    } on Object catch (error) {
+      _printSourceError(name, error);
+    }
+  });
+  update();
+});
+
+/// The value that [connectAnalytics] last gave each user property, `null` for
+/// one that it cleared.
+final Map<String, String?> _userProperties = {};
+
+/// Sets the user property [name] to [value], or clears it with `null`, and
+/// keeps it for [_setUserPropertiesAgain].
+void _setUserProperty(String name, String? value) {
+  _userProperties[name] = value;
+  unawaited(_analyticsService.setUserProperty(name: name, value: value));
+}
+
+/// Gives [service] the user properties again, each on its own: once it has
+/// the id of a user, since it may keep the properties of each user apart, and
+/// once collection is on, since it dropped what it got before that.
+Future<void> _setUserPropertiesAgain(AnalyticsService service) async {
+  await Future.wait([
+    for (final MapEntry(key: name, :value) in _userProperties.entries)
+      _AnalyticsServices._callAlone(
+        service,
+        (service) => service.setUserProperty(name: name, value: value),
+      ),
+  ]);
+}
+
 final class _AnalyticsServices implements AnalyticsService {
   const _AnalyticsServices(this._services);
 
@@ -2092,11 +2240,16 @@ final class _AnalyticsServices implements AnalyticsService {
 
   @override
   Future<void> setAnalyticsCollectionEnabled(bool enabled) =>
-      _forAll((service) => service.setAnalyticsCollectionEnabled(enabled));
+      _forAll((service) async {
+        await service.setAnalyticsCollectionEnabled(enabled);
+        if (enabled) await _setUserPropertiesAgain(service);
+      });
 
   @override
-  Future<void> setUserId(String? userId) =>
-      _forAll((service) => service.setUserId(userId));
+  Future<void> setUserId(String? userId) => _forAll((service) async {
+    await service.setUserId(userId);
+    if (userId != null) await _setUserPropertiesAgain(service);
+  });
 
   @override
   Future<void> setUserProperty({
@@ -2142,6 +2295,7 @@ import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'reduced_motion.dart';
 import 'status_bar_icons.dart';
 
 /// Shows why the app could not start, in place of the splash screen of the
@@ -2193,15 +2347,17 @@ class FailedStartApp extends StatelessWidget {
   final bool showsError;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData(),
-    darkTheme: ThemeData(brightness: Brightness.dark),
-    builder: (context, child) => StatusBarIcons(child: child!),
-    home: _FailedStartScreen(
-      error: error,
-      stackTrace: stackTrace,
-      showsError: showsError,
+  Widget build(BuildContext context) => ReducedMotion(
+    child: MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(),
+      darkTheme: ThemeData(brightness: Brightness.dark),
+      builder: (context, child) => StatusBarIcons(child: child!),
+      home: _FailedStartScreen(
+        error: error,
+        stackTrace: stackTrace,
+        showsError: showsError,
+      ),
     ),
   );
 }
@@ -2233,6 +2389,7 @@ class _FailedStartScreen extends StatelessWidget {
           children: [
             Semantics(
               header: true,
+              headingLevel: 1,
               child: Text(
                 'The app could not start',
                 style: texts.headlineSmall,
@@ -2253,6 +2410,75 @@ class _FailedStartScreen extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+=== lib/core/app/reduced_motion.dart (role:app_entry) ===
+import 'package:flutter/widgets.dart';
+
+/// Asks [child] for less motion when the user asked the device for it, on
+/// iOS too.
+///
+/// Flutter tells of "Remove animations" of Android in
+/// [MediaQueryData.disableAnimations], and never of Reduce Motion of iOS
+/// there: Flutter before 3.50 has that one only in
+/// `AccessibilityFeatures.reduceMotion`, and Flutter 3.50 adds
+/// `MediaQuery.reduceMotionOf(context)`. This widget sets
+/// [MediaQueryData.disableAnimations] for both settings, so
+/// `MediaQuery.disableAnimationsOf(context)` is all that the code of the
+/// app asks, on each Flutter that the app allows. It follows the setting
+/// while the app runs.
+///
+/// `main()` puts it around the root of the app, so it holds for every
+/// screen and for the dialogs and sheets over them. It leaves the
+/// transitions between routes to Flutter, which plays those of iOS with
+/// Reduce Motion on too: a sheet slides in unless the code that opens it
+/// asks and gives it no animation.
+///
+/// An [Image] with frames, such as a GIF, stands still while the user asks
+/// for less motion, on its first frame when it opens then. So that frame
+/// must make sense on its own, and such a picture must not be the only sign
+/// of progress.
+class ReducedMotion extends StatefulWidget {
+  /// Creates the widget around [child].
+  const ReducedMotion({required this.child, super.key});
+
+  /// What is asked for less motion: the root of the app.
+  final Widget child;
+
+  @override
+  State<ReducedMotion> createState() => _ReducedMotionState();
+}
+
+class _ReducedMotionState extends State<ReducedMotion>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Reads the setting again: before Flutter 3.50, a change of Reduce
+  /// Motion alone changes nothing in the [MediaQuery] around this widget,
+  /// so that one does not rebuild it.
+  @override
+  void didChangeAccessibilityFeatures() => setState(() {});
+
+  @override
+  Widget build(BuildContext context) {
+    final data = MediaQuery.of(context);
+    final features = View.of(context).platformDispatcher.accessibilityFeatures;
+    return MediaQuery(
+      data: data.copyWith(
+        disableAnimations: data.disableAnimations || features.reduceMotion,
+      ),
+      child: widget.child,
     );
   }
 }
@@ -6106,6 +6332,11 @@ Completer<void>? fixtureAskHold;
 /// test sets it.
 bool fixtureAskFails = false;
 
+/// Whether the action of the step `ask` shows [FixtureAskScreen], as a test
+/// sets it. Without the screen, the action only waits for [fixtureAskHold],
+/// as one that has the system ask for a permission waits for the answer.
+bool fixtureAskOpensScreen = true;
+
 /// What the action of the step `confirm` waits for once it noted its call,
 /// as a test sets it to hold the action back, or `null` for nothing.
 Completer<void>? fixtureConfirmHold;
@@ -6116,7 +6347,8 @@ Route<void>? fixtureAskRoute;
 
 /// The action of the step `ask`: notes its call in [fixtureStepCalls],
 /// fails if [fixtureAskFails], shows [FixtureAskScreen] over the app until
-/// that screen is closed, and then waits for [fixtureAskHold].
+/// that screen is closed, unless [fixtureAskOpensScreen] is `false`, and then
+/// waits for [fixtureAskHold].
 ///
 /// It shows the screen as a step shows a screen of its own over the
 /// onboarding: with a page route with a name and without a page on the
@@ -6127,15 +6359,17 @@ Future<void> askFixture(BuildContext context) async {
   if (fixtureAskFails) {
     throw StateError('The action of the fixture step ask fails.');
   }
-  final route = fixtureAskRoute = MaterialPageRoute<void>(
-    fullscreenDialog: true,
-    settings: const RouteSettings(name: 'fake_steps.ask'),
-    builder: (context) => const FixtureAskScreen(),
-  );
-  try {
-    await Navigator.of(context, rootNavigator: true).push(route);
-  } finally {
-    if (fixtureAskRoute == route) fixtureAskRoute = null;
+  if (fixtureAskOpensScreen) {
+    final route = fixtureAskRoute = MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      settings: const RouteSettings(name: 'fake_steps.ask'),
+      builder: (context) => const FixtureAskScreen(),
+    );
+    try {
+      await Navigator.of(context, rootNavigator: true).push(route);
+    } finally {
+      if (fixtureAskRoute == route) fixtureAskRoute = null;
+    }
   }
   await fixtureAskHold?.future;
 }
@@ -6161,6 +6395,40 @@ class FixtureAskScreen extends StatelessWidget {
   Widget build(BuildContext context) =>
       Scaffold(appBar: AppBar(leading: const CloseButton()));
 }
+=== lib/core/fixture_usage/fixture_usage.dart (fake_usage) ===
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+/// Whether [fixtureUsageEvents] throws, as a test that a source of the
+/// analytics that throws keeps no other from them sets it before the app
+/// starts.
+bool fixtureUsageEventsThrow = false;
+
+final StreamController<({String name, Map<String, Object> parameters})>
+_events = StreamController.broadcast();
+
+/// What the user does with the fixture, as [noteFixtureUsage] tells it: the
+/// same stream at each call.
+Stream<({String name, Map<String, Object> parameters})> fixtureUsageEvents() {
+  if (fixtureUsageEventsThrow) {
+    throw StateError('The events of the use of the fixture throw.');
+  }
+  return _events.stream;
+}
+
+/// Tells who listens to [fixtureUsageEvents] that the user did [name], with
+/// [parameters]. Only a test calls it.
+void noteFixtureUsage(String name, Map<String, Object> parameters) =>
+    _events.add((name: name, parameters: parameters));
+
+/// How the user set the fixture up. It is empty until a test changes it, so
+/// the start of an app sets no user property for the other tests.
+final ValueNotifier<Map<String, String>> fixtureUsage = ValueNotifier(const {});
+
+/// The [fixtureUsage], which whoever follows it does not change: the same
+/// listenable at each call.
+ValueListenable<Map<String, String>> fixtureUsageProperties() => fixtureUsage;
 === lib/core/fixture_values/fixture_values.dart (fake_env_user) ===
 import 'package:fixture_app/core/env/app_env.dart';
 
@@ -12213,6 +12481,7 @@ class NotFoundScreen extends StatelessWidget {
                   const SizedBox(height: 28),
                   Semantics(
                     header: true,
+                    headingLevel: 1,
                     namesRoute: true,
                     // The title grows at most by half with a larger text.
                     child: MediaQuery.withClampedTextScaling(
@@ -12962,21 +13231,42 @@ class _FixtureOnboardingScreenState extends State<FixtureOnboardingScreen> {
     super.dispose();
   }
 
+  /// The page that a button turns the pages to until they rest, and the
+  /// width of the pages when that turn started.
+  ({int page, double width})? _turn;
+
   /// Shows the page after the one that the user sees.
-  void _next() {
-    _controller.nextPage(
+  void _next() => _turnTo(_controller.page!.round() + 1);
+
+  /// Turns the pages to the page at [page].
+  Future<void> _turnTo(int page) async {
+    final width = _controller.position.viewportDimension;
+    _turn = (page: page, width: width);
+    await _controller.animateToPage(
+      page,
       duration: const Duration(milliseconds: 300),
       curve: Curves.easeOut,
     );
+    if (_turn == (page: page, width: width)) _turn = null;
+  }
+
+  /// Starts the turn again when the width of the pages changes on the way,
+  /// as when the user turns the phone: a turn runs to the place that its
+  /// page had in the width at its start.
+  bool _onMetrics(ScrollMetricsNotification notification) {
+    if (_turn case (
+      :final page,
+      :final width,
+    ) when notification.metrics.viewportDimension != width) {
+      _turnTo(page);
+    }
+    return false;
   }
 
   /// Calls the action of [step] with the context of the screen and shows
   /// the next page once its future completes, also when it fails: the error
-  /// goes on to the handlers of the uncaught errors of the app. A tap while
-  /// the action runs, such as one that comes before the button changes,
-  /// calls it no second time.
+  /// goes on to the handlers of the uncaught errors of the app.
   Future<void> _run(OnboardingStep step) async {
-    if (_running) return;
     setState(() => _running = true);
     try {
       await step.run(context);
@@ -12988,21 +13278,33 @@ class _FixtureOnboardingScreenState extends State<FixtureOnboardingScreen> {
     }
   }
 
+  /// What a button of a step does: [action], and nothing while the action
+  /// of the step runs, also for a tap that comes before the button changes
+  /// with the next frame.
+  VoidCallback? _unlessRunning(VoidCallback action) => _running
+      ? null
+      : () {
+          if (!_running) action();
+        };
+
   @override
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
-      child: PageView(
-        controller: _controller,
-        children: [
-          const _OwnPage('The onboarding of the fixture'),
-          for (final step in _steps)
-            _StepPage(
-              step: step,
-              onAction: _running ? null : () => _run(step),
-              onLater: _running ? null : _next,
-            ),
-          const _OwnPage('The onboarding of the fixture is over'),
-        ],
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: _onMetrics,
+        child: PageView(
+          controller: _controller,
+          children: [
+            const _OwnPage('The onboarding of the fixture'),
+            for (final step in _steps)
+              _StepPage(
+                step: step,
+                onAction: _unlessRunning(() => _run(step)),
+                onLater: _unlessRunning(_next),
+              ),
+            const _OwnPage('The onboarding of the fixture is over'),
+          ],
+        ),
       ),
     ),
   );
@@ -13047,6 +13349,7 @@ class _StepPage extends StatelessWidget {
           Semantics(
             container: true,
             header: true,
+            headingLevel: 1,
             child: Text(step.title(context)),
           ),
           const SizedBox(height: 8),
@@ -13185,6 +13488,7 @@ class FixtureStrip extends StatelessWidget {
   );
 }
 === lib/main.dart (flutter_core) ===
+import 'package:fixture_app/core/app/reduced_motion.dart';
 import 'package:fixture_app/core/l10n/app_locale.dart';
 import 'package:fixture_app/core/state/fixture_state_cubits.dart'
     show FixtureStateBridges;
@@ -13213,11 +13517,13 @@ Future<void> main() async {
       child: RepaintBoundary(
         child: FixtureSeedScope(
           notifier: fixtureSeed,
-          child: AppLocaleScope(
-            notifier: appLocale,
-            child: AppThemeModeScope(
-              notifier: appThemeMode,
-              child: const App(),
+          child: ReducedMotion(
+            child: AppLocaleScope(
+              notifier: appLocale,
+              child: AppThemeModeScope(
+                notifier: appThemeMode,
+                child: const App(),
+              ),
             ),
           ),
         ),
@@ -13261,6 +13567,56 @@ flutter:
       fonts:
         - asset: "fonts/FixtureSans.ttf"
           weight: 400
+=== test/core/app/reduced_motion_test.dart (role:app_entry) ===
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fixture_app/core/app/reduced_motion.dart';
+
+/// Whether the content of the widget is asked for less motion on a device
+/// with [features], which it gets while the widget is shown.
+Future<bool> _asksWith(
+  WidgetTester tester,
+  FakeAccessibilityFeatures features,
+) async {
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+  await tester.pumpWidget(
+    const ReducedMotion(child: SizedBox(key: ValueKey('content'))),
+  );
+  tester.platformDispatcher.accessibilityFeaturesTestValue = features;
+  await tester.pump();
+  return MediaQuery.disableAnimationsOf(
+    tester.element(find.byKey(const ValueKey('content'))),
+  );
+}
+
+void main() {
+  testWidgets('asks for less motion with Reduce Motion of iOS on', (
+    tester,
+  ) async {
+    const on = FakeAccessibilityFeatures(reduceMotion: true);
+    expect(await _asksWith(tester, on), isTrue);
+    // And no longer once the user turns it off.
+    const off = FakeAccessibilityFeatures();
+    expect(await _asksWith(tester, off), isFalse);
+  });
+
+  testWidgets('asks for less motion with "Remove animations" of Android on', (
+    tester,
+  ) async {
+    const on = FakeAccessibilityFeatures(disableAnimations: true);
+    expect(await _asksWith(tester, on), isTrue);
+  });
+
+  testWidgets('leaves the rest of the MediaQuery as it is', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _asksWith(tester, const FakeAccessibilityFeatures(boldText: true));
+
+    final content = tester.element(find.byKey(const ValueKey('content')));
+    expect(MediaQuery.boldTextOf(content), isTrue);
+    expect(MediaQuery.textScalerOf(content).scale(10), 20);
+  });
+}
 === test/core/app/status_bar_icons_test.dart (role:app_entry) ===
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';

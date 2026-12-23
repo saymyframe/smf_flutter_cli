@@ -194,7 +194,7 @@ void main() {
         for (final module in severalProvidersModules())
           module.descriptor.id: module,
       };
-      for (final (role, later) in [
+      for (final (role, later) in <(Role, ModuleId)>[
         (analyticsRole, FakeAnalyticsModule.id),
         (crashReportingRole, FakeCrashModule.id),
       ]) {
@@ -328,6 +328,16 @@ void main() {
         {
           for (final result in results)
             if (result.app case final app?) ...flutterDeprecationProblems(app),
+        },
+        isEmpty,
+      );
+    });
+
+    test('gives each header of every app a heading level', () {
+      expect(
+        {
+          for (final result in results)
+            if (result.app case final app?) ...screenHeadingProblems(app),
         },
         isEmpty,
       );
@@ -559,13 +569,14 @@ on request staging
             .validation!.socketOrders[AppEntryRole.rootWrappers]!.contributions
             .map((collected) => '${collected.origin}'),
         // The fixture of the theme puts the colour of its themes around the
-        // root, the template of the localization role the language that the
-        // user chose, and that of the theme role the theme mode that the
-        // user selected.
+        // root, the template of the app entry role less motion, that of the
+        // localization role the language that the user chose, and that of the
+        // theme role the theme mode that the user selected.
         [
           'fake_riverpod',
           'fake_sockets',
           'fake_theme',
+          'role:app_entry',
           'role:localization',
           'role:theme',
         ],
@@ -1371,6 +1382,101 @@ on request staging
     });
   });
 
+  group('the fixture usage, which only feeds the analytics role', () {
+    const file = 'lib/core/fixture_usage/fixture_usage.dart';
+    const service = 'lib/core/analytics/analytics_service.dart';
+
+    Future<ContractResult> checked(List<ModuleId> modules) async {
+      final result = await ContractHarness(
+        ModuleRegistry(fixtureModules()),
+      ).check(ContractCase('the fixture usage', requested: modules));
+      expect(result.errors.map((issue) => '$issue'), isEmpty);
+      return result;
+    }
+
+    test(
+        'gives its events and its user properties to the role in an app with '
+        'the analytics, whose rules find both functions, and whose template '
+        'connects them as the app starts', () async {
+      final result = await checked(
+        const [FakeAnalyticsModule.id, FakeUsageModule.id],
+      );
+      final input = analyticsRole.hookInput(result.hook!);
+
+      expect(
+        [
+          for (final AnalyticsEvents(:stream, :description)
+              in analyticsRole.eventsIn(input))
+            '${stream.name} of lib/${stream.import.uri}: $description',
+        ],
+        ['fixtureUsageEvents of $file: what the user does with the fixture'],
+      );
+      expect(
+        [
+          for (final AnalyticsUserProperties(:listenable, :description)
+              in analyticsRole.userPropertiesIn(input))
+            '${listenable.name} of lib/${listenable.import.uri}: $description',
+        ],
+        ['fixtureUsageProperties of $file: how the user set the fixture up'],
+      );
+      expect(
+        result.app!.files[service]!.text,
+        contains('void connectAnalytics()'),
+      );
+      expect(
+        result.app!.files[AppEntryRole.readmeFile]!.text,
+        allOf(
+          contains('what the user does with the fixture'),
+          contains('how the user set the fixture up'),
+        ),
+      );
+    });
+
+    test(
+        'renders the same file without the analytics, where the app has '
+        'nothing of the role, and the analytics connects nothing without it',
+        () async {
+      final fed = await checked(
+        const [FakeAnalyticsModule.id, FakeUsageModule.id],
+      );
+      final alone = await checked(const [FakeUsageModule.id]);
+      final unfed = await checked(const [FakeAnalyticsModule.id]);
+
+      expect(alone.app!.files[file]!.text, fed.app!.files[file]!.text);
+      expect(alone.hook!.presentRoles, isNot(contains(analyticsRole)));
+      expect(alone.app!.files.keys, isNot(contains(service)));
+      for (final result in [alone, unfed]) {
+        expect(
+          [
+            for (final MapEntry(:key, :value) in result.app!.files.entries)
+              if (value.text.contains('connectAnalytics')) key,
+          ],
+          isEmpty,
+        );
+      }
+    });
+
+    test('is in every app with every module of both registries', () async {
+      final apps = [
+        for (final app in (await _fixtureMatrix).apps)
+          if (app.everyModuleWith != null) app,
+        ...(await _severalProvidersEveryModule).apps,
+      ];
+
+      expect(apps, isNotEmpty);
+      for (final app in apps) {
+        final input = analyticsRole.hookInput(app.hook!);
+        expect(app.modules, contains(FakeUsageModule.id), reason: app.name);
+        expect(analyticsRole.eventsIn(input), isNotEmpty, reason: app.name);
+        expect(
+          analyticsRole.userPropertiesIn(input),
+          isNotEmpty,
+          reason: app.name,
+        );
+      }
+    });
+  });
+
   group('the texts of the fixtures', () {
     final harness = ContractHarness(ModuleRegistry(fixtureModules()));
     const withRole = [
@@ -1723,7 +1829,7 @@ on request staging
       );
       expect(
         rendered(AppEntryRole.rootWrappers),
-        'AppLocaleScope(notifier: appLocale, child: |)',
+        'ReducedMotion(child: AppLocaleScope(notifier: appLocale, child: |))',
       );
       final plist = rendered(AppEntryRole.infoPlist);
       expect(plist, contains('<key>CFBundleLocalizations</key>'));
@@ -2620,6 +2726,8 @@ RoleImplementation? _implementationOf(SmfModule? module, Role role) {
           return implementation;
         case AuthImplementation(:final implementation):
           return implementation;
+        case AnalyticsImplementation(:final implementation):
+          return implementation;
       }
     }
   }
@@ -2753,6 +2861,9 @@ const _cases = [
   'fake_analytics (fake_router) with router',
   'fake_analytics (go_router) with router',
   'fake_analytics',
+  // The fixture usage alone, without the analytics that it feeds: the
+  // harness builds no case for a role that a module only feeds.
+  'fake_usage',
   'fake_screen_log (fake_router)',
   'fake_screen_log (go_router)',
   'fake_crash (fake_di) with di',

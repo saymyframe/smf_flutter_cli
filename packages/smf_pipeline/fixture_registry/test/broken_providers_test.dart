@@ -645,6 +645,11 @@ void main() {
             isEmpty,
             reason: '$contractCase',
           );
+          expect(
+            screenHeadingProblems(result.app!),
+            isEmpty,
+            reason: '$contractCase',
+          );
         }
       });
 

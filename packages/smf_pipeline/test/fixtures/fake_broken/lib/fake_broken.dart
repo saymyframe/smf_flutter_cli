@@ -17,7 +17,10 @@ import 'package:fake_broken/bundles/broken_layout_labels_bundle.dart';
 import 'package:fake_broken/bundles/broken_layout_strip_bundle.dart';
 import 'package:fake_broken/bundles/broken_onboarding_bundle.dart';
 import 'package:fake_broken/bundles/broken_settings_bundle.dart';
+import 'package:fake_broken/bundles/broken_settings_merges_entries_bundle.dart';
+import 'package:fake_broken/bundles/broken_settings_read_as_one_bundle.dart';
 import 'package:fake_broken/bundles/broken_settings_shows_hidden_bundle.dart';
+import 'package:fake_broken/bundles/broken_settings_unread_bundle.dart';
 import 'package:fake_di/fake_di.dart';
 import 'package:fake_infra/fake_infra.dart';
 import 'package:fake_router/fake_router.dart';
@@ -1984,6 +1987,106 @@ final class BrokenSettingsShowingHiddenModule extends SmfModule {
         BrickContribution(brokenSettingsShowsHiddenBundle),
         ..._screenOf(
           'features/broken_settings_shows_hidden/broken_settings_screen.dart',
+        ),
+      ];
+}
+
+/// A provider of the settings screen role with one known bug: a feature
+/// whose screen shows its entries on a card that is one node of the
+/// semantics tree. The node takes in each text of an entry that has no node
+/// of its own, such as the title of the theme mode, so a screen reader
+/// reads the text as the name of the card, before every entry.
+///
+/// The file of the screen creates the widget of every entry, as the rule
+/// `settings_screen.entries_rendered` of the role wants, and asks the
+/// function of an entry that has one, the screen looks right, and the app
+/// analyzes: only the semantics tree of a running app shows the bug.
+final class BrokenSettingsReadAsOneModule extends SmfModule {
+  /// Creates the module.
+  const BrokenSettingsReadAsOneModule();
+
+  /// The id of the module.
+  static const id = ModuleId('broken_settings_read_as_one');
+
+  @override
+  ModuleDescriptor get descriptor => const ModuleDescriptor(
+        id: id,
+        description: 'A settings screen that a screen reader reads as one '
+            'card (fixture)',
+        kind: ModuleKinds.feature,
+        providers: [_BrokenSettingsProvider(asksFunctions: true)],
+      );
+
+  @override
+  List<Contribution> contribute(ModuleContext context) => [
+        BrickContribution(brokenSettingsReadAsOneBundle),
+        ..._screenOf(
+          'features/broken_settings_read_as_one/broken_settings_screen.dart',
+        ),
+      ];
+}
+
+/// A provider of the settings screen role with one known bug: a feature
+/// whose screen keeps every entry out of the semantics tree, so a screen
+/// reader reads none of them.
+///
+/// The screen shows every entry in the order of the role, and each has a
+/// node around it that holds no other entry: only what a screen reader stops
+/// at in a running app shows the bug.
+final class BrokenSettingsUnreadModule extends SmfModule {
+  /// Creates the module.
+  const BrokenSettingsUnreadModule();
+
+  /// The id of the module.
+  static const id = ModuleId('broken_settings_unread');
+
+  @override
+  ModuleDescriptor get descriptor => const ModuleDescriptor(
+        id: id,
+        description: 'A settings screen that a screen reader does not read '
+            '(fixture)',
+        kind: ModuleKinds.feature,
+        providers: [_BrokenSettingsProvider(asksFunctions: true)],
+      );
+
+  @override
+  List<Contribution> contribute(ModuleContext context) => [
+        BrickContribution(brokenSettingsUnreadBundle),
+        ..._screenOf(
+          'features/broken_settings_unread/broken_settings_screen.dart',
+        ),
+      ];
+}
+
+/// A provider of the settings screen role with one known bug: a feature
+/// whose screen merges each entry into one node of the semantics tree, the
+/// controls of the entry too. So a screen reader has one stop for the entry
+/// of the theme mode, on which its user cannot choose a mode.
+///
+/// A screen reader reads every entry on its own and in the order of the
+/// role, which is all that the test of the role can ask of an entry that it
+/// does not know: the test of an entry with several controls shows the bug.
+final class BrokenSettingsMergesEntriesModule extends SmfModule {
+  /// Creates the module.
+  const BrokenSettingsMergesEntriesModule();
+
+  /// The id of the module.
+  static const id = ModuleId('broken_settings_merges_entries');
+
+  @override
+  ModuleDescriptor get descriptor => const ModuleDescriptor(
+        id: id,
+        description: 'A settings screen that merges the controls of an entry '
+            '(fixture)',
+        kind: ModuleKinds.feature,
+        providers: [_BrokenSettingsProvider(asksFunctions: true)],
+      );
+
+  @override
+  List<Contribution> contribute(ModuleContext context) => [
+        BrickContribution(brokenSettingsMergesEntriesBundle),
+        ..._screenOf(
+          'features/broken_settings_merges_entries/broken_settings_screen.dart',
         ),
       ];
 }

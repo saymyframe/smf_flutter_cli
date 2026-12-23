@@ -8,6 +8,12 @@
 // and the list scrolls to its last entry on a surface too short for the
 // entries.
 //
+// For a screen reader, each entry has a node of the semantics tree of its
+// own, which holds nothing of another entry, and every entry is read, in
+// the order in which the screen shows them. So a text of an entry that has
+// no node of its own, such as a title above a control, is read with its
+// entry and in its place, rather than as the name of the whole group.
+//
 // An entry with a function that says whether it shows
 // (SettingsEntry.showIf) shows only while the function returns true, and
 // the screen asks the function each time it builds. So the test looks at
@@ -21,6 +27,7 @@
 // (brokenProviders of the fixture registry).
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'open_settings.dart';
@@ -74,11 +81,69 @@ Future<void> _expectScrollsTo(
   );
 }
 
+/// Whether [node] of the semantics tree is [other] or above it.
+bool _holds(SemanticsNode node, SemanticsNode other) {
+  for (SemanticsNode? at = other; at != null; at = at.parent) {
+    if (identical(at, node)) return true;
+  }
+  return false;
+}
+
+/// Checks that a screen reader finds each of [entries] on its own, and
+/// reads all of them in their order.
+///
+/// The node of an entry is the one that its widget makes, or else the
+/// closest one around it, which takes in each text of the entry that has
+/// no node of its own. If that node holds another entry too, such as the
+/// one node of a card around all of them, it reads those texts apart from
+/// their entry, before all that it holds.
+void _expectReadInOrder(WidgetTester tester, List<Finder> entries) {
+  final nodes = [for (final entry in entries) tester.getSemantics(entry)];
+  for (final (index, node) in nodes.indexed) {
+    expect(
+      [
+        for (final (other, held) in nodes.indexed)
+          if (other != index && _holds(node, held)) settingsEntries[other],
+      ],
+      isEmpty,
+      reason: 'The node of the semantics tree that takes in the texts of an '
+          'entry holds no other entry, so that a screen reader reads each '
+          'entry on its own. The node of ${settingsEntries[index]} is '
+          '"${node.getSemanticsData().label}".',
+    );
+  }
+
+  // The place of each node that a screen reader stops at, in its order.
+  final read = tester.semantics.simulatedAccessibilityTraversal().toList();
+  var last = -1;
+  for (final (index, node) in nodes.indexed) {
+    final places = [
+      for (final (place, stop) in read.indexed)
+        if (_holds(node, stop)) place,
+    ];
+    expect(
+      places,
+      isNotEmpty,
+      reason: 'A screen reader reads each entry, but it finds nothing to read '
+          'in ${settingsEntries[index]}.',
+    );
+    expect(
+      places.first,
+      greaterThan(last),
+      reason: 'A screen reader reads the entries in the order in which the '
+          'screen shows them: ${settingsEntries[index]} comes after the '
+          'entries above it.',
+    );
+    last = places.last;
+  }
+}
+
 /// Checks that [screen], the settings screen, shows the entries that show
 /// now ([settingsEntries]) once each, one below the other in the order of
 /// the role, each on a Material, in a list of the screen, with the width
 /// that the screen sets, the same for every entry, and no limit on its
-/// height; and returns them.
+/// height, and for a screen reader each on its own, in that order; and
+/// returns them.
 List<Finder> _expectEntries(WidgetTester tester, Finder screen) {
   final entries = [
     for (final entry in settingsEntries)
@@ -135,6 +200,7 @@ List<Finder> _expectEntries(WidgetTester tester, Finder screen) {
           'entry is as tall as it takes.',
     );
   }
+  _expectReadInOrder(tester, entries);
   return entries;
 }
 

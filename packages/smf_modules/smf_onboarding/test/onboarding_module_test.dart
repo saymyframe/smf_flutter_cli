@@ -43,7 +43,9 @@ const List<SmfModule> _modules = [
 const _folder = 'lib/features/onboarding';
 const _screen = '$_folder/onboarding_screen.dart';
 const _pages = '$_folder/onboarding_pages.dart';
+const _question = '$_folder/onboarding_question_page.dart';
 const _status = '$_folder/onboarding_status.dart';
+const _answers = '$_folder/onboarding_answers.dart';
 
 /// The owner of the files of the module.
 const _module = ModuleOrigin(OnboardingModule.id);
@@ -52,8 +54,15 @@ const _module = ModuleOrigin(OnboardingModule.id);
 /// role, each with its English text, in the order of the texts.
 const _texts = {
   'onboardingWelcome': 'Welcome! We are glad you are here.',
+  'onboardingHeardFrom': 'How did you hear about us?',
+  'onboardingHeardFromStore': 'In the store',
+  'onboardingHeardFromFriend': 'From a friend',
+  'onboardingHeardFromSocial': 'On social media',
+  'onboardingHeardFromSearch': 'In a search',
+  'onboardingHeardFromOther': 'Somewhere else',
   'onboardingReadyTitle': 'You are all set',
   'onboardingReady': 'Enjoy the app.',
+  'onboardingPlace': 'Page #page of #count',
   'onboardingSkip': 'Skip',
   'onboardingNext': 'Next',
   'onboardingDone': 'Get started',
@@ -62,8 +71,15 @@ const _texts = {
 /// The Ukrainian texts of the module, by the same getters.
 const _ukrainian = {
   'onboardingWelcome': 'Вітаємо! Раді, що ви з нами.',
+  'onboardingHeardFrom': 'Звідки ви про нас дізналися?',
+  'onboardingHeardFromStore': 'У магазині застосунків',
+  'onboardingHeardFromFriend': 'Від друзів',
+  'onboardingHeardFromSocial': 'У соцмережах',
+  'onboardingHeardFromSearch': 'Через пошук',
+  'onboardingHeardFromOther': 'Деінде',
   'onboardingReadyTitle': 'Усе готово',
   'onboardingReady': 'Приємного користування!',
+  'onboardingPlace': 'Сторінка #page з #count',
   'onboardingSkip': 'Пропустити',
   'onboardingNext': 'Далі',
   'onboardingDone': 'Почати',
@@ -301,6 +317,16 @@ String _described(Collected collected) {
 DartFileIndex _indexOf(RenderedApp app, String path) =>
     DartFileIndexer.index(path, app.files[path]!.text);
 
+/// The strings of the file of the status, in the order of its code: the one
+/// key under which it saves, and the event of an answer. A second key would
+/// stand among them.
+const List<String> _statusStrings = [
+  OnboardingModule.completedKey,
+  'onboarding_answered',
+  'question',
+  'answer',
+];
+
 /// The inline code of [markdown]: what stands between two backticks.
 Set<String> _codeOf(String markdown) => {
       for (final match in RegExp('`([^`]+)`').allMatches(markdown)) match[1]!,
@@ -319,10 +345,16 @@ bool _sameBytes(List<int> a, List<int> b) {
 /// the Dart files of [app], and returns what it puts into `result`.
 ///
 /// The script imports the preferences of the app, those of the tests, in
-/// memory, and the status of the onboarding. `completed` is what the guard
-/// of the module asks, and `heard` has each value that it told its
-/// listeners of.
-Future<Map<Object?, Object?>> _run(RenderedApp app, String body) async {
+/// memory, and the status and the answers of the onboarding. `completed` is
+/// what the guard of the module asks, and `heard` has each value that it
+/// told its listeners of. `answers()` has the answers of the user, and
+/// `told` each value that they told their listeners of. [imports] are the
+/// further import directives that [body] needs.
+Future<Map<Object?, Object?>> _run(
+  RenderedApp app,
+  String body, {
+  String imports = '',
+}) async {
   final dartApp = DartApp.write(app);
   try {
     return (await dartApp.run('''
@@ -330,15 +362,22 @@ import 'dart:isolate';
 
 import 'package:contract_app/core/preferences/app_preferences.dart';
 import 'package:contract_app/${MemoryPreferencesModule.file}';
+import 'package:contract_app/features/onboarding/onboarding_answers.dart';
 import 'package:contract_app/features/onboarding/onboarding_status.dart';
+$imports
 
 const key = '${OnboardingModule.completedKey}';
+const answersKey = '${OnboardingModule.answersKey}';
 
 Future<void> main(List<String> arguments, SendPort port) async {
   final result = <String, Object?>{};
   final completed = onboardingCompleted();
   final heard = <bool>[];
   completed.addListener(() => heard.add(completed.value));
+  final told = <Map<String, String>>[];
+  // A copy, since a message of an isolate takes no map that cannot change.
+  Map<String, String> answers() => {...onboardingAnswers.value};
+  onboardingAnswers.addListener(() => told.add(answers()));
 $body
   port.send(result);
 }
@@ -368,8 +407,9 @@ void main() {
       expect(descriptor.dependsOn, isEmpty);
       expect(descriptor.variants, isNull);
       // Whether the onboarding is finished reaches the state manager of an
-      // app with one, and the module renders the same files without it.
-      expect(descriptor.feeds, {stateManagementRole});
+      // app with one, and the answers to its questions reach its analytics.
+      // The module renders the same files without either.
+      expect(descriptor.feeds, {stateManagementRole, analyticsRole});
     });
 
     test('forms a valid registry with the modules of the tests', () {
@@ -439,34 +479,44 @@ void main() {
     });
 
     test(
-        'contributes its brick with the key of the preferences, the symbol '
+        'contributes its brick with the keys of the preferences, the symbol '
         'of the app and the texts, its route with the guard, that route as '
         'the onboarding screen, its restorer, its texts, whether the '
-        'onboarding is finished for the state manager and its note for '
-        'coding agents, and nothing else', () {
+        'onboarding is finished for the state manager, its answers for the '
+        'analytics and its note for coding agents, and nothing else', () {
       final contributions = module.contribute(ContractHarness.defaultContext);
 
-      expect(contributions, hasLength(7));
+      expect(contributions, hasLength(9));
       final brick = contributions[0] as BrickContribution;
       expect(brick.bundle, same(onboardingBundle));
       expect(brick.bundle.name, 'onboarding');
       expect(
         [for (final file in brick.bundle.files) file.path]..sort(),
-        [_pages, _screen, _status],
+        [_answers, _pages, _question, _screen, _status],
       );
       expect(brick.when, isEmpty);
       expect(brick.vars.keys, [
         'completed_key',
+        'answers_key',
         'symbol',
         'text_welcome',
+        'text_heard_from',
+        'text_heard_from_store',
+        'text_heard_from_friend',
+        'text_heard_from_social',
+        'text_heard_from_search',
+        'text_heard_from_other',
         'text_ready_title',
         'text_ready',
+        'text_place',
         'text_skip',
         'text_next',
         'text_done',
       ]);
       expect(brick.vars['completed_key'], "'onboarding.completed'");
       expect(OnboardingModule.completedKey, 'onboarding.completed');
+      expect(brick.vars['answers_key'], "'onboarding.answers'");
+      expect(OnboardingModule.answersKey, 'onboarding.answers');
       // The symbol of the app of the context, contract_app, as a Dart
       // string.
       expect(brick.vars['symbol'], "'Ca'");
@@ -512,7 +562,16 @@ void main() {
       // A role that the module feeds takes data without a condition: the
       // data applies only where the role is present.
       expect(state.when, isEmpty);
-      final note = contributions[6] as SocketContribution;
+      for (final (index, source) in const <(int, AnalyticsData)>[
+        (6, OnboardingModule.answeredEvents),
+        (7, OnboardingModule.answerProperties),
+      ]) {
+        final data = contributions[index] as RoleData<AnalyticsData>;
+        expect(data.role, analyticsRole);
+        expect(data.value, same(source));
+        expect(data.when, isEmpty);
+      }
+      final note = contributions[8] as SocketContribution;
       expect(note.socket, AppEntryRole.agentSections);
       expect(note.entryKey, agentHeading);
       expect(note.entryValue, AgentNote(agentNote));
@@ -652,12 +711,14 @@ void main() {
         {
           ...without.files.keys,
           _pages,
+          _question,
           _screen,
           _status,
+          _answers,
           OnboardingScreenRole.stepsFile,
         },
       );
-      for (final path in [_pages, _screen, _status]) {
+      for (final path in [_pages, _question, _screen, _status, _answers]) {
         expect(app.files[path]!.owner, _module, reason: path);
       }
       // The list of the steps, which the template of the role generates in
@@ -954,13 +1015,377 @@ void main() {
       final input = stateManagementRole.hookInput(withoutStateManager.hook!);
 
       expect(stateManagementRole.sharedStateIn(input), isEmpty);
-      for (final path in [_screen, _pages, _status]) {
+      for (final path in [_screen, _pages, _question, _status, _answers]) {
         expect(
           withoutStateManager.app!.files[path]!.text,
           result.app!.files[path]!.text,
           reason: path,
         );
       }
+    });
+  });
+
+  group('the app with the onboarding and analytics', () {
+    const registry = [..._modules, MemoryAnalyticsModule()];
+    late ContractResult result;
+    late ContractResult withoutAnalytics;
+
+    setUpAll(() async {
+      result = await _rendered(
+        const [OnboardingModule.id, MemoryAnalyticsModule.id],
+        registry: registry,
+      );
+      withoutAnalytics = await _rendered(
+        const [OnboardingModule.id],
+        registry: registry,
+      );
+    });
+
+    /// What [body] puts into `result` in the app with analytics, whose
+    /// service notes each call in `analyticsCalls`. `calls()` has those since
+    /// it was last called, once the events of the streams arrived.
+    Future<Map<Object?, Object?>> run(String body) => _run(
+          result.app!,
+          '''
+  Future<List<Object?>> calls() async {
+    await Future<void>.delayed(Duration.zero);
+    final calls = [...analyticsCalls];
+    analyticsCalls.clear();
+    return calls;
+  }
+$body''',
+          imports: '''
+import 'package:contract_app/core/analytics/analytics_service.dart';
+import 'package:contract_app/${MemoryAnalyticsModule.file}';
+''',
+        );
+
+    /// The call that logs the event of [answer] to [question].
+    List<Object?> answered(String question, String answer) => [
+          'logEvent',
+          'onboarding_answered',
+          {'question': question, 'answer': answer},
+        ];
+
+    test(
+        'gives the analytics the event of the answers and the answers as '
+        'user properties, each through a function of its own files, whose '
+        'descriptions the README of the app lists', () {
+      final input = analyticsRole.hookInput(result.hook!);
+
+      final events = analyticsRole.eventsIn(input).single;
+      expect(events, OnboardingModule.answeredEvents);
+      expect(events.stream.name, 'onboardingEvents');
+      expect('lib/${events.stream.import.uri}', _status);
+      expect(events.problems(), isEmpty);
+      // The event by its name, which the reader looks up in the analytics.
+      expect(events.description, contains('`onboarding_answered`'));
+
+      final properties = analyticsRole.userPropertiesIn(input).single;
+      expect(properties, OnboardingModule.answerProperties);
+      expect(properties.listenable.name, 'onboardingUserProperties');
+      expect('lib/${properties.listenable.import.uri}', _answers);
+      expect(properties.problems(), isEmpty);
+
+      // The rules of the role find both functions with the types that they
+      // return.
+      expect(
+        [for (final rule in analyticsRole.structuralRules) rule.id],
+        contains('analytics.source_functions'),
+      );
+      expect(result.errors, isEmpty);
+      expect(
+        result.app!.files[AppEntryRole.readmeFile]!.text,
+        allOf(
+          contains('- Events: ${events.description}.\n'),
+          contains('- User properties: ${properties.description}.\n'),
+        ),
+      );
+    });
+
+    test(
+        'renders the same files of its own and the same note without '
+        'analytics, where the app has nothing of the role', () {
+      expect(
+        withoutAnalytics.hook!.presentRoles,
+        isNot(contains(analyticsRole)),
+      );
+      expect(
+        withoutAnalytics.app!.files.keys,
+        isNot(contains(AnalyticsRole.file)),
+      );
+      for (final path in [_screen, _pages, _question, _status, _answers]) {
+        expect(
+          withoutAnalytics.app!.files[path]!.text,
+          result.app!.files[path]!.text,
+          reason: path,
+        );
+      }
+      for (final app in [result.app!, withoutAnalytics.app!]) {
+        expect(
+          app.files[AppEntryRole.agentsFile]!.text,
+          contains('\n## $agentHeading\n\n${agentNote.trim()}\n'),
+        );
+      }
+    });
+
+    test(
+        'type-checks what gives the analytics the answers, and the code of '
+        'the role that takes them', () async {
+      final dartApp = DartApp.write(result.app!);
+      try {
+        expect(
+          await dartApp.analysisProblems([
+            _status,
+            _answers,
+            AnalyticsRole.file,
+            'lib/${MemoryAnalyticsModule.file}',
+          ]),
+          isEmpty,
+        );
+      } finally {
+        dartApp.delete();
+      }
+    });
+
+    test(
+        'sets the answer to a question as the user property with the id of '
+        'the question, as the app starts and when the user chooses another',
+        () async {
+      final sent = await run('''
+  await initPreferences();
+  connectAnalytics();
+  result['the first launch'] = await calls();
+
+  await onboardingAnswers.choose('heard_from', 'friend');
+  result['an answer'] = await calls();
+  await onboardingAnswers.choose('heard_from', 'friend');
+  result['the same answer'] = await calls();
+  await onboardingAnswers.choose('heard_from', 'store');
+  await onboardingAnswers.choose('goal', 'learn');
+  result['another answer, and another question'] = await calls();
+
+  // The next launch restores the answers before it connects the analytics.
+  await initPreferences();
+  connectAnalytics();
+  result['the next launch'] = await calls();
+''');
+
+      expect(sent, {
+        'the first launch': <Object?>[],
+        'an answer': [
+          ['setUserProperty', 'heard_from', 'friend'],
+        ],
+        'the same answer': <Object?>[],
+        'another answer, and another question': [
+          ['setUserProperty', 'heard_from', 'store'],
+          ['setUserProperty', 'goal', 'learn'],
+        ],
+        'the next launch': [
+          ['setUserProperty', 'heard_from', 'store'],
+          ['setUserProperty', 'goal', 'learn'],
+        ],
+      });
+    });
+
+    test(
+        'logs each answer once when the user finishes the onboarding, not '
+        'when it is finished already, and again once it was started again',
+        () async {
+      final sent = await run('''
+  await initPreferences();
+  connectAnalytics();
+  await onboardingAnswers.choose('heard_from', 'friend');
+  await onboardingAnswers.choose('goal', 'learn');
+  await calls();
+
+  await onboardingStatus.complete();
+  result['finished'] = await calls();
+  await onboardingStatus.complete();
+  result['finished already'] = await calls();
+
+  await onboardingStatus.restart();
+  result['started again'] = await calls();
+  await onboardingStatus.complete();
+  result['finished again'] = await calls();
+
+  // The next launch finds the onboarding finished, which is no answer.
+  await onboardingStatus.restart();
+  savedPreferences[key] = true;
+  await initPreferences();
+  result['the next launch'] = [completed.value, await calls()];
+''');
+
+      final answers = [
+        answered('heard_from', 'friend'),
+        answered('goal', 'learn'),
+      ];
+      expect(sent, {
+        'finished': answers,
+        'finished already': <Object?>[],
+        'started again': <Object?>[],
+        'finished again': answers,
+        'the next launch': [true, <Object?>[]],
+      });
+    });
+
+    test(
+        'logs the answers while the app is still on the onboarding, before '
+        'the router hears that it is finished: a provider may give an event '
+        'the screen that the app shows', () async {
+      final sent = await run('''
+  await initPreferences();
+  connectAnalytics();
+  await onboardingAnswers.choose('heard_from', 'friend');
+  await onboardingAnswers.choose('goal', 'learn');
+  await calls();
+
+  // The router hears it as this listener does, and reports the next screen
+  // to the analytics at once.
+  completed.addListener(() => analyticsCalls.add(['the next screen']));
+  final saving = onboardingStatus.complete();
+  result['at once'] = [...analyticsCalls];
+  await saving;
+  result['once it is saved'] = await calls();
+''');
+
+      final order = [
+        answered('heard_from', 'friend'),
+        answered('goal', 'learn'),
+        ['the next screen'],
+      ];
+      expect(sent, {'at once': order, 'once it is saved': order});
+    });
+
+    test(
+        'clears the user property of an answer that the app forgets, and '
+        'logs no event for it, also one that an earlier version of the app '
+        'saved and whose question it no longer asks', () async {
+      final sent = await run('''
+  savedPreferences[answersKey] = ['removed=yes', 'heard_from=friend'];
+  await initPreferences();
+  connectAnalytics();
+  result['the start'] = await calls();
+
+  await onboardingAnswers.forget('removed');
+  result['forgotten'] = await calls();
+  await onboardingStatus.complete();
+  result['finished'] = await calls();
+
+  await initPreferences();
+  connectAnalytics();
+  result['the next launch'] = await calls();
+''');
+
+      expect(sent, {
+        'the start': [
+          ['setUserProperty', 'removed', 'yes'],
+          ['setUserProperty', 'heard_from', 'friend'],
+        ],
+        'forgotten': [
+          ['setUserProperty', 'removed', null],
+        ],
+        'finished': [answered('heard_from', 'friend')],
+        'the next launch': [
+          ['setUserProperty', 'heard_from', 'friend'],
+        ],
+      });
+    });
+
+    test('logs nothing when the user finishes without an answer', () async {
+      final sent = await run('''
+  await initPreferences();
+  connectAnalytics();
+  await onboardingStatus.complete();
+  result['finished'] = [completed.value, await calls()];
+''');
+
+      expect(sent, {
+        'finished': [true, <Object?>[]],
+      });
+    });
+
+    test(
+        'logs the answers before it saves that the onboarding is finished, '
+        'so also when the preferences fail to save it', () async {
+      final sent = await run('''
+  await initPreferences();
+  connectAnalytics();
+  await onboardingAnswers.choose('heard_from', 'friend');
+  await calls();
+
+  final saving = onboardingStatus.complete();
+  // The write of the preferences takes until the next event of the loop,
+  // and the events of a stream come before that.
+  await Future<void>.value();
+  await Future<void>.value();
+  result['while it is saved'] = [
+    [...analyticsCalls],
+    savedPreferences.containsKey(key),
+  ];
+  await saving;
+  await onboardingStatus.restart();
+  await calls();
+
+  writeError = StateError('The device is full.');
+  Object? error;
+  try {
+    await onboardingStatus.complete();
+  } on StateError catch (thrown) {
+    error = thrown.message;
+  }
+  result['not saved'] = [await calls(), error];
+''');
+
+      final answers = [answered('heard_from', 'friend')];
+      expect(sent, {
+        'while it is saved': [answers, false],
+        'not saved': [answers, 'The device is full.'],
+      });
+    });
+
+    test(
+        'has the same broadcast stream of events and the same listenable of '
+        'user properties at each call, which keep nothing for a later '
+        'listener: an app without analytics has none', () async {
+      final sent = await _run(
+        withoutAnalytics.app!,
+        '''
+  result['the same stream'] = identical(onboardingEvents(), onboardingEvents());
+  result['a broadcast stream'] = onboardingEvents().isBroadcast;
+  result['the same listenable'] =
+      identical(onboardingUserProperties(), onboardingUserProperties());
+
+  // Nobody listens, as in an app without analytics.
+  await initPreferences();
+  await onboardingAnswers.choose('heard_from', 'friend');
+  await onboardingStatus.complete();
+  final events = <Object?>[];
+  final other = <Object?>[];
+  onboardingEvents().listen((event) => events.add(event.parameters));
+  onboardingEvents().listen((event) => other.add(event.name));
+  await Future<void>.delayed(Duration.zero);
+  result['events before the first listener'] = [...events];
+
+  await onboardingStatus.restart();
+  await onboardingStatus.complete();
+  await Future<void>.delayed(Duration.zero);
+  result['two listeners'] = [events, other];
+''',
+      );
+
+      expect(sent, {
+        'the same stream': true,
+        'a broadcast stream': true,
+        'the same listenable': true,
+        'events before the first listener': <Object?>[],
+        'two listeners': [
+          [
+            {'question': 'heard_from', 'answer': 'friend'},
+          ],
+          ['onboarding_answered'],
+        ],
+      });
     });
   });
 
@@ -980,8 +1405,10 @@ void main() {
 
       expect(app.files[_status]!.text, isNot(contains('{{')));
       expect(_importsOf(unit), [
+        'dart:async',
         'package:flutter/foundation.dart',
         '../../core/preferences/app_preferences.dart',
+        'onboarding_answers.dart',
       ]);
       // The one object, which nothing else can create.
       final variable = unit.declarations
@@ -1028,7 +1455,7 @@ void main() {
     });
 
     test('saves under the key of the module', () {
-      expect(_stringsIn(unit), [OnboardingModule.completedKey]);
+      expect(_stringsIn(unit), _statusStrings);
     });
 
     test('type-checks with the preferences of the app', () async {
@@ -1037,6 +1464,7 @@ void main() {
         expect(
           await dartApp.analysisProblems([
             _status,
+            _answers,
             PreferencesRole.file,
             'lib/${MemoryPreferencesModule.file}',
           ]),
@@ -1327,6 +1755,446 @@ void main() {
     });
   });
 
+  group('the answers of the onboarding', () {
+    late RenderedApp app;
+    late CompilationUnit unit;
+
+    setUpAll(() async {
+      app = (await _rendered(const [OnboardingModule.id])).app!;
+      unit = _parsed(app, _answers);
+    });
+
+    test(
+        'are one listenable object of the app, which only choose() and '
+        'forget() change, saved under the key of the module', () {
+      final answers = _classOf(unit, 'OnboardingAnswers');
+
+      expect(app.files[_answers]!.text, isNot(contains('{{')));
+      expect(_importsOf(unit), [
+        'package:flutter/foundation.dart',
+        '../../core/preferences/app_preferences.dart',
+      ]);
+      final variable = unit.declarations
+          .whereType<TopLevelVariableDeclaration>()
+          .single
+          .variables;
+      expect(variable.isFinal, isTrue);
+      expect(
+        variable.variables.single.toSource(),
+        'onboardingAnswers = OnboardingAnswers._()',
+      );
+      expect(
+        answers.implementsClause!.interfaces.single.toSource(),
+        'ValueListenable<Map<String, String>>',
+      );
+      expect(
+        [
+          for (final member
+              in answers.body.members.whereType<MethodDeclaration>())
+            if (!member.name.lexeme.startsWith('_'))
+              '${member.returnType} ${member.name.lexeme}',
+        ],
+        [
+          'Map<String, String> value',
+          'void addListener',
+          'void removeListener',
+          'Future<void> choose',
+          'Future<void> forget',
+        ],
+      );
+      expect(_stringsIn(unit), contains(OnboardingModule.answersKey));
+    });
+
+    test(
+        'has none on the first launch, has an answer at once and saved when '
+        'the user chooses it, changes it when the user chooses another, and '
+        'has it on the next launch', () async {
+      final sent = await _run(app, '''
+  result['before the app starts'] = answers();
+  await initPreferences();
+  result['the first launch'] = [
+    answers(),
+    [...told],
+    savedPreferences.containsKey(answersKey),
+  ];
+
+  final saving = onboardingAnswers.choose('heard_from', 'friend');
+  result['chosen, at once'] = [
+    answers(),
+    [...told],
+    savedPreferences[answersKey],
+  ];
+  await saving;
+  result['once it is saved'] = savedPreferences[answersKey];
+
+  // The same answer again tells no listener.
+  await onboardingAnswers.choose('heard_from', 'friend');
+  result['chosen again'] = [answers(), told.length];
+
+  await onboardingAnswers.choose('heard_from', 'search');
+  await onboardingAnswers.choose('goal', 'fun');
+  result['another answer, and another question'] = [
+    answers(),
+    savedPreferences[answersKey],
+    told.length,
+  ];
+
+  // The next launch opens the preferences anew, and finds the same.
+  await initPreferences();
+  result['the next launch'] = [answers(), told.length];
+
+  // Nothing of it finishes the onboarding.
+  result['finished'] = [completed.value, savedPreferences.containsKey(key)];
+''');
+
+      expect(sent, {
+        'before the app starts': <String, String>{},
+        'the first launch': [
+          <String, String>{},
+          <Object>[],
+          false,
+        ],
+        'chosen, at once': [
+          {'heard_from': 'friend'},
+          [
+            {'heard_from': 'friend'},
+          ],
+          null,
+        ],
+        'once it is saved': ['heard_from=friend'],
+        'chosen again': [
+          {'heard_from': 'friend'},
+          1,
+        ],
+        'another answer, and another question': [
+          {'heard_from': 'search', 'goal': 'fun'},
+          ['heard_from=search', 'goal=fun'],
+          3,
+        ],
+        'the next launch': [
+          {'heard_from': 'search', 'goal': 'fun'},
+          3,
+        ],
+        'finished': [false, false],
+      });
+    });
+
+    test(
+        'takes what the preferences have saved through the restorer of the '
+        'module when the app starts, leaves out an entry of another form, '
+        'and keeps its value when nothing or no list is saved', () async {
+      final sent = await _run(app, '''
+  savedPreferences[answersKey] = [
+    'heard_from=friend',
+    'no_answer=',
+    '=no_question',
+    'no_sign',
+    '',
+    'a=b=c',
+    'goal=fun',
+  ];
+  await initPreferences();
+  result['a launch with answers saved'] = [answers(), [...told]];
+
+  savedPreferences[answersKey] = 'heard_from=store';
+  await initPreferences();
+  result['no list saved'] = answers();
+
+  savedPreferences.remove(answersKey);
+  await initPreferences();
+  result['nothing saved'] = [answers(), told.length];
+
+  savedPreferences[answersKey] = <String>[];
+  await initPreferences();
+  result['an empty list saved'] = [answers(), told.length];
+''');
+
+      expect(sent, {
+        'a launch with answers saved': [
+          {'heard_from': 'friend', 'goal': 'fun'},
+          [
+            {'heard_from': 'friend', 'goal': 'fun'},
+          ],
+        ],
+        'no list saved': {'heard_from': 'friend', 'goal': 'fun'},
+        'nothing saved': [
+          {'heard_from': 'friend', 'goal': 'fun'},
+          1,
+        ],
+        'an empty list saved': [<String, String>{}, 2],
+      });
+    });
+
+    test('stay when the onboarding is finished and when it starts again',
+        () async {
+      final sent = await _run(app, '''
+  await initPreferences();
+  await onboardingAnswers.choose('heard_from', 'friend');
+  await onboardingStatus.complete();
+  result['finished'] = answers();
+  await onboardingStatus.restart();
+  result['started again'] = [
+    answers(),
+    savedPreferences[answersKey],
+    told.length,
+  ];
+''');
+
+      expect(sent, {
+        'finished': {'heard_from': 'friend'},
+        'started again': [
+          {'heard_from': 'friend'},
+          ['heard_from=friend'],
+          1,
+        ],
+      });
+    });
+
+    test(
+        'lose the one that the app forgets, at once and saved, and keep the '
+        'others: a question without an answer changes and saves nothing',
+        () async {
+      final sent = await _run(app, '''
+  await initPreferences();
+  await onboardingAnswers.forget('goal');
+  result['none to forget'] = [
+    told.length,
+    savedPreferences.containsKey(answersKey),
+  ];
+
+  await onboardingAnswers.choose('heard_from', 'friend');
+  await onboardingAnswers.choose('goal', 'fun');
+  final saving = onboardingAnswers.forget('goal');
+  result['at once'] = [answers(), told.last, savedPreferences[answersKey]];
+  await saving;
+  result['once it is saved'] = savedPreferences[answersKey];
+
+  await initPreferences();
+  result['the next launch'] = answers();
+''');
+
+      expect(sent, {
+        'none to forget': [0, false],
+        'at once': [
+          {'heard_from': 'friend'},
+          {'heard_from': 'friend'},
+          ['heard_from=friend', 'goal=fun'],
+        ],
+        'once it is saved': ['heard_from=friend'],
+        'the next launch': {'heard_from': 'friend'},
+      });
+    });
+
+    test(
+        'change only memory before the preferences are open, which a start '
+        'with nothing saved keeps, and stay while the app runs when the '
+        'preferences fail to save them, whose error they complete with',
+        () async {
+      final sent = await _run(app, '''
+  await onboardingAnswers.choose('heard_from', 'friend');
+  result['before the start'] = [
+    answers(),
+    savedPreferences.containsKey(answersKey),
+  ];
+  await initPreferences();
+  result['the start keeps it'] = answers();
+
+  writeError = StateError('The device is full.');
+  Object? error;
+  try {
+    await onboardingAnswers.choose('heard_from', 'store');
+  } on StateError catch (thrown) {
+    error = thrown.message;
+  }
+  result['not saved'] = [
+    answers(),
+    savedPreferences.containsKey(answersKey),
+    error,
+  ];
+''');
+
+      expect(sent, {
+        'before the start': [
+          {'heard_from': 'friend'},
+          false,
+        ],
+        'the start keeps it': {'heard_from': 'friend'},
+        'not saved': [
+          {'heard_from': 'store'},
+          false,
+          'The device is full.',
+        ],
+      });
+    });
+
+    test(
+        'refuse in debug mode an id that the next launch would leave out: an '
+        'empty one, and one with the sign between the ids', () async {
+      final sent = await _run(app, r'''
+  await initPreferences();
+  await onboardingAnswers.choose('goal', 'fun');
+  for (final (question, answer) in [
+    ('', 'fun'),
+    ('goal', ''),
+    ('go=al', 'fun'),
+    ('goal', 'a=b'),
+  ]) {
+    final what = '"$question" and "$answer"';
+    try {
+      await onboardingAnswers.choose(question, answer);
+      result[what] = 'chosen';
+    } on AssertionError catch (error) {
+      result[what] = '${error.message}'.contains(what)
+          ? 'refused'
+          : error.message;
+    }
+  }
+  result['the answers'] = [answers(), savedPreferences[answersKey]];
+''');
+
+      expect(sent, {
+        '"" and "fun"': 'refused',
+        '"goal" and ""': 'refused',
+        '"go=al" and "fun"': 'refused',
+        '"goal" and "a=b"': 'refused',
+        'the answers': [
+          {'goal': 'fun'},
+          ['goal=fun'],
+        ],
+      });
+    });
+
+    test('cannot be changed through the map that they give', () async {
+      final sent = await _run(app, '''
+  await onboardingAnswers.choose('heard_from', 'friend');
+  for (final (what, change) in [
+    ('add', () => onboardingAnswers.value['goal'] = 'fun'),
+    ('remove', () => onboardingAnswers.value.remove('heard_from')),
+  ]) {
+    try {
+      change();
+      result[what] = 'changed';
+    } on UnsupportedError {
+      result[what] = 'refused';
+    }
+  }
+''');
+
+      expect(sent, {'add': 'refused', 'remove': 'refused'});
+    });
+  });
+
+  group('the question page of the onboarding', () {
+    late RenderedApp app;
+    late CompilationUnit unit;
+    late MethodDeclaration build;
+
+    setUpAll(() async {
+      app = (await _rendered(const [OnboardingModule.id])).app!;
+      unit = _parsed(app, _question);
+      build = _methodOf(unit, 'OnboardingQuestionPage', 'build');
+    });
+
+    test(
+        'and an answer of it have constant constructors, which refuse an id '
+        'that is empty or longer than a property of a user can be', () {
+      expect(app.files[_question]!.text, isNot(contains('{{')));
+      final checks = <String, String>{};
+      for (final name in ['OnboardingQuestionPage', 'OnboardingAnswer']) {
+        final constructor = _classOf(unit, name)
+            .body
+            .members
+            .whereType<ConstructorDeclaration>()
+            .single;
+        expect(constructor.constKeyword, isNotNull, reason: name);
+        checks[name] = (constructor.initializers.single as AssertInitializer)
+            .condition
+            .toSource();
+      }
+      expect(checks, {
+        'OnboardingQuestionPage': "id != '' && id.length <= 24",
+        'OnboardingAnswer': "id != '' && id.length <= 36",
+      });
+    });
+
+    test(
+        'has the question as a header, in the size of the title of every '
+        'page, and its answers as buttons of a group of which one is '
+        'checked, and selected too only where a screen reader does not '
+        'announce that', () {
+      final header = _calls(build, 'Semantics').single;
+      expect(_argument(header, 'header').toSource(), 'true');
+      expect(_argumentsOf(_argument(header, 'child') as MethodInvocation), {
+        '0': 'question',
+        'style': 'Theme.of(context).textTheme.displaySmall',
+        'maxScaleFactor': '1.5',
+      });
+
+      final tile = _calls(_classOf(unit, '_AnswerTile'), 'Semantics').single;
+      expect(
+        _argumentsOf(tile)..remove('child'),
+        {
+          'container': 'true',
+          'button': 'true',
+          'inMutuallyExclusiveGroup': 'true',
+          'checked': 'chosen',
+          'selected': 'switch (defaultTargetPlatform) '
+              '{TargetPlatform.iOS || TargetPlatform.macOS => chosen, '
+              '_ => null}',
+        },
+      );
+    });
+
+    test(
+        'follows the answers of the app and only chooses one of them on a '
+        'tap: it neither turns the pages nor finishes the onboarding', () {
+      expect(_importsOf(unit), [
+        'package:flutter/foundation.dart',
+        'package:flutter/material.dart',
+        'onboarding_answers.dart',
+        'onboarding_pages.dart',
+      ]);
+      expect(
+        _argument(
+          _calls(build, 'ValueListenableBuilder').single,
+          'valueListenable',
+        ).toSource(),
+        'onboardingAnswers',
+      );
+      expect(_argumentsOf(_calls(build, '_AnswerTile').single), {
+        'answer': 'answer',
+        'chosen': 'chosen[id] == answer.id',
+        'onTap': '() => onboardingAnswers.choose(id, answer.id)',
+      });
+    });
+
+    test('shows a choice at once in an app that asks for less motion', () {
+      final tile = _methodOf(unit, '_AnswerTile', 'build');
+      expect(
+        _variablesOf(tile),
+        containsPair(
+          'duration',
+          'MediaQuery.disableAnimationsOf(context) ? Duration.zero : '
+              'Durations.short4',
+        ),
+      );
+      expect(
+        [
+          for (final animated in _calls(tile, 'AnimatedContainer'))
+            _argument(animated, 'duration').toSource(),
+        ],
+        ['duration', 'duration'],
+      );
+    });
+
+    test('names no font: its texts take that of the theme of the app', () {
+      expect(_namedArguments(unit, 'fontFamily'), isEmpty);
+      // Every text of the page keeps its words whole.
+      expect(_textsOf(unit), isEmpty);
+      expect(_wordsOf(unit), ['question', 'answer.label']);
+    });
+  });
+
   group('the screen of the onboarding', () {
     late RenderedApp app;
     late CompilationUnit unit;
@@ -1352,9 +2220,11 @@ void main() {
       expect(constructor.name, isNull);
       expect(constructor.constKeyword, isNotNull);
       expect(constructor.parameters.toSource(), '({super.key})');
-      // The page that the user sees is the state of a PageController, next
-      // to the steps that the screen shows and whether the action of one
-      // runs.
+      // The page that the user sees comes from the position of the pages, next
+      // to their controller, the steps that the screen shows, the keys that
+      // keep Skip, the pages and the buttons in another layout, the turn of
+      // the pages that a button started, whether they have turned at all and
+      // whether the action of a step runs.
       final state = _classOf(unit, '_OnboardingScreenState');
       expect(
         '${state.extendsClause!.superclass}',
@@ -1369,7 +2239,12 @@ void main() {
         {
           '_controller': 'PageController()',
           '_steps': isNotNull,
-          '_page': '0',
+          '_position': 'ValueNotifier<double>(0)',
+          '_skipKey': 'GlobalKey()',
+          '_pagesKey': 'GlobalKey()',
+          '_controlsKey': 'GlobalKey()',
+          '_turn': isNull,
+          '_turned': 'false',
           '_running': 'false',
         },
       );
@@ -1381,11 +2256,14 @@ void main() {
         'Flutter, and of the files of the roles only the steps of the '
         'onboarding', () {
       expect(_importsOf(unit), [
+        'dart:math',
         'dart:ui',
+        'package:flutter/foundation.dart',
         'package:flutter/material.dart',
         'package:flutter/services.dart',
         '../../core/onboarding/onboarding_steps.dart',
         'onboarding_pages.dart',
+        'onboarding_question_page.dart',
         'onboarding_status.dart',
       ]);
       // The file that the template of the role generates in every app with
@@ -1398,6 +2276,25 @@ void main() {
         onboardingScreenRole.interface.files,
         contains(OnboardingScreenRole.stepsFile),
       );
+    });
+
+    test(
+        'says in debug mode what is wrong with the questions of the list '
+        'taken together, such as two with one id', () {
+      final checks = [
+        for (final statement in (build.body as BlockFunctionBody)
+            .block
+            .statements
+            .whereType<AssertStatement>())
+          (statement.condition.toSource(), statement.message?.toSource()),
+      ];
+
+      expect(checks, [
+        (
+          'OnboardingQuestionPage.problemIn(own) == null',
+          'OnboardingQuestionPage.problemIn(own)',
+        ),
+      ]);
     });
 
     test(
@@ -1501,6 +2398,13 @@ void main() {
         '_ButtonLabel(label, spins: spins, '
         'key: ValueKey<Object>(step ?? isLast))',
       );
+      // The key of the label stays off the fade: a finger around the middle
+      // between two pages has the same label fade away twice at once.
+      expect(
+        _argument(switcher, 'transitionBuilder').toSource(),
+        '(child, animation) => '
+        'FadeTransition(opacity: animation, child: child)',
+      );
       // In the order of the column of the screen.
       final pages = _calls(unit, 'PageView').single;
       expect(skip.offset, lessThan(pages.offset));
@@ -1519,12 +2423,9 @@ void main() {
         'completes, also when it fails, leaving the error to the handlers '
         'of the errors of the app', () {
       final run = _methodOf(unit, '_OnboardingScreenState', '_run');
-      final [guard, start, attempt as TryStatement] =
+      final [start, attempt as TryStatement] =
           (run.body as BlockFunctionBody).block.statements;
 
-      // A second tap before the button changes calls the action no second
-      // time.
-      expect(guard.toSource(), 'if (_running) return;');
       expect(start.toSource(), 'setState(() => _running = true);');
       expect(attempt.body.toSource(), '{await step.run(context);}');
       // Nothing catches the error.
@@ -1540,7 +2441,8 @@ void main() {
 
     test(
         'lets a button below the pages act only on the page that it was '
-        'built for, once the pages rest there, and not while they turn', () {
+        'built for, once the pages rest there, and neither while they turn nor '
+        'while the action of a step runs', () {
       expect(
         _methodOf(unit, '_OnboardingScreenState', '_restsOn').body.toSource(),
         '=> _page == page && '
@@ -1549,13 +2451,151 @@ void main() {
       );
       expect(
         _methodOf(unit, '_OnboardingScreenState', '_onPage').body.toSource(),
-        '=> () {if (_restsOn(page)) action();};',
+        '=> () {if (!_running && _restsOn(page)) action();};',
       );
       // Each button below the pages but Skip, which does the same on every
       // page, goes through it.
       expect(_calls(unit, '_onPage'), hasLength(3));
       final [skip, ...] = _buttonCalls(unit);
       expect(_calls(skip, '_onPage'), isEmpty);
+    });
+
+    test(
+        'has the pages beside Skip, the marks and the buttons on a low screen, '
+        'with the same widgets in both layouts, so that the phone may turn',
+        () {
+      final build = _methodOf(unit, '_OnboardingScreenState', 'build');
+      expect(
+        _variablesOf(build),
+        containsPair('low', 'OnboardingPageScope.isLow(size)'),
+      );
+      expect(
+        _argument(_calls(build, 'IgnorePointer').last, 'key').toSource(),
+        '_pagesKey',
+      );
+      expect(
+        _argument(
+          _enclosing(_buttonCalls(unit).first, 'ConstrainedBox'),
+          'key',
+        ).toSource(),
+        '_skipKey',
+      );
+      // The page is the one view that Page Down of a keyboard scrolls.
+      expect(
+        _argument(_calls(build, 'SingleChildScrollView').single, 'primary')
+            .toSource(),
+        'false',
+      );
+      final layout =
+          _calls(build, 'Row').single.parent! as ConditionalExpression;
+      expect(layout.condition.toSource(), 'low');
+      expect(
+        layout.elseExpression.toSource(),
+        'Column(children: [skip, Expanded(child: shown), scrollable])',
+      );
+      // Both layouts have the marks and the buttons in one scroll view, the
+      // element that a screen reader finds them in.
+      expect(
+        _variablesOf(build)['scrollable'],
+        'Actions(key: _controlsKey, '
+        'actions: {ScrollIntent : _ScrollPageAction(_pagesKey)}, '
+        'child: SingleChildScrollView(primary: false, reverse: true, '
+        'child: controls))',
+      );
+      // Page Down with the focus on a button scrolls the page, and nothing
+      // while the pages turn, when two of them are there to scroll.
+      expect(
+        _methodOf(_parsed(app, _screen), '_ScrollPageAction', 'isEnabled')
+            .body
+            .toSource(),
+        '=> switch (pages.currentContext) {final context? => '
+        'PrimaryScrollController.maybeOf(context)?.positions.length == 1, '
+        '_ => false};',
+      );
+      expect(
+        layout.thenExpression.toSource(),
+        contains('Column(children: [skip, Expanded(child: scrollable)])'),
+      );
+      expect(
+        _methodOf(
+          _parsed(app, _pages),
+          'OnboardingPageScope',
+          'isLow',
+        ).body.toSource(),
+        '=> size.height < 480 && size.width >= 560;',
+      );
+    });
+
+    test(
+        'has the marks of the pages say in words which page shows, as a live '
+        'region once the pages have turned, and neither moves the focus of a '
+        'screen reader nor sends it an announcement', () {
+      expect(
+        _methodOf(unit, '_OnboardingScreenState', '_placeOf').body.toSource(),
+        '{final title = switch (pages.elementAtOrNull(index)) '
+        '{OnboardingPage(: final title) => title, '
+        'OnboardingQuestionPage(: final question) => question, _ => null}; '
+        "final place = 'Page #page of #count'.replaceFirst('#page', "
+        r"'${index + 1}').replaceFirst('#count', '${pages.length}'); "
+        r"return [?title, place].join('\n');}",
+      );
+      final marks = _calls(
+        _methodOf(unit, '_PageMarks', 'build'),
+        'Semantics',
+      ).single;
+      expect(_argument(marks, 'container').toSource(), 'true');
+      expect(_argument(marks, 'liveRegion').toSource(), 'announces');
+      expect(_argument(marks, 'label').toSource(), 'label');
+      expect(unit.toSource(), isNot(contains('SemanticsService')));
+      expect(unit.toSource(), isNot(contains('FocusSemanticEvent')));
+    });
+
+    test(
+        'takes the place of its pages from them each time that they scroll or '
+        'are laid out in another size, and from nothing that scrolls on a '
+        'page, and starts their turn again when their width changes on the '
+        'way', () {
+      final pageView = _calls(unit, 'PageView').single;
+
+      expect(
+        _enclosing(pageView, 'NotificationListener').toSource(),
+        startsWith('NotificationListener(onNotification: _onPages, '),
+      );
+      // A PageView tells its onPageChanged only of pages that scroll, and not
+      // of those that show another page once they get a width.
+      expect(_namedArguments(unit, 'onPageChanged'), isEmpty);
+      expect(
+        _methodOf(unit, '_OnboardingScreenState', '_onPages').body.toSource(),
+        '{final width = switch (notification) '
+        '{ScrollUpdateNotification(depth: 0, : final metrics) || '
+        'ScrollMetricsNotification(depth: 0, : final metrics) => '
+        'metrics.viewportDimension, _ => null}; '
+        'if (width == null) return false; '
+        '_readPosition(); '
+        'if (_turn case final turn? when turn.width != width) '
+        '_turnTo(turn.page); return false;}',
+      );
+      expect(
+        _methodOf(unit, '_OnboardingScreenState', '_readPosition')
+            .body
+            .toSource(),
+        '{final before = _page; '
+        '_position.value = _controller.page!; '
+        'if (_page == before) return; '
+        'HapticFeedback.selectionClick(); '
+        'setState(() => _turned = true);}',
+      );
+      // And once a turn is over, since pages that have no width turn without
+      // a scroll.
+      expect(
+        (_methodOf(unit, '_OnboardingScreenState', '_turnTo').body
+                as BlockFunctionBody)
+            .block
+            .statements
+            .last
+            .toSource(),
+        '_readPosition();',
+      );
     });
 
     test(
@@ -1577,7 +2617,8 @@ void main() {
       );
       expect(
         _calls(label, 'maintain').single.toSource(),
-        'Visibility.maintain(visible: !spins, child: OnboardingWords(label))',
+        'Visibility.maintain(visible: !spins, '
+        'child: OnboardingWords(label, textAlign: TextAlign.center))',
       );
     });
 
@@ -1674,7 +2715,8 @@ void main() {
       // The labels of Skip, of the later of a step and of the button below
       // the pages: with no style of their own, so each is as the theme has
       // the label of its button, and it grows as the text size of its
-      // place asks.
+      // place asks. Those below the pages may take two lines beside the page
+      // of a low screen, so they are centred.
       final [skip, button, later] = _buttonCalls(unit);
       expect(
         [
@@ -1683,8 +2725,8 @@ void main() {
         ],
         [
           {'0': "'Skip'"},
-          {'0': 'other.later!(context)'},
-          {'0': 'label'},
+          {'0': 'other.later!(context)', 'textAlign': 'TextAlign.center'},
+          {'0': 'label', 'textAlign': 'TextAlign.center'},
         ],
       );
       expect(_wordsOf(_argument(skip, 'child')), ["'Skip'"]);
@@ -1711,6 +2753,7 @@ void main() {
       expect(_argumentsOf(_calls(words, 'Text').single).keys, [
         '0',
         'style',
+        'textAlign',
         'textScaler',
       ]);
     });
@@ -1740,9 +2783,8 @@ void main() {
         'the user sees', () {
       final pageView = _calls(unit, 'PageView').single;
 
-      // Each page in a scope with its index and the controller of the
-      // pages, from which the parts of a page read how far the pages are
-      // turned.
+      // Each page in a scope with its index and the position of the pages,
+      // from which the parts of a page read how far the pages are turned.
       final each = (_argument(pageView, 'children') as ListLiteral)
           .elements
           .single as ForElement;
@@ -1752,25 +2794,25 @@ void main() {
       );
       expect(
         each.body.toSource(),
-        'OnboardingPageScope(index: index, controller: _controller, '
+        'OnboardingPageScope(index: index, position: _position, '
         'child: page)',
       );
       expect(_argument(pageView, 'controller').toSource(), '_controller');
-      // The page that the user sees, also after a swipe.
+      // The page that the user sees is that of the same position, so the
+      // two cannot disagree.
       expect(
-        _calls(_argument(pageView, 'onPageChanged'), 'setState')
-            .single
-            .toSource(),
-        'setState(() => _page = page)',
+        _methodOf(unit, '_OnboardingScreenState', '_page').body.toSource(),
+        '=> _position.value.round();',
       );
       expect(
         _variablesOf(build),
         containsPair('isLast', '_page == pages.length - 1'),
       );
-      // A mark for each page, which follow the controller of the pages.
+      // A mark for each page, which follow the position of the pages.
       expect(
         _calls(build, '_PageMarks').single.argumentList.toSource(),
-        '(controller: _controller, count: pages.length)',
+        '(position: _position, count: pages.length, '
+        'label: _placeOf(pages, _turn?.page ?? _page), announces: _turned)',
       );
       expect(
         _forElementsOf(_methodOf(unit, '_PageMarks', 'build'))
@@ -1780,10 +2822,8 @@ void main() {
         'var index = 0; index < count; index++',
       );
       expect(
-        _calls(_methodOf(unit, '_OnboardingScreenState', '_next'), 'nextPage')
-            .single
-            .toSource(),
-        startsWith('_controller.nextPage('),
+        _methodOf(unit, '_OnboardingScreenState', '_next').body.toSource(),
+        '=> _turnTo(_page + 1);',
       );
     });
 
@@ -1791,7 +2831,7 @@ void main() {
         'changes what it shows at once in an app that asks for less motion: '
         'the page that Next shows, Skip and the label of the button', () {
       final build = _methodOf(unit, '_OnboardingScreenState', 'build');
-      final next = _methodOf(unit, '_OnboardingScreenState', '_next');
+      final turn = _methodOf(unit, '_OnboardingScreenState', '_turnTo');
 
       expect(
         _variablesOf(build),
@@ -1809,17 +2849,20 @@ void main() {
         ],
         ['fade', 'fade'],
       );
-      final whenLess = (next.body as BlockFunctionBody).block.statements.single
-          as IfStatement;
+      final whenLess = (turn.body as BlockFunctionBody)
+          .block
+          .statements
+          .whereType<IfStatement>()
+          .first;
       expect(
         whenLess.expression.toSource(),
         'MediaQuery.disableAnimationsOf(context)',
       );
       expect(
-        _calls(whenLess.thenStatement, 'jumpToPage').single.toSource(),
-        '_controller.jumpToPage(_page + 1)',
+        whenLess.thenStatement.toSource(),
+        '{_controller.jumpToPage(page);}',
       );
-      expect(_calls(whenLess.elseStatement!, 'nextPage'), hasLength(1));
+      expect(_calls(turn, 'animateToPage'), hasLength(1));
     });
 
     test(
@@ -1888,11 +2931,16 @@ void main() {
 
     test(
         'are one list of the app: a welcome with the symbol and the name of '
-        'the app, and a page with an icon that ends the onboarding', () {
+        'the app, a question, and a page with an icon that ends the '
+        'onboarding', () {
       final pages = _functionOf(unit, 'onboardingPages');
 
       expect(app.files[_pages]!.text, isNot(contains('{{')));
-      expect(_importsOf(unit), ['package:flutter/material.dart']);
+      expect(_importsOf(unit), [
+        'package:flutter/foundation.dart',
+        'package:flutter/material.dart',
+        'onboarding_question_page.dart',
+      ]);
       expect('${pages.returnType}', 'List<Widget>');
       expect(
         '${pages.functionExpression.parameters}',
@@ -1910,6 +2958,44 @@ void main() {
           'text': "'Enjoy the app.'",
         },
       ]);
+      expect(
+        [
+          for (final page
+              in ((pages.functionExpression.body as ExpressionFunctionBody)
+                      .expression as ListLiteral)
+                  .elements)
+            (page as MethodInvocation).methodName.name,
+        ],
+        ['OnboardingPage', 'OnboardingQuestionPage', 'OnboardingPage'],
+      );
+    });
+
+    test(
+        'ask one question, the example of the module, with an id for it and '
+        'for each of its answers, which has a label and an icon', () {
+      final question = _calls(unit, 'OnboardingQuestionPage').single;
+
+      expect(_argumentsOf(question), {
+        'id': "'heard_from'",
+        'question': "'How did you hear about us?'",
+        'answers': startsWith('['),
+      });
+      expect(
+        [
+          for (final answer in _calls(question, 'OnboardingAnswer'))
+            _argumentsOf(answer),
+        ],
+        [
+          for (final (id, label, icon) in [
+            ('store', 'In the store', 'storefront_outlined'),
+            ('friend', 'From a friend', 'people_alt_outlined'),
+            ('social', 'On social media', 'forum_outlined'),
+            ('search', 'In a search', 'search_rounded'),
+            ('other', 'Somewhere else', 'more_horiz_rounded'),
+          ])
+            {'id': "'$id'", 'label': "'$label'", 'icon': 'Icons.$icon'},
+        ],
+      );
     });
 
     test('name the app, and give its symbol, as the context names it',
@@ -1974,8 +3060,43 @@ void main() {
       );
       expect(
         _methodOf(unit, 'OnboardingPage', '_build').parameters!.toSource(),
-        '(BoxConstraints constraints, Widget texts, {required double turned, '
-        'required int index})',
+        '(BoxConstraints constraints, Widget texts, '
+        '{required double turned, required int index})',
+      );
+      // The cells give way to the texts, down to a height that leaves the
+      // title of the page and the start of its text on a small phone. The one
+      // of the page gets smaller then.
+      expect(
+        [
+          for (final cells in _calls(unit, 'ConstrainedBox').skip(1))
+            _argument(cells, 'constraints').toSource(),
+        ],
+        ['const BoxConstraints(minHeight: 120)'],
+      );
+      expect(
+        _enclosing(_calls(unit, '_Cell').single, 'FittedBox').toSource(),
+        startsWith('FittedBox(fit: BoxFit.scaleDown, '),
+      );
+      // The cells around it get smaller by as much.
+      expect(
+        _calls(_methodOf(unit, '_Cells', 'build'), '_build')
+            .single
+            .argumentList
+            .toSource(),
+        '(context, '
+        '((constraints.maxHeight - 2 * _margin) / '
+        '_Cell.side).clamp(0.0, 1.0))',
+      );
+      expect(
+        [
+          for (final side in ['width', 'height'])
+            for (final cell in _calls(
+              _methodOf(unit, '_Cells', '_build'),
+              'Container',
+            ))
+              _argument(cell, side).toSource(),
+        ],
+        ['cell.size * scale', 'cell.size * scale'],
       );
       expect(
         (_methodOf(unit, 'OnboardingPage', '_build').body as BlockFunctionBody)
@@ -2022,7 +3143,7 @@ void main() {
             .single
             .parameters
             .toSource(),
-        '({required this.index, required this.controller, '
+        '({required this.index, required this.position, '
         'required super.child, super.key})',
       );
       expect(
@@ -2035,9 +3156,9 @@ void main() {
         withoutScope.thenStatement.toSource(),
         '{return _build(constraints, texts, turned: 0, index: 0);}',
       );
-      // With a scope, the page follows the controller of the pages.
+      // With a scope, the page follows the position of the pages.
       final following = _calls(build, 'AnimatedBuilder').single;
-      expect(_argument(following, 'animation').toSource(), 'scope.controller');
+      expect(_argument(following, 'animation').toSource(), 'scope.position');
       expect(
         _calls(following, '_build').single.argumentList.toSource(),
         '(constraints, texts!, turned: scope.turned, index: scope.index)',
@@ -2076,39 +3197,24 @@ void main() {
     });
 
     test(
-        'read how far the pages are turned from their controller whenever '
-        'it knows its page, so that a page built right after the pages got '
-        'a new scroll position stays where it is', () {
-      // A new scroll position has the page of the old one, but no
-      // dimensions of its own before its first layout: code that waits for
-      // those takes a page that the user sees for one not reached yet.
-      expect(
-        _methodOf(unit, 'OnboardingPageScope', 'turnedOf').body.toSource(),
-        '=> (controller.hasClients ? controller.page : null) ?? '
-        'controller.initialPage.toDouble();',
-      );
+        'read how far the pages are turned from the position that the screen '
+        'keeps, and not from the controller, which does not know it while the '
+        'pages are laid out in another size', () {
       expect(
         _methodOf(unit, 'OnboardingPageScope', 'turned').body.toSource(),
-        '=> (turnedOf(controller) - index).clamp(-1, 1);',
+        '=> (position.value - index).clamp(-1, 1);',
       );
-      // The background and the marks of the screen read it the same way.
+      expect(app.files[_pages]!.text, isNot(contains('PageController')));
+      // The background and the marks of the screen follow it too.
+      final screen = _parsed(app, _screen);
       expect(
         [
-          for (final read in _calls(_parsed(app, _screen), 'turnedOf'))
-            read.toSource(),
+          for (final builder in _calls(screen, 'ValueListenableBuilder'))
+            _argument(builder, 'valueListenable').toSource(),
         ],
-        [
-          'OnboardingPageScope.turnedOf(_controller)',
-          'OnboardingPageScope.turnedOf(controller)',
-        ],
+        ['_position', 'position'],
       );
-      for (final path in [_pages, _screen]) {
-        expect(
-          app.files[path]!.text,
-          isNot(contains('haveDimensions')),
-          reason: path,
-        );
-      }
+      expect(_calls(screen, 'AnimatedBuilder'), isEmpty);
     });
 
     test(
@@ -2127,7 +3233,11 @@ void main() {
           for (final side in ['width', 'height'])
             _argument(box, side).toSource(),
         ],
-        ['164', '164'],
+        ['side', 'side'],
+      );
+      expect(
+        _classOf(unit, '_Cell').toSource(),
+        contains('static const double side = 164;'),
       );
       expect(_textsOf(box), [r"'$number'", 'symbol!']);
       // No other text of the file is kept from the text size of the device:
@@ -2146,7 +3256,7 @@ void main() {
         'class of another feature of the app has the name of one, such as '
         'the text that keeps its words whole', () {
       final classes = [
-        for (final path in [_pages, _screen, _status])
+        for (final path in [_pages, _question, _screen, _status, _answers])
           for (final declaration
               in _parsed(app, path).declarations.whereType<ClassDeclaration>())
             declaration.namePart.typeName.lexeme,
@@ -2247,10 +3357,17 @@ void main() {
 
       expect(_textsReadIn(pages), [
         'onboardingWelcome',
+        'onboardingHeardFrom',
+        'onboardingHeardFromStore',
+        'onboardingHeardFromFriend',
+        'onboardingHeardFromSocial',
+        'onboardingHeardFromSearch',
+        'onboardingHeardFromOther',
         'onboardingReadyTitle',
         'onboardingReady',
       ]);
       expect(_textsReadIn(screen), [
+        'onboardingPlace',
         'onboardingDone',
         'onboardingNext',
         'onboardingSkip',
@@ -2301,7 +3418,7 @@ void main() {
 
     test(
         'the pages and the screen import the texts of the app, and the '
-        'status is the file of the app without the role', () {
+        'other files are those of the app without the role', () {
       // The file with the extension that the role requires of its provider,
       // whichever module provides it.
       final texts = LocalizationRole.appTexts.importRef.resolveUri(
@@ -2318,7 +3435,13 @@ void main() {
         );
         expect(without.files[path]!.addedImports, isEmpty, reason: path);
       }
-      expect(app.files[_status]!.bytes, without.files[_status]!.bytes);
+      for (final path in [_question, _status, _answers]) {
+        expect(
+          app.files[path]!.bytes,
+          without.files[path]!.bytes,
+          reason: path,
+        );
+      }
     });
   });
 
@@ -2386,9 +3509,10 @@ void main() {
 
     test(
         'names the list of the pages, the widget of a page with what its '
-        'cell takes, the list of the steps with what a step has, the status '
-        'with what finishes the onboarding and what starts it again, and '
-        'the key of the module, as the files of the app declare them', () {
+        'cell takes, the question page with its id, the answers, the list of '
+        'the steps with what a step has, the status with what finishes the '
+        'onboarding and what starts it again, and the keys of the module, as '
+        'the files of the app declare them', () {
       final code = _codeOf(agentNote);
 
       expect(
@@ -2405,6 +3529,12 @@ void main() {
           'restart()',
           'onboardingStatus.complete()',
           OnboardingModule.completedKey,
+          'OnboardingQuestionPage',
+          _question,
+          'id',
+          "onboardingAnswers.value['heard_from']",
+          _answers,
+          OnboardingModule.answersKey,
           OnboardingScreenRole.appOnboardingSteps,
           OnboardingScreenRole.stepsFile,
           'later',
@@ -2441,6 +3571,18 @@ void main() {
       };
       expect(ofCell, containsPair('symbol', MemberKind.field));
       expect(ofCell, containsPair('icon', MemberKind.field));
+      final question =
+          _indexOf(app, _question).declaration('OnboardingQuestionPage')!;
+      expect(question.kind, DeclarationKind.classType);
+      expect(
+        {for (final member in question.members) member.name: member.kind},
+        containsPair('id', MemberKind.field),
+      );
+      expect(
+        _indexOf(app, _answers).declaration('onboardingAnswers')?.kind,
+        DeclarationKind.variable,
+      );
+      expect(_stringsIn(_parsed(app, _pages)), contains('heard_from'));
       final status = _indexOf(app, _status);
       expect(
         status.declaration('onboardingStatus')?.kind,
@@ -2454,10 +3596,198 @@ void main() {
       expect(members, containsPair('restart', MemberKind.method));
       // What the two save, and under which key, is what the status does
       // when it runs, which its own tests check.
+      expect(_stringsIn(_parsed(app, _status)), _statusStrings);
+    });
+
+    test(
+        'says what holds for a question: its ids stay when its texts change, '
+        'one that asks something else has a new id, it asks for no sensitive '
+        'data, and the privacy policy names it, as the README of the module '
+        'and the list of the pages say too', () {
+      final readme = File('README.md').readAsStringSync();
+      // The doc of the list, whose lines break elsewhere.
+      final pages = app.files[_pages]!.text.replaceAll('\n/// ', ' ');
+
+      for (final text in [agentNote, readme, pages]) {
+        // Two questions with one id would share one answer.
+        expect(text, matches(RegExp('something else.* new id')));
+        for (final said in [
+          'ids',
+          'health',
+          'religion',
+          'politics',
+          'sensitive data',
+          'privacy policy',
+        ]) {
+          expect(text, contains(said));
+        }
+      }
+    });
+
+    test(
+        'tells what an app with analytics sends of the answers, and that an '
+        'app without sends them nowhere: the event and its parameters, as '
+        'the status sends it, and the two functions, as the files of the app '
+        'declare them', () {
+      final said = agentNote
+          .split('\n')
+          .singleWhere((line) => line.contains('In an app with analytics'));
+
+      expect(said, contains('In an app without analytics'));
       expect(
-        _stringsIn(_parsed(app, _status)),
-        [OnboardingModule.completedKey],
+        _codeOf(said),
+        containsAll([
+          'onboarding_answered',
+          'question',
+          'answer',
+          'onboardingEvents()',
+          _status,
+          'onboardingUserProperties()',
+          _answers,
+        ]),
       );
+      for (final (path, source) in [
+        (_status, OnboardingModule.answeredEvents.stream),
+        (_answers, OnboardingModule.answerProperties.listenable),
+      ]) {
+        expect(
+          _indexOf(app, path).declaration(source.name)?.kind,
+          DeclarationKind.function,
+        );
+        expect(_codeOf(said), contains('${source.name}()'));
+      }
+    });
+
+    test(
+        'says nowhere that the answers stay on the device, which a backup '
+        'of the device carries off it, but that an app without analytics '
+        'sends them nowhere, as the READMEs of the module and its files in '
+        'the app do', () {
+      final texts = {
+        'the note': agentNote,
+        for (final path in ['README.md', 'example/README.md'])
+          path: File(path).readAsStringSync(),
+        // The docs of the files, whose lines break elsewhere.
+        for (final path in [_answers, _pages, _question, _status])
+          path: app.files[path]!.text.replaceAll(RegExp(r'\n *///? ?'), ' '),
+      };
+
+      for (final MapEntry(key: name, value: text) in texts.entries) {
+        expect(
+          text,
+          isNot(contains(RegExp('stays? on the device'))),
+          reason: name,
+        );
+      }
+      for (final name in [
+        'the note',
+        'README.md',
+        'example/README.md',
+        _answers,
+      ]) {
+        expect(
+          texts[name],
+          contains(RegExp('sends (them|the answers) nowhere')),
+          reason: name,
+        );
+      }
+    });
+
+    test(
+        'says what becomes of the answers to a question that the developer '
+        'deletes: the app keeps and sends them until it forgets them, as '
+        'the README of the module and the list of the pages say too', () {
+      final texts = {
+        'the note': agentNote,
+        'README.md': File('README.md').readAsStringSync(),
+        _pages: app.files[_pages]!.text.replaceAll('\n/// ', ' '),
+      };
+
+      for (final MapEntry(key: name, value: text) in texts.entries) {
+        expect(
+          text,
+          allOf(
+            contains(RegExp('question that you (delete|remove)')),
+            contains('still sends them'),
+            contains("onboardingAnswers.forget('"),
+          ),
+          reason: name,
+        );
+      }
+      expect(
+        {
+          for (final member in _indexOf(app, _answers)
+              .declaration('OnboardingAnswers')!
+              .members)
+            member.name: member.kind,
+        },
+        containsPair('forget', MemberKind.method),
+      );
+    });
+
+    test(
+        'says that the event is lost while collection is off, and to ask '
+        'for consent before the onboarding is finished, as the README of '
+        'the module says too', () {
+      for (final text in [agentNote, File('README.md').readAsStringSync()]) {
+        expect(
+          text,
+          allOf(
+            contains(RegExp('collection[^.]* is off, .*event.* lost')),
+            contains('asks for consent, ask before the onboarding is finished'),
+          ),
+        );
+      }
+    });
+
+    test(
+        'is right with the README of the module and the doc of the user '
+        'properties about when the app sends an answer: as soon as the user '
+        'chooses it, also when the user never finishes', () {
+      final doc = app.files[_answers]!.text.replaceAll('\n/// ', ' ');
+
+      expect(agentNote, contains('as soon as the user chooses'));
+      for (final text in [File('README.md').readAsStringSync(), doc]) {
+        expect(
+          text,
+          allOf(
+            contains('as soon as the user chooses'),
+            contains('never finishes the onboarding'),
+          ),
+        );
+      }
+    });
+
+    test(
+        'names nothing of the analytics role, and neither do the READMEs of '
+        'the module nor its files in the app: the module knows nothing of '
+        'the analytics', () async {
+      final withAnalytics = await _rendered(
+        const [OnboardingModule.id, MemoryAnalyticsModule.id],
+        registry: const [..._modules, MemoryAnalyticsModule()],
+      );
+      final service = _indexOf(withAnalytics.app!, AnalyticsRole.file)
+          .declaration('AnalyticsService')!;
+      final names = [
+        'AnalyticsService',
+        AnalyticsRole.file,
+        'connectAnalytics',
+        for (final member in service.members) member.name,
+      ];
+      expect(names, contains('setUserId'));
+
+      final texts = {
+        'the note': agentNote,
+        for (final path in ['README.md', 'example/README.md'])
+          path: File(path).readAsStringSync(),
+        for (final path in [_answers, _pages, _question, _screen, _status])
+          path: app.files[path]!.text,
+      };
+      for (final MapEntry(key: name, value: text) in texts.entries) {
+        for (final ofRole in names) {
+          expect(text, isNot(contains(ofRole)), reason: name);
+        }
+      }
     });
 
     test(

@@ -38,6 +38,7 @@ class SettingsScreen extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Semantics(
         header: true,
+        headingLevel: 1,
         // A title that is too long for its line, as with a large text
         // size, gets smaller rather than break inside a word.
         child: FittedBox(
@@ -81,7 +82,10 @@ class _Group extends StatelessWidget {
       children: [
         for (final (index, child) in children.indexed) ...[
           if (index > 0) const Divider(height: 1, indent: 56),
-          child,
+          // Each entry on its own for a screen reader. The texts of an
+          // entry are read with it and in its place, rather than as the
+          // name of the whole card.
+          Semantics(container: true, child: child),
         ],
       ],
     ),

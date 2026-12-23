@@ -18,6 +18,8 @@ import 'package:smf_flutter_cli/matrix_env.dart';
 import 'package:smf_flutter_cli/smf_flutter_cli.dart';
 import 'package:smf_flutter_core/smf_flutter_core.dart';
 import 'package:smf_launcher_icons/smf_launcher_icons.dart';
+import 'package:smf_material_theme/smf_material_theme.dart';
+import 'package:smf_onboarding/smf_onboarding.dart';
 import 'package:smf_paywall/smf_paywall.dart';
 import 'package:smf_pipeline/smf_pipeline.dart' show GeneratedApp;
 import 'package:smf_pipeline/testing.dart';
@@ -415,26 +417,48 @@ const _iarRouter = '$_iar with router';
 const _iarL10n = '$_iar with localization';
 
 /// The apps of the paywall: one for each state manager, with and without
-/// each role that the module uses, the localization, the settings screen
-/// and the onboarding screen, in the order of the matrix.
+/// each role that the module uses, the localization, the settings screen,
+/// the onboarding screen and remote config, in the order of the matrix.
 const List<String> _paywall = [
+  _paywallBlocAll,
+  _paywallRiverpodAll,
   'paywall (bloc) with localization, settings_screen, onboarding_screen',
   'paywall (riverpod) with localization, settings_screen, onboarding_screen',
+  'paywall (bloc) with localization, settings_screen, remote_config',
+  'paywall (riverpod) with localization, settings_screen, remote_config',
+  'paywall (bloc) with localization, onboarding_screen, remote_config',
+  'paywall (riverpod) with localization, onboarding_screen, remote_config',
+  'paywall (bloc) with settings_screen, onboarding_screen, remote_config',
+  'paywall (riverpod) with settings_screen, onboarding_screen, remote_config',
   'paywall (bloc) with localization, settings_screen',
   'paywall (riverpod) with localization, settings_screen',
   'paywall (bloc) with localization, onboarding_screen',
   'paywall (riverpod) with localization, onboarding_screen',
   'paywall (bloc) with settings_screen, onboarding_screen',
   'paywall (riverpod) with settings_screen, onboarding_screen',
+  'paywall (bloc) with localization, remote_config',
+  'paywall (riverpod) with localization, remote_config',
+  'paywall (bloc) with settings_screen, remote_config',
+  'paywall (riverpod) with settings_screen, remote_config',
+  'paywall (bloc) with onboarding_screen, remote_config',
+  'paywall (riverpod) with onboarding_screen, remote_config',
   'paywall (bloc) with localization',
   'paywall (riverpod) with localization',
   'paywall (bloc) with settings_screen',
   'paywall (riverpod) with settings_screen',
   'paywall (bloc) with onboarding_screen',
   'paywall (riverpod) with onboarding_screen',
+  'paywall (bloc) with remote_config',
+  'paywall (riverpod) with remote_config',
   'paywall (bloc)',
   'paywall (riverpod)',
 ];
+
+/// The apps of the paywall with every role that the module uses.
+const _paywallBlocAll = 'paywall (bloc) with localization, settings_screen, '
+    'onboarding_screen, remote_config';
+const _paywallRiverpodAll = 'paywall (riverpod) with localization, '
+    'settings_screen, onboarding_screen, remote_config';
 
 /// The apps of [_paywall] with each of [roles] and none of [without], each
 /// named as the names of the apps name it, such as `localization`, in the
@@ -695,7 +719,10 @@ void main() {
     // provider of the app entry builds, follows the theme mode.
     expect(named('theme_role').roles, {themeRole, appEntryRole});
     expect(named('theme_setting').roles, {themeRole});
+    // And the test of the provider of the theme role.
+    expect(named('material_theme').roles, isEmpty);
     expect(named('flavors').roles, {appEntryRole});
+    expect(named('reduced_motion').roles, {appEntryRole});
     expect(named('localization_role').roles, {localizationRole});
     expect(named('language_setting').roles, {localizationRole});
     expect(named('app_icon_role').roles, {appIconRole});
@@ -717,6 +744,23 @@ void main() {
       'each takes what a role chose for the app, such as the value of a '
       'mode option, from the roles of the app', () {
     expect(appTests.modeProblems(apps), isEmpty);
+  });
+
+  test('the test of material_theme applies to the apps with the module', () {
+    final test = named('material_theme');
+
+    expect(
+      [
+        for (final app in apps)
+          if (test.appliesTo(app)) app.name,
+      ],
+      allOf(isNotEmpty, [
+        for (final app in apps)
+          if (app.modules.contains(MaterialThemeModule.id)) app.name,
+      ]),
+    );
+    expect(test.mocks, isNull);
+    expect(test.startProbe, isNull);
   });
 
   test(
@@ -2863,14 +2907,21 @@ void main() {
           'my_app',
         )[onboardingTextsFile]!;
     const english = "    'welcome': 'Welcome! We are glad you are here.',\n"
+        "    'heardFrom': 'How did you hear about us?',\n"
+        "    'heardFromStore': 'In the store',\n"
+        "    'heardFromFriend': 'From a friend',\n"
+        "    'heardFromSocial': 'On social media',\n"
+        "    'heardFromSearch': 'In a search',\n"
+        "    'heardFromOther': 'Somewhere else',\n"
         "    'readyTitle': 'You are all set',\n"
         "    'ready': 'Enjoy the app.',\n"
+        "    'place': 'Page #page of #count',\n"
         "    'skip': 'Skip',\n"
         "    'next': 'Next',\n"
         "    'done': 'Get started',\n";
 
-    // The names are those that first_launch_test.dart of the app test looks
-    // each text up by: a new text of the module needs a look there.
+    // The names are those that the tests of the module in an app look each
+    // text up by: a new text of the module needs a look there.
     final localized = textsOf(languages: ['uk', 'en', 'de']);
     final (:index, :errors) =
         DartFileIndexer.parse(onboardingTextsFile, localized);
@@ -2886,8 +2937,15 @@ void main() {
         'const Map<String, Map<String, String>> onboardingTexts = {\n'
         "  'uk': {\n"
         "    'welcome': 'Вітаємо! Раді, що ви з нами.',\n"
+        "    'heardFrom': 'Звідки ви про нас дізналися?',\n"
+        "    'heardFromStore': 'У магазині застосунків',\n"
+        "    'heardFromFriend': 'Від друзів',\n"
+        "    'heardFromSocial': 'У соцмережах',\n"
+        "    'heardFromSearch': 'Через пошук',\n"
+        "    'heardFromOther': 'Деінде',\n"
         "    'readyTitle': 'Усе готово',\n"
         "    'ready': 'Приємного користування!',\n"
+        "    'place': 'Сторінка #page з #count',\n"
         "    'skip': 'Пропустити',\n"
         "    'next': 'Далі',\n"
         "    'done': 'Почати',\n"
@@ -3722,6 +3780,31 @@ void main() {
     final none = await flavorsAppTest(among: (app) => false);
     expect(apps.where(none.appliesTo), isEmpty);
     final all = await flavorsAppTest();
+    expect(apps.where(all.appliesTo), hasLength(apps.length));
+  });
+
+  test(
+      'the test of less motion applies to the apps with every module, '
+      'whichever module provides the app entry, or to those that it is given, '
+      'and needs nothing of the matrix', () async {
+    final motion = named('reduced_motion');
+
+    expect(
+      [
+        for (final app in apps)
+          if (motion.appliesTo(app)) app.name,
+      ],
+      _everyModule,
+    );
+    expect(motion.values, isNull);
+    expect(motion.mocks, isNull);
+    expect(motion.generatedFiles, isNull);
+    // No code of an app can change the setting of a device.
+    expect(motion.startProbe, isNull);
+
+    final none = await reducedMotionAppTest(among: (app) => false);
+    expect(apps.where(none.appliesTo), isEmpty);
+    final all = await reducedMotionAppTest();
     expect(apps.where(all.appliesTo), hasLength(apps.length));
   });
 
@@ -6180,6 +6263,72 @@ void main() {
   });
 
   test(
+      'the test of the answers of the onboarding applies to the apps with the '
+      'module and the analytics role, whichever modules provide it, where the '
+      'test of the onboarding runs too, which are only those with every '
+      'module, and has the name of the screen that they start on', () {
+    final test = named('onboarding_analytics');
+    final applies = apps.where(test.appliesTo).toList();
+
+    expect(
+      [for (final app in applies) app.name],
+      [
+        for (final app in apps)
+          if (app.modules.contains(OnboardingModule.id) &&
+              app.hook!.presentRoles.contains(analyticsRole))
+            app.name,
+      ],
+    );
+    // The module only feeds the role, which adds no app to the matrix.
+    expect([for (final app in applies) app.name], _everyModule);
+    // It uses the helpers, the texts and the mocks of the test of the
+    // onboarding.
+    expect(applies.where(named('onboarding').appliesTo), applies);
+    // The screen that the app shows once the onboarding is finished, by the
+    // name of its route, under which the analytics record it.
+    for (final app in applies) {
+      expect(test.values!(app), {'start_screen': 'home.home'});
+    }
+    expect(test.roles, isEmpty);
+    expect(test.mocks, isNull);
+    expect(test.envValues, isNull);
+    expect(test.generatedFiles, isNull);
+    expect(test.devDependencies, isEmpty);
+    expect(test.startProbe, isNull);
+  });
+
+  test(
+      'the test of what the paywall tells the analytics applies to the apps '
+      'with the module and the analytics role, whichever modules provide the '
+      'role, none of which was made for it, and needs nothing of the matrix',
+      () {
+    final test = named('paywall_analytics');
+    final applies = apps.where(test.appliesTo).toList();
+
+    expect(
+      [for (final app in applies) app.name],
+      [
+        for (final app in apps)
+          if (app.modules.contains(PaywallModule.id) &&
+              app.hook!.presentRoles.contains(analyticsRole))
+            app.name,
+      ],
+    );
+    // The module only feeds the role, which adds no app to the matrix.
+    expect([for (final app in applies) app.name], _everyModule);
+    // It uses the helpers, the texts and the mocks of the test of the
+    // paywall.
+    expect(applies.where(named('paywall').appliesTo), applies);
+    expect(test.roles, isEmpty);
+    expect(test.mocks, isNull);
+    expect(test.envValues, isNull);
+    expect(test.values, isNull);
+    expect(test.generatedFiles, isNull);
+    expect(test.devDependencies, isEmpty);
+    expect(test.startProbe, isNull);
+  });
+
+  test(
       'the test of the step of the paywall in the onboarding applies to the '
       'apps with the module and the onboarding screen role, whichever module '
       'provides it, where the test of the paywall runs too, has neither '
@@ -6267,6 +6416,43 @@ void main() {
         ),
       ),
     );
+  });
+
+  test(
+      'the test of the look of the paywall applies to the apps with the '
+      'module and the remote config role, whichever module provides it, where '
+      'the test of the paywall runs too, and gives and needs nothing else', () {
+    final test = named('paywall_look');
+    final applies = apps.where(test.appliesTo).toList();
+
+    expect(
+      [for (final app in applies) app.name],
+      [
+        for (final app in apps)
+          if (app.modules.contains(PaywallModule.id) &&
+              app.hook!.presentRoles.contains(remoteConfigRole))
+            app.name,
+      ],
+    );
+    expect(
+      [for (final app in applies) app.name],
+      [
+        ..._paywallWith({'remote_config'}),
+        ..._everyModule,
+      ],
+    );
+    // The paywall has the look that remote config asks for, whichever module
+    // provides it.
+    expect(test.roles, {remoteConfigRole});
+    // It uses the helpers, the texts and the mocks of the test of the
+    // paywall.
+    expect(applies.where(named('paywall').appliesTo), applies);
+    expect(test.generatedFiles, isNull);
+    expect(test.mocks, isNull);
+    expect(test.envValues, isNull);
+    expect(test.values, isNull);
+    expect(test.devDependencies, isEmpty);
+    expect(test.startProbe, isNull);
   });
 
   group('the tests of the purchases role', () {
@@ -7307,8 +7493,9 @@ void main() {
     test(
         'applies to the apps with the role, with parameters and without, '
         'whichever module provides it, or to those of them that it is given: '
-        'in the CLI, the app of firebase_remote_config, the apps of '
-        'update_required and the apps with every module', () async {
+        'in the CLI, the apps of the paywall with the role, the app of '
+        'firebase_remote_config, the apps of update_required and the apps '
+        'with every module', () async {
       final test = await remoteConfigRoleAppTest();
 
       expect(p.basename(test.directory), 'remote_config_role');
@@ -7330,7 +7517,13 @@ void main() {
           for (final app in apps)
             if (test.appliesTo(app)) app.name,
         ],
-        ['firebase_remote_config', _urL10n, _ur, ..._everyModule],
+        [
+          ..._paywallWith({'remote_config'}),
+          'firebase_remote_config',
+          _urL10n,
+          _ur,
+          ..._everyModule,
+        ],
       );
       expect(named('remote_config_role').directory, test.directory);
       for (final app in apps) {
@@ -8118,7 +8311,13 @@ void main() {
         for (final app in apps)
           if (test.appliesTo(app)) app.name,
       ],
-      ['firebase_remote_config', _urL10n, _ur, ..._everyModule],
+      [
+        ..._paywallWith({'remote_config'}),
+        'firebase_remote_config',
+        _urL10n,
+        _ur,
+        ..._everyModule,
+      ],
     );
     // It tests what only this provider of the remote config role does, so
     // it names no role: the test of the role checks what every provider

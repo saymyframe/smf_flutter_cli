@@ -36,16 +36,27 @@ import 'package:smf_posthog/src/readme.dart';
 ///
 /// `reset()` of PostHog, with which `setUserId(null)` starts a new anonymous
 /// user, forgets the setting of collection that PostHog kept on the device.
-/// So the service never resets while collection is off, and gives PostHog
-/// the user that the code set or cleared then once collection is on again.
-/// After a reset, in an app that collects nothing before its code chose, it
-/// has PostHog keep that collection is on again.
+/// So the service never resets while collection is off. It holds the user that
+/// the code set or cleared then in memory, and gives it to PostHog once
+/// collection is on again in the same run of the app. After a reset, in an app
+/// that collects nothing before its code chose, it has PostHog keep that
+/// collection is on again.
+///
+/// A change of the user is several calls of PostHog, and until the last one it
+/// has an anonymous user or the one before. The app need not await
+/// `setUserId()`, so the service gives PostHog the calls in the order in which
+/// the app made them. An event or a screen that comes while a change of the
+/// user or of the setting of collection is on its way, or while a property of
+/// the user waits for its turn, goes out after it, and any other at once.
 ///
 /// When the app has a router, the module gives it `logPostHogScreen` of its
 /// file, a listener of the screen the user sees, which records a screen each
 /// time the router tells it that the screen changed, as the listener of
 /// Firebase Analytics does, once PostHog started. It adds no
-/// `PosthogObserver`, which would record the screens a second time.
+/// `PosthogObserver`, which would record the screens a second time. The
+/// service gives each event that the app records the name of that screen
+/// itself, since `reset()` of PostHog forgets the screen, which the user
+/// still sees after a sign-out or a change of the user.
 ///
 /// The module adds the section [readmeHeading] to the README of the app, a
 /// note to the section of the analytics in the guide for coding agents, one
@@ -121,7 +132,7 @@ final class PostHogModule extends SmfModule {
         // version.
         const PubspecContribution.hosted('posthog_flutter', '^5.61.0'),
         analyticsRole.data(
-          const RoleImplementation.async(
+          const AnalyticsImplementation.async(
             type: TypeRef('PostHogAnalyticsService', import: _file),
             init: FactoryRef('initPostHogAnalytics', import: _file),
           ),

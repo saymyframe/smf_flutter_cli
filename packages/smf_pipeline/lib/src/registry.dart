@@ -28,8 +28,7 @@ final class ModuleRegistry {
   final List<SmfModule> modules;
 
   /// Every role the modules declare, directly or through other roles, in the
-  /// order of first appearance: the roles they provide, require, use or
-  /// feed.
+  /// order of [rolesOf].
   final List<Role> roles;
 
   final Map<ModuleId, SmfModule> _byId;
@@ -54,15 +53,19 @@ final class ModuleRegistry {
       };
 
   /// Every role [modules] declare, directly or through other roles, in the
-  /// order of first appearance: the roles they provide, require, use or
-  /// feed, and those that these roles require, use or feed in turn.
+  /// order of first appearance: the roles they provide, require or use, and
+  /// those that these roles require or use in turn. The roles that they only
+  /// feed, and that the roles feed, come after all of those.
+  ///
+  /// A run in a terminal asks for the providers of the roles in this order.
+  /// A module that feeds a role works the same without it, so it does not
+  /// move the question of the role to its own place among the modules.
   static List<Role> rolesOf(List<SmfModule> modules) {
     final roles = <Role>{};
     void add(Role role) {
       if (!roles.add(role)) return;
       role.requires.forEach(add);
       role.uses.forEach(add);
-      role.feeds.forEach(add);
     }
 
     for (final module in modules) {
@@ -72,13 +75,20 @@ final class ModuleRegistry {
         ...descriptor.provides,
         ...descriptor.requires,
         ...descriptor.uses,
-        ...descriptor.feeds,
         if (descriptor.variants case final variants?) variants.role,
         ...kind.mustProvide,
         ...kind.impliedRequires,
         ...kind.requiredData,
         ...kind.forbiddenData,
       ].forEach(add);
+    }
+    for (final module in modules) {
+      module.descriptor.feeds.forEach(add);
+    }
+    // The roles that these add feed others in turn, so the loop reaches them
+    // too.
+    for (var index = 0; index < roles.length; index++) {
+      roles.elementAt(index).feeds.forEach(add);
     }
     return roles.toList();
   }

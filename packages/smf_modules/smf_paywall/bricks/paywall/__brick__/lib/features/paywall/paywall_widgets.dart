@@ -1,7 +1,17 @@
 import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+
+import '../../core/purchases/app_purchases.dart';
+
+/// The colours of Say My Frame, which the paywall keeps in the light and in
+/// the dark theme, as the start screen of SMF does: the green of its card,
+/// the cream of the letters on it, and its accent.
+const brandGreen = Color(0xFF0F3326);
+const brandCream = Color(0xFFF1F1E8);
+const brandAccent = Color(0xFF4ADE80);
 
 /// The font of a key of `.env` and of a hint for the developer: the
 /// monospaced font of the device, whose name differs between the
@@ -33,6 +43,7 @@ class PaywallWords extends StatelessWidget {
     this.style,
     this.textAlign,
     this.maxScaleFactor = double.infinity,
+    this.title,
     super.key,
   });
 
@@ -50,59 +61,135 @@ class PaywallWords extends StatelessWidget {
   /// By how much the text grows at most with the text size of the device.
   final double maxScaleFactor;
 
+  /// The title above the text, as wide as the text and growing as much, or
+  /// `null`. Where a long word makes the title smaller, the text is no larger
+  /// than it.
+  final PaywallWords? title;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final room = constraints.maxWidth;
+      final size = _sizeIn(context, room);
+      final most = title?._sizeIn(context, room) ?? size;
+      return Text(
+        text,
+        style: paintedStyleOf(
+          context,
+          style,
+        ).copyWith(fontSize: size > most ? most : size),
+        textAlign: textAlign,
+        textScaler: _scalerOf(context),
+      );
+    },
+  );
+
+  /// How the text grows with the text size of the device.
+  TextScaler _scalerOf(BuildContext context) =>
+      MediaQuery.textScalerOf(context).clamp(maxScaleFactor: maxScaleFactor);
+
+  /// The size of the font, before the text size of the device, at which the
+  /// longest word fits [room].
+  double _sizeIn(BuildContext context, double room) {
+    final style = paintedStyleOf(context, this.style);
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: _scalerOf(context),
+      maxLines: 1,
+    );
+    // How wide the longest word is in a font of [size].
+    double widestAt(double size) {
+      var widest = 0.0;
+      for (final word in text.split(_breaks)) {
+        painter
+          ..text = TextSpan(
+            text: word,
+            style: style.copyWith(fontSize: size),
+          )
+          ..layout();
+        if (painter.width > widest) widest = painter.width;
+      }
+      return widest;
+    }
+
+    // The size of a text of Flutter whose style gives none.
+    var size = style.fontSize ?? 14;
+    var widest = widestAt(size);
+    // In a few steps: the text size of a device may grow a small font by
+    // more than a large one.
+    for (var step = 0; step < 4 && widest > room && room > 0; step++) {
+      // A little smaller than the width allows, so that the rounding of the
+      // layout breaks no word.
+      size *= room / widest * 0.98;
+      widest = widestAt(size);
+    }
+    painter.dispose();
+    return size;
+  }
+}
+
+/// The style in which a [Text] with [style] paints: over that of the text
+/// around it, and bold for a user who asks for bold text.
+TextStyle paintedStyleOf(BuildContext context, TextStyle? style) {
+  final painted = DefaultTextStyle.of(context).style.merge(style);
+  return MediaQuery.boldTextOf(context)
+      ? painted.merge(const TextStyle(fontWeight: FontWeight.bold))
+      : painted;
+}
+
+/// Whether the text of the device is no larger than half again its usual
+/// size, so that a phone has room for what is beside or below another
+/// thing.
+bool hasRoomyText(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(16) <= 24;
+
+/// The headline of a look of the paywall without the card of premium
+/// access, which a screen reader reads as a header. It is large already, so
+/// it grows only by half with the text size of the device.
+class PaywallHeadline extends StatelessWidget {
+  /// Creates the headline.
+  const PaywallHeadline(this.text, {super.key});
+
+  /// The text of the headline.
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    header: true,
+    headingLevel: 1,
+    child: PaywallWords(
+      text,
+      style: Theme.of(
+        context,
+      ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w600),
+      maxScaleFactor: 1.5,
+    ),
+  );
+}
+
+/// Shows [child], and fades from the one before to a widget of another type.
+/// An app that asks for less motion shows the new one at once.
+///
+/// Both are as wide as the paywall while one leaves and the other comes in.
+class PaywallCrossfade extends StatelessWidget {
+  /// Creates the place of [child].
+  const PaywallCrossfade({required this.child, super.key});
+
+  /// What shows.
+  final Widget child;
+
   @override
   Widget build(BuildContext context) {
-    // The style in which a Text paints: over that of the text around it,
-    // and bold for a user who asks for bold text.
-    var style = DefaultTextStyle.of(context).style.merge(this.style);
-    if (MediaQuery.boldTextOf(context)) {
-      style = style.merge(const TextStyle(fontWeight: FontWeight.bold));
-    }
-    final scaler = MediaQuery.textScalerOf(
-      context,
-    ).clamp(maxScaleFactor: maxScaleFactor);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final room = constraints.maxWidth;
-        final painter = TextPainter(
-          textDirection: Directionality.of(context),
-          textScaler: scaler,
-          maxLines: 1,
-        );
-        // How wide the longest word is in a font of [size].
-        double widestAt(double size) {
-          var widest = 0.0;
-          for (final word in text.split(_breaks)) {
-            painter
-              ..text = TextSpan(
-                text: word,
-                style: style.copyWith(fontSize: size),
-              )
-              ..layout();
-            if (painter.width > widest) widest = painter.width;
-          }
-          return widest;
-        }
-
-        // The size of a text of Flutter whose style gives none.
-        var size = style.fontSize ?? 14;
-        var widest = widestAt(size);
-        // In a few steps: the text size of a device may grow a small font
-        // by more than a large one.
-        for (var step = 0; step < 4 && widest > room && room > 0; step++) {
-          // A little smaller than the width allows, so that the rounding of
-          // the layout breaks no word.
-          size *= room / widest * 0.98;
-          widest = widestAt(size);
-        }
-        painter.dispose();
-        return Text(
-          text,
-          style: style.copyWith(fontSize: size),
-          textAlign: textAlign,
-          textScaler: scaler,
-        );
-      },
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    return AnimatedSwitcher(
+      duration: Durations.medium2,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topCenter,
+        fit: StackFit.passthrough,
+        children: [...previous, ?current],
+      ),
+      // An AnimatedSwitcher drops what leaves when it has no key of its own.
+      child: KeyedSubtree(key: ValueKey(child.runtimeType), child: child),
     );
   }
 }
@@ -274,7 +361,9 @@ class PaywallLink extends StatelessWidget {
     return TextButton(
       style: TextButton.styleFrom(
         textStyle: Theme.of(context).textTheme.labelLarge,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        // Also above and below the label, so that a large one keeps apart
+        // from the link on the next line.
+        padding: const EdgeInsets.all(8),
         minimumSize: const Size(48, 40),
       ),
       onPressed: _whileBusy(onPressed, busy: busy, spins: spins),
@@ -283,207 +372,106 @@ class PaywallLink extends StatelessWidget {
   }
 }
 
-/// The card of a plan on the paywall: a radio dot, the [name] of the plan,
-/// its [price], the most prominent text of the card, with what follows it,
-/// and what its intro offer gives, if it has one.
-///
-/// The selected card has a border and a tint in the accent of the theme of
-/// the app, `colorScheme.secondary`, and the others a hairline. A screen
-/// reader reads a card as one button of a group of which one is selected.
-class PlanCard extends StatelessWidget {
-  /// Creates the card.
-  const PlanCard({
-    required this.name,
-    required this.price,
-    required this.suffix,
-    required this.offer,
-    required this.badge,
-    required this.selected,
-    required this.onTap,
-    super.key,
-  });
+/// The links below the button of the paywall, side by side with a dot
+/// between them, on more lines where they do not fit one. The dot is only
+/// between two links of one line: none hangs at the end of a line.
+class PaywallLinks extends StatelessWidget {
+  /// Creates the links.
+  const PaywallLinks({required this.links, super.key});
 
-  /// The name of the plan.
-  final String name;
-
-  /// The price of the plan as the store gives it.
-  final String price;
-
-  /// What follows the price, such as `/ month`, or `null`.
-  final String? suffix;
-
-  /// What the intro offer of the plan gives, or `null` for a plan without
-  /// one.
-  final String? offer;
-
-  /// The text of the badge of the plan, such as `Best value`, or `null`.
-  final String? badge;
-
-  /// Whether the plan is the selected one.
-  final bool selected;
-
-  /// Selects the plan, or `null` while the card takes no tap.
-  final VoidCallback? onTap;
+  /// The links, in their order.
+  final List<PaywallLink> links;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final accent = colors.secondary;
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : Durations.short4;
-    final badge = this.badge;
-    final offer = this.offer;
-    final radius = BorderRadius.circular(20);
-    return Semantics(
-      container: true,
-      button: true,
-      selected: selected,
-      inMutuallyExclusiveGroup: true,
-      label: [name, [price, ?suffix].join(' '), ?offer, ?badge].join(', '),
-      onTap: onTap,
-      excludeSemantics: true,
-      child: AnimatedContainer(
-        duration: duration,
-        curve: Easing.standard,
-        decoration: BoxDecoration(
-          color: selected
-              ? Color.alphaBlend(accent.withValues(alpha: 0.08), colors.surface)
-              : colors.surfaceContainerLow,
-          borderRadius: radius,
-          border: Border.all(
-            color: selected ? accent : colors.outlineVariant,
-            width: selected ? 2 : 1,
-          ),
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: radius,
-            onTap: onTap,
-            child: Padding(
-              // The border of a selected card is wider, and the content of
-              // the card stays where it is.
-              padding: EdgeInsets.all(selected ? 15 : 16),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: _RadioDot(selected: selected, duration: duration),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // The badge follows the name, and goes below it
-                        // where both do not fit one line.
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            // No larger than the price, which grows only by
-                            // half too.
-                            PaywallWords(
-                              name,
-                              style: theme.textTheme.titleMedium,
-                              maxScaleFactor: 1.5,
-                            ),
-                            ?switch (badge) {
-                              final badge? => Pill(badge, strong: true),
-                              null => null,
-                            },
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        // The price grows only by half with the text size
-                        // of the device, so that it keeps to its line.
-                        MediaQuery.withClampedTextScaling(
-                          maxScaleFactor: 1.5,
-                          child: Text.rich(
-                            TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: price,
-                                  style: theme.textTheme.headlineSmall
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.w600,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
-                                ),
-                                // The price and what follows it stay on
-                                // one line.
-                                if (suffix case final suffix?)
-                                  TextSpan(
-                                    text: '\u00A0'
-                                        '${suffix.replaceAll(' ', '\u00A0')}',
-                                    style: theme.textTheme.bodyMedium
-                                        ?.copyWith(
-                                          color: colors.onSurfaceVariant,
-                                        ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        if (offer != null) ...[
-                          const SizedBox(height: 10),
-                          Pill(offer),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+  Widget build(BuildContext context) => _DottedWrap(
+    dot: TextSpan(
+      text: '\u00B7',
+      style: paintedStyleOf(
+        context,
+        TextStyle(color: Theme.of(context).colorScheme.outline),
       ),
-    );
+    ),
+    textScaler: MediaQuery.textScalerOf(context),
+    children: links,
+  );
+}
+
+/// A [Wrap] whose children are in the middle of their lines, with [dot]
+/// between each two that are side by side.
+class _DottedWrap extends Wrap {
+  const _DottedWrap({
+    required this.dot,
+    required this.textScaler,
+    required super.children,
+  }) : super(
+         alignment: WrapAlignment.center,
+         crossAxisAlignment: WrapCrossAlignment.center,
+       );
+
+  final TextSpan dot;
+  final TextScaler textScaler;
+
+  @override
+  RenderWrap createRenderObject(BuildContext context) {
+    final wrap = _RenderDottedWrap();
+    updateRenderObject(context, wrap);
+    return wrap;
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderDottedWrap renderObject,
+  ) {
+    super.updateRenderObject(context, renderObject);
+    renderObject.setDot(dot, textScaler);
   }
 }
 
-/// The dot of a [PlanCard] that tells whether the plan is selected: a ring
-/// in the accent of the theme with a dot inside for the selected plan, and
-/// a ring of the outline for the others.
-class _RadioDot extends StatelessWidget {
-  const _RadioDot({required this.selected, required this.duration});
+/// Leaves the width of the dot between two children of a line, and draws the
+/// dot there. Only the layout knows which children share a line.
+class _RenderDottedWrap extends RenderWrap {
+  final _dot = TextPainter(textDirection: TextDirection.ltr);
 
-  final bool selected;
-  final Duration duration;
+  /// Draws [dot] in the text size of the device, [textScaler].
+  void setDot(TextSpan dot, TextScaler textScaler) {
+    _dot
+      ..text = dot
+      ..textScaler = textScaler
+      ..layout();
+    spacing = _dot.width;
+    markNeedsPaint();
+  }
 
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return AnimatedContainer(
-      duration: duration,
-      width: 22,
-      height: 22,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: selected ? colors.secondary : Colors.transparent,
-        border: Border.all(
-          color: selected ? colors.secondary : colors.outline,
-          width: 1.5,
-        ),
-      ),
-      child: Center(
-        child: AnimatedContainer(
-          duration: duration,
-          width: selected ? 8 : 0,
-          height: selected ? 8 : 0,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: colors.onSecondary,
-          ),
-        ),
-      ),
-    );
+  void paint(PaintingContext context, Offset offset) {
+    super.paint(context, offset);
+    var child = firstChild;
+    while (child != null) {
+      final next = childAfter(child);
+      if (next == null) return;
+      final (one, other) = (_placeOf(child), _placeOf(next));
+      // The children of a line have their middles at one height.
+      if (other.top < one.center.dy && one.center.dy < other.bottom) {
+        // The next one is on the left in a language that is read from the
+        // right.
+        final left = one.left < other.left ? one.right : other.right;
+        _dot.paint(
+          context.canvas,
+          offset + Offset(left, one.center.dy - _dot.height / 2),
+        );
+      }
+      child = next;
+    }
+  }
+
+  Rect _placeOf(RenderBox child) =>
+      (child.parentData! as WrapParentData).offset & child.size;
+
+  @override
+  void dispose() {
+    _dot.dispose();
+    super.dispose();
   }
 }
 
@@ -513,73 +501,39 @@ class Pill extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         // A label, which grows only by half with the text size of the
         // device.
-        child: MediaQuery.withClampedTextScaling(
-          maxScaleFactor: 1.5,
-          child: Text(
-            text,
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: strong ? colors.onSecondary : colors.onSecondaryContainer,
-              fontWeight: FontWeight.w600,
-            ),
+        child: PaywallWords(
+          text,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: strong ? colors.onSecondary : colors.onSecondaryContainer,
+            fontWeight: FontWeight.w600,
           ),
+          maxScaleFactor: 1.5,
         ),
       ),
     );
   }
 }
 
-/// What the paywall shows in the place of a plan while the plans load: a
-/// card of the size of a plan with grey bars, which does not move, so that
-/// the paywall settles.
-class PlanSkeleton extends StatelessWidget {
-  /// Creates the skeleton.
-  const PlanSkeleton({super.key});
+/// A grey bar in the place of a text while the plans load.
+class SkeletonBar extends StatelessWidget {
+  /// Creates the bar.
+  const SkeletonBar({required this.width, required this.height, super.key});
+
+  /// The width of the bar, no wider than its place.
+  final double width;
+
+  /// The height of the bar.
+  final double height;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    Widget bar(double width, double height) => Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(6),
-      ),
-    );
-    return ExcludeSemantics(
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: colors.outlineVariant),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 22,
-              height: 22,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: colors.outlineVariant, width: 1.5),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 3),
-                bar(96, 14),
-                const SizedBox(height: 12),
-                bar(140, 22),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Container(
+    width: width,
+    height: height,
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(6),
+    ),
+  );
 }
 
 /// The message of the paywall after a call: why it failed, or what it tells
@@ -698,15 +652,20 @@ class _MessageCard extends StatelessWidget {
 }
 
 /// A note for the developer of the app, which only a debug build shows, in
-/// English: what the provider of purchases says is missing, and the keys of
-/// `.env` that the paywall cannot link to, each of which a tap copies.
+/// English: what the provider of purchases says of plans that did not load,
+/// such as the key that it lacks, and the keys of `.env` that the paywall
+/// cannot link to, each of which a tap copies.
 class DeveloperNote extends StatelessWidget {
-  /// Creates the note, which shows nothing without a [hint] and [keys].
-  const DeveloperNote({required this.hint, required this.keys, super.key});
+  /// Creates the note, which shows nothing without a hint of [loadFailure]
+  /// and [keys].
+  const DeveloperNote({
+    required this.loadFailure,
+    required this.keys,
+    super.key,
+  });
 
-  /// What the provider of purchases says to the developer of the app, such
-  /// as the key that it lacks, or `null`.
-  final String? hint;
+  /// Why the plans did not load, or `null`.
+  final PurchasesFailure? loadFailure;
 
   /// The keys of `.env` whose values the paywall cannot link to.
   final List<String> keys;
@@ -722,7 +681,7 @@ class DeveloperNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hint = this.hint;
+    final hint = loadFailure?.developerHint;
     if (!kDebugMode || (hint == null && keys.isEmpty)) {
       return const SizedBox.shrink();
     }
@@ -747,16 +706,25 @@ class DeveloperNote extends StatelessWidget {
               Icon(Icons.code_rounded, size: 18, color: colors.onSurfaceVariant),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  'For the developer',
-                  style: theme.textTheme.titleSmall,
+                child: Semantics(
+                  header: true,
+                  headingLevel: 2,
+                  child: Text(
+                    'For the developer',
+                    style: theme.textTheme.titleSmall,
+                  ),
                 ),
               ),
             ],
           ),
           if (hint != null) ...[
             const SizedBox(height: 10),
-            Text('Purchases are not set up yet:', style: small),
+            Text(
+              loadFailure?.reason == PurchasesFailureReason.notConfigured
+                  ? 'Purchases are not set up yet:'
+                  : 'The plans did not load:',
+              style: small,
+            ),
             const SizedBox(height: 4),
             MediaQuery.withClampedTextScaling(
               maxScaleFactor: 1.5,

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'reduced_motion.dart';
 import 'status_bar_icons.dart';
 
 /// Shows why the app could not start, in place of the splash screen of the
@@ -53,15 +54,17 @@ class FailedStartApp extends StatelessWidget {
   final bool showsError;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(),
-        darkTheme: ThemeData(brightness: Brightness.dark),
-        builder: (context, child) => StatusBarIcons(child: child!),
-        home: _FailedStartScreen(
-          error: error,
-          stackTrace: stackTrace,
-          showsError: showsError,
+  Widget build(BuildContext context) => ReducedMotion(
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(),
+          darkTheme: ThemeData(brightness: Brightness.dark),
+          builder: (context, child) => StatusBarIcons(child: child!),
+          home: _FailedStartScreen(
+            error: error,
+            stackTrace: stackTrace,
+            showsError: showsError,
+          ),
         ),
       );
 }
@@ -93,6 +96,7 @@ class _FailedStartScreen extends StatelessWidget {
           children: [
             Semantics(
               header: true,
+              headingLevel: 1,
               child: Text(
                 'The app could not start',
                 style: texts.headlineSmall,

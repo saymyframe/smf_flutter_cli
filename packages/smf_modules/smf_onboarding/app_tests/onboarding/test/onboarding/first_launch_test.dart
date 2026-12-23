@@ -2,28 +2,32 @@
 // module: on its first launch, with nothing saved in its preferences, the
 // app shows the onboarding in place of the screen that it starts on, which
 // it does not build. Next, the button below the pages, shows the page after
-// the first. That is the page of the first step that the modules of the app
-// add to the onboarding, or the last page in an app without such a step.
-// On the page of a step, the button below the pages is the action of the
-// step, with its later below it if the step has one, and the pages keep
-// their place. On the last page the button is Get started and finishes the
-// onboarding: the app saves that in its preferences and shows the screen
-// that it starts on, or the fallback screen of the app entry in an app that
-// no route can start. Skip, above the pages, does the same from the first
-// page and from the page of a step, and is gone from the last one. A swipe
-// shows the page before or after, and the marks of the pages and the
-// buttons follow the page. In an app that asks for less motion, Next shows
-// the next page at once. Every page has its texts in each language of the
-// app, as the device asks for it, with its title as a header for a screen
-// reader, and fits a small phone with a large text size and insets in each.
-// The letters and the number in the cell of a page keep to the cell there:
-// they are part of a picture, which does not grow with the text. The title
-// and the text of each page, the pages of the steps included, and the label
-// of each button keep their words whole there. The titles grow only by half
-// with the text size of the device, and a text whose longest word would not
-// fit is as large as that word allows. whole_words.dart, next to this file,
-// has that check, and whole_words_test.dart checks it on texts with a
-// hyphen, two spaces, a line break, a tab or a no-break space.
+// the first, the question of the module with its answers, and goes on from
+// there without an answer too: question_test.dart, next to this file, has
+// what the answers do. The page after the question is that of the first step
+// that the modules of the app add to the onboarding, or the last page in an
+// app without such a step. On the page of a step, the button below the pages
+// is the action of the step, with its later below it if the step has one,
+// and the pages keep their place. On the last page the button is Get started
+// and finishes the onboarding: the app saves that in its preferences and
+// shows the screen that it starts on, or the fallback screen of the app
+// entry in an app that no route can start. Skip, above the pages, does the
+// same from the first page and from the page of a step, and is gone from the
+// last one. A swipe shows the page before or after, and the marks of the
+// pages and the buttons follow the page, also under a finger that goes back
+// and forth around the middle between two pages. In an app that asks for less
+// motion, Next shows the next page at once. Every page has its texts in each
+// language of the app, as the device asks for it, with its title as a header
+// for a screen reader, and fits a small phone with a large text size and
+// insets in each. The letters and the number in the cell of a page keep to
+// the cell there: they are part of a picture, which does not grow with the
+// text. The title and the text of each page, the pages of the steps
+// included, the answers to the question and the label of each button keep
+// their words whole there. The titles grow only by half with the text size
+// of the device, and a text whose longest word would not fit is as large as
+// that word allows. whole_words.dart, next to this file, has that check, and
+// whole_words_test.dart checks it on texts with a hyphen, two spaces, a line
+// break, a tab or a no-break space.
 //
 // The screen only finishes the onboarding: the router of the app, whichever
 // module provides it, leaves the screen, as the router role says of the
@@ -53,10 +57,6 @@ import 'start_screen.dart';
 import 'texts.dart';
 import 'whole_words.dart';
 
-/// The inset at the top and at the bottom of the small phone of the test,
-/// such as a notch and the bar of the home gesture.
-const double _inset = 40;
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   // The app starts as its first launch finds it: the mocks of the module
@@ -82,14 +82,15 @@ void main() {
           if (step.showIf?.call() ?? true) step,
       ];
 
-  /// How many pages the onboarding has: the first page and the last page of
-  /// the module, and the page of each step between them.
-  int pageCount() => steps.length + 2;
+  /// How many pages the onboarding has: the first page, the question and
+  /// the last page of the module, and the page of each step before the last
+  /// one.
+  int pageCount() => steps.length + 3;
 
   /// The step on the page at the index [page], or `null` for a page of the
   /// module.
   OnboardingStep? stepAt(int page) =>
-      page > 0 && page <= steps.length ? steps[page - 1] : null;
+      page > 1 && page <= steps.length + 1 ? steps[page - 2] : null;
 
   /// What the screen of the onboarding shows of [matching].
   Finder shown(Finder matching) =>
@@ -122,10 +123,11 @@ void main() {
       shown(find.widgetWithText(TextButton, step.later!(screen(tester))));
 
   /// The title of the page at the index [page] in the language of the app:
-  /// the name of the app on the first page, the title of a step on its
-  /// page, and the title of the last page.
+  /// the name of the app on the first page, the question on the second, the
+  /// title of a step on its page, and the title of the last page.
   String titleOf(WidgetTester tester, int page) => switch (stepAt(page)) {
         _ when page == 0 => appName,
+        _ when page == 1 => texts['heardFrom']!,
         final step? => step.title(screen(tester)),
         null => texts['readyTitle']!,
       };
@@ -143,22 +145,39 @@ void main() {
       Localizations.localeOf(tester.element(onboarding)).languageCode;
 
   /// The titles of the pages of the onboarding that are built: that of the
-  /// page that the user sees.
+  /// page that the user sees. A title is what the page has as a header.
   List<String> titles(WidgetTester tester) => [
-        for (final page in tester.widgetList<OnboardingPage>(
-          shown(find.byType(OnboardingPage)),
+        for (final title in tester.widgetList<OnboardingWords>(
+          find.descendant(
+            of: shown(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is Semantics && (widget.properties.header ?? false),
+              ),
+            ),
+            matching: find.byType(OnboardingWords),
+          ),
         ))
-          page.title,
+          title.text,
       ];
 
   /// Checks that a screen reader announces [title], the title of the page
   /// that the user sees, as a header.
-  void expectHeader(WidgetTester tester, String title) => expect(
-        tester.getSemantics(shown(find.text(title))),
-        isSemantics(label: title, isHeader: true),
-        reason: 'A screen reader announces the title of a page of the '
-            'onboarding as a header: $title.',
-      );
+  void expectHeader(WidgetTester tester, String title) {
+    final node = tester.getSemantics(shown(find.text(title)));
+    expect(
+      node,
+      isSemantics(label: title, isHeader: true),
+      reason: 'A screen reader announces the title of a page of the '
+          'onboarding as a header: $title.',
+    );
+    expect(
+      node.headingLevel,
+      1,
+      reason: 'TalkBack announces the title of a page of the onboarding as '
+          'a heading only by its level: $title.',
+    );
+  }
 
   /// Checks that the screen of the onboarding shows [text], a text of the
   /// page that the user sees, in full: the texts of a page fade only while
@@ -184,14 +203,26 @@ void main() {
   void expectMarks(WidgetTester tester, {required int page}) {
     final colors = Theme.of(tester.element(onboarding)).colorScheme;
     final count = pageCount();
-    // The marks are the rounded boxes of the screen.
+    // The marks are the rounded boxes of the screen outside its pages.
+    final inPages = tester
+        .widgetList<Container>(
+          find.descendant(
+            of: shown(find.byType(PageView)),
+            matching: find.byType(Container),
+          ),
+        )
+        .toSet();
     final marks = [
       for (final container in tester.widgetList<Container>(
         shown(find.byType(Container)),
       ))
-        if (container.decoration
-            case BoxDecoration(:final color, borderRadius: BorderRadius _))
-          (color: color, width: tester.getSize(find.byWidget(container)).width),
+        if (!inPages.contains(container))
+          if (container.decoration
+              case BoxDecoration(:final color, borderRadius: BorderRadius _))
+            (
+              color: color,
+              width: tester.getSize(find.byWidget(container)).width,
+            ),
     ];
     expect(
       marks,
@@ -231,20 +262,20 @@ void main() {
         tester.view.physicalSize.height / tester.view.devicePixelRatio;
     expect(
       tester.getRect(shown(find.byType(PageView))).top,
-      greaterThanOrEqualTo(_inset),
+      greaterThanOrEqualTo(smallPhoneInset),
       reason: 'The pages of the onboarding are below the inset at the top '
           'of the screen, such as a notch.',
     );
     for (final button in buttons) {
       expect(
         tester.getRect(button).top,
-        greaterThanOrEqualTo(_inset),
+        greaterThanOrEqualTo(smallPhoneInset),
         reason: 'The buttons of the onboarding are below the inset at the '
             'top of the screen, such as a notch.',
       );
       expect(
         tester.getRect(button).bottom,
-        lessThanOrEqualTo(height - _inset),
+        lessThanOrEqualTo(height - smallPhoneInset),
         reason: 'The buttons of the onboarding are above the inset at the '
             'bottom of the screen, such as the bar of the home gesture.',
       );
@@ -320,6 +351,33 @@ void main() {
       language: language,
       largest: pageTextSize * largeTextScale,
     );
+  }
+
+  /// Checks, on the small phone, the texts of the page of the question, in
+  /// [language]: the question, which grows only by half as every title, and
+  /// each of its answers, which grows as the device asks, keep their words
+  /// whole.
+  void expectWholeQuestion(WidgetTester tester, String language) {
+    final question = text('heardFrom');
+    final style = Theme.of(tester.element(question)).textTheme;
+    expectWholeWords(
+      tester,
+      question,
+      texts['heardFrom']!,
+      what: 'the question',
+      language: language,
+      largest: style.displaySmall!.fontSize! * 1.5,
+    );
+    for (final name in answerTexts.values) {
+      expectWholeWords(
+        tester,
+        text(name),
+        texts[name]!,
+        what: 'the answer',
+        language: language,
+        largest: style.titleMedium!.fontSize! * largeTextScale,
+      );
+    }
   }
 
   /// Checks, on a device with a large text size, that the labels of
@@ -496,13 +554,59 @@ void main() {
         titles(tester),
         [titleOf(tester, 1)],
         reason: 'Next shows the page after the first, one page at a time: '
-            'that of the first step, or the last page in an app without '
+            'the question of the module.',
+      );
+
+      // The question, in each language of the app too.
+      for (final language in languages) {
+        await useLanguage(tester, language);
+        expect(
+          titles(tester),
+          [texts['heardFrom']],
+          reason: 'The second page asks its question in $language.',
+        );
+        expectInFull(tester, text('heardFrom'), language);
+        expectHeader(tester, texts['heardFrom']!);
+        for (final name in answerTexts.values) {
+          expect(
+            text(name),
+            findsOneWidget,
+            reason: 'The question has its answer $name in $language.',
+          );
+        }
+        expect(
+          [skip(), next()],
+          everyElement(findsOneWidget),
+          reason: 'The page of the question has Skip and Next, in $language.',
+        );
+        expect(
+          textButtons(),
+          findsOneWidget,
+          reason: 'The page of the question has no text button but Skip, in '
+              '$language.',
+        );
+      }
+      await useLanguage(tester, languages.first);
+      expectMarks(tester, page: 1);
+      expect(
+        tester.getRect(pages),
+        area,
+        reason: 'On the page of the question, the pages keep the place and '
+            'the size that they have on the first page.',
+      );
+      await tester.tap(next());
+      await tester.pumpAndSettle();
+      expect(
+        titles(tester),
+        [titleOf(tester, 2)],
+        reason: 'Next goes on from the question without an answer, to the '
+            'page of the first step, or to the last page in an app without '
             'steps.',
       );
 
       // The page of each step, in each language of the app too.
       final stepCells = <Map<String, Size>>[];
-      for (var page = 1; page < last; page++) {
+      for (var page = 2; page < last; page++) {
         final step = stepAt(page)!;
         for (final language in languages) {
           await useLanguage(tester, language);
@@ -692,6 +796,37 @@ void main() {
         findsNothing,
         reason: 'After a swipe to the last page, Skip is gone again.',
       );
+
+      // A finger that holds the pages about half way and moves a little, so
+      // that the label of the button changes back and forth in less time than
+      // a label takes to fade away. It leaves the pages on the side of the
+      // last one.
+      final finger = await tester.startGesture(
+        tester.getCenter(pages) - Offset(tester.getSize(pages).width * 0.4, 0),
+      );
+      while (controller.page! >= last - 0.5) {
+        await finger.moveBy(const Offset(4, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      for (var move = 0; move < 5; move++) {
+        await finger.moveBy(Offset(move.isEven ? -8 : 8, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'A finger that moves the pages back and forth around the '
+              'middle between two of them breaks nothing on the screen.',
+        );
+      }
+      await finger.up();
+      await tester.pumpAndSettle();
+      expectMarks(tester, page: last);
+      expect(
+        done(),
+        findsOneWidget,
+        reason: 'Once that finger leaves the pages, they rest on the last '
+            'page, with its button.',
+      );
       expect(
         onboardingStatus.completed.value,
         isFalse,
@@ -731,20 +866,23 @@ void main() {
       if (steps.isNotEmpty) {
         await restartOnboarding(tester);
         openSteps();
-        await tester.tap(next());
-        await tester.pumpAndSettle();
+        for (var page = 0; page < 2; page++) {
+          await tester.tap(next());
+          await tester.pumpAndSettle();
+        }
         expect(
           titles(tester),
-          [titleOf(tester, 1)],
-          reason: 'Next shows the page of the first step.',
+          [titleOf(tester, 2)],
+          reason: 'Next shows the page of the first step after the question.',
         );
         await tester.tap(skip());
         await tester.pumpAndSettle();
         await expectFinished(tester, 'Skip on the page of a step');
       }
 
-      // A double tap on Next. Its second tap comes while the pages still
-      // turn to the page after the first, past half of the way, where the
+      // A double tap on Next on the page of the question. Its second tap
+      // comes while the pages still turn to the page after it, which is that
+      // of a step or the last one, past half of the way, where the
       // button below the pages has the label of that page already. The
       // button acts only on the page that the user has settled on, so that
       // tap does nothing: it calls the action of no step whose page the
@@ -753,13 +891,15 @@ void main() {
       await restartOnboarding(tester);
       openSteps();
       await tester.tap(next());
+      await tester.pumpAndSettle();
+      await tester.tap(next());
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(
         tester.widget<PageView>(pages).controller!.page,
-        inExclusiveRange(0.5, 1),
+        inExclusiveRange(1.5, 2),
         reason: 'A tenth of a second after Next, the pages still turn to the '
-            'page after the first, past half of the way.',
+            'page after the question, past half of the way.',
       );
       await tester.tap(shown(find.byType(FilledButton)));
       // Frames for two seconds rather than until the screen settles: the
@@ -782,10 +922,10 @@ void main() {
       );
       expect(
         titles(tester),
-        [titleOf(tester, 1)],
+        [titleOf(tester, 2)],
         reason: 'After a double tap on Next, the onboarding shows the page '
-            'after the first: the second tap, while the pages turn, does not '
-            'take the button of that page.',
+            'after the question: the second tap, while the pages turn, does '
+            'not take the button of that page.',
       );
       expect(
         shown(find.byType(CircularProgressIndicator)),
@@ -797,9 +937,9 @@ void main() {
       await tester.pumpAndSettle();
       await expectFinished(tester, 'The button after a double tap on Next');
 
-      // An app that asks for less motion: Next shows the page after the
-      // first at once, so one frame after the tap the page is there, with
-      // its button and without Skip on the last page.
+      // An app that asks for less motion: Next shows the next page at once,
+      // so one frame after the tap the page is there. The page after the
+      // question has its button then, and no Skip if it is the last one.
       tester.platformDispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures(disableAnimations: true);
       await restartOnboarding(tester);
@@ -812,13 +952,21 @@ void main() {
         reason: 'In an app that asks for less motion, Next shows the next '
             'page at once.',
       );
+      await tester.tap(next());
+      await tester.pump();
+      expect(
+        titles(tester),
+        [titleOf(tester, 2)],
+        reason: 'In an app that asks for less motion, Next shows the page '
+            'after the question at once too.',
+      );
       expect(
         next(),
         findsNothing,
         reason: 'In an app that asks for less motion, the label of the '
             'button changes at once.',
       );
-      if (stepAt(1) case final step?) {
+      if (stepAt(2) case final step?) {
         expect(
           action(tester, step),
           findsOneWidget,
@@ -841,7 +989,7 @@ void main() {
       }
       tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
       await tester.pumpAndSettle();
-      for (var page = 1; page < last; page++) {
+      for (var page = 2; page < last; page++) {
         await passStep(tester, stepAt(page)!);
       }
       await tester.tap(done());
@@ -861,14 +1009,7 @@ void main() {
         await restartOnboarding(tester);
         openSteps();
         await useLanguage(tester, language);
-        const insets = FakeViewPadding(top: _inset, bottom: _inset);
-        tester.view
-          ..physicalSize = const Size(320, 480)
-          ..devicePixelRatio = 1
-          ..padding = insets
-          ..viewPadding = insets;
-        tester.platformDispatcher.textScaleFactorTestValue = largeTextScale;
-        await tester.pumpAndSettle();
+        await useSmallPhone(tester);
         expect(
           tester.takeException(),
           isNull,
@@ -897,7 +1038,26 @@ void main() {
         expectCellKeepsTextSize(tester, appName, firstCell, language);
         await tester.tap(next());
         await tester.pumpAndSettle();
-        for (var page = 1; page < last; page++) {
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'The question fits a small phone with a large text size, '
+              'in $language.',
+        );
+        expectWholeQuestion(tester, language);
+        for (final button in [skip(), next()]) {
+          expect(
+            button.hitTestable(),
+            findsOneWidget,
+            reason: 'Skip and Next are on the screen of a small phone with '
+                'a large text size on the page of the question too, where a '
+                'tap reaches them, in $language.',
+          );
+        }
+        expectOutOfInsets(tester, [skip(), next()]);
+        await tester.tap(next());
+        await tester.pumpAndSettle();
+        for (var page = 2; page < last; page++) {
           final step = stepAt(page)!;
           final title = titleOf(tester, page);
           expect(
@@ -951,7 +1111,7 @@ void main() {
           }
           expectOutOfInsets(tester, buttons);
           expectLabelsGrowByHalf(tester, buttons.skip(1).toList(), language);
-          expectCellKeepsTextSize(tester, title, stepCells[page - 1], language);
+          expectCellKeepsTextSize(tester, title, stepCells[page - 2], language);
           await passStep(tester, step);
         }
         expect(

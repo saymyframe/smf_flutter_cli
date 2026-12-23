@@ -4,7 +4,8 @@
 // in the language that the device asks for, the way to them through the
 // navigation of the router role, a service of purchases of the test, which
 // a test gives the purchases of the app to script what a provider answers,
-// and what records the links that the app opens.
+// and what records the links that the app opens and what the paywall tells
+// the analytics, also in an app without them.
 //
 // They know the module, and of the rest of the app only its roles: the
 // purchases of the purchases role, whichever module provides them, and the
@@ -19,10 +20,12 @@
 // the app has. It writes the values of the tests into .env, which the tests
 // read through AppEnv of the env role.
 import 'dart:async';
+import 'dart:ui' show Paragraph;
 
 import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
@@ -30,6 +33,8 @@ import 'package:{{app_name}}/core/purchases/app_purchases.dart';
 import 'package:{{app_name}}/core/purchases/purchases_service.dart';
 import 'package:{{app_name}}/core/router/app_router.dart';
 import 'package:{{app_name}}/core/router/navigation.dart';
+import 'package:{{app_name}}/features/paywall/paywall_events.dart';
+import 'package:{{app_name}}/features/paywall/paywall_plans.dart';
 import 'package:{{app_name}}/features/paywall/paywall_screen.dart';
 import 'package:{{app_name}}/features/paywall/paywall_widgets.dart';
 import 'package:{{app_name}}/features/paywall/subscription_screen.dart';
@@ -240,6 +245,166 @@ Future<void> waitInRealTime(
   await inRealTime(tester, what, () => _framesUntil(tester, until));
   await _settleAfterRealTime(tester);
 }
+
+/// Checks that [shown], a text of the paywall with the text [text], keeps its
+/// words whole on a small phone: each word is on one line.
+void expectWholeWords(
+  WidgetTester tester,
+  Finder shown,
+  String text, {
+  required String when,
+}) {
+  final paragraph = tester.renderObject<RenderParagraph>(
+    find.descendant(
+        of: shown, matching: find.byType(RichText), matchRoot: true),
+  );
+  // A line may also break after a hyphen, which is between two words too.
+  for (final match in RegExp('[^ -]+-?').allMatches(text)) {
+    final boxes = paragraph.getBoxesForSelection(
+      TextSelection(baseOffset: match.start, extentOffset: match.end),
+    );
+    expect(
+      {for (final box in boxes) box.top},
+      hasLength(1),
+      reason: '$when, "$text" breaks between its words and not inside '
+          '"${match[0]}": where a word would not fit, the text is as large as '
+          'the word allows.',
+    );
+  }
+}
+
+/// Where the box around [links], the links below the button of the paywall,
+/// draws the dots: the box of the letter of each.
+///
+/// It looks at what that box draws rather than at the widgets in it, since the
+/// box may draw the dots itself.
+List<Rect> dotsAmong(WidgetTester tester, Finder links) {
+  final box = tester.renderObject<RenderBox>(
+    find
+        .ancestor(
+          of: links.first,
+          matching: find.byWidgetPredicate((widget) => widget is Wrap),
+        )
+        .first,
+  );
+  final canvas = TestRecordingCanvas();
+  box.paint(
+    TestRecordingPaintingContext(canvas),
+    box.localToGlobal(Offset.zero),
+  );
+  final places = _placesOf(tester, links);
+  final dots = <Rect>[];
+  for (final RecordedInvocation(:invocation) in canvas.invocations) {
+    if (invocation.memberName != #drawParagraph) continue;
+    final [paragraph as Paragraph, at as Offset] =
+        invocation.positionalArguments;
+    // Where its first letter is: a paragraph may be wider than its text.
+    final letter = paragraph.getBoxesForRange(0, 1).first.toRect();
+    final dot = letter.shift(at);
+    // The other texts are the labels of the links.
+    if (!places.any((place) => place.contains(dot.center))) dots.add(dot);
+  }
+  return dots;
+}
+
+/// The places of [links] on the screen, in their order.
+List<Rect> _placesOf(WidgetTester tester, Finder links) => [
+      for (var index = 0; index < links.evaluate().length; index++)
+        tester.getRect(links.at(index)),
+    ];
+
+/// Checks that a dot is between each two of [links], the links below the
+/// button of the paywall, that are side by side, at the height of their
+/// middles, and nowhere else: none at the end or at the start of a line, and
+/// none on a line of its own.
+void expectDotsBetweenLinks(
+  WidgetTester tester,
+  Finder links, {
+  required String when,
+}) {
+  final places = _placesOf(tester, links);
+  final dots = [for (final dot in dotsAmong(tester, links)) dot.center];
+  // The places between each two links of one line, whichever is first there.
+  final between = <Rect>[
+    for (var index = 1; index < places.length; index++)
+      if (places[index - 1].top < places[index].center.dy &&
+          places[index].center.dy < places[index - 1].bottom)
+        places[index - 1].left < places[index].left
+            ? Rect.fromPoints(
+                places[index - 1].topRight,
+                places[index].bottomLeft,
+              )
+            : Rect.fromPoints(
+                places[index].topRight,
+                places[index - 1].bottomLeft,
+              ),
+  ];
+  expect(
+    [
+      for (final dot in dots)
+        between.indexWhere(
+          (place) =>
+              place.contains(dot) && (dot.dy - place.center.dy).abs() <= 1,
+        ),
+    ],
+    [for (var index = 0; index < between.length; index++) index],
+    reason: '$when, a dot is in the middle between each two links that are '
+        'side by side, and nowhere else (-1), such as at the end of a line. '
+        'The links are at $places and the dots at $dots.',
+  );
+}
+
+/// Notes what the paywalls of the app tell the analytics. An app tells it
+/// also without analytics, where nobody but the test listens.
+final class PaywallEventRecorder {
+  final List<List<Object>> _events = [];
+
+  /// The events since the last call, each as its name and its parameters.
+  Future<List<List<Object>>> take(WidgetTester tester) async {
+    await tester.pump();
+    final events = [..._events];
+    _events.clear();
+    return events;
+  }
+}
+
+/// Listens to what the paywalls of the app tell for the rest of the test.
+PaywallEventRecorder recordPaywallEvents() {
+  final recorder = PaywallEventRecorder();
+  final subscription = paywallEvents().listen(
+    (event) => recorder._events.add([event.name, event.parameters]),
+  );
+  addTearDown(subscription.cancel);
+  return recorder;
+}
+
+/// The event of a paywall whose plans arrived, which the app asked to be
+/// [look] and which shows [shown], or [look].
+List<Object> shownEvent([String look = 'cards', String? shown]) => [
+      'paywall_shown',
+      {'look': look, 'shown_look': shown ?? look},
+    ];
+
+/// The event of a purchase of [plan], or of any plan by the name of its
+/// period, on the paywall of [shownEvent].
+List<Object> purchasedEvent({String look = 'cards', String? plan}) => [
+      'paywall_purchased',
+      {
+        'look': look,
+        'shown_look': look,
+        'plan': plan ??
+            isIn(const [
+              'week',
+              'month',
+              'two_months',
+              'three_months',
+              'six_months',
+              'year',
+              'lifetime',
+              'other',
+            ]),
+      },
+    ];
 
 /// How many ids of users the tests of the file made.
 int _users = 0;

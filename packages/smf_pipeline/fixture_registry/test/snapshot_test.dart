@@ -200,6 +200,7 @@ void main() {
       // deprecates, also in what only an app with every module has, such
       // as the bridges of the state of the roles.
       expect(flutterDeprecationProblems(result.app!), isEmpty);
+      expect(screenHeadingProblems(result.app!), isEmpty);
 
       final snapshot = _snapshotOf(result.app!);
       final file = File('test/snapshots/$name.txt');

@@ -15,12 +15,6 @@ const _appSymbol = {{{app_symbol}}};
 /// has.
 const _appNumber = {{app_number}};
 
-/// The colours of Say My Frame, which the card keeps in the light and in
-/// the dark theme, as the start screen of SMF does.
-const _brandGreen = Color(0xFF0F3326);
-const _brandCream = Color(0xFFF1F1E8);
-const _brandAccent = Color(0xFF4ADE80);
-
 /// The side of the cell of the app in the card, the space between the cell
 /// and the edges of the card, the side of a cell of the table on the right
 /// of the card, the space between two of them, and their space from the
@@ -39,13 +33,14 @@ const _tableInset = 20.0;
 /// the table unlocks.
 ///
 /// With [badge], such as `Unlocked`, it shows the badge next to `Premium`.
-/// A screen reader reads the name with `Premium` as a header.
+/// A screen reader reads the name with `Premium` as a heading.
 class PremiumCard extends StatelessWidget {
   /// Creates the card.
   const PremiumCard({
     required this.animation,
     required this.premium,
     this.badge,
+    this.headingLevel = 1,
     super.key,
   });
 
@@ -58,13 +53,17 @@ class PremiumCard extends StatelessWidget {
   /// The text of the badge next to `Premium`, or `null`.
   final String? badge;
 
+  /// The level of the heading: 1 where the card is the title of the screen,
+  /// and 2 on a screen with a title of its own.
+  final int headingLevel;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final badge = this.badge;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: _brandGreen,
+        color: brandGreen,
         borderRadius: BorderRadius.circular(28),
       ),
       child: ClipRRect(
@@ -90,6 +89,7 @@ class PremiumCard extends StatelessWidget {
                   const SizedBox(height: 40),
                   Semantics(
                     header: true,
+                    headingLevel: headingLevel,
                     label: '$_appName $premium',
                     excludeSemantics: true,
                     child: Column(
@@ -110,7 +110,7 @@ class PremiumCard extends StatelessWidget {
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
                                   letterSpacing: 2,
-                                  color: _brandAccent,
+                                  color: brandAccent,
                                 ),
                               ),
                             ),
@@ -123,7 +123,7 @@ class PremiumCard extends StatelessWidget {
                         PaywallWords(
                           _appName,
                           style: theme.textTheme.headlineMedium?.copyWith(
-                            color: _brandCream,
+                            color: brandCream,
                             fontWeight: FontWeight.w600,
                           ),
                           maxScaleFactor: 1.5,
@@ -151,21 +151,21 @@ class _Badge extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: _brandAccent.withValues(alpha: 0.16),
+      color: brandAccent.withValues(alpha: 0.16),
       borderRadius: BorderRadius.circular(999),
-      border: Border.all(color: _brandAccent.withValues(alpha: 0.5)),
+      border: Border.all(color: brandAccent.withValues(alpha: 0.5)),
     ),
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.check_rounded, size: 14, color: _brandAccent),
+          const Icon(Icons.check_rounded, size: 14, color: brandAccent),
           const SizedBox(width: 4),
           Text(
             text,
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: _brandAccent,
+              color: brandAccent,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -193,8 +193,8 @@ class _ElementCell extends StatelessWidget {
           width: _cellSide,
           height: _cellSide,
           decoration: BoxDecoration(
-            color: _brandGreen,
-            border: Border.all(color: _brandCream, width: 1.5),
+            color: brandGreen,
+            border: Border.all(color: brandCream, width: 1.5),
           ),
           child: Stack(
             children: [
@@ -206,7 +206,7 @@ class _ElementCell extends StatelessWidget {
                   style: monospace.copyWith(
                     fontSize: 10,
                     fontWeight: FontWeight.w500,
-                    color: _brandCream,
+                    color: brandCream,
                   ),
                 ),
               ),
@@ -217,7 +217,7 @@ class _ElementCell extends StatelessWidget {
                     fontSize: 36,
                     fontWeight: FontWeight.w500,
                     letterSpacing: -1.2,
-                    color: _brandCream,
+                    color: brandCream,
                   ),
                 ),
               ),
@@ -263,9 +263,9 @@ class _UnlockCell extends StatelessWidget {
             width: _tableCell,
             height: _tableCell,
             decoration: BoxDecoration(
-              color: _brandAccent.withValues(alpha: filled),
+              color: brandAccent.withValues(alpha: filled),
               border: Border.all(
-                color: _brandCream.withValues(alpha: 0.14 + 0.86 * filled),
+                color: brandCream.withValues(alpha: 0.14 + 0.86 * filled),
               ),
             ),
             child: Opacity(
@@ -273,7 +273,7 @@ class _UnlockCell extends StatelessWidget {
               child: const Icon(
                 Icons.workspace_premium_rounded,
                 size: 24,
-                color: _brandGreen,
+                color: brandGreen,
               ),
             ),
           ),
@@ -320,7 +320,7 @@ class _TablePainter extends CustomPainter {
         // that would reach the cell of the app on its left.
         if (rect.left < _cardPadding + _cellSide + _tableGap) continue;
         // The outlines fade towards the cell of the app.
-        outline.color = _brandCream.withValues(alpha: 0.14 - column * 0.03);
+        outline.color = brandCream.withValues(alpha: 0.14 - column * 0.03);
         canvas.drawRect(rect, outline);
         for (final (litColumn, litRow, color, order) in _lit) {
           if (litColumn != column || litRow != row) continue;

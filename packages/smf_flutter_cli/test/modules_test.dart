@@ -289,6 +289,21 @@ void main() {
             "ImportRef(..., ignore: ['deprecated_member_use']).",
       );
     });
+
+    test(
+        'give each title that is a header a heading level, by which TalkBack '
+        'finds a heading outside a list, and VoiceOver from Flutter 3.47 on',
+        () {
+      expect(
+        {
+          for (final result in results)
+            if (result.app case final app?) ...screenHeadingProblems(app),
+        },
+        isEmpty,
+        reason: 'Give Semantics both header: true and headingLevel: 1 for '
+            'the title of a screen or a sheet, 2 for that of a part of it.',
+      );
+    });
   });
 
   test(
