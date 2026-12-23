@@ -20254,7 +20254,8 @@ class _Turn {
 
 /// Scrolls the page that the user sees, which is in [pages], as if the focus
 /// of the keyboard were on no control: with the focus on a button below the
-/// pages, Page Down would scroll the view that the button is in.
+/// pages, Page Down would scroll the view that the button is in. It scrolls
+/// nothing while the pages turn, when two of them are there to scroll.
 class _ScrollPageAction extends ScrollAction {
   _ScrollPageAction(this.pages);
 
@@ -20262,7 +20263,11 @@ class _ScrollPageAction extends ScrollAction {
 
   @override
   bool isEnabled(ScrollIntent intent, [BuildContext? context]) =>
-      super.isEnabled(intent, pages.currentContext);
+      switch (pages.currentContext) {
+        final context? =>
+          PrimaryScrollController.maybeOf(context)?.positions.length == 1,
+        _ => false,
+      };
 
   @override
   void invoke(ScrollIntent intent, [BuildContext? context]) =>

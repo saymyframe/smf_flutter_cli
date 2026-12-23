@@ -8,13 +8,15 @@
 // page changes. A phone that is upright tells a screen reader of nothing to
 // scroll below the pages, and a drag there moves nothing. The button keeps
 // the focus of a keyboard when the phone turns, and Page Down scrolls the page
-// from there. The test starts the app once, since the start-up of an app may
-// not run twice, and each expectation gives its reason.
+// from there, or does nothing while two pages show. The test starts the app
+// once, since the start-up of an app may not run twice, and each expectation
+// gives its reason.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:{{app_name}}/features/onboarding/onboarding_pages.dart';
 import 'package:{{app_name}}/features/onboarding/onboarding_question_page.dart';
 import 'package:{{app_name}}/features/onboarding/onboarding_screen.dart';
 
@@ -219,6 +221,39 @@ void main() {
             reason: 'Page Down scrolls the question while the button has the '
                 'focus, on a screen of $size.',
           );
+        }
+
+        // Page Down on the way between two pages, which are both there then.
+        for (final size in const [upright, Size(844, 330)]) {
+          tester.view.physicalSize = size;
+          await tester.pumpAndSettle();
+          final finger = await tester.startGesture(tester.getCenter(pages));
+          // To the page after this one, or back from the last one.
+          final way = index < count - 1 ? -40.0 : 40.0;
+          for (var step = 0; step < 3; step++) {
+            await finger.moveBy(Offset(way, 0));
+            await tester.pump();
+          }
+          expect(
+            within(find.byType(OnboardingPageScope)),
+            findsNWidgets(2),
+            reason: 'The finger holds the pages between two of them, on a '
+                'screen of $size, on the page ${index + 1} of $count.',
+          );
+          await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+          expect(
+            (tester.takeException(), focus.hasFocus),
+            (null, true),
+            reason: 'Page Down does nothing while two pages show and the '
+                'button has the focus, on a screen of $size, on the page '
+                '${index + 1} of $count.',
+          );
+          for (var step = 0; step < 3; step++) {
+            await finger.moveBy(Offset(-way, 0));
+            await tester.pump();
+          }
+          await finger.up();
+          await tester.pumpAndSettle();
         }
         focus.unfocus();
         tester.platformDispatcher.clearTextScaleFactorTestValue();

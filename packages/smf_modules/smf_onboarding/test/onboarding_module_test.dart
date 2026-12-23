@@ -2502,6 +2502,16 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
         'child: SingleChildScrollView(primary: false, reverse: true, '
         'child: controls))',
       );
+      // Page Down with the focus on a button scrolls the page, and nothing
+      // while the pages turn, when two of them are there to scroll.
+      expect(
+        _methodOf(_parsed(app, _screen), '_ScrollPageAction', 'isEnabled')
+            .body
+            .toSource(),
+        '=> switch (pages.currentContext) {final context? => '
+        'PrimaryScrollController.maybeOf(context)?.positions.length == 1, '
+        '_ => false};',
+      );
       expect(
         layout.thenExpression.toSource(),
         contains('Column(children: [skip, Expanded(child: scrollable)])'),
