@@ -7471,6 +7471,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               onPressed: onPressed,
               child: AnimatedSwitcher(
                 duration: fade,
+                // The fade that the switcher has anyway, but without the key
+                // of the label. A finger around the middle between two pages
+                // changes the label back and forth before the labels before
+                // it are gone, and two of them would have the same key.
+                transitionBuilder: (child, animation) =>
+                    FadeTransition(opacity: animation, child: child),
                 child: _ButtonLabel(
                   label,
                   spins: spins,

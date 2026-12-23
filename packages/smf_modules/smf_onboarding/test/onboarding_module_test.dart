@@ -2398,6 +2398,13 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
         '_ButtonLabel(label, spins: spins, '
         'key: ValueKey<Object>(step ?? isLast))',
       );
+      // The key of the label stays off the fade: a finger around the middle
+      // between two pages has the same label fade away twice at once.
+      expect(
+        _argument(switcher, 'transitionBuilder').toSource(),
+        '(child, animation) => '
+        'FadeTransition(opacity: animation, child: child)',
+      );
       // In the order of the column of the screen.
       final pages = _calls(unit, 'PageView').single;
       expect(skip.offset, lessThan(pages.offset));

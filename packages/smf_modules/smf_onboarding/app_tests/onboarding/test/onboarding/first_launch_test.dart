@@ -14,7 +14,8 @@
 // entry in an app that no route can start. Skip, above the pages, does the
 // same from the first page and from the page of a step, and is gone from the
 // last one. A swipe shows the page before or after, and the marks of the
-// pages and the buttons follow the page. In an app that asks for less
+// pages and the buttons follow the page, also under a finger that goes back
+// and forth around the middle between two pages. In an app that asks for less
 // motion, Next shows the next page at once. Every page has its texts in each
 // language of the app, as the device asks for it, with its title as a header
 // for a screen reader, and fits a small phone with a large text size and
@@ -794,6 +795,37 @@ void main() {
         skip(),
         findsNothing,
         reason: 'After a swipe to the last page, Skip is gone again.',
+      );
+
+      // A finger that holds the pages about half way and moves a little, so
+      // that the label of the button changes back and forth in less time than
+      // a label takes to fade away. It leaves the pages on the side of the
+      // last one.
+      final finger = await tester.startGesture(
+        tester.getCenter(pages) - Offset(tester.getSize(pages).width * 0.4, 0),
+      );
+      while (controller.page! >= last - 0.5) {
+        await finger.moveBy(const Offset(4, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      for (var move = 0; move < 5; move++) {
+        await finger.moveBy(Offset(move.isEven ? -8 : 8, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'A finger that moves the pages back and forth around the '
+              'middle between two of them breaks nothing on the screen.',
+        );
+      }
+      await finger.up();
+      await tester.pumpAndSettle();
+      expectMarks(tester, page: last);
+      expect(
+        done(),
+        findsOneWidget,
+        reason: 'Once that finger leaves the pages, they rest on the last '
+            'page, with its button.',
       );
       expect(
         onboardingStatus.completed.value,
