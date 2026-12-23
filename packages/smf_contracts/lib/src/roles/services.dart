@@ -40,7 +40,7 @@ part 'services/rest.dart';
 part 'services/review.dart';
 
 /// The implementation of a service role that a provider contributes as its
-/// data, such as the Firebase implementation of `AnalyticsService`.
+/// data, such as the Firebase implementation of `CrashReporter`.
 ///
 /// The service roles are [eventsRole], [preferencesRole], [analyticsRole],
 /// [crashReportingRole], [authRole], [notificationsRole], [pushRole],
@@ -49,16 +49,21 @@ part 'services/review.dart';
 /// Each generates the interface of its service and a factory that returns
 /// the implementation, or, for a role with many providers, one service that
 /// forwards every call to all of them. Every provider contributes exactly
-/// one implementation:
+/// one implementation, for most of them a [RoleImplementation]:
 ///
 /// ```dart
-/// analyticsRole.data(
+/// crashReportingRole.data(
 ///   const RoleImplementation(
-///     type: TypeRef('FirebaseAnalyticsService', import: file),
-///     create: FactoryRef('createFirebaseAnalyticsService', import: file),
+///     type: TypeRef('BackendCrashReporter', import: file),
+///     create: FactoryRef('createBackendCrashReporter', import: file),
 ///   ),
 /// )
 /// ```
+///
+/// The [analyticsRole], the [authRole], the [remoteConfigRole] and the
+/// [adsRole] take more than implementations, so their providers contribute an
+/// [AnalyticsImplementation], an [AuthImplementation], a
+/// [RemoteConfigImplementation] or an [AdsImplementation] instead.
 ///
 /// The factory takes no services: the services work without a DI
 /// container. The role registers its service in the DI container when one
@@ -191,8 +196,8 @@ const _implementationsRuleDescription = 'Every provider of a service role, '
 /// With [templates], the files of the templates of other roles are checked
 /// too: for a role that gives them its service in a way of its own, as the
 /// preferences do with their restorers.
-List<SmfIssue> _checkFactoryCalls(
-  StructuralRuleInput<RoleImplementation> input,
+List<SmfIssue> _checkFactoryCalls<D extends Object>(
+  StructuralRuleInput<D> input,
   String factory,
   String file, {
   String hint = 'Resolve the service in the composition file of a feature, '
@@ -253,6 +258,154 @@ List<SmfIssue> _checkImplementationFactories<D extends Object>(
   }
   return issues;
 }
+
+/// The longest text with which a source, such as the reason of an [AdFree],
+/// is listed in the README of the app.
+const _maxSourceText = 100;
+
+/// A source: data of a role that names a function of the app, which the
+/// template of the role calls and follows, such as an [AdFree] of the
+/// [adsRole]. The owner of a source, a module or the template of a role,
+/// only gives the role data.
+typedef _Source = ({
+  /// The source as a message names it, such as `source of ad-free paid`.
+  String name,
+
+  /// What the source is, such as `a source of ad-free`.
+  String kind,
+
+  /// The function of the source.
+  FunctionRef function,
+
+  /// The type that the function returns, as its declaration writes it.
+  String returnType,
+
+  /// What the template of the role does with what the function returns,
+  /// such as `follows the ValueListenable<bool>`.
+  String use,
+
+  /// What is wrong with the source on its own.
+  List<String> problems,
+});
+
+/// What is wrong on its own with a source that messages call [what], whose
+/// [function] is to be a function of a file of the app, and whose [text],
+/// called [textName], such as `reason`, the README of the app lists on one
+/// line.
+List<String> _sourceProblems(
+  String what, {
+  required FunctionRef function,
+  required String textName,
+  required String text,
+}) {
+  final problems = [...function.problems()];
+  if (!function.import.isAppFile) {
+    problems.add(
+      '$what is of ${function.import.uri}, which is no file of the app.',
+    );
+  }
+  if (text.trim().isEmpty) {
+    problems.add('$what has no $textName.');
+  } else if (text != text.trim() ||
+      text.contains('\n') ||
+      text.contains('\r')) {
+    problems.add(
+      '$what has a $textName that is not one line of text without spaces '
+      'around it.',
+    );
+  } else if (text.endsWith('.')) {
+    problems.add(
+      '$what has a $textName that ends with a period, though the README of '
+      'the app puts it inside a sentence.',
+    );
+  }
+  if (text.length > _maxSourceText) {
+    problems.add(
+      '$what has a $textName of ${text.length} characters; at most '
+      '$_maxSourceText fit.',
+    );
+  }
+  return problems;
+}
+
+/// The problems of the sources of the module of [input], which [sourceOf]
+/// finds in its data: those of a source on its own, and a function in a file
+/// that the bricks of the module, those that apply in the app, do not
+/// generate.
+///
+/// A module rule does not read the data of the templates of roles: see
+/// [_templateSourceProblems].
+List<SmfIssue> _checkModuleSources<D extends Object>(
+  ModuleRuleInput<D> input,
+  _Source? Function(D data) sourceOf,
+) {
+  final origin = ModuleOrigin(input.module.id);
+  final generated = textTemplatesOf(input.contributions);
+  return [
+    for (final RoleData(:value) in input.data)
+      if (sourceOf(value) case final source?)
+        if (source.problems.isNotEmpty)
+          for (final problem in source.problems)
+            SmfIssue(problem, origin: origin)
+        else if ('lib/${source.function.import.uri}' case final path
+            when !generated.containsKey(path))
+          SmfIssue(
+            'The function ${source.function.name} of ${source.kind} is in '
+            '$path, which the bricks of the module do not generate.',
+            hint: 'Generate the file in a brick of the module, in every app '
+                'with the module.',
+            origin: origin,
+            path: path,
+          ),
+  ];
+}
+
+/// The problems of the sources of the templates of roles in [input], which
+/// [sourceOf] finds in the data of the role: those of a source on its own.
+/// Each has the template that gave the source as its origin.
+///
+/// The template of the role reports them in its `validate` hook, since the
+/// module rule of the sources sees those of modules only.
+List<SmfIssue> _templateSourceProblems<D extends Object>(
+  RoleHookInput<D> input,
+  _Source? Function(D data) sourceOf,
+) =>
+    [
+      for (final RoleData(:value, :origin) in input.data)
+        if (origin case final RoleTemplateOrigin template)
+          for (final problem in sourceOf(value)?.problems ?? const <String>[])
+            SmfIssue(problem, origin: template),
+    ];
+
+/// The problems with the functions of the sources of the app in [input],
+/// which [sourceOf] finds in the data of the role: a function missing from
+/// its file of the app, one that needs arguments, since the template calls
+/// it without any, and one that does not say that it returns the type of
+/// the source.
+///
+/// [_checkModuleSources] and [_templateSourceProblems] report a function
+/// outside the app.
+List<SmfIssue> _checkSourceFunctions<D extends Object>(
+  StructuralRuleInput<D> input,
+  _Source? Function(D data) sourceOf,
+) =>
+    [
+      for (final RoleData(:value, :origin) in input.roleInput.data)
+        if (sourceOf(value) case final source?
+            when source.function.import.isAppFile)
+          for (final issue in RequiredFunction(
+            source.function.name,
+            path: 'lib/${source.function.import.uri}',
+            returnType: source.returnType,
+          ).checkIn(input.files))
+            SmfIssue(
+              'The function of the ${source.name}: ${issue.message}',
+              hint: 'The template of the role calls it without arguments, and '
+                  '${source.use} that it returns.',
+              origin: origin,
+              path: issue.path,
+            ),
+    ];
 
 /// Whether [owner], the owner of a file, reaches the service of the
 /// provider of [role] only through the controller that the template of

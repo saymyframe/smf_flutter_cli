@@ -8,20 +8,31 @@
 // the paywall scrolled to its links, which end above the inset at the
 // bottom. The letters of the cell of the app keep their size, since the cell
 // is a picture, a price grows only by half and is the largest text of its
-// plan, and a price stays on one line with what follows it. A screen reader
-// reads the name of the app with Premium as a header, each plan as one
-// button of a group of which one is selected, with its name, its price, its
-// intro offer and its badge, and a failure as a live region. In an app that
-// asks for less motion, the first frames of the paywall show every part in
-// its place, the plans too.
+// plan, and the price below the button stays on one line with what follows
+// it. A screen reader reads the name of the app with Premium as a header,
+// each plan as one button of a group of which one is checked, with its name,
+// its price, its intro offer and its badge, and a failure as a live region.
+// In an app that asks for less motion, the first frames of the paywall show
+// every part in its place, the plans too.
 //
 // The phone is that small only while the paywall is the only screen that
 // the app has built, so the test shows it in place of the stack, as the
 // router does for the flow of its guard, and pushes a second paywall over
 // it for the close button. The test starts the app once, since the start-up
 // of an app may not run twice, and each expectation gives its reason.
+//
+// Two more tests show the card of a plan alone, without the app. The price
+// and what follows it are on one line, or below each other where the card has
+// no room for both, and no word of them breaks. A screen reader hears which
+// plan is selected in the words of its platform.
+//
+// And two more show the links on their own, whose dots are only between two
+// links of one line, and a step of the look `trial`, whose text is never larger
+// than its title.
 import 'dart:async';
+import 'dart:ui' show CheckedState;
 
+import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -29,7 +40,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:{{app_name}}/core/purchases/app_purchases.dart';
 import 'package:{{app_name}}/core/router/navigation.dart';
 import 'package:{{app_name}}/features/paywall/paywall_card.dart';
+import 'package:{{app_name}}/features/paywall/paywall_look_trial.dart';
+import 'package:{{app_name}}/features/paywall/paywall_plans.dart';
 import 'package:{{app_name}}/features/paywall/paywall_screen.dart';
+import 'package:{{app_name}}/features/paywall/paywall_texts.dart';
+import 'package:{{app_name}}/features/paywall/paywall_widgets.dart';
 
 import '../paywall_mocks.dart';
 import 'of_app.dart';
@@ -70,34 +85,6 @@ double _largestSizeOf(RenderParagraph paragraph) {
 
   visit(paragraph.text, null);
   return largest;
-}
-
-/// Checks that [shown], a text of the paywall on top with the text [text],
-/// keeps its words whole on the small phone: each word is on one line.
-void _expectWholeWords(
-  WidgetTester tester,
-  Finder shown,
-  String text, {
-  required String when,
-}) {
-  final paragraph = tester.renderObject<RenderParagraph>(
-    find.descendant(
-        of: shown, matching: find.byType(RichText), matchRoot: true),
-  );
-  var start = 0;
-  for (final word in text.split(' ')) {
-    final boxes = paragraph.getBoxesForSelection(
-      TextSelection(baseOffset: start, extentOffset: start + word.length),
-    );
-    expect(
-      {for (final box in boxes) box.top},
-      hasLength(1),
-      reason: '$when, "$text" breaks between its words and not inside '
-          '"$word": where a word would not fit, the text is as large as the '
-          'word allows.',
-    );
-    start += word.length + 1;
-  }
 }
 
 void main() {
@@ -181,7 +168,7 @@ void main() {
             texts['planYearly']!,
             texts['benefitNew']!,
           ]) {
-            _expectWholeWords(
+            expectWholeWords(
               tester,
               _inPaywall(find.text(text)).first,
               text,
@@ -264,15 +251,22 @@ void main() {
       final scrollable = _inPaywall(find.byType(Scrollable)).first;
       await tester.drag(scrollable, const Offset(0, 2000));
       await tester.pumpAndSettle();
+      final name = tester.getSemantics(
+        _inPaywall(
+          find.bySemanticsLabel(RegExp(RegExp.escape(texts['premium']!))),
+        ).first,
+      );
       expect(
-        tester.getSemantics(
-          _inPaywall(
-            find.bySemanticsLabel(RegExp(RegExp.escape(texts['premium']!))),
-          ).first,
-        ),
+        name,
         isSemantics(isHeader: true),
         reason: 'A screen reader reads the name of the app with Premium as '
             'a header.',
+      );
+      expect(
+        name.headingLevel,
+        1,
+        reason: 'The name of the app with Premium is the heading of the '
+            'paywall, which TalkBack announces only by its level.',
       );
       await tester.scrollUntilVisible(
         _inPaywall(planCards).first,
@@ -287,12 +281,12 @@ void main() {
               ' ${texts['perYear']}, ${texts['oneWeek']} ${texts['free']}, '
               '${texts['bestValue']}',
           isButton: true,
-          hasSelectedState: true,
-          isSelected: true,
+          hasCheckedState: true,
+          isChecked: true,
           isInMutuallyExclusiveGroup: true,
         ),
         reason: 'A screen reader reads a plan as one button of a group of '
-            'which one is selected.',
+            'which one is checked.',
       );
       service.failure = const PurchasesFailure(PurchasesFailureReason.network);
       await tester.scrollUntilVisible(
@@ -354,5 +348,265 @@ void main() {
       await tester.pumpAndSettle();
     },
     timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  testWidgets(
+    'a price and what follows it keep their words whole, on one line where it '
+    'has room for both',
+    (tester) async {
+      const price = 'UAH\u00A0199,00';
+      const suffix = '/ month';
+      Future<void> show(double width) => tester.pumpWidget(
+            MaterialApp(
+              home: Center(
+                child: SizedBox(
+                  width: width,
+                  child: const PlanCard(
+                    words: PlanWords(
+                      name: 'Monthly',
+                      price: price,
+                      suffix: suffix,
+                      offer: null,
+                      badge: null,
+                    ),
+                    selected: false,
+                    onTap: null,
+                  ),
+                ),
+              ),
+            ),
+          );
+
+      /// The place on the screen of each line that has a part of [word].
+      List<Rect> linesOf(String word) {
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.textContaining(word, findRichText: true).last,
+        );
+        final start = paragraph.text.toPlainText().indexOf(word);
+        final lines = <double, Rect>{};
+        for (final box in paragraph.getBoxesForSelection(
+          TextSelection(baseOffset: start, extentOffset: start + word.length),
+        )) {
+          final rect = box.toRect();
+          final line = lines[rect.bottom] ?? rect;
+          lines[rect.bottom] = line.expandToInclude(rect);
+        }
+        return [
+          for (final rect in lines.values)
+            rect.shift(paragraph.localToGlobal(Offset.zero)),
+        ];
+      }
+
+      // The letters of the font of a test are as wide as they are high, so
+      // the widths are far from those at which the line changes.
+      final heights = <double>[];
+      for (final (width, oneLine) in [
+        (450.0, true),
+        // The line ends inside the last word.
+        (380.0, false),
+        // The line ends inside the price.
+        (280.0, false),
+      ]) {
+        await show(width);
+        final when = 'On a card $width wide';
+        for (final word in [price, '/', 'month']) {
+          expect(
+            linesOf(word),
+            hasLength(1),
+            reason: '$when, "$word" is on one line.',
+          );
+        }
+        final (priceAt, slashAt, monthAt) = (
+          linesOf(price).single,
+          linesOf('/').single,
+          linesOf('month').single,
+        );
+        expect(
+          (slashAt.bottom, slashAt.right < monthAt.left),
+          (monthAt.bottom, true),
+          reason: '$when, what follows the price stays together.',
+        );
+        expect(
+          (monthAt.top >= priceAt.bottom, monthAt.left > priceAt.right),
+          (!oneLine, oneLine),
+          reason: '$when, what follows the price is '
+              '${oneLine ? 'beside' : 'below'} it.',
+        );
+        heights.add(priceAt.height);
+      }
+      expect(
+        (heights[1], heights[2] < heights[0]),
+        (heights[0], true),
+        reason: 'The price gets smaller only where it would not fit a line of '
+            'its own: $heights.',
+      );
+    },
+  );
+
+  testWidgets(
+    'the links have a dot between two of one line and nowhere else, and keep '
+    'apart with a large text',
+    (tester) async {
+      // The letters of the font of a test are as wide as they are high, 14 at
+      // the usual size of the text. So the three links are about 114, 86 and
+      // 114 wide, and the widths are far from those at which a line changes.
+      for (final direction in TextDirection.values) {
+        for (final (width, size, scale, lines) in [
+          (400.0, 14.0, 1.0, 1),
+          (270.0, 14.0, 1.0, 2),
+          (170.0, 14.0, 1.0, 3),
+          (400.0, 20.0, 1.0, 1),
+          (700.0, 14.0, 2.0, 1),
+          (400.0, 14.0, 3.0, 3),
+        ]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(scale),
+                ),
+                child: Directionality(textDirection: direction, child: child!),
+              ),
+              // The dot is in the style of the text around the links, and the
+              // links are in one of their own.
+              theme: ThemeData(
+                textTheme: TextTheme(bodyMedium: TextStyle(fontSize: size)),
+              ),
+              home: Material(
+                child: Center(
+                  child: SizedBox(
+                    width: width,
+                    child: PaywallLinks(
+                      links: [
+                        for (final label in ['Restore', 'Terms', 'Privacy'])
+                          PaywallLink(label: label, onPressed: () {}),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          // The app goes over to the style of a new theme in a few frames.
+          await tester.pumpAndSettle();
+          final when = 'In a place $width wide with a text of $size at $scale '
+              'times its size, ${direction.name}';
+          final links = find.byType(PaywallLink);
+          expect(
+            {
+              for (var index = 0; index < 3; index++)
+                tester.getCenter(links.at(index)).dy,
+            },
+            hasLength(lines),
+            reason: '$when, the links take $lines lines.',
+          );
+          expectDotsBetweenLinks(tester, links, when: when);
+          expect(
+            {for (final dot in dotsAmong(tester, links)) dot.height.round()},
+            {if (lines < 3) (size * scale).round()},
+            reason: '$when, a dot is as large as the text around it, also '
+                'where that one changes while the links show.',
+          );
+          final labels = [
+            for (final label in ['Restore', 'Terms', 'Privacy'])
+              tester.getRect(find.text(label)),
+          ];
+          for (var index = 1; index < 3; index++) {
+            if (labels[index].top < labels[index - 1].bottom) continue;
+            expect(
+              labels[index].top - labels[index - 1].bottom,
+              greaterThanOrEqualTo(16),
+              reason: '$when, a link is apart from the one on the line above.',
+            );
+          }
+        }
+      }
+    },
+  );
+
+  testWidgets(
+    'the text of a step of a trial is no larger than its title, whose longest '
+    'word makes it smaller',
+    (tester) async {
+      for (final (title, smaller) in [('Now', false), ('Tomorrow', true)]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Material(
+              child: Center(
+                // The cell of the step and the space beside it take 60.
+                child: SizedBox(
+                  width: 140,
+                  child: TrialStep(
+                    icon: Icons.lock_open_rounded,
+                    title: title,
+                    text: 'It is on',
+                    last: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        double sizeOf(String words) =>
+            tester.widget<Text>(find.text(words)).style!.fontSize!;
+        expect(
+          (sizeOf(title) < 14, sizeOf('It is on')),
+          (smaller, smaller ? sizeOf(title) : 14),
+          reason: 'Below "$title", which is ${sizeOf(title)} large, the text '
+              'is as large as it asks and no larger than its title.',
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'a screen reader hears which plan is selected in the words of its platform',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Column(
+            children: [
+              for (final name in ['Yearly', 'Monthly'])
+                PlanCard(
+                  words: PlanWords(
+                    name: name,
+                    price: r'$4.99',
+                    suffix: null,
+                    offer: null,
+                    badge: null,
+                  ),
+                  selected: name == 'Monthly',
+                  onTap: () {},
+                ),
+            ],
+          ),
+        ),
+      );
+      final flags = [
+        for (var index = 0; index < 2; index++)
+          tester.getSemantics(planCards.at(index)).flagsCollection,
+      ];
+      expect(
+        [
+          for (final flag in flags)
+            (flag.isInMutuallyExclusiveGroup, flag.isChecked),
+        ],
+        [(true, CheckedState.isFalse), (true, CheckedState.isTrue)],
+        reason: 'Each plan is one of a group of which one is checked: Android '
+            'takes a plan for one of a group only with a checked state.',
+      );
+      expect(
+        [for (final flag in flags) flag.isSelected.toBoolOrNull()],
+        defaultTargetPlatform == TargetPlatform.iOS
+            ? [false, true]
+            : [null, null],
+        reason: 'VoiceOver announces the plan as selected and does not say '
+            'that it is checked, and TalkBack, which says that, does not say '
+            'both.',
+      );
+    },
+    variant: const TargetPlatformVariant(
+      {TargetPlatform.android, TargetPlatform.iOS},
+    ),
   );
 }

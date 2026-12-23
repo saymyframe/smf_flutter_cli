@@ -40,6 +40,12 @@ void _expectStep(WidgetTester tester, int index, String language) {
     reason: 'A screen reader announces the title of a step as a header: '
         '$name.',
   );
+  expect(
+    tester.getSemantics(shown(find.text(texts.title))).headingLevel,
+    1,
+    reason: 'TalkBack announces the title of a step as a heading only by its '
+        'level: $name.',
+  );
   for (final (what, text) in [
     ('the text', texts.text),
     ('the label of the action', texts.action),

@@ -81,13 +81,19 @@ List<String> _messages(ValidationResult result) =>
     [for (final issue in result.issues) '${issue.origin}: ${issue.message}'];
 
 /// The root of an app, with the tags of what the template of the app entry
-/// role puts around every route: a scaffold without them would lose it.
+/// role puts around every route and around the root: a scaffold without them
+/// would lose it.
 BrickContribution _root() => BrickContribution(
       bundle(
         'root',
         files: {
           'lib/app.dart': '{{{smf_app_entry__app_builder_open}}}child'
               '{{{smf_app_entry__app_builder_close}}}',
+          'lib/main.dart': '''
+void main() {
+  runApp({{{smf_app_entry__root_wrappers_open}}}app{{{smf_app_entry__root_wrappers_close}}});
+}
+''',
           'README.md': '{{{smf_app_entry__readme_sections}}}',
         },
       ),
@@ -111,14 +117,15 @@ void main() {
 
     expect(result.issues, isEmpty);
     expect(result.hasErrors, isFalse);
-    // The last three are what the template of the app entry role gives every
-    // app: its note for coding agents, the widget for the icons of the status
-    // bar, and the section of the README on the flavors.
+    // The last four are what the template of the app entry role gives every
+    // app: its note for coding agents, the widgets for the icons of the status
+    // bar and for less motion, and the section of the README on the flavors.
     expect(result.socketOrders.keys, [
       AppEntryRole.iosDeploymentTarget,
       AppEntryRole.bootstrapEarly,
       AppEntryRole.agentSections,
       AppEntryRole.appBuilder,
+      AppEntryRole.rootWrappers,
       AppEntryRole.readmeSections,
     ]);
     expect(result.pubspec.dependencies.keys, ['flutter']);

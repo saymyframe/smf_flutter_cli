@@ -388,10 +388,6 @@ final class AdsImplementation extends AdsData {
   String toString() => 'implementation $type';
 }
 
-/// The longest reason of an [AdFree] source, which the README of the app
-/// lists.
-const _maxReason = 100;
-
 /// A source of ad-free: while it holds, the app shows no ads to the user,
 /// such as while the user has premium access.
 ///
@@ -420,42 +416,23 @@ final class AdFree extends AdsData {
   /// The top-level function of a file of the app, without parameters, that
   /// returns a `ValueListenable<bool>`, which holds while the user sees no
   /// ads: the same listenable at each call. The rule `ads.ad_free_functions`
-  /// checks it.
+  /// checks that the function is there, requires no arguments and returns the
+  /// type. Nothing checks that the listenable is the same at each call.
   final FunctionRef listenable;
 
   /// When the user sees no ads, as one line of at most 100 characters that
-  /// follows "No ads show while", such as `the user has premium access`. The
-  /// README of the app lists it.
+  /// follows "No ads show while", such as `the user has premium access`,
+  /// without a period at its end. The README of the app lists it.
   final String reason;
 
   /// Describes what is wrong with the source on its own, or returns an
   /// empty list.
-  List<String> problems() {
-    final what = 'The source of ad-free ${listenable.name}';
-    final problems = [...listenable.problems()];
-    if (!listenable.import.isAppFile) {
-      problems.add(
-        '$what is of ${listenable.import.uri}, which is no file of the app.',
+  List<String> problems() => _sourceProblems(
+        'The source of ad-free ${listenable.name}',
+        function: listenable,
+        textName: 'reason',
+        text: reason,
       );
-    }
-    if (reason.trim().isEmpty) {
-      problems.add('$what has no reason.');
-    } else if (reason != reason.trim() ||
-        reason.contains('\n') ||
-        reason.contains('\r')) {
-      problems.add(
-        '$what has a reason that is not one line of text without spaces '
-        'around it.',
-      );
-    }
-    if (reason.length > _maxReason) {
-      problems.add(
-        '$what has a reason of ${reason.length} characters; at most '
-        '$_maxReason fit.',
-      );
-    }
-    return problems;
-  }
 
   @override
   String toString() => 'source of ad-free ${listenable.name}';
@@ -466,26 +443,21 @@ final class AdFree extends AdsData {
 /// module, those that apply in the app, do not generate.
 ///
 /// The template of the role checks the sources of the templates of roles.
-List<SmfIssue> _checkAdFree(ModuleRuleInput<AdsData> input) {
-  final origin = ModuleOrigin(input.module.id);
-  final generated = textTemplatesOf(input.contributions);
-  return [
-    for (final RoleData(:value) in input.data)
-      if (value case final AdFree source)
-        if (source.problems() case final problems when problems.isNotEmpty)
-          for (final problem in problems) SmfIssue(problem, origin: origin)
-        else if (!generated.containsKey('lib/${source.listenable.import.uri}'))
-          SmfIssue(
-            'The function ${source.listenable.name} of a source of ad-free is '
-            'in lib/${source.listenable.import.uri}, which the bricks of the '
-            'module do not generate.',
-            hint: 'Generate the file in a brick of the module, in every app '
-                'with the module.',
-            origin: origin,
-            path: 'lib/${source.listenable.import.uri}',
-          ),
-  ];
-}
+List<SmfIssue> _checkAdFree(ModuleRuleInput<AdsData> input) =>
+    _checkModuleSources(input, _adFreeSourceOf);
+
+/// [data] as a [_Source], or `null` if it is no source of ad-free.
+_Source? _adFreeSourceOf(AdsData data) => switch (data) {
+      final AdFree source => (
+          name: '$source',
+          kind: 'a source of ad-free',
+          function: source.listenable,
+          returnType: 'ValueListenable<bool>',
+          use: 'follows the ValueListenable<bool>',
+          problems: source.problems(),
+        ),
+      AdsImplementation() => null,
+    };
 
 /// The problems with the functions of the sources of ad-free of the app in
 /// [input]: a function missing from its file of the app, one that needs
@@ -494,23 +466,8 @@ List<SmfIssue> _checkAdFree(ModuleRuleInput<AdsData> input) {
 ///
 /// The module rule `ads.ad_free` and the template of the role report a
 /// function outside the app.
-List<SmfIssue> _checkAdFreeFunctions(StructuralRuleInput<AdsData> input) => [
-      for (final RoleData(:value, :origin) in input.roleInput.data)
-        if (value case final AdFree source
-            when source.listenable.import.isAppFile)
-          for (final issue in RequiredFunction(
-            source.listenable.name,
-            path: 'lib/${source.listenable.import.uri}',
-            returnType: 'ValueListenable<bool>',
-          ).checkIn(input.files))
-            SmfIssue(
-              'The function of the $source: ${issue.message}',
-              hint: 'The template of the role calls it without arguments, and '
-                  'follows the ValueListenable<bool> that it returns.',
-              origin: origin,
-              path: issue.path,
-            ),
-    ];
+List<SmfIssue> _checkAdFreeFunctions(StructuralRuleInput<AdsData> input) =>
+    _checkSourceFunctions(input, _adFreeSourceOf);
 
 /// The problems with the service of the provider in [input]; see
 /// [_checkServiceReach].
@@ -805,11 +762,7 @@ final class _AdsTemplate extends _ServiceTemplate<AdsData> {
   @override
   List<SmfIssue> validate(RoleHookInput<AdsData> input) => [
         ...super.validate(input),
-        for (final RoleData(:value, :origin) in input.data)
-          if ((origin, value)
-              case (final RoleTemplateOrigin template, final AdFree source))
-            for (final problem in source.problems())
-              SmfIssue(problem, origin: template),
+        ..._templateSourceProblems(input, _adFreeSourceOf),
       ];
 
   /// The implementation, the listener of the screen in an app with guards

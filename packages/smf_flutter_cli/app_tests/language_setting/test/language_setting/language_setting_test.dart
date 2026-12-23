@@ -19,7 +19,8 @@
 // full, in each language of the app and with each choice, and so do the
 // title and the options of the sheet: each is as large as the text size
 // asks, or, where its longest word would not fit, as large as that word
-// allows.
+// allows. For a user who asked the device for less motion, the sheet does
+// not slide in.
 //
 // It knows only the two roles, and starts the app once, since the start-up
 // of an app may not run twice. The matrix writes setting.dart next to it,
@@ -162,6 +163,17 @@ void main() {
         same(Navigator.of(tester.element(sheet), rootNavigator: true)),
         reason: 'The sheet of the setting is on the navigator of the root '
             'of the app, so it is over the main navigation of the app too.',
+      );
+      final heading = tester.getSemantics(option(settingTitles[device]!));
+      expect(
+        (
+          heading.label,
+          heading.flagsCollection.isHeader,
+          heading.headingLevel,
+        ),
+        (settingTitles[device], true, 1),
+        reason: 'A screen reader announces the title of the sheet as its '
+            'heading.',
       );
       expect(
         option(deviceOptions[device]!),
@@ -513,6 +525,27 @@ void main() {
         reason: 'A sheet that closes without a choice leaves the app '
             'following the device.',
       );
+
+      // For a user who asked the device for less motion, as with Reduce
+      // Motion of iOS, the sheet is in place in its first frame.
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(reduceMotion: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(setting);
+      await tester.pump();
+      final firstFrame = tester.getRect(sheet);
+      await tester.pumpAndSettle();
+      expect(
+        firstFrame,
+        tester.getRect(sheet),
+        reason: 'For a user who asked for less motion, the first frame of '
+            'the sheet of the setting has it in place.',
+      );
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
     },
     timeout: const Timeout(Duration(minutes: 2)),
   );

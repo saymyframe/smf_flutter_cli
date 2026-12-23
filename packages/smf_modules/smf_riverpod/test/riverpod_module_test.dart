@@ -131,19 +131,20 @@ Map<String, Object?> _pubspecOf(RenderedApp app) {
       as Map<String, Object?>;
 }
 
-/// The widgets that the modules of the app of [result] put around its root
-/// widget, from the outermost, each as its contributor and the code that
-/// opens it: the contributions to the root wrappers of the app entry, which
-/// its provider renders around the root widget in `runApp()`, whichever
-/// module it is.
+/// The widgets that the modules of the app of [result], and not the
+/// templates of its roles, put around its root widget, from the outermost,
+/// each as its contributor and the code that opens it: the contributions to
+/// the root wrappers of the app entry, which its provider renders around the
+/// root widget in `runApp()`, whichever module it is.
 List<String> _rootWrappersOf(ContractResult result) => [
       for (final collected in result
               .app!.socketOrders[AppEntryRole.rootWrappers]?.contributions ??
           const <Collected>[])
-        [
-          '${collected.origin}:',
-          (collected.contribution as SocketContribution).fragment!.code,
-        ].join(' '),
+        if (collected.origin is! RoleTemplateOrigin)
+          [
+            '${collected.origin}:',
+            (collected.contribution as SocketContribution).fragment!.code,
+          ].join(' '),
     ];
 
 /// The imports that the pipeline adds for the code of this module to the

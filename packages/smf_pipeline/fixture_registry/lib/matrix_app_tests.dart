@@ -372,6 +372,11 @@ Future<MatrixAppTests> fixtureAppTests() async {
       // entry, the test that the CLI keeps: only in the apps with every
       // module, which run flutter test for other tests already.
       await flavorsAppTest(among: (app) => app.everyModuleWith != null),
+      // Less motion in the whole app for a user who asked the device for it,
+      // whichever module provides the app entry, the test that the CLI keeps:
+      // only in the apps with every module, which run flutter test for other
+      // tests already.
+      await reducedMotionAppTest(among: (app) => app.everyModuleWith != null),
       // A start-up that fails, whichever module provides the app entry:
       // main() shows the screen of a failed start of the template of the
       // role in place of the app, which it does not run, and reports the
@@ -1301,6 +1306,19 @@ Future<MatrixAppTests> severalProvidersAppTests() async {
       MatrixAppTest(
         '$appTests/analytics_role',
         appliesTo: (app) => _withEveryModule(app, analyticsRole),
+        roles: {analyticsRole},
+      ),
+      // The events and the user properties that a module gives the analytics
+      // role, here the fixture usage, which only feeds the role: they reach
+      // every analytics service from the start of the app on, and the user
+      // properties again once a service has the id of a user or collection
+      // is on. A source that throws keeps no other from them. The apps it
+      // applies to have the tests of analytics_role, whose helpers it uses.
+      MatrixAppTest(
+        '$appTests/analytics_sources',
+        appliesTo: (app) =>
+            _withEveryModule(app, analyticsRole) &&
+            app.modules.contains(FakeUsageModule.id),
         roles: {analyticsRole},
       ),
       // Each call of the crash reporter of the app, and each error that

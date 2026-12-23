@@ -2,7 +2,8 @@
 // and the settings screen role, whichever modules provide them: the
 // settings screen shows the entry of the theme mode, which the template of
 // the theme role gives it, once. The entry offers the mode of the device,
-// the light mode and the dark mode, each with its icon above its name,
+// the light mode and the dark mode, each with its icon above its name and
+// each a stop of its own for a screen reader, whose user can tap it there,
 // shows the mode of the app as the selected one, and a tap on a mode
 // chooses it: the app is in that mode, its root takes it, and the entry
 // shows it as selected. The entry keeps no mode of its own: it also shows a
@@ -169,6 +170,30 @@ void main() {
           lessThanOrEqualTo(name.top),
           reason: 'The entry shows the icon of a mode above its name, which '
               'has the width of its segment.',
+        );
+        final node = tester.getSemantics(option(mode));
+        expect(
+          (
+            stops: tester.semantics
+                .simulatedAccessibilityTraversal()
+                .contains(node),
+            label: node.getSemanticsData().label,
+            tap: node.getSemanticsData().hasAction(SemanticsAction.tap),
+          ),
+          (
+            stops: true,
+            label: tester
+                .widget<Text>(
+                  find.descendant(
+                    of: option(mode),
+                    matching: find.byType(Text),
+                  ),
+                )
+                .data,
+            tap: true,
+          ),
+          reason: 'A screen reader stops at each mode of the entry on its '
+              'own, where its user can tap it.',
         );
       }
       ThemeMode? selected() =>

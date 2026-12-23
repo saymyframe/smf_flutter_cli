@@ -15,7 +15,7 @@ Adding go_router: the only provider of the router role, which home requires.
 Adding shared_preferences: the only provider of the preferences role, which onboarding requires.
 ```
 
-The module writes three files into `lib/features/onboarding/`. The pages are a list in `onboarding_pages.dart`:
+The module writes five files into `lib/features/onboarding/`. The pages are a list in `onboarding_pages.dart`:
 
 ```dart
 List<Widget> onboardingPages(BuildContext context) => [
@@ -23,6 +23,23 @@ List<Widget> onboardingPages(BuildContext context) => [
     symbol: 'Ma',
     title: 'My App',
     text: 'Welcome! We are glad you are here.',
+  ),
+  OnboardingQuestionPage(
+    id: 'heard_from',
+    question: 'How did you hear about us?',
+    answers: [
+      OnboardingAnswer(
+        id: 'store',
+        label: 'In the store',
+        icon: Icons.storefront_outlined,
+      ),
+      OnboardingAnswer(
+        id: 'friend',
+        label: 'From a friend',
+        icon: Icons.people_alt_outlined,
+      ),
+      // On social media, in a search, somewhere else.
+    ],
   ),
   OnboardingPage(
     icon: Icons.check_rounded,
@@ -33,6 +50,8 @@ List<Widget> onboardingPages(BuildContext context) => [
 ```
 
 An `OnboardingPage` is a cell of the periodic table among smaller cells, with a title and a text below it. The cell has a `symbol`, here the one that SMF makes from the name of the app, or an `icon`. Change this list to change what the onboarding shows. A page is any widget.
+
+An `OnboardingQuestionPage` asks a question, of whose answers the user chooses one or none. The app saves the choice at once, under `onboarding.answers`, and reads it with `onboardingAnswers.value['heard_from']` of `onboarding_answers.dart`: `friend`, for example, or `null` without an answer. In an app with analytics, the app also sends each answer there. This app has none, so it sends the answers nowhere. Keep the ids when you change the texts, ask nothing about health, religion, politics or other sensitive data, and name each question in the privacy policy of the app.
 
 `OnboardingScreen` in `onboarding_screen.dart` shows the pages one at a time. Skip is above them. Below them are a mark for each page and one button: Next, and Get started on the last page. While the pages turn, the cells move at different speeds and the background blends into the colour of the last page. The screen takes its colours and its text styles from the theme of the app.
 

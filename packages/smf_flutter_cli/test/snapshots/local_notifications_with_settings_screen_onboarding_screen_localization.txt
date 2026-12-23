@@ -58,6 +58,7 @@ The app is plain Flutter code that nothing regenerates. Change it by hand, unles
 - The root of the app is a `MaterialApp` of Flutter's own Material library, `package:flutter/material.dart`, and the screens are written for it. Flutter 3.50 deprecates that library, `package:flutter/cupertino.dart` and their localizations, `GlobalMaterialLocalizations` and `GlobalCupertinoLocalizations`, for `package:material_ui` and `package:cupertino_ui`, while the app also allows older Flutter. So each import of the two libraries, and each name of the two localizations, has `// ignore: deprecated_member_use` on the line above it: `flutter analyze` finds no issue on any Flutter that the app allows, and `dart fix` leaves the code as it is. Do the same in new code. Move no file to `package:material_ui` or `package:cupertino_ui`, also not through `dart fix`: their widgets find neither the theme nor the localizations of this root.
 - Put code that features share into `lib/core/<concern>/`, one directory for each concern. Put a feature, with its screens and their state, into `lib/features/<feature>/`.
 - The root of the app asks the system for the icons of the status bar that suit the theme, around every screen, with `StatusBarIcons` of `lib/core/app/status_bar_icons.dart`: dark icons on a light theme, light ones on a dark theme. A screen without an app bar needs no `AnnotatedRegion` for them. Add one only to a screen whose top has another brightness than the theme, such as a picture behind the status bar.
+- Before code moves something, such as a page that slides, it asks `MediaQuery.disableAnimationsOf(context)` and goes to the end at once when that is true. The root of the app makes it true for "Remove animations" of Android and for Reduce Motion of iOS, with `ReducedMotion` of `lib/core/app/reduced_motion.dart` around it, and it follows the setting while the app runs. Do not ask `AccessibilityFeatures` instead, nor `MediaQuery.reduceMotionOf`: Flutter before 3.50, which the app allows, does not have it, and it is false for "Remove animations" of Android. A sheet does not ask itself, so on iOS it slides in unless the code that opens it asks and gives `sheetAnimationStyle` of `showModalBottomSheet` the value `AnimationStyle.noAnimation`. An `Image` with frames, such as a GIF, stands still while the user asks for less motion, on its first frame when it opens then: use one whose first frame makes sense on its own, and never as the only sign of progress. Give no widget a `MediaQuery` with new data of the view: change that of the context with `copyWith`.
 - The app has the flavors `dev`, `staging` and `prod`. A `flutter` command without `--flavor` builds `dev`, in release mode too, so a build for a store takes `--flavor prod`. Code reads the flavor from `appFlavor` of `package:flutter/services.dart`. The app has one entry: add no `main_<flavor>.dart`. A new, renamed or removed flavor changes the native projects and each file that a section of this guide names for a new or renamed flavor, and `default-flavor` in `pubspec.yaml` names a flavor that stays.
 
 After a change, run:
@@ -140,8 +141,14 @@ With `flutter_local_notifications`:
 ## Onboarding
 
 - On the first launch, the guard `onboarding.firstRun` of `routeGuards` shows `OnboardingScreen` of `lib/features/onboarding/onboarding_screen.dart`, the route `onboarding.onboarding` at `/onboarding`, in place of every other screen. So no code navigates to the onboarding or away from it. Once the onboarding is finished, a navigation to that route, such as a link, shows the screen that the app starts on, or the `redirectTo` of another guard while that one does not allow.
-- The pages of the onboarding are the list that `onboardingPages()` returns in `lib/features/onboarding/onboarding_pages.dart`, in the order the user goes through them. To add or reorder a page, change that list. A page is any widget, such as an `OnboardingPage` with a `symbol` or an `icon` for its cell. The screen keeps Skip above the pages, and below them a mark for each page and its button, which is Next and, on the last page, Get started.
+- The pages of the onboarding are the list that `onboardingPages()` returns in `lib/features/onboarding/onboarding_pages.dart`, in the order the user goes through them. To add or reorder a page, change that list. A page is any widget, such as an `OnboardingPage` with a `symbol` or an `icon` for its cell, or an `OnboardingQuestionPage`. The screen keeps Skip above the pages, and below them a mark for each page and its button, which is Next and, on the last page, Get started. On a low screen, such as that of a phone on its side, they are beside the pages, so a page of your own scrolls when it needs more than about 300 points of height.
 - Before the last page of that list, the screen shows the steps of `appOnboardingSteps` in `lib/core/onboarding/onboarding_steps.dart`, each on an `OnboardingPage` with the icon of the step. On the page of a step, the button below the pages is the action of the step. It spins while its `run` runs, or is disabled then in an app that asks for less motion. The `later` of the step is a second button below it, and Skip skips the steps too.
+- The marks tell a screen reader which page shows: the title of an `OnboardingPage` or the question of an `OnboardingQuestionPage`, and the place of the page among the pages. A page of another kind has its place alone. They are a live region, which the screen reader reads aloud when the page changes. So announce no page a second time with `SemanticsService`, and do not move the focus to it.
+- An `OnboardingQuestionPage` of `lib/features/onboarding/onboarding_question_page.dart` asks a question with two or more answers, of which the user chooses one or none. The question `heard_from` is an example: edit it, delete it, or add another one with an `id` of its own. The app reads an answer with `onboardingAnswers.value['heard_from']` of `lib/features/onboarding/onboarding_answers.dart`, which is `null` without one and notifies its listeners of a change. It saves the answers in the preferences under `onboarding.answers`, and `restart()` keeps them.
+- Keep the ids of a question and of its answers when their texts change, since the app knows the answers of its users by them, and give a question that asks something else a new id. An id is in lower snake_case. That of a question starts with a letter and has 24 characters at most, and that of an answer has 36 at most and may start with a digit. Ask nothing about health, religion, politics or other sensitive data, and name each question in the privacy policy of the app.
+- In an app with analytics, each answer goes there on its own: as a user property with the id of the question as its name and that of the answer as its value, as soon as the user chooses it and at each start, and, once the onboarding is finished, as the event `onboarding_answered` with the parameters `question` and `answer`. So never log an answer a second time. `onboardingUserProperties()` of `lib/features/onboarding/onboarding_answers.dart` and `onboardingEvents()` of `lib/features/onboarding/onboarding_status.dart` give them to whoever listens. In an app without analytics nobody does, and the app sends the answers nowhere.
+- While the collection of analytics is off, the event is lost, not kept. In an app that asks for consent, ask before the onboarding is finished, such as on a page of it, and go on only once the call that turns collection on completed.
+- The app keeps the answers to a question that you delete, and with analytics still sends them. Drop them with `onboardingAnswers.forget('<id>')` after `bootstrap()`, or keep the question in the privacy policy.
 - The pages animate when they are first shown and while they turn, and each of these animations ends. Keep it so in a page of your own: a test that waits for the app to settle with `pumpAndSettle()` never ends on a screen that animates without end.
 - `onboardingStatus` in `lib/features/onboarding/onboarding_status.dart` has what the guard reads, and saves it in the preferences under `onboarding.completed`. Its `complete()`, which Skip and the button on the last page call, finishes the onboarding, and its `restart()` starts it again. Nothing else shows the onboarding again: call `restart()` where the user asks to see it, and do not navigate. The router shows the onboarding and, once it is finished, the screen that the user was on, or the screen below the pages pushed over it.
 - In a test that starts the app to check another screen, call `onboardingStatus.complete()` before the app starts. It saves nothing then, and the app does not show the onboarding.
@@ -654,6 +661,7 @@ import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'reduced_motion.dart';
 import 'status_bar_icons.dart';
 
 /// Shows why the app could not start, in place of the splash screen of the
@@ -705,15 +713,17 @@ class FailedStartApp extends StatelessWidget {
   final bool showsError;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData(),
-    darkTheme: ThemeData(brightness: Brightness.dark),
-    builder: (context, child) => StatusBarIcons(child: child!),
-    home: _FailedStartScreen(
-      error: error,
-      stackTrace: stackTrace,
-      showsError: showsError,
+  Widget build(BuildContext context) => ReducedMotion(
+    child: MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(),
+      darkTheme: ThemeData(brightness: Brightness.dark),
+      builder: (context, child) => StatusBarIcons(child: child!),
+      home: _FailedStartScreen(
+        error: error,
+        stackTrace: stackTrace,
+        showsError: showsError,
+      ),
     ),
   );
 }
@@ -745,6 +755,7 @@ class _FailedStartScreen extends StatelessWidget {
           children: [
             Semantics(
               header: true,
+              headingLevel: 1,
               child: Text(
                 'The app could not start',
                 style: texts.headlineSmall,
@@ -932,6 +943,7 @@ class FallbackStartView extends StatelessWidget {
                   const SizedBox(height: 28),
                   Semantics(
                     header: true,
+                    headingLevel: 1,
                     child: Text(
                       'My App',
                       textAlign: TextAlign.center,
@@ -1011,6 +1023,75 @@ class FallbackStartView extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+=== lib/core/app/reduced_motion.dart (role:app_entry) ===
+import 'package:flutter/widgets.dart';
+
+/// Asks [child] for less motion when the user asked the device for it, on
+/// iOS too.
+///
+/// Flutter tells of "Remove animations" of Android in
+/// [MediaQueryData.disableAnimations], and never of Reduce Motion of iOS
+/// there: Flutter before 3.50 has that one only in
+/// `AccessibilityFeatures.reduceMotion`, and Flutter 3.50 adds
+/// `MediaQuery.reduceMotionOf(context)`. This widget sets
+/// [MediaQueryData.disableAnimations] for both settings, so
+/// `MediaQuery.disableAnimationsOf(context)` is all that the code of the
+/// app asks, on each Flutter that the app allows. It follows the setting
+/// while the app runs.
+///
+/// `main()` puts it around the root of the app, so it holds for every
+/// screen and for the dialogs and sheets over them. It leaves the
+/// transitions between routes to Flutter, which plays those of iOS with
+/// Reduce Motion on too: a sheet slides in unless the code that opens it
+/// asks and gives it no animation.
+///
+/// An [Image] with frames, such as a GIF, stands still while the user asks
+/// for less motion, on its first frame when it opens then. So that frame
+/// must make sense on its own, and such a picture must not be the only sign
+/// of progress.
+class ReducedMotion extends StatefulWidget {
+  /// Creates the widget around [child].
+  const ReducedMotion({required this.child, super.key});
+
+  /// What is asked for less motion: the root of the app.
+  final Widget child;
+
+  @override
+  State<ReducedMotion> createState() => _ReducedMotionState();
+}
+
+class _ReducedMotionState extends State<ReducedMotion>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Reads the setting again: before Flutter 3.50, a change of Reduce
+  /// Motion alone changes nothing in the [MediaQuery] around this widget,
+  /// so that one does not rebuild it.
+  @override
+  void didChangeAccessibilityFeatures() => setState(() {});
+
+  @override
+  Widget build(BuildContext context) {
+    final data = MediaQuery.of(context);
+    final features = View.of(context).platformDispatcher.accessibilityFeatures;
+    return MediaQuery(
+      data: data.copyWith(
+        disableAnimations: data.disableAnimations || features.reduceMotion,
+      ),
+      child: widget.child,
     );
   }
 }
@@ -1206,7 +1287,8 @@ const _names = <String, String>{'en': 'English', 'uk': 'Українська'};
 /// The setting of the language of the app, an entry of the settings screen:
 /// it shows the language that the user chose, and opens a sheet in which
 /// the user chooses one of the languages of the app, or follows the
-/// languages of the device.
+/// languages of the device. The sheet comes at once in an app that asks for
+/// less motion.
 ///
 /// The entry does not wait until a choice is saved. If the preferences fail
 /// to save it, the app is in the chosen language while it runs, its next
@@ -1254,6 +1336,9 @@ class LanguageSetting extends StatelessWidget {
         // Over the main navigation of the app too.
         useRootNavigator: true,
         showDragHandle: true,
+        sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+            ? AnimationStyle.noAnimation
+            : null,
         builder: (context) => const _LanguageSheet(),
       ),
     );
@@ -1308,6 +1393,7 @@ class _LanguageSheet extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
             child: Semantics(
               header: true,
+              headingLevel: 1,
               child: DefaultTextStyle.merge(
                 style: theme.textTheme.headlineSmall,
                 child: _WholeWords(context.l10n.localizationLanguage),
@@ -4097,6 +4183,7 @@ class NotFoundScreen extends StatelessWidget {
                   const SizedBox(height: 28),
                   Semantics(
                     header: true,
+                    headingLevel: 1,
                     namesRoute: true,
                     // The title grows at most by half with a larger text.
                     child: MediaQuery.withClampedTextScaling(
@@ -4290,25 +4377,210 @@ class _DashedEdge extends CustomPainter {
   @override
   bool shouldRepaint(_DashedEdge oldDelegate) => oldDelegate.color != color;
 }
+=== lib/features/onboarding/onboarding_answers.dart (onboarding) ===
+import 'package:flutter/foundation.dart';
+
+import '../../core/preferences/app_preferences.dart';
+
+/// The answers that the user chose on the question pages of the onboarding,
+/// which the app remembers between its launches.
+///
+/// It has the id of the answer under the id of its question, such as
+/// `friend` under `heard_from`, so the app reads an answer with
+/// `onboardingAnswers.value['heard_from']`, which is `null` while the user
+/// has chosen none: an answer is optional.
+final onboardingAnswers = OnboardingAnswers._();
+
+/// Keeps the answers of the user to the questions of the onboarding, tells
+/// its listeners when they change, and saves them in the preferences of the
+/// app. The app has one, [onboardingAnswers].
+///
+/// It knows only the ids that the pages of the onboarding give it, so it
+/// keeps an answer also once the app no longer asks its question, until
+/// [forget] drops it. The answers stay when the onboarding starts again, and
+/// its pages show them as chosen.
+///
+/// In an app with analytics, each answer is a user property there too, also
+/// that to a question that the app no longer asks: see
+/// [onboardingUserProperties].
+final class OnboardingAnswers implements ValueListenable<Map<String, String>> {
+  OnboardingAnswers._();
+
+  /// The key in the preferences under which they are saved, all in one list
+  /// of `question=answer`: the preferences do not tell which keys they
+  /// have.
+  static const _key = 'onboarding.answers';
+
+  /// An entry of that list: the id of a question and that of its answer.
+  static final _entry = RegExp(r'^([^=]+)=([^=]+)$');
+
+  /// The preferences that remember them, once the app opened them.
+  AppPreferences? _preferences;
+
+  final ValueNotifier<Map<String, String>> _answers = ValueNotifier(const {});
+
+  /// The id of the chosen answer by the id of its question. The map cannot
+  /// be changed: [choose] and [forget] set another one.
+  @override
+  Map<String, String> get value => _answers.value;
+
+  @override
+  void addListener(VoidCallback listener) => _answers.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) =>
+      _answers.removeListener(listener);
+
+  /// Chooses the answer with the id [answer] to the question with the id
+  /// [question], at once, in place of the one that the user chose before,
+  /// and saves that: the future completes once it is saved. Until the app
+  /// opened its preferences for the first time, it changes only memory.
+  ///
+  /// Neither id is empty or has a `=`, since the next launch would leave out
+  /// what is saved of it. In debug mode, the future completes with an
+  /// [AssertionError] for such an id, and nothing is chosen.
+  ///
+  /// If the preferences fail to save it, the future completes with their
+  /// error. The answer stays chosen while the app runs.
+  Future<void> choose(String question, String answer) async {
+    assert(
+      _entry.hasMatch('$question=$answer'),
+      'The ids of a question and of its answer are not empty and have no "=": '
+      '"$question" and "$answer".',
+    );
+    _set({..._answers.value, question: answer});
+    await _save();
+  }
+
+  /// Forgets the answer to the question with the id [question], at once, and
+  /// saves that: the future completes once it is saved. Without such an
+  /// answer it does nothing.
+  ///
+  /// Call it after `bootstrap()`, at each start, for a question that the app
+  /// no longer asks: the users who answered it have the answer saved. In an
+  /// app with analytics, the first of these starts still sends the user
+  /// property, and this call then clears it.
+  ///
+  /// If the preferences fail to save it, the future completes with their
+  /// error, and the next launch of the app has the answer again.
+  Future<void> forget(String question) async {
+    if (!_answers.value.containsKey(question)) return;
+    _set({..._answers.value}..remove(question));
+    await _save();
+  }
+
+  /// Saves the current answers.
+  Future<void> _save() async => _preferences?.setStringList(_key, [
+    for (final entry in value.entries) '${entry.key}=${entry.value}',
+  ]);
+
+  /// Takes the answers that [preferences] have saved, and keeps the current
+  /// ones when they have nothing saved. An entry of another form is left
+  /// out. It keeps [preferences] for [choose] and [forget].
+  void _restore(AppPreferences preferences) {
+    _preferences = preferences;
+    final saved = preferences.getStringList(_key);
+    if (saved == null) return;
+    _set({
+      for (final entry in saved)
+        if (_entry.firstMatch(entry) case final match?) match[1]!: match[2]!,
+    });
+  }
+
+  /// Sets [answers], and tells the listeners when they differ from the
+  /// current ones.
+  void _set(Map<String, String> answers) {
+    if (mapEquals(answers, _answers.value)) return;
+    _answers.value = Map.unmodifiable(answers);
+  }
+}
+
+/// The answers of the user as user properties for the analytics of the app:
+/// the id of the chosen answer under the id of its question, such as
+/// `friend` under `heard_from`. It is the same listenable at each call.
+///
+/// An app with analytics sets each as soon as the user chooses the answer,
+/// also when the user never finishes the onboarding, again when the user
+/// chooses another one, and at each start. It does so for the answer to a
+/// question that the app no longer asks too, until
+/// [OnboardingAnswers.forget] clears it. In an app without analytics nothing
+/// calls this, and the app sends the answers nowhere.
+ValueListenable<Map<String, String>> onboardingUserProperties() =>
+    onboardingAnswers;
+
+/// Restores from [preferences], which the app opened, the answers of the
+/// user, and keeps them for when the user chooses another: the restorer of
+/// the onboarding calls it, before the first frame of the app.
+void restoreOnboardingAnswers(AppPreferences preferences) =>
+    onboardingAnswers._restore(preferences);
 === lib/features/onboarding/onboarding_pages.dart (onboarding) ===
+import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:my_app/core/l10n/l10n.dart';
 
+import 'onboarding_question_page.dart';
+
 /// The pages of the onboarding, in the order in which the user goes through
-/// them: a welcome with the name of the app, and a page that ends it.
+/// them: a welcome with the name of the app, a question whose answer the app
+/// remembers, and a page that ends it.
 ///
 /// To change what the onboarding shows, change this list. A page is any
-/// widget, such as an [OnboardingPage]. The screen of the onboarding shows
-/// them one at a time, with Skip above them and, below them, a mark for
-/// each page and the button that leads on. Before the last page of the
-/// list, it shows the steps that the modules of the app add to the
-/// onboarding, each on an [OnboardingPage] with the icon of the step.
+/// widget, such as an [OnboardingPage] or an [OnboardingQuestionPage]. The
+/// screen of the onboarding shows them one at a time, with Skip above them
+/// and, below them, a mark for each page and the button that leads on.
+/// Before the last page of the list, it shows the steps that the modules of
+/// the app add to the onboarding, each on an [OnboardingPage] with the icon
+/// of the step.
+///
+/// The question is an example: edit it, delete it, or add another one with
+/// an id of its own. The app reads the answer with
+/// `onboardingAnswers.value['heard_from']`. Keep the ids when the texts
+/// change, and give a question that asks something else a new id. Ask for no
+/// sensitive data, such as the health, the religion or the politics of the
+/// user, and name each question in the privacy policy of the app. In an app
+/// with analytics, the answers go there too.
+///
+/// The app keeps the answers to a question that you delete, and in an app
+/// with analytics still sends them. Drop them with
+/// `onboardingAnswers.forget('heard_from')` after `bootstrap()`, or keep the
+/// question in the privacy policy.
 List<Widget> onboardingPages(BuildContext context) => [
   OnboardingPage(
     symbol: 'Ma',
     title: 'My App',
     text: context.l10n.onboardingWelcome,
+  ),
+  OnboardingQuestionPage(
+    id: 'heard_from',
+    question: context.l10n.onboardingHeardFrom,
+    answers: [
+      OnboardingAnswer(
+        id: 'store',
+        label: context.l10n.onboardingHeardFromStore,
+        icon: Icons.storefront_outlined,
+      ),
+      OnboardingAnswer(
+        id: 'friend',
+        label: context.l10n.onboardingHeardFromFriend,
+        icon: Icons.people_alt_outlined,
+      ),
+      OnboardingAnswer(
+        id: 'social',
+        label: context.l10n.onboardingHeardFromSocial,
+        icon: Icons.forum_outlined,
+      ),
+      OnboardingAnswer(
+        id: 'search',
+        label: context.l10n.onboardingHeardFromSearch,
+        icon: Icons.search_rounded,
+      ),
+      OnboardingAnswer(
+        id: 'other',
+        label: context.l10n.onboardingHeardFromOther,
+        icon: Icons.more_horiz_rounded,
+      ),
+    ],
   ),
   OnboardingPage(
     icon: Icons.check_rounded,
@@ -4318,14 +4590,14 @@ List<Widget> onboardingPages(BuildContext context) => [
 ];
 
 /// What a page of the onboarding knows of the pages around it: its place
-/// among them, and the controller that tells how far the user has turned
-/// them. The screen of the onboarding puts one around each page, so that
-/// the parts of a page can move at their own pace while the pages turn.
+/// among them, and how far the user has turned them. The screen of the
+/// onboarding puts one around each page, so that the parts of a page can move
+/// at their own pace while the pages turn.
 class OnboardingPageScope extends InheritedWidget {
   /// Creates the scope of the page at [index].
   const OnboardingPageScope({
     required this.index,
-    required this.controller,
+    required this.position,
     required super.child,
     super.key,
   });
@@ -4333,43 +4605,42 @@ class OnboardingPageScope extends InheritedWidget {
   /// The place of the page among the pages, from zero.
   final int index;
 
-  /// The controller of the pages.
-  final PageController controller;
+  /// How far the user has turned the pages, in pages: zero on the first
+  /// page, one on the second, and a fraction in between while they turn.
+  ///
+  /// The screen of the onboarding tells it, and not the controller of the
+  /// pages, whose page is a wrong one while the pages are laid out in another
+  /// size, as when the user turns the phone. A page builds its parts for the
+  /// new size just then.
+  final ValueListenable<double> position;
 
   /// The scope of the page around [context], or `null` for a page that is
   /// shown outside the screen of the onboarding.
   static OnboardingPageScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<OnboardingPageScope>();
 
-  /// How far the user has turned the pages of [controller], in pages: zero
-  /// on the first page, one on the second, and a fraction in between while
-  /// they turn. Before the pages are first laid out, it is the page that
-  /// they start on.
-  ///
-  /// The controller knows its page from the first layout on, also right
-  /// after its pages got a new scroll position, as when the language of the
-  /// device changes: a page that is built then stays where it is.
-  static double turnedOf(PageController controller) =>
-      (controller.hasClients ? controller.page : null) ??
-      controller.initialPage.toDouble();
+  /// Whether a screen of [size] is low, as that of a phone on its side is,
+  /// and wide enough for a page with the buttons beside it.
+  static bool isLow(Size size) => size.height < 480 && size.width >= 560;
 
   /// How far the pages are turned away from this page: zero while it is the
   /// one on the screen, up to one once the user has turned on to the next
   /// page, and down to minus one before the user has reached it.
-  double get turned => (turnedOf(controller) - index).clamp(-1, 1);
+  double get turned => (position.value - index).clamp(-1, 1);
 
   @override
   bool updateShouldNotify(OnboardingPageScope oldWidget) =>
-      oldWidget.index != index || oldWidget.controller != controller;
+      oldWidget.index != index || oldWidget.position != position;
 }
 
 /// A page of the onboarding: a cell of the periodic table with [symbol] or
 /// [icon], among smaller cells, and a title and a text below them. The
 /// cells and the texts move at their own pace while the pages turn. The
-/// page scrolls when it is too small for them, as with a large text size on
-/// a small phone, where the texts keep their words whole. A screen reader
-/// announces the title as a header, and passes over the cells, which are a
-/// picture.
+/// cells have the room that the texts leave, and get smaller on a small
+/// phone. The page scrolls when it is too small for the texts even so, as
+/// with a large text size, and the texts keep their words whole. A screen
+/// reader announces the title as a header, and passes over the cells, which
+/// are a picture.
 class OnboardingPage extends StatelessWidget {
   /// Creates the page.
   const OnboardingPage({
@@ -4408,6 +4679,7 @@ class OnboardingPage extends StatelessWidget {
           children: [
             Semantics(
               header: true,
+              headingLevel: 1,
               // The title is large already, so it grows only by half with
               // the text size of the device.
               child: OnboardingWords(
@@ -4432,7 +4704,7 @@ class OnboardingPage extends StatelessWidget {
           return _build(constraints, texts, turned: 0, index: 0);
         }
         return AnimatedBuilder(
-          animation: scope.controller,
+          animation: scope.position,
           child: texts,
           builder: (context, texts) => _build(
             constraints,
@@ -4464,15 +4736,26 @@ class OnboardingPage extends StatelessWidget {
             children: [
               Expanded(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 280),
-                  child: ExcludeSemantics(
-                    child: _Cells(
-                      mirrored: index.isOdd,
-                      turned: turned,
-                      number: index + 1,
-                      symbol: symbol,
-                      icon: icon,
-                    ),
+                  // The cells have the room that the texts leave, and give way
+                  // to them down to this height, so that the title shows at
+                  // once on a small phone too.
+                  constraints: const BoxConstraints(minHeight: 120),
+                  child: Stack(
+                    children: [
+                      // Positioned, so that the page does not ask for the
+                      // height that the cells would like to have.
+                      Positioned.fill(
+                        child: ExcludeSemantics(
+                          child: _Cells(
+                            mirrored: index.isOdd,
+                            turned: turned,
+                            number: index + 1,
+                            symbol: symbol,
+                            icon: icon,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -4507,6 +4790,7 @@ class OnboardingWords extends StatelessWidget {
     this.text, {
     this.style,
     this.maxScaleFactor = double.infinity,
+    this.textAlign,
     this.width,
     super.key,
   });
@@ -4521,6 +4805,10 @@ class OnboardingWords extends StatelessWidget {
 
   /// By how much the text grows at most with the text size of the device.
   final double maxScaleFactor;
+
+  /// Where the lines of the text stand in its width. With none, they are as
+  /// those of the text around it.
+  final TextAlign? textAlign;
 
   /// The width that the text has. Without it, the text takes the width
   /// that its parent gives it, which a parent that asks for the size of
@@ -4586,15 +4874,17 @@ class OnboardingWords extends StatelessWidget {
     return Text(
       text,
       style: style.copyWith(fontSize: size),
+      textAlign: textAlign,
       textScaler: scaler,
     );
   }
 }
 
-/// The picture of a page: the cell of the page in the middle, over a grid
-/// that fades at its edges, with smaller cells around it. They come in
-/// once, when the page is first shown, and each moves at its own pace while
-/// the pages turn.
+/// The picture of a page: the cell of the page in the middle, as large as the
+/// height of the picture lets it be, over a grid that fades at its edges, with
+/// smaller cells around it, which get smaller with it. They come in once, when
+/// the page is first shown, and each moves at its own pace while the pages
+/// turn.
 class _Cells extends StatelessWidget {
   const _Cells({
     required this.turned,
@@ -4617,8 +4907,21 @@ class _Cells extends StatelessWidget {
   final String? symbol;
   final IconData? icon;
 
+  /// What the cell of the page leaves free above it and below it.
+  static const double _margin = 8;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => _build(
+      context,
+      // How large the cells are, of their size: all of it where the picture
+      // is high enough for the cell of the page.
+      ((constraints.maxHeight - 2 * _margin) / _Cell.side).clamp(0.0, 1.0),
+    ),
+  );
+
+  /// The picture, with its cells at [scale] times their size.
+  Widget _build(BuildContext context, double scale) {
     final colors = Theme.of(context).colorScheme;
     // The smaller cells: where each is, its size, its colour, whether it is
     // only an outline, and how far it moves while the page turns.
@@ -4697,25 +5000,30 @@ class _Cells extends StatelessWidget {
             ),
           ),
           for (final (order, cell) in around.indexed)
-            Align(
-              alignment: mirrored ? Alignment(-cell.at.x, cell.at.y) : cell.at,
-              child: _entering(
-                entered,
-                order: order + 1,
-                opacity: leaving,
-                offset: Offset(-turned * cell.travel, 0),
-                child: Container(
-                  width: cell.size,
-                  height: cell.size,
-                  decoration: BoxDecoration(
-                    color: cell.outlined ? null : cell.color,
-                    border: cell.outlined
-                        ? Border.all(color: cell.color)
-                        : null,
+            // In a low picture, the two near the middle would show only as
+            // thin strips behind the cell of the page.
+            if (scale == 1 || cell.at.x.abs() > 0.5)
+              Align(
+                alignment: mirrored
+                    ? Alignment(-cell.at.x, cell.at.y)
+                    : cell.at,
+                child: _entering(
+                  entered,
+                  order: order + 1,
+                  opacity: leaving,
+                  offset: Offset(-turned * cell.travel, 0),
+                  child: Container(
+                    width: cell.size * scale,
+                    height: cell.size * scale,
+                    decoration: BoxDecoration(
+                      color: cell.outlined ? null : cell.color,
+                      border: cell.outlined
+                          ? Border.all(color: cell.color)
+                          : null,
+                    ),
                   ),
                 ),
               ),
-            ),
           _entering(
             entered,
             order: 0,
@@ -4723,7 +5031,14 @@ class _Cells extends StatelessWidget {
             offset: Offset(-turned * 28, 0),
             scale: 1 - turned.abs() * 0.14,
             angle: turned * 0.07,
-            child: _Cell(number: number, symbol: symbol, icon: icon),
+            // Smaller where the picture is not high enough for it.
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: _margin),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: _Cell(number: number, symbol: symbol, icon: icon),
+              ),
+            ),
           ),
         ],
       ),
@@ -4772,6 +5087,9 @@ class _Cell extends StatelessWidget {
   final String? symbol;
   final IconData? icon;
 
+  /// How wide and how high the cell is, where it has the room.
+  static const double side = 164;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -4782,8 +5100,8 @@ class _Cell extends StatelessWidget {
     // fixed size: they do not grow with the text size of the device.
     return MediaQuery.withNoTextScaling(
       child: Container(
-        width: 164,
-        height: 164,
+        width: side,
+        height: side,
         decoration: BoxDecoration(
           color: filled ? colors.primary : colors.surfaceContainerLowest,
           border: Border.all(color: filled ? colors.primary : ink, width: 2),
@@ -4861,9 +5179,284 @@ class _GridPainter extends CustomPainter {
   bool shouldRepaint(_GridPainter oldDelegate) =>
       oldDelegate.color != color || oldDelegate.shift != shift;
 }
+=== lib/features/onboarding/onboarding_question_page.dart (onboarding) ===
+import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+
+import 'onboarding_answers.dart';
+import 'onboarding_pages.dart';
+
+/// An answer to the question of an [OnboardingQuestionPage].
+@immutable
+class OnboardingAnswer {
+  /// Creates the answer.
+  const OnboardingAnswer({
+    required this.id,
+    required this.label,
+    required this.icon,
+  }) : assert(
+         id != '' && id.length <= 36,
+         'The id of an answer has 1 to 36 characters.',
+       );
+
+  /// What the app remembers when the user chooses the answer, in lower
+  /// snake_case and of 36 characters at most, such as `friend` or `18_24`.
+  /// Keep it when [label] changes: the app finds the answers that its users
+  /// chose earlier only by this id.
+  final String id;
+
+  /// What the answer says, in the language of the app.
+  final String label;
+
+  /// The icon beside [label].
+  final IconData icon;
+}
+
+/// A page of the onboarding that asks a question, with the [answers] to
+/// choose from below it. The user chooses one of them or none: a tap
+/// chooses an answer, a tap on another one changes it, and the button below
+/// the pages leads on either way.
+///
+/// The page keeps the answer in [onboardingAnswers], under the [id] of the
+/// question, which the app remembers between its launches. An answer that
+/// the user chose before is chosen when the page is shown again.
+///
+/// The page scrolls when it is too small for its answers, and its texts keep
+/// their words whole. A screen reader announces the question as a header
+/// and which of the answers is chosen: TalkBack reads each as a radio button
+/// that is checked or not, and VoiceOver as a button, of which the chosen
+/// one is selected.
+class OnboardingQuestionPage extends StatelessWidget {
+  /// Creates the page.
+  const OnboardingQuestionPage({
+    required this.id,
+    required this.question,
+    required this.answers,
+    super.key,
+  }) : assert(
+         id != '' && id.length <= 24,
+         'The id of a question has 1 to 24 characters.',
+       );
+
+  /// Under what the app remembers the answer, in lower snake_case and of 24
+  /// characters at most, such as `heard_from`. Keep it when the words of
+  /// [question] change: the app finds the answers that its users chose
+  /// earlier only by this id. A page that asks something else has an id of
+  /// its own.
+  ///
+  /// In an app with analytics, an answer is a user property, whose name is
+  /// this id and whose value is the id of the answer. So the ids keep to the
+  /// limits of Google Analytics for a user property: the lengths, and no
+  /// name that starts with `firebase_`, `google_` or `ga_`, or with anything
+  /// but a letter.
+  final String id;
+
+  /// The question, which is the title of the page.
+  final String question;
+
+  /// The answers to choose from, two or more, in the order of the page.
+  final List<OnboardingAnswer> answers;
+
+  /// An id in lower snake_case, which has no `=`: the preferences keep an
+  /// answer as `question=answer`. That of a question starts with a letter
+  /// too.
+  static final _snakeCase = RegExp(r'^[a-z0-9]+(_[a-z0-9]+)*$');
+
+  /// What Google Analytics keeps for its own names.
+  static const _reserved = ['firebase_', 'google_', 'ga_'];
+
+  /// What is wrong with the questions of [pages], the pages of an
+  /// onboarding, taken together, or `null`: each needs an id of its own,
+  /// since two questions with one id would share one answer. The screen of
+  /// the onboarding asks it in debug mode, where the message shows in place
+  /// of the onboarding.
+  static String? problemIn(List<Widget> pages) {
+    final ids = <String>{};
+    for (final page in pages.whereType<OnboardingQuestionPage>()) {
+      if (!ids.add(page.id)) {
+        return 'Two questions of the onboarding have the id ${page.id}, so '
+            'they would share one answer. Give each an id of its own.';
+      }
+    }
+    return null;
+  }
+
+  /// What is wrong with the question and its answers, or `null`. A page asks
+  /// it only in debug mode, where the message shows in place of the page.
+  String? _problem() {
+    if (answers.length < 2) {
+      return 'The question $id needs two answers or more.';
+    }
+    final ids = <String>{};
+    for (final answer in answers) {
+      if (!ids.add(answer.id)) {
+        return 'Two answers of the question $id have the id ${answer.id}.';
+      }
+    }
+    if (!_snakeCase.hasMatch(id) || id.startsWith(RegExp('[0-9]'))) {
+      return 'The id of the question "$id" is not in lower snake_case that '
+          'starts with a letter, such as heard_from.';
+    }
+    for (final answer in ids) {
+      if (!_snakeCase.hasMatch(answer)) {
+        return 'The id "$answer" of an answer to the question $id is not in '
+            'lower snake_case, such as friend or 18_24.';
+      }
+    }
+    for (final start in _reserved) {
+      if (id.startsWith(start)) {
+        return 'The id of the question $id starts with $start, which Google '
+            'Analytics keeps for its own names.';
+      }
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    assert(_problem() == null, _problem());
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(28, 24, 28, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            header: true,
+            headingLevel: 1,
+            // As large as the title of the other pages, which grows only by
+            // half with the text size of the device.
+            child: OnboardingWords(
+              question,
+              style: Theme.of(context).textTheme.displaySmall,
+              maxScaleFactor: 1.5,
+            ),
+          ),
+          const SizedBox(height: 28),
+          ValueListenableBuilder(
+            valueListenable: onboardingAnswers,
+            builder: (context, chosen, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 10,
+              children: [
+                for (final answer in answers)
+                  _AnswerTile(
+                    answer: answer,
+                    chosen: chosen[id] == answer.id,
+                    onTap: () => onboardingAnswers.choose(id, answer.id),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// An answer on its page: its icon in a cell, its label and, once it is
+/// [chosen], a check mark and a border in the accent of the theme.
+class _AnswerTile extends StatelessWidget {
+  const _AnswerTile({
+    required this.answer,
+    required this.chosen,
+    required this.onTap,
+  });
+
+  final OnboardingAnswer answer;
+  final bool chosen;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final accent = colors.secondary;
+    // The cell of the icon of the chosen answer, and the icon in it.
+    final (cell, ink) = switch (theme.brightness) {
+      Brightness.light => (colors.primary, colors.inversePrimary),
+      Brightness.dark => (colors.primaryContainer, accent),
+    };
+    // An app that asks for less motion shows the choice at once.
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : Durations.short4;
+    final radius = BorderRadius.circular(16);
+    return Semantics(
+      container: true,
+      button: true,
+      inMutuallyExclusiveGroup: true,
+      // As the radio buttons of Flutter do: Android takes an answer for one
+      // of a group only with a checked state. VoiceOver does not announce
+      // that state, so there the chosen answer is selected too.
+      checked: chosen,
+      selected: switch (defaultTargetPlatform) {
+        TargetPlatform.iOS || TargetPlatform.macOS => chosen,
+        _ => null,
+      },
+      child: AnimatedContainer(
+        duration: duration,
+        curve: Easing.standard,
+        decoration: BoxDecoration(
+          color: chosen
+              ? Color.alphaBlend(accent.withValues(alpha: 0.08), colors.surface)
+              : colors.surfaceContainerLow,
+          borderRadius: radius,
+        ),
+        // The border is painted over the answer and takes no room, so that
+        // nothing moves while it grows wider on the chosen answer.
+        foregroundDecoration: BoxDecoration(
+          borderRadius: radius,
+          border: Border.all(
+            color: chosen ? accent : colors.outlineVariant,
+            width: chosen ? 2 : 1,
+          ),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(13),
+              child: Row(
+                children: [
+                  AnimatedContainer(
+                    duration: duration,
+                    width: 40,
+                    height: 40,
+                    color: chosen ? cell : colors.secondaryContainer,
+                    child: Icon(
+                      answer.icon,
+                      size: 20,
+                      color: chosen ? ink : colors.onSecondaryContainer,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: OnboardingWords(
+                      answer.label,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                  // The check mark takes room only on the chosen answer: on
+                  // a narrow phone, the other labels need theirs.
+                  if (chosen) Icon(Icons.check_rounded, color: accent),
+                  const SizedBox(width: 4),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 === lib/features/onboarding/onboarding_screen.dart (onboarding) ===
+import 'dart:math' show min;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -4871,6 +5464,7 @@ import 'package:my_app/core/l10n/l10n.dart';
 
 import '../../core/onboarding/onboarding_steps.dart';
 import 'onboarding_pages.dart';
+import 'onboarding_question_page.dart';
 import 'onboarding_status.dart';
 
 /// The onboarding of the app, which the app shows on its first launch in
@@ -4878,7 +5472,8 @@ import 'onboarding_status.dart';
 /// steps that the modules of the app add, [appOnboardingSteps], before the
 /// last of them. Skip is above the pages, and below them are a mark for
 /// each page and a button that leads to the next page and, on the last
-/// one, into the app.
+/// one, into the app. On a low screen, that of a phone on its side, they
+/// are beside the pages, which have the whole height then.
 ///
 /// A step is a page in the look of the others, with the icon of the step
 /// in its cell. On the page of a step, the button below the pages is the
@@ -4890,6 +5485,11 @@ import 'onboarding_status.dart';
 /// the pages act only on the page that the user has settled on: a tap
 /// while the pages turn, such as the second tap of a double tap on Next,
 /// does nothing.
+///
+/// The marks say in words, for a screen reader, which page the user sees:
+/// its title and its place among the pages. The screen reader reads them
+/// aloud when the page changes, wherever its focus is, so a user who stays
+/// on Next hears that another page shows.
 ///
 /// Skip and the last button finish the onboarding. The screen does not
 /// navigate, and nothing navigates to it: the router shows it while the
@@ -4919,8 +5519,31 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       if (step.showIf?.call() ?? true) step,
   ];
 
+  /// How far the user has turned the pages, in pages, as
+  /// [OnboardingPageScope.position] says. All that the screen shows of the
+  /// pages follows from it, so what is on them, beside them and below them is
+  /// always that of one page. [_readPosition] takes it from the pages.
+  final _position = ValueNotifier<double>(0);
+
   /// The index of the page that the user sees.
-  var _page = 0;
+  int get _page => _position.value.round();
+
+  /// Skip, the pages, and the marks with the buttons, which are the same
+  /// ones when the phone turns and the screen lays them out in another way:
+  /// each keeps its state and the focus. The element that a screen reader
+  /// finds each of them in has to stay too: the engine of Flutter for iOS
+  /// before 3.47.9 loses the place of an element that goes into another one.
+  final _skipKey = GlobalKey();
+  final _pagesKey = GlobalKey();
+  final _controlsKey = GlobalKey();
+
+  /// The turn of the pages that a button started, until they rest again.
+  _Turn? _turn;
+
+  /// Whether the pages have turned since the screen opened. A screen reader
+  /// reads the screen that opens anyway, so the marks tell it on their own
+  /// only of the pages after that.
+  var _turned = false;
 
   /// Whether the action of a step runs: until its future completes, the
   /// pages stay where they are and the buttons of the step take no tap.
@@ -4929,20 +5552,73 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   void dispose() {
     _controller.dispose();
+    _position.dispose();
     super.dispose();
   }
 
-  /// Shows the page after the one that the user sees: at once in an app
-  /// that asks for less motion.
-  void _next() {
+  /// Shows the page after the one that the user sees.
+  void _next() => _turnTo(_page + 1);
+
+  /// Turns the pages to the page at [page]: at once in an app that asks for
+  /// less motion.
+  Future<void> _turnTo(int page) async {
     if (MediaQuery.disableAnimationsOf(context)) {
-      _controller.jumpToPage(_page + 1);
+      _controller.jumpToPage(page);
     } else {
-      _controller.nextPage(
+      final turn = _Turn(page, _controller.position.viewportDimension);
+      setState(() {
+        _turn = turn;
+        _turned = true;
+      });
+      // Completes once the pages rest, or once the user takes hold of them.
+      await _controller.animateToPage(
+        page,
         duration: Durations.long2,
         curve: Easing.emphasizedDecelerate,
       );
+      if (!mounted || _turn != turn) return;
+      setState(() => _turn = null);
     }
+    // Pages that have no width turn without a scroll, which would tell of it.
+    // They have none while a screen of a step covers them and the user turned
+    // a phone with a cut-out: until that screen closes, they are laid out in
+    // the width of the upright phone, less the insets and the buttons of the
+    // phone on its side.
+    _readPosition();
+  }
+
+  /// Takes the position of the pages from their controller. The screen does
+  /// so each time that something may have moved them: a scroll, a turn that a
+  /// button started, or a layout in another size.
+  void _readPosition() {
+    final before = _page;
+    _position.value = _controller.page!;
+    if (_page == before) return;
+    HapticFeedback.selectionClick();
+    setState(() => _turned = true);
+  }
+
+  /// Reads the position of the pages once they scrolled or were laid out in
+  /// another size.
+  ///
+  /// Starts their turn again when their width changes on the way, as when the
+  /// user turns the phone. A turn runs to the place that its page had in the
+  /// width at its start, which is that of another page in the new width. The
+  /// width may also change while a screen of a step covers the pages: they
+  /// get it only once that screen closes, after [_run] started the turn.
+  bool _onPages(Notification notification) {
+    final width = switch (notification) {
+      ScrollUpdateNotification(depth: 0, :final metrics) ||
+      ScrollMetricsNotification(
+        depth: 0,
+        :final metrics,
+      ) => metrics.viewportDimension,
+      _ => null,
+    };
+    if (width == null) return false;
+    _readPosition();
+    if (_turn case final turn? when turn.width != width) _turnTo(turn.page);
+    return false;
   }
 
   /// Whether the pages rest on the page at [page]: the user has settled on
@@ -4958,17 +5634,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   /// of a turn on, so the second tap of a double tap on Next would otherwise
   /// take the button of a page that the user has not read yet, such as the
   /// action of a step, which may ask for a permission, or Get started.
+  ///
+  /// Nor does it do anything while the action of a step runs. The buttons of
+  /// the step change only with the next frame, so a second tap may come
+  /// before: it would call the action again, or go on without waiting for it.
   VoidCallback _onPage(int page, VoidCallback action) => () {
-    if (_restsOn(page)) action();
+    if (!_running && _restsOn(page)) action();
   };
 
   /// Calls the action of [step] with the context of the screen, and shows
   /// the next page once its future completes, also when it fails: the error
   /// goes on to the handlers of the errors of the app that nothing caught.
-  /// A tap while the action runs, such as one that comes before the button
-  /// changes, calls it no second time.
   Future<void> _run(OnboardingStep step) async {
-    if (_running) return;
     setState(() => _running = true);
     try {
       await step.run(context);
@@ -4980,9 +5657,27 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
   }
 
+  /// What a screen reader says of the page at [index] of [pages]: its title,
+  /// unless it is a page of another kind, and its place among the pages.
+  String _placeOf(List<Widget> pages, int index) {
+    final title = switch (pages.elementAtOrNull(index)) {
+      OnboardingPage(:final title) => title,
+      OnboardingQuestionPage(:final question) => question,
+      _ => null,
+    };
+    final place = context.l10n.onboardingPlace
+        .replaceFirst('#page', '${index + 1}')
+        .replaceFirst('#count', '${pages.length}');
+    return [?title, place].join('\n');
+  }
+
   @override
   Widget build(BuildContext context) {
     final own = onboardingPages(context);
+    assert(
+      OnboardingQuestionPage.problemIn(own) == null,
+      OnboardingQuestionPage.problemIn(own),
+    );
     // The steps come before the last page of the list.
     final first = own.isEmpty ? 0 : own.length - 1;
     final pages = [
@@ -5036,135 +5731,205 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       colors.secondaryContainer.withValues(alpha: 0.6),
       colors.surface,
     );
-    return Scaffold(
-      body: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, child) => ColoredBox(
-          color: Color.lerp(
-            colors.surface,
-            end,
-            pages.length < 2
-                ? 0
-                : (OnboardingPageScope.turnedOf(_controller) /
-                          (pages.length - 1))
-                      .clamp(0, 1),
-          )!,
-          child: child,
-        ),
-        child: SafeArea(
-          child: Column(
-            children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    // Skip fades away on the last page, where a tap no
-                    // longer reaches it, and is gone once it has faded.
-                    child: IgnorePointer(
-                      ignoring: isLast,
-                      child: AnimatedSwitcher(
-                        duration: fade,
-                        child: isLast
-                            ? const SizedBox.shrink()
-                            : TextButton(
-                                onPressed: onboardingStatus.complete,
-                                child: OnboardingWords(
-                                  context.l10n.onboardingSkip,
-                                ),
-                              ),
-                      ),
+    final size = MediaQuery.sizeOf(context);
+    final low = OnboardingPageScope.isLow(size);
+    final skip = ConstrainedBox(
+      key: _skipKey,
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(end: 12),
+          // Skip fades away on the last page, where a tap no
+          // longer reaches it, and is gone once it has faded.
+          child: IgnorePointer(
+            ignoring: isLast,
+            child: AnimatedSwitcher(
+              duration: fade,
+              child: isLast
+                  ? const SizedBox.shrink()
+                  : TextButton(
+                      onPressed: onboardingStatus.complete,
+                      child: OnboardingWords(context.l10n.onboardingSkip),
                     ),
-                  ),
-                ),
-              ),
-              Expanded(
-                // The pages stay where they are while the action of a step
-                // runs.
-                child: IgnorePointer(
-                  ignoring: _running,
-                  child: PageView(
-                    controller: _controller,
-                    onPageChanged: (page) {
-                      HapticFeedback.selectionClick();
-                      setState(() => _page = page);
-                    },
-                    children: [
-                      for (final (index, page) in pages.indexed)
-                        OnboardingPageScope(
-                          index: index,
-                          controller: _controller,
-                          child: page,
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(28, 20, 28, 16),
-                // The labels of the buttons grow only by half with the text
-                // size of the device: the pages take the room that the
-                // buttons leave, and would have none left on a small phone.
-                child: MediaQuery.withClampedTextScaling(
-                  maxScaleFactor: 1.5,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: _PageMarks(
-                          controller: _controller,
-                          count: pages.length,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      FilledButton(
-                        onPressed: onPressed,
-                        child: AnimatedSwitcher(
-                          duration: fade,
-                          child: _ButtonLabel(
-                            label,
-                            spins: spins,
-                            key: ValueKey<Object>(step ?? isLast),
-                          ),
-                        ),
-                      ),
-                      // The second button of a step, in a place of the height
-                      // of the tallest of them, so that the pages keep their
-                      // height from page to page. Only the one of the step
-                      // whose page is shown is on the screen: the others take
-                      // no tap and no focus.
-                      if (withLater.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: IndexedStack(
-                            alignment: Alignment.center,
-                            index: step?.later == null
-                                ? withLater.length
-                                : withLater.indexOf(step!),
-                            children: [
-                              for (final other in withLater)
-                                TextButton(
-                                  onPressed: _running
-                                      ? null
-                                      : _onPage(_page, _next),
-                                  child: OnboardingWords(other.later!(context)),
-                                ),
-                              const SizedBox.shrink(),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
     );
+    // The pages stay where they are while the action of a step runs.
+    final shown = IgnorePointer(
+      key: _pagesKey,
+      ignoring: _running,
+      child: NotificationListener(
+        onNotification: _onPages,
+        child: PageView(
+          controller: _controller,
+          children: [
+            for (final (index, page) in pages.indexed)
+              OnboardingPageScope(
+                index: index,
+                position: _position,
+                child: page,
+              ),
+          ],
+        ),
+      ),
+    );
+    final controls = Padding(
+      // Beside the page, whose own margin is between the two.
+      padding: EdgeInsetsDirectional.fromSTEB(low ? 0 : 28, 20, 28, 16),
+      // The labels of the buttons grow only by half with the text
+      // size of the device: the pages take the room that the
+      // buttons leave, and would have none left on a small phone.
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.5,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _PageMarks(
+                position: _position,
+                count: pages.length,
+                // From the tap on Next on, and not from half of
+                // the turn, so that a page is said only once also
+                // after a screen of a step that covered the pages.
+                label: _placeOf(pages, _turn?.page ?? _page),
+                announces: _turned,
+              ),
+            ),
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: onPressed,
+              child: AnimatedSwitcher(
+                duration: fade,
+                // The fade that the switcher has anyway, but without the key
+                // of the label. A finger around the middle between two pages
+                // changes the label back and forth before the labels before
+                // it are gone, and two of them would have the same key.
+                transitionBuilder: (child, animation) =>
+                    FadeTransition(opacity: animation, child: child),
+                child: _ButtonLabel(
+                  label,
+                  spins: spins,
+                  key: ValueKey<Object>(step ?? isLast),
+                ),
+              ),
+            ),
+            // The second button of a step, in a place of the height
+            // of the tallest of them, so that the pages keep their
+            // height from page to page. Only the one of the step
+            // whose page is shown is on the screen: the others take
+            // no tap and no focus.
+            if (withLater.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: IndexedStack(
+                  alignment: Alignment.center,
+                  index: step?.later == null
+                      ? withLater.length
+                      : withLater.indexOf(step!),
+                  children: [
+                    for (final other in withLater)
+                      TextButton(
+                        onPressed: _running ? null : _onPage(_page, _next),
+                        child: OnboardingWords(
+                          other.later!(context),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    const SizedBox.shrink(),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    // Beside the page of a low screen, the controls scroll when the text is
+    // too large for the height. Below the pages, the view is as high as the
+    // controls and has nothing to scroll. It is there too, since it is the
+    // element that a screen reader finds them in. The page is the primary view
+    // to scroll: Page Down of a keyboard finds only one.
+    final scrollable = Actions(
+      key: _controlsKey,
+      actions: {ScrollIntent: _ScrollPageAction(_pagesKey)},
+      child: SingleChildScrollView(
+        primary: false,
+        reverse: true,
+        child: controls,
+      ),
+    );
+    return Scaffold(
+      body: ValueListenableBuilder(
+        valueListenable: _position,
+        builder: (context, position, child) => ColoredBox(
+          color: Color.lerp(
+            colors.surface,
+            end,
+            pages.length < 2 ? 0 : (position / (pages.length - 1)).clamp(0, 1),
+          )!,
+          child: child,
+        ),
+        child: SafeArea(
+          child: low
+              ? Row(
+                  children: [
+                    Expanded(child: shown),
+                    SizedBox(
+                      width: min(300, size.width * 0.4),
+                      child: Column(
+                        children: [
+                          skip,
+                          Expanded(child: scrollable),
+                        ],
+                      ),
+                    ),
+                  ],
+                )
+              : Column(
+                  children: [
+                    skip,
+                    Expanded(child: shown),
+                    scrollable,
+                  ],
+                ),
+        ),
+      ),
+    );
   }
+}
+
+/// A turn of the pages to the page at [page], which started when they were
+/// [width] wide.
+class _Turn {
+  const _Turn(this.page, this.width);
+
+  final int page;
+  final double width;
+}
+
+/// Scrolls the page that the user sees, which is in [pages], as if the focus
+/// of the keyboard were on no control: with the focus on a button below the
+/// pages, Page Down would scroll the view that the button is in. It scrolls
+/// nothing while the pages turn, when two of them are there to scroll.
+class _ScrollPageAction extends ScrollAction {
+  _ScrollPageAction(this.pages);
+
+  final GlobalKey pages;
+
+  @override
+  bool isEnabled(ScrollIntent intent, [BuildContext? context]) =>
+      switch (pages.currentContext) {
+        final context? =>
+          PrimaryScrollController.maybeOf(context)?.positions.length == 1,
+        _ => false,
+      };
+
+  @override
+  void invoke(ScrollIntent intent, [BuildContext? context]) =>
+      super.invoke(intent, pages.currentContext);
 }
 
 /// The label of the button below the pages, or what spins in its place
@@ -5180,7 +5945,11 @@ class _ButtonLabel extends StatelessWidget {
     alignment: Alignment.center,
     children: [
       // The label keeps its place, so that the button keeps its size.
-      Visibility.maintain(visible: !spins, child: OnboardingWords(label)),
+      // It may take two lines, as beside the page of a low screen.
+      Visibility.maintain(
+        visible: !spins,
+        child: OnboardingWords(label, textAlign: TextAlign.center),
+      ),
       if (spins)
         // In the colour that the button gives its label.
         SizedBox.square(
@@ -5195,34 +5964,46 @@ class _ButtonLabel extends StatelessWidget {
 }
 
 /// A mark for each of [count] pages, with the one of the page that the user
-/// sees stretched and in the primary colour. The marks follow the pages
-/// while they turn.
+/// sees stretched and in the primary colour. The marks follow the [position]
+/// of the pages while they turn. For a screen reader, they are one element
+/// that says [label], and that it reads aloud when [label] changes if it
+/// [announces].
 class _PageMarks extends StatelessWidget {
-  const _PageMarks({required this.controller, required this.count});
+  const _PageMarks({
+    required this.position,
+    required this.count,
+    required this.label,
+    required this.announces,
+  });
 
-  final PageController controller;
+  final ValueListenable<double> position;
   final int count;
+  final String label;
+  final bool announces;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return ExcludeSemantics(
-      child: AnimatedBuilder(
-        animation: controller,
-        builder: (context, _) {
-          final turned = OnboardingPageScope.turnedOf(controller);
-          return Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var index = 0; index < count; index++)
-                _mark(
-                  colors,
-                  // How much the mark is that of the page on the screen.
-                  (1 - (turned - index).abs()).clamp(0, 1),
-                ),
-            ],
-          );
-        },
+    return Semantics(
+      container: true,
+      // The way to announce a change on both platforms: Android has given up
+      // announcements that an app sends on its own, and moving the focus to
+      // the page would take it from the button.
+      liveRegion: announces,
+      label: label,
+      child: ValueListenableBuilder(
+        valueListenable: position,
+        builder: (context, position, _) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var index = 0; index < count; index++)
+              _mark(
+                colors,
+                // How much the mark is that of the page on the screen.
+                (1 - (position - index).abs()).clamp(0, 1),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -5244,9 +6025,12 @@ class _PageMarks extends StatelessWidget {
   );
 }
 === lib/features/onboarding/onboarding_status.dart (onboarding) ===
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../core/preferences/app_preferences.dart';
+import 'onboarding_answers.dart';
 
 /// Whether the user has finished the onboarding of the app, which the app
 /// remembers between its launches.
@@ -5272,6 +6056,17 @@ final class OnboardingStatus {
 
   final ValueNotifier<bool> _completed = ValueNotifier(false);
 
+  /// Tells who listens to [onboardingEvents] what the user answered, before
+  /// `add()` returns, so that [complete] goes on only once they know. It
+  /// keeps nothing: without a listener, as in an app without analytics, an
+  /// event goes nowhere.
+  final StreamController<({String name, Map<String, Object> parameters})>
+  _events = StreamController.broadcast(sync: true);
+
+  /// The stream of [_events], which has another object for it at each read.
+  late final Stream<({String name, Map<String, Object> parameters})> _answered =
+      _events.stream;
+
   /// Whether the user has finished the onboarding. It notifies its
   /// listeners when that changes.
   ValueListenable<bool> get completed => _completed;
@@ -5283,12 +6078,31 @@ final class OnboardingStatus {
   /// The router leaves the onboarding as soon as this is called, so call it
   /// outside the build of a frame, such as in the handler of a tap.
   ///
+  /// When the onboarding was not finished before, it first tells
+  /// [onboardingEvents] each answer of the user. The app is still on the
+  /// onboarding then, so analytics that give an event the current screen
+  /// give it that one. A listener of [onboardingEvents] does not call this:
+  /// the onboarding is not finished yet, so the call would tell it the same
+  /// answers again.
+  ///
   /// If the preferences fail to save it, the future completes with their
   /// error. The app has left the onboarding by then, and its next launch
   /// shows the onboarding again.
   Future<void> complete() async {
+    if (!_completed.value) _tellAnswers();
     _completed.value = true;
     await _preferences?.setBool(_key, true);
+  }
+
+  /// Tells who listens to [onboardingEvents] each answer of the user.
+  void _tellAnswers() {
+    for (final MapEntry(key: question, value: answer)
+        in onboardingAnswers.value.entries) {
+      _events.add((
+        name: 'onboarding_answered',
+        parameters: {'question': question, 'answer': answer},
+      ));
+    }
   }
 
   /// Starts the onboarding again, at once, and saves that: the future
@@ -5306,6 +6120,9 @@ final class OnboardingStatus {
   /// Call it outside the build of a frame, where the router cannot
   /// navigate. In a build, Flutter reports an error, and the app shows the
   /// onboarding only at its next navigation.
+  ///
+  /// The answers that the user chose on the question pages stay, and those
+  /// pages show them as chosen.
   ///
   /// Call it after `bootstrap()`. Until the app opened its preferences for
   /// the first time, it changes only memory, and the start-up then takes
@@ -5332,11 +6149,30 @@ final class OnboardingStatus {
 /// the onboarding in place of every other screen.
 ValueListenable<bool> onboardingCompleted() => onboardingStatus.completed;
 
+/// What the onboarding tells the analytics of the app: the event
+/// `onboarding_answered` for each answer of the user, with the ids of its
+/// `question` and of the `answer`, once the user finishes the onboarding,
+/// with the button on its last page or with Skip. It is the same broadcast
+/// stream at each call.
+///
+/// A listener gets the events at once, while the app is still on the
+/// onboarding, and does not call [OnboardingStatus.complete].
+///
+/// A user who goes through the onboarding again, after
+/// [OnboardingStatus.restart], sends them again. A start of an app whose
+/// onboarding is finished sends nothing. An app with analytics logs the
+/// events. In an app without analytics nothing listens, and they go nowhere.
+Stream<({String name, Map<String, Object> parameters})> onboardingEvents() =>
+    onboardingStatus._answered;
+
 /// Restores from [preferences], which the app opened, whether the user has
-/// finished the onboarding, and keeps them for when that changes: a
-/// restorer of the preferences, which the app calls before its first frame.
-void restoreOnboarding(AppPreferences preferences) =>
-    onboardingStatus._restore(preferences);
+/// finished the onboarding and the answers that the user chose in it, and
+/// keeps them for when that changes: a restorer of the preferences, which
+/// the app calls before its first frame.
+void restoreOnboarding(AppPreferences preferences) {
+  onboardingStatus._restore(preferences);
+  restoreOnboardingAnswers(preferences);
+}
 === lib/features/settings/settings_screen.dart (settings) ===
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -5360,6 +6196,7 @@ class SettingsScreen extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Semantics(
         header: true,
+        headingLevel: 1,
         // A title that is too long for its line, as with a large text
         // size, gets smaller rather than break inside a word.
         child: FittedBox(
@@ -5411,7 +6248,10 @@ class _Group extends StatelessWidget {
       children: [
         for (final (index, child) in children.indexed) ...[
           if (index > 0) const Divider(height: 1, indent: 56),
-          child,
+          // Each entry on its own for a screen reader. The texts of an
+          // entry are read with it and in its place, rather than as the
+          // name of the whole card.
+          Semantics(container: true, child: child),
         ],
       ],
     ),
@@ -5422,8 +6262,15 @@ class _Group extends StatelessWidget {
   "@@locale": "en",
   "settingsTitle": "Settings",
   "onboardingWelcome": "Welcome! We are glad you are here.",
+  "onboardingHeardFrom": "How did you hear about us?",
+  "onboardingHeardFromStore": "In the store",
+  "onboardingHeardFromFriend": "From a friend",
+  "onboardingHeardFromSocial": "On social media",
+  "onboardingHeardFromSearch": "In a search",
+  "onboardingHeardFromOther": "Somewhere else",
   "onboardingReadyTitle": "You are all set",
   "onboardingReady": "Enjoy the app.",
+  "onboardingPlace": "Page #page of #count",
   "onboardingSkip": "Skip",
   "onboardingNext": "Next",
   "onboardingDone": "Get started",
@@ -5446,8 +6293,15 @@ class _Group extends StatelessWidget {
   "@@locale": "uk",
   "settingsTitle": "Налаштування",
   "onboardingWelcome": "Вітаємо! Раді, що ви з нами.",
+  "onboardingHeardFrom": "Звідки ви про нас дізналися?",
+  "onboardingHeardFromStore": "У магазині застосунків",
+  "onboardingHeardFromFriend": "Від друзів",
+  "onboardingHeardFromSocial": "У соцмережах",
+  "onboardingHeardFromSearch": "Через пошук",
+  "onboardingHeardFromOther": "Деінде",
   "onboardingReadyTitle": "Усе готово",
   "onboardingReady": "Приємного користування!",
+  "onboardingPlace": "Сторінка #page з #count",
   "onboardingSkip": "Пропустити",
   "onboardingNext": "Далі",
   "onboardingDone": "Почати",
@@ -5467,6 +6321,7 @@ class _Group extends StatelessWidget {
 }
 === lib/main.dart (flutter_core) ===
 import 'package:flutter/widgets.dart';
+import 'package:my_app/core/app/reduced_motion.dart';
 import 'package:my_app/core/l10n/app_locale.dart';
 
 import 'app.dart';
@@ -5483,7 +6338,11 @@ Future<void> main() async {
     showFailedStart(error, stackTrace);
     return;
   }
-  runApp(AppLocaleScope(notifier: appLocale, child: const App()));
+  runApp(
+    ReducedMotion(
+      child: AppLocaleScope(notifier: appLocale, child: const App()),
+    ),
+  );
 }
 === pubspec.yaml (flutter_core) ===
 name: my_app
@@ -5555,6 +6414,7 @@ void main() {
     expect(find.bySemanticsLabel('5'), findsNothing);
     final name = find.bySemanticsLabel('My App');
     expect(tester.getSemantics(name), isSemantics(isHeader: true));
+    expect(tester.getSemantics(name).headingLevel, 1);
     expect(find.text('A hint'), findsOneWidget);
     expect(
       tester.getSemantics(find.text(_file)),
@@ -5615,6 +6475,56 @@ void main() {
     expect(scalerOf(find.text('Ma').first), TextScaler.noScaling);
     expect(scalerOf(find.text(_file)).scale(10), 15);
     expect(scalerOf(find.text('A hint')).scale(10), 30);
+  });
+}
+=== test/core/app/reduced_motion_test.dart (role:app_entry) ===
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:my_app/core/app/reduced_motion.dart';
+
+/// Whether the content of the widget is asked for less motion on a device
+/// with [features], which it gets while the widget is shown.
+Future<bool> _asksWith(
+  WidgetTester tester,
+  FakeAccessibilityFeatures features,
+) async {
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+  await tester.pumpWidget(
+    const ReducedMotion(child: SizedBox(key: ValueKey('content'))),
+  );
+  tester.platformDispatcher.accessibilityFeaturesTestValue = features;
+  await tester.pump();
+  return MediaQuery.disableAnimationsOf(
+    tester.element(find.byKey(const ValueKey('content'))),
+  );
+}
+
+void main() {
+  testWidgets('asks for less motion with Reduce Motion of iOS on', (
+    tester,
+  ) async {
+    const on = FakeAccessibilityFeatures(reduceMotion: true);
+    expect(await _asksWith(tester, on), isTrue);
+    // And no longer once the user turns it off.
+    const off = FakeAccessibilityFeatures();
+    expect(await _asksWith(tester, off), isFalse);
+  });
+
+  testWidgets('asks for less motion with "Remove animations" of Android on', (
+    tester,
+  ) async {
+    const on = FakeAccessibilityFeatures(disableAnimations: true);
+    expect(await _asksWith(tester, on), isTrue);
+  });
+
+  testWidgets('leaves the rest of the MediaQuery as it is', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _asksWith(tester, const FakeAccessibilityFeatures(boldText: true));
+
+    final content = tester.element(find.byKey(const ValueKey('content')));
+    expect(MediaQuery.boldTextOf(content), isTrue);
+    expect(MediaQuery.textScalerOf(content).scale(10), 20);
   });
 }
 === test/core/app/status_bar_icons_test.dart (role:app_entry) ===

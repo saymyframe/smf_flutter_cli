@@ -259,8 +259,8 @@ void main() {
       );
       final data = contributions[2] as RoleData<Object>;
       expect(data.role, analyticsRole);
-      final implementation = data.value as RoleImplementation;
-      expect(implementation.isAsync, isTrue);
+      final implementation = data.value as AnalyticsImplementation;
+      expect(implementation.create, isNull);
       expect(implementation.type.name, 'PostHogAnalyticsService');
       expect(implementation.init!.name, 'initPostHogAnalytics');
       expect(implementation.init!.deps, isEmpty);
@@ -651,15 +651,33 @@ void main() {
                     'PostHogAnalyticsService',
               ),
         ),
-        contains('so after each start the app calls `setUserId(id)` for a '
-            'user who is signed in: until then, a property waits in memory, '
-            'and it is lost if the app closes.'),
+        allOf(
+          contains('so after each start the app calls `setUserId(id)` for a '
+              'user who is signed in: until then, a property waits in memory, '
+              'and it is lost if the app closes.'),
+          contains('gives them to PostHog once collection is on again in the '
+              'same run of the app. So an app that turns collection on at a '
+              'later start calls `setUserId()` right after it, with the id of '
+              'the user who is signed in, or with `null` when nobody is. '
+              '`setUserId(null)` drops the properties that still wait, as '
+              'those of a user without an id do until the next id, so the app '
+              'sets its own again after it.'),
+        ),
         reason: 'PostHog keeps the user of an earlier start, which the '
             'service does not know.',
       );
-      expect(_postHogCallsIn(methods['logEvent']!), ['capture']);
-      expect('${methods['logSignIn']}', contains("eventName: 'login'"));
-      expect('${methods['logSignUp']}', contains("eventName: 'sign_up'"));
+      expect('${methods['logEvent']}', contains('_capture(name, parameters)'));
+      expect('${methods['logSignIn']}', contains("_capture('login', "));
+      expect('${methods['logSignUp']}', contains("_capture('sign_up', "));
+      final capture = _functionOf(unit, '_capture');
+      expect(_postHogCallsIn(capture), ['capture']);
+      expect(
+        '$capture',
+        contains('_record(() => Posthog().capture(eventName: name, '
+            'properties: properties))'),
+        reason: 'An app without a router records no screen, so its events '
+            'name none.',
+      );
       expect(
         _postHogCallsIn(methods['setAnalyticsCollectionEnabled']!),
         ['optOut', 'optIn'],
@@ -673,7 +691,7 @@ void main() {
       // PostHog ignores an identify of another id while it has identified a
       // user: the service resets it first, or once the identify of a user
       // of an earlier start changed nothing.
-      final sendUser = _functionOf(unit, '_sendUser');
+      final sendUser = _functionOf(unit, '_identifyOrReset');
       expect(
         _postHogCallsIn(sendUser),
         ['identify', 'getDistinctId', 'identify'],
@@ -691,7 +709,13 @@ void main() {
       expect(_postHogCallsIn(reset), ['reset', 'optOut', 'optIn']);
       expect(
         '$reset',
-        contains('if (!analyticsCollectedFromFirstStart && _collecting) {'),
+        allOf(
+          contains('await Future.wait([Posthog().reset(), '
+              '_registerFlavor()]);'),
+          contains('if (!analyticsCollectedFromFirstStart) {'),
+        ),
+        reason: 'The flavor goes to PostHog together with the reset that '
+            'forgets it.',
       );
       expect(
         _functionsOf(unit),
@@ -701,6 +725,39 @@ void main() {
       final file = app.files[serviceFile]!.text;
       for (final printing in ['print(', 'debugPrint(']) {
         expect(file, isNot(contains(printing)), reason: printing);
+      }
+    });
+
+    test(
+        'makes each call that changes the user, a property or the setting of '
+        'collection in the one order of its file, and an event in its turn '
+        'while such a call is on its way, without a timeout', () {
+      // The app test of the module sees that order in a running app.
+      final methods = _methodsOf(unit, 'PostHogAnalyticsService');
+      for (final name in [
+        'setAnalyticsCollectionEnabled',
+        'setUserId',
+        'setUserProperty',
+      ]) {
+        expect('${methods[name]}', contains('_inOrder('), reason: name);
+      }
+      expect(
+        '${_functionOf(unit, '_record').functionExpression.body}',
+        '=> _lastCall == null || _lastHandedOver ? call() : '
+            '_inOrder(call, atOnce: true);',
+      );
+      expect(
+        '${_functionOf(unit, 'initPostHogAnalytics')}',
+        allOf(
+          contains('_starts++;'),
+          contains('_lastCall = null; _waitingProperties = null;'),
+        ),
+        reason: 'A start waits for no call of the one before, and does not '
+            'make those that still wait.',
+      );
+      final file = app.files[serviceFile]!.text;
+      for (final limit in ['Timer', 'timeout(', 'Duration']) {
+        expect(file, isNot(contains(limit)), reason: limit);
       }
     });
 
@@ -745,6 +802,12 @@ void main() {
             contains('filter the insights and the dashboards of PostHog on '
                 '`app_flavor` equal to `prod`'),
             contains(r'a `$screen` event under the name of its route'),
+            contains('Each event that the app records from then on has that '
+                r'name in its property `$screen_name`'),
+            contains('the events of the app keep its name, and PostHog gets '
+                r'no second `$screen` event for it'),
+            contains('such as `Application Backgrounded`, then name no screen '
+                'until the next one'),
             contains('The app has no `PosthogObserver`'),
             contains('`routeFilter: (_) => false`'),
             contains('Surveys, which the app does not show, need '
@@ -767,6 +830,7 @@ void main() {
             contains('`setUserId(null)` starts a new anonymous user in '
                 'PostHog, so call it when the user signs out, not at each '
                 'start'),
+            contains('The app need not wait for `setUserId()`'),
             contains('so `setUserId(id)` of another user resets PostHog '
                 'first: the events of the next user never join the user '
                 'before'),
@@ -774,6 +838,15 @@ void main() {
                 'is signed in. Until then, the properties that '
                 '`setUserProperty()` sets wait in memory, and they are lost if '
                 'the app closes'),
+            contains('gives them to PostHog once collection is on again in '
+                'the same run of the app'),
+            contains('if your code turns collection on at a later start, call '
+                '`setUserId()` right after '
+                '`setAnalyticsCollectionEnabled(true)`, with the id of the '
+                'user who is signed in, or with `null` when nobody is'),
+            contains('`setUserId(null)` drops the properties that still wait, '
+                'as those of a user without an id do until the next id, so '
+                'after it, set the properties of your code again'),
             contains('version { strictly("<version>") }'),
             contains('raise that version whenever `flutter pub upgrade` raises '
                 'posthog_flutter'),
@@ -824,6 +897,26 @@ void main() {
         expect(
           guide.indexOf(agentNote.trim()),
           greaterThan(guide.indexOf('\n## ${analyticsRole.description}\n')),
+        );
+      });
+
+      test(
+          'tells that a user who changes while collection is off waits only in '
+          'the same run of the app, and what code does that turns it on at a '
+          'later start', () {
+        expect(
+          agentNote,
+          allOf(
+            contains('PostHog gets them once collection is on again, but only '
+                'in the same run of the app'),
+            contains('code that turns collection on at a later start calls '
+                '`setUserId()` right after '
+                '`setAnalyticsCollectionEnabled(true)`, with the id of the '
+                'user who is signed in, or with `null` when nobody is'),
+            contains('`setUserId(null)` drops the properties that still wait, '
+                'as those of a user without an id do until the next id: after '
+                'it, set the properties of your code again'),
+          ),
         );
       });
 
@@ -916,7 +1009,53 @@ void main() {
             'null);',
       );
       expect(_postHogCallsIn(listener), ['screen']);
-      expect('$listener', contains(r"debugPrint('PostHog: $error')"));
+      expect(
+        '$listener',
+        allOf(
+          contains('_record(() => Posthog().screen(screenName: name))'),
+          contains(r"debugPrint('PostHog: $error')"),
+        ),
+        reason: 'The screen after a sign-out waits for the new user.',
+      );
+    });
+
+    test(
+        'names the screen that it recorded last on each event of the app, '
+        'since a reset of PostHog forgets it, and neither records the screen '
+        'again nor registers its name', () {
+      expect(
+        '${_functionOf(unit, _listener)}',
+        contains('_screenName = name;'),
+      );
+      expect(
+        '${_functionOf(unit, 'initPostHogAnalytics')}',
+        contains('_screenName = null;'),
+      );
+      expect(_postHogCallsIn(_functionOf(unit, '_capture')), ['capture']);
+      expect(
+        app.files[serviceFile]!.text,
+        contains(r"final named = {r'$screen_name': ?_screenName, "
+            '...?properties};'),
+        reason: 'A name that the event has itself wins.',
+      );
+      expect(
+        '${_functionOf(unit, '_capture')}',
+        contains('return _record(() => Posthog().capture(eventName: name, '
+            'properties: named));'),
+        reason: 'An event that waits keeps the screen on which the app logged '
+            'it.',
+      );
+      expect(
+        _postHogCallsIn(_functionOf(unit, '_reset')),
+        ['reset', 'optOut', 'optIn'],
+        reason: r'A second $screen event would count the screen twice.',
+      );
+      expect(
+        '${_functionOf(unit, '_registerFlavor')}',
+        isNot(contains('screen')),
+        reason: 'PostHog keeps a registered property on the device, for the '
+            'first events of the next start too.',
+      );
     });
 
     test('has the note of the screens after the note of the module', () {

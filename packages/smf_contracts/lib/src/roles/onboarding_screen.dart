@@ -44,20 +44,27 @@ const onboardingScreenRole = OnboardingScreenRole._();
 ///   would return `false`;
 /// - shows each step that it kept on a page of its own, in the order of the
 ///   list, with no other page between two steps: the icon, the title as a
-///   header for a screen reader, the text, the button of the action and,
-///   if the step has one, the button of [OnboardingStep.later]. It calls
-///   the functions of the labels in the `build` of the widget that shows
-///   them, so that they follow the language of the app;
+///   heading for a screen reader, a header with the heading level 1, the
+///   text, the button of the action and, if the step has one, the button of
+///   [OnboardingStep.later]. It calls the functions of the labels in the
+///   `build` of the widget that shows them, so that they follow the language
+///   of the app;
 /// - calls [OnboardingStep.run] once when the user taps the button of the
-///   action, with the `BuildContext` of the screen, also for two taps
-///   before the next frame, and takes no tap on the buttons of the step
-///   until the future completes. It takes such a tap only once its pages
-///   rest on the page of the step: a tap while they turn to it calls
-///   nothing, since the user has not read the page yet. Then it goes on to
-///   the next page, also when the future fails, and leaves the error uncaught
-///   or reports it with `FlutterError.reportError`, so that it reaches the
+///   action, with the `BuildContext` of the screen, and takes no tap on the
+///   buttons of the step until the future completes, also none that comes
+///   before the next frame: neither a second one on the action nor one on
+///   `later`. It takes a tap on the action only once its pages rest on the
+///   page of the step: a tap while they turn to it calls nothing, since the
+///   user has not read the page yet. Then it goes on to the next page, also
+///   when the future fails or the user turned the phone while a screen of
+///   the action covered the onboarding, and leaves the error uncaught or
+///   reports it with `FlutterError.reportError`, so that it reaches the
 ///   handlers of the errors of the app. The button of `later` goes on
 ///   without calling the function;
+/// - shows, says to a screen reader and does on a tap what belongs to one
+///   page whenever its pages rest, whatever the size and the insets of the
+///   screen and however they changed: a `PageView` that is covered may have
+///   no width at all, and then turns without a call of its `onPageChanged`;
 /// - turns its pages with a swipe too, and calls no [OnboardingStep.run]
 ///   when the user swipes past a step or skips the onboarding;
 /// - works also when code pushes it over the app as a new screen, as a

@@ -10,14 +10,24 @@ import 'package:smf_pipeline/testing.dart';
 import 'package:yaml/yaml.dart';
 
 /// A stand-in for the part of Flutter's foundation library that the file of
-/// the preferences role and the file of the status of the onboarding use,
-/// with the signatures of Flutter 3.44: the app runs in debug mode and
-/// prints nothing, and a `ValueNotifier` calls its listeners when its value
-/// changes, as that of Flutter does.
+/// the preferences role and the files of the status and of the answers of the
+/// onboarding use, with the signatures of Flutter 3.44: the app runs in
+/// debug mode and prints nothing, a `ValueNotifier` calls its listeners when
+/// its value changes, and `mapEquals` compares two maps by their entries, as
+/// those of Flutter do.
 const _foundation = '''
 const bool kDebugMode = true;
 
 void debugPrint(String? message, {int? wrapWidth}) {}
+
+bool mapEquals<T, U>(Map<T, U>? a, Map<T, U>? b) {
+  if (a == null || b == null) return a == b;
+  if (a.length != b.length) return false;
+  for (final key in a.keys) {
+    if (!b.containsKey(key) || b[key] != a[key]) return false;
+  }
+  return true;
+}
 
 typedef VoidCallback = void Function();
 

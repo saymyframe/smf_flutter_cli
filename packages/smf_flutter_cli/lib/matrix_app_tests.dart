@@ -20,6 +20,7 @@ import 'package:smf_home_flutter/smf_home_flutter.dart';
 import 'package:smf_in_app_review/smf_in_app_review.dart';
 import 'package:smf_launcher_icons/smf_launcher_icons.dart';
 import 'package:smf_local_notifications/smf_local_notifications.dart';
+import 'package:smf_material_theme/smf_material_theme.dart';
 import 'package:smf_native_splash/smf_native_splash.dart';
 import 'package:smf_onboarding/smf_onboarding.dart';
 import 'package:smf_paywall/smf_paywall.dart';
@@ -59,6 +60,7 @@ Future<MatrixAppTests> smfAppTests() async {
   final localNotifications = await appTestsDirectoryOf(
     'smf_local_notifications',
   );
+  final materialTheme = await appTestsDirectoryOf('smf_material_theme');
   final nativeSplash = await appTestsDirectoryOf('smf_native_splash');
   final onboarding = await appTestsDirectoryOf('smf_onboarding');
   final paywall = await appTestsDirectoryOf('smf_paywall');
@@ -149,11 +151,15 @@ Future<MatrixAppTests> smfAppTests() async {
       ),
       // The analytics service of the module reaches Firebase Analytics, and
       // creating it sends nothing, so the setting of collection that Firebase
-      // Analytics keeps holds. The test leaves out the other analytics
-      // services that the app may have. It also reads the native projects:
-      // they turn the collection of Firebase Analytics off by default exactly
-      // when the analytics role chose that the app collects nothing before
-      // its code chose (see _collectedFromFirstStartOf).
+      // Analytics keeps holds, and each call waits until Firebase Analytics
+      // answered the one before. The events after collection is on again have
+      // the user who signed in while it was off, and none after a sign-out:
+      // the mocks are a device in memory that drops what the SDKs drop then.
+      // The test leaves out the other analytics services that the app may
+      // have. It also reads the native projects: they turn the collection of
+      // Firebase Analytics off by default exactly when the analytics role
+      // chose that the app collects nothing before its code chose (see
+      // _collectedFromFirstStartOf).
       MatrixAppTest(
         '$analytics/firebase_analytics',
         appliesTo: _has(FirebaseAnalyticsModule.id),
@@ -171,10 +177,10 @@ Future<MatrixAppTests> smfAppTests() async {
       // The first screen of an app with a router is logged once, under the
       // name of the screen that the app starts on (see _startScreenOf), and
       // a page route with a name that code shows on the root navigator past
-      // the router under that name, whichever module provides the router,
-      // which calls the listener of the screen of Firebase Analytics: a
-      // test of the router role too, so it finds the apps with a router by
-      // their roles.
+      // the router under that name, after the event that the app logged
+      // before it, whichever module provides the router, which calls the
+      // listener of the screen of Firebase Analytics: a test of the router
+      // role too, so it finds the apps with a router by their roles.
       MatrixAppTest(
         '$analytics/screen_views',
         appliesTo: (app) =>
@@ -189,7 +195,10 @@ Future<MatrixAppTests> smfAppTests() async {
       // module, and registers the flavor of the build (see
       // _posthogValuesOf); each call reaches PostHog as PostHog names it; and
       // setUserId(null) resets PostHog only while it collects, so that the
-      // setting of collection that PostHog keeps holds at the next start.
+      // setting of collection that PostHog keeps holds at the next start. A
+      // property goes only to the user whose it is, and once, and an event
+      // that the app logs while the user changes has the new user and the
+      // flavor.
       // Without a project token, the app starts without PostHog. The tests
       // leave out the other analytics services that the app may have. The
       // mocks give posthog_flutter a device in memory, with the semantics of
@@ -221,7 +230,10 @@ Future<MatrixAppTests> smfAppTests() async {
       // records its first screen once, under the name of the screen that the
       // app starts on (see _startScreenOf), whichever module provides the
       // router, which calls the listener: a test of the router role too, so
-      // it finds the apps with a router by their roles.
+      // it finds the apps with a router by their roles. The events of the app
+      // have the name of the screen that the user sees, also after PostHog
+      // was reset for another user, which records the screen no second time,
+      // and the first screen after a sign-out has the new user.
       MatrixAppTest(
         '$posthog/posthog_screens',
         appliesTo: (app) =>
@@ -419,18 +431,40 @@ Future<MatrixAppTests> smfAppTests() async {
           'probeOnboarding',
         ),
       ),
+      // The answers to the questions of the onboarding in the apps with the
+      // module and the analytics role, whichever modules provide the role: the
+      // module only feeds the role, so no app of the matrix but those with
+      // every module has both. The answer that the user chooses is a user
+      // property, at once and as the next launch starts, and each time the user
+      // finishes the onboarding, the app logs the answer as an event, once, and
+      // before the screen that the app shows next (see _startScreenOf), whose
+      // name the event does not have. The test reads what the app sends to its
+      // platform side, and asks for one provider that sends it there; that each
+      // provider gets what a module gives the role is for the tests of the role
+      // to check, so this one names no role. It uses the helpers of the test of
+      // the onboarding, which every app with the module has. It has no probe
+      // for the start check: an event of a device would reach the analytics of
+      // the project of CI.
+      MatrixAppTest(
+        '$onboarding/onboarding_analytics',
+        appliesTo: (app) =>
+            _has(OnboardingModule.id)(app) &&
+            app.hook!.presentRoles.contains(analyticsRole),
+        values: (app) => {'start_screen': _startScreenOf(app)},
+      ),
       // The settings screen of the module. Its title is in the language of
       // the app: the test goes through the languages of the app that the
       // module has its title in, which the matrix writes from the
       // localization role of the app, English alone for an app without the
-      // role. Below the title it shows the entries of the app in one
-      // group, also on iOS, where an entry may not show, or, while it has
-      // none to show, a note for its developer with the path of the file
-      // of the screen, which a tap copies. And it has a back button only on
-      // top of another screen, where the button leads back. For these, the
-      // matrix writes how many entries the screen shows and whether it is a
-      // destination of the main navigation, where code cannot push it (see
-      // _settingsOfAppOf).
+      // role. In each of them, a screen reader reads the entries in the
+      // order of the screen. Below the title it shows the entries of the
+      // app in one group, also on iOS, where an entry may not show, or,
+      // while it has none to show, a note for its developer with the path
+      // of the file of the screen, which a tap copies. And it has a back
+      // button only on top of another screen, where the button leads back.
+      // For these, the matrix writes how many entries the screen shows and
+      // whether it is a destination of the main navigation, where code
+      // cannot push it (see _settingsOfAppOf).
       MatrixAppTest(
         '$settings/settings',
         appliesTo: _has(SettingsModule.id),
@@ -560,7 +594,10 @@ Future<MatrixAppTests> smfAppTests() async {
       // key that has none (see _paywallLinksOf); the
       // screen of the subscription tells the plan and when it renews or
       // ends, opens the page of the store and closes once the access ends;
-      // and the paywall fits a small phone with a large text size. For them
+      // the paywall fits a small phone with a large text size; and the looks
+      // `compare` and `trial`, which the app of the test does not ask for,
+      // show the table with two plans side by side and the steps of the free
+      // trial, and fit that phone too. For them
       // the matrix writes the screen that the app starts on, the settings
       // screen of the app with the entry of the module, if the app has one,
       // whether that screen is a destination of the main navigation, and
@@ -610,6 +647,46 @@ Future<MatrixAppTests> smfAppTests() async {
             app.hook!.presentRoles.contains(onboardingScreenRole),
         generatedFiles: _paywallStepOf,
         roles: {routerRole, onboardingScreenRole},
+      ),
+      // The look of the paywall that remote config asks for, in the apps with
+      // the module and the remote config role, whichever module provides it:
+      // with a service of remote config and one of purchases of the test,
+      // the paywall has the look of each value of the parameter of the
+      // module, and `cards` for a value that is no look and for a trial that
+      // no plan has; it reads the value once, when its first plans arrive, so
+      // one that the backend publishes while they load, or before they load
+      // again after a failure, counts, and a later one is for the next
+      // paywall. It tells the analytics the look that was asked for and the
+      // one that the user sees, also in an app without them. It uses the
+      // helpers, the texts and the mocks of the test of the paywall, which
+      // runs in every app that this test runs in. It has no probe for the
+      // start check: the backend of the apps of the checks asks for no look,
+      // and the walk of the routes shows the paywall on a device.
+      MatrixAppTest(
+        '$paywall/paywall_look',
+        appliesTo: (app) =>
+            app.modules.contains(PaywallModule.id) &&
+            app.hook!.presentRoles.contains(remoteConfigRole),
+        roles: {remoteConfigRole},
+      ),
+      // What the paywall tells of its look and of a purchase, in the apps
+      // with the module and the analytics role, whichever modules provide the
+      // role: the module only feeds the role, so no app of the matrix but
+      // those with every module has both. Once the plans arrive, the app logs
+      // one event, and once the user bought a plan another one, though the
+      // router closes the paywall. The test reads what the app sends to its
+      // platform side, and asks for one provider that sends it there; that
+      // each provider gets what a module gives the role is for the tests of
+      // the role to check, so this one names no role. It uses the helpers,
+      // the texts and the mocks of the test of the paywall, which checks the
+      // events themselves in every app with the module. It has no probe for
+      // the start check: an event of a device would reach the analytics of
+      // the project of CI.
+      MatrixAppTest(
+        '$paywall/paywall_analytics',
+        appliesTo: (app) =>
+            app.modules.contains(PaywallModule.id) &&
+            app.hook!.presentRoles.contains(analyticsRole),
       ),
       // The reviews of the module on in_app_review: what each call of its
       // service sends to the platform side of in_app_review and of
@@ -759,8 +836,8 @@ Future<MatrixAppTests> smfAppTests() async {
       // whichever module provides it: the route that the provider names
       // shows the screen, and the screen shows every entry that the
       // modules of the app give the role once, one below the other in the
-      // order of the role, also on iOS, where it shows no entry whose
-      // function says that it does not show there.
+      // order of the role, also for a screen reader, and also on iOS, where
+      // it shows no entry whose function says that it does not show there.
       MatrixAppTest(
         '$cli/settings_screen_role',
         appliesTo: (app) => app.hook!.presentRoles.contains(settingsScreenRole),
@@ -778,8 +855,9 @@ Future<MatrixAppTests> smfAppTests() async {
       // with the theme role and the settings screen role, whichever modules
       // provide them: the screen shows the entry, which shows the mode of
       // the app, also one that other code chose, and a tap on a mode
-      // chooses it. On a small phone with a large text size, its title
-      // keeps its words whole.
+      // chooses it, also for a screen reader, which stops at each mode. On
+      // a small phone with a large text size, its title keeps its words
+      // whole.
       MatrixAppTest(
         '$cli/theme_setting',
         appliesTo: (app) => app.hook!.presentRoles
@@ -787,6 +865,15 @@ Future<MatrixAppTests> smfAppTests() async {
         values: _themeValuesOf,
         generatedFiles: _themeSettingOf,
         roles: {themeRole},
+      ),
+      // The buttons of the themes of the module, on their own: a filled button
+      // leaves room above and below its label, whatever the text size of the
+      // device and the lines of the label, and one whose label has the room
+      // keeps its height. Only the real Flutter tells the height of a button,
+      // which the tests of the package run without.
+      MatrixAppTest(
+        '$materialTheme/material_theme',
+        appliesTo: _has(MaterialThemeModule.id),
       ),
       // The languages and the texts of the apps with the localization
       // role, whichever module provides it: the root supports the languages
@@ -803,6 +890,13 @@ Future<MatrixAppTests> smfAppTests() async {
       // start. Only in the apps with every module, which run flutter test
       // for other tests already.
       await flavorsAppTest(among: (app) => app.everyModuleWith != null),
+      // Less motion in the whole app for a user who asked the device for it,
+      // whichever module provides the app entry: Reduce Motion of iOS, which
+      // Flutter does not tell of where the code of the app asks, does as
+      // "Remove animations" of Android, on every screen and over them, also
+      // when it changes while the app runs. Only in the apps with every
+      // module, which run flutter test for other tests already.
+      await reducedMotionAppTest(among: (app) => app.everyModuleWith != null),
       // The setting of the language on the settings screen of the apps
       // with the localization role and the settings screen role, whichever
       // modules provide them: its sheet chooses a language of the app,
@@ -3126,6 +3220,30 @@ Future<MatrixAppTest> flavorsAppTest({
       ),
     );
 
+/// The test of less motion that the CLI keeps in its
+/// `app_tests/reduced_motion`, for the apps that [among] accepts, or all of
+/// them, whichever module provides the app entry: once the app started with
+/// `main()`, `MediaQuery.disableAnimationsOf` is true below its root while
+/// Reduce Motion of iOS is on, which no Flutter puts there itself, or
+/// "Remove animations" of Android.
+///
+/// The test starts the app with Reduce Motion on, turns it off and on again
+/// while the app runs, and looks at a page, a dialog and a sheet over the
+/// screens, and at the screen of a failed start. So a provider whose root
+/// gives the screens a `MediaQuery` of its own from the view, which hides
+/// what the template of the role puts around the root, fails it.
+///
+/// It has no mocks and no values. It has no probe for the start check: no
+/// code of an app can change the setting of a device.
+Future<MatrixAppTest> reducedMotionAppTest({
+  bool Function(MatrixApp app)? among,
+}) async =>
+    MatrixAppTest(
+      '${await appTestsDirectoryOf('smf_flutter_cli')}/reduced_motion',
+      appliesTo: among ?? (_) => true,
+      roles: {appEntryRole},
+    );
+
 /// The test of the theme role that the CLI keeps in its
 /// `app_tests/theme_role`, for the apps with the role, whichever module
 /// provides it, that [among] accepts, or all of them. Once the app started
@@ -3853,8 +3971,8 @@ String _navigationOf(String packageName) => ImportRef.app(
       RouterRole.navigationFile.substring('lib/'.length),
     ).resolveUri(packageName);
 
-/// The path in an app of what the matrix writes for the test of the
-/// language of the settings screen that the settings module keeps in its
+/// The path in an app of what the matrix writes for the tests of the
+/// settings screen in each language that the settings module keeps in its
 /// `app_tests/settings`: `appLanguages`, the codes of the languages of the
 /// app ([LocalizationRole.localesIn]), and `chooseLanguage()`, which
 /// chooses one of them for the app as its user does and completes once the
@@ -3872,8 +3990,8 @@ const settingsLanguagesFile = 'test/settings_languages.dart';
 Map<String, String> _settingsLanguagesOf(MatrixApp app, String packageName) {
   const about = '''
 // The languages of the app, which the matrix of SMF writes from the
-// localization role of the app for the test of the language of the
-// settings screen, settings_language_test.dart.''';
+// localization role of the app for the tests of the settings screen in each
+// language, settings_language_test.dart and settings_reading_test.dart.''';
   final hook = app.hook!;
   if (!hook.presentRoles.contains(localizationRole)) {
     return {
@@ -4162,7 +4280,7 @@ Map<String, String> _startScreenFileOf(MatrixApp app, String packageName) {
     onboardingStartScreenFile: '''
 // The screen that the app starts on, which the matrix of SMF writes from
 // the data of the router role of the app for the tests of the onboarding
-// module, first_launch_test.dart and later_launch_test.dart.
+// module that start the app.
 import '${import.resolveUri(packageName)}' as screen;
 
 /// The type of the screen that the app starts on: that of the route that
@@ -4173,13 +4291,13 @@ const Type startScreen = screen.$screen;
   };
 }
 
-/// The path in an app of what the matrix writes for the test of the first
-/// launch of the onboarding module: `onboardingTexts`, the texts of the
-/// module ([OnboardingModule.texts]), each by its name, in each language of
-/// the app, by the code of the language. The languages are those of the
-/// localization role of the app ([LocalizationRole.localesIn]), in its
-/// order, and English alone in an app without the role, whose onboarding
-/// has the English texts.
+/// The path in an app of what the matrix writes for the tests of the first
+/// launch and of the question of the onboarding module: `onboardingTexts`,
+/// the texts of the module ([OnboardingModule.texts]), each by its name, in
+/// each language of the app, by the code of the language. The languages are
+/// those of the localization role of the app
+/// ([LocalizationRole.localesIn]), in its order, and English alone in an app
+/// without the role, whose onboarding has the English texts.
 const onboardingTextsFile = 'test/onboarding/texts.dart';
 
 /// The file at [onboardingTextsFile] of [app], an app of the matrix.
@@ -4193,8 +4311,8 @@ Map<String, String> _onboardingTextsFileOf(MatrixApp app) {
     onboardingTextsFile: '''
 // The texts of the onboarding in each language of the app, which the
 // matrix of SMF writes from the texts of the onboarding module and the
-// languages of the localization role of the app for the test of the
-// module, first_launch_test.dart.
+// languages of the localization role of the app for the tests of the
+// module, first_launch_test.dart and question_test.dart.
 
 /// The texts of the onboarding by the code of each language of the app,
 /// the first of which the app uses when the device asks for none of them:

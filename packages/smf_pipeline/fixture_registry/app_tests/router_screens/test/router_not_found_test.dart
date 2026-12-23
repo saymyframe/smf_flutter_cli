@@ -231,6 +231,12 @@ void main() {
           reason: 'The title of the not-found screen is a header that names '
               'the screen for a screen reader, in $language.',
         );
+        expect(
+          tester.getSemantics(title).headingLevel,
+          1,
+          reason: 'TalkBack announces the title of the not-found screen as a '
+              'heading only by its level, in $language.',
+        );
         final action = shown(find.text(texts.action));
         expect(
           action,

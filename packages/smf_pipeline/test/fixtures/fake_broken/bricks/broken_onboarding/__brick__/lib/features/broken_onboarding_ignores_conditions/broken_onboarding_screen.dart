@@ -30,21 +30,40 @@ class _BrokenOnboardingScreenState extends State<BrokenOnboardingScreen> {
     super.dispose();
   }
 
+  /// The page that a button turns the pages to until they rest, and the
+  /// width of the pages when that turn started.
+  ({int page, double width})? _turn;
+
   /// Shows the page after the one that the user sees.
-  void _next() {
-    _controller.nextPage(
+  void _next() => _turnTo(_controller.page!.round() + 1);
+
+  /// Turns the pages to the page at [page].
+  Future<void> _turnTo(int page) async {
+    final width = _controller.position.viewportDimension;
+    _turn = (page: page, width: width);
+    await _controller.animateToPage(
+      page,
       duration: const Duration(milliseconds: 300),
       curve: Curves.easeOut,
     );
+    if (_turn == (page: page, width: width)) _turn = null;
+  }
+
+  /// Starts the turn again when the width of the pages changes on the way,
+  /// as when the user turns the phone: a turn runs to the place that its
+  /// page had in the width at its start.
+  bool _onMetrics(ScrollMetricsNotification notification) {
+    if (_turn case (:final page, :final width)
+        when notification.metrics.viewportDimension != width) {
+      _turnTo(page);
+    }
+    return false;
   }
 
   /// Calls the action of [step] with the context of the screen and shows
   /// the next page once its future completes, also when it fails: the error
-  /// goes on to the handlers of the uncaught errors of the app. A tap while
-  /// the action runs, such as one that comes before the button changes,
-  /// calls it no second time.
+  /// goes on to the handlers of the uncaught errors of the app.
   Future<void> _run(OnboardingStep step) async {
-    if (_running) return;
     setState(() => _running = true);
     try {
       await step.run(context);
@@ -56,21 +75,33 @@ class _BrokenOnboardingScreenState extends State<BrokenOnboardingScreen> {
     }
   }
 
+  /// What a button of a step does: [action], and nothing while the action
+  /// of the step runs, also for a tap that comes before the button changes
+  /// with the next frame.
+  VoidCallback? _unlessRunning(VoidCallback action) => _running
+      ? null
+      : () {
+          if (!_running) action();
+        };
+
   @override
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
-      child: PageView(
-        controller: _controller,
-        children: [
-          const _OwnPage('The onboarding of the app'),
-          for (final step in appOnboardingSteps)
-            _StepPage(
-              step: step,
-              onAction: _running ? null : () => _run(step),
-              onLater: _running ? null : _next,
-            ),
-          const _OwnPage('The onboarding of the app is over'),
-        ],
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: _onMetrics,
+        child: PageView(
+          controller: _controller,
+          children: [
+            const _OwnPage('The onboarding of the app'),
+            for (final step in appOnboardingSteps)
+              _StepPage(
+                step: step,
+                onAction: _unlessRunning(() => _run(step)),
+                onLater: _unlessRunning(_next),
+              ),
+            const _OwnPage('The onboarding of the app is over'),
+          ],
+        ),
       ),
     ),
   );
@@ -114,6 +145,7 @@ class _StepPage extends StatelessWidget {
           Semantics(
             container: true,
             header: true,
+            headingLevel: 1,
             child: Text(step.title(context)),
           ),
           const SizedBox(height: 8),

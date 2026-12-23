@@ -130,6 +130,32 @@ const _appEntryDefaultingToRelease = BrokenModule.contributing(
   contributions: _releaseAsDefaultFlavor,
 );
 
+/// The app entry whose root gives the content of the routes a `MediaQuery`
+/// of its own, from the view of the device: flutter_core, the app entry of
+/// the fixtures, with such a widget in the `builder` of its root. So the
+/// screens do not hear of what the root wrappers changed in the `MediaQuery`
+/// around the root, such as that Reduce Motion of iOS asks for less motion.
+///
+/// The root has the tags of every socket where the rules of the role want
+/// them, and the app analyzes: only a running app shows the bug. It is made
+/// here for the reason that the app entry above is.
+const _appEntryWithMediaQueryOfView = BrokenModule(
+  FlutterCoreModule(),
+  id: ModuleId('broken_app_entry_media_query_of_view'),
+  description: 'Flutter app whose routes get the MediaQuery of the view '
+      '(fixture)',
+  file: 'lib/app.dart',
+  changes: [
+    (
+      '{{{smf_app_entry__app_builder_open}}}child!'
+          '{{{smf_app_entry__app_builder_close}}}',
+      'MediaQuery(data: MediaQueryData.fromView(View.of(context)), child: '
+          '{{{smf_app_entry__app_builder_open}}}child!'
+          '{{{smf_app_entry__app_builder_close}}})',
+    ),
+  ],
+);
+
 /// [contributions] with [AppEntryRole.releaseFlavor] as the default flavor of
 /// the `flutter:` section of the pubspec.
 List<Contribution> _releaseAsDefaultFlavor(List<Contribution> contributions) =>
@@ -1625,6 +1651,77 @@ List<BrokenProvider> brokenProviders() => const [
         ],
       ),
       BrokenProvider(
+        BrokenSettingsReadAsOneModule(),
+        role: settingsScreenRole,
+        bug: 'Its screen shows the entries on a card that is one node of the '
+            'semantics tree, so a screen reader reads a text of an entry '
+            'that has no node of its own as the name of the card, before '
+            'every entry.',
+        // A feature with a setting, and the fixture theme, with the
+        // preferences that its role requires. Neither the text of the
+        // setting, a ListTile without a tap, nor the title of the entry of
+        // the theme mode has a node of its own, so the card takes in both.
+        app: [
+          FakeRouterModule.id,
+          FakeSecondModule.id,
+          FakeThemeModule.id,
+          FakePreferencesModule.id,
+        ],
+        failures: [
+          MatrixExpectedFailure(
+            'test/settings_screen_role/settings_entries_test.dart',
+            _settingsEntriesTest,
+            'The node of the semantics tree that takes in the texts of an '
+                'entry holds no other entry, so that a screen reader reads '
+                'each entry on its own.',
+          ),
+        ],
+      ),
+      BrokenProvider(
+        BrokenSettingsUnreadModule(),
+        role: settingsScreenRole,
+        bug: 'Its screen keeps every entry out of the semantics tree, so a '
+            'screen reader reads none of them.',
+        // A feature with a setting.
+        app: [FakeRouterModule.id, FakeSecondModule.id],
+        failures: [
+          MatrixExpectedFailure(
+            'test/settings_screen_role/settings_entries_test.dart',
+            _settingsEntriesTest,
+            'A screen reader reads each entry, but it finds nothing to read '
+                'in ',
+          ),
+        ],
+      ),
+      BrokenProvider(
+        BrokenSettingsMergesEntriesModule(),
+        role: settingsScreenRole,
+        bug: 'Its screen merges each entry into one node of the semantics '
+            'tree, with its controls, so a user of a screen reader cannot '
+            'choose a theme mode.',
+        // A feature that the app starts on, and the fixture theme, with the
+        // preferences that its role requires: the entry of the theme mode
+        // has a control for each mode. The test of the settings screen role
+        // knows nothing of the controls of an entry, so the test of this
+        // entry shows the bug.
+        app: [
+          FakeRouterModule.id,
+          FakeSecondModule.id,
+          FakeThemeModule.id,
+          FakePreferencesModule.id,
+        ],
+        failures: [
+          MatrixExpectedFailure(
+            'test/theme_setting/theme_setting_test.dart',
+            'the settings screen shows the entry of the theme mode, which '
+                'shows the mode of the app and chooses the mode that the '
+                'user taps',
+            'A screen reader stops at each mode of the entry on its own, '
+                'where its user can tap it.',
+          ),
+        ],
+      ),
+      BrokenProvider(
         BrokenOnboardingModule(),
         role: onboardingScreenRole,
         bug: 'Its screen shows a page for each step of the onboarding, also '
@@ -1731,6 +1828,24 @@ List<BrokenProvider> brokenProviders() => const [
             _flavorTests,
             'the probe of the flavor finds no problem',
             'The app has the flavor that its build asked for.',
+          ),
+        ],
+      ),
+      BrokenProvider(
+        _appEntryWithMediaQueryOfView,
+        role: appEntryRole,
+        bug: 'Its root gives the content of the routes the MediaQuery of the '
+            'view, so the screens do not hear that Reduce Motion of iOS asks '
+            'for less motion.',
+        app: [],
+        failures: [
+          MatrixExpectedFailure(
+            'test/reduced_motion/reduced_motion_test.dart',
+            'Reduce Motion of iOS asks for less motion in the whole app, '
+                'from its start and when the user changes it while the app '
+                'runs, as "Remove animations" of Android does',
+            'An app that starts with Reduce Motion of iOS on asks its '
+                'screens for less motion.',
           ),
         ],
       ),

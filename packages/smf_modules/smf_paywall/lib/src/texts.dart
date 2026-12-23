@@ -12,6 +12,23 @@ const paywallTexts = TextsData([
   LocalizedText('close', en: 'Close', translations: {'uk': 'Закрити'}),
   LocalizedText('premium', en: 'Premium', translations: {'uk': 'Преміум'}),
   LocalizedText(
+    'headline',
+    en: 'Get more with Premium',
+    translations: {'uk': 'Більше з Преміумом'},
+  ),
+  LocalizedText('columnFree', en: 'Free', translations: {'uk': 'Базово'}),
+  LocalizedText('included', en: 'Included', translations: {'uk': 'Є'}),
+  LocalizedText(
+    'notIncluded',
+    en: 'Not included',
+    translations: {'uk': 'Немає'},
+  ),
+  LocalizedText(
+    'benefitBasics',
+    en: 'The basics of the app',
+    translations: {'uk': 'Основне в застосунку'},
+  ),
+  LocalizedText(
     'benefitAll',
     en: 'Every feature of the app, without limits',
     translations: {'uk': 'Усі можливості застосунку без обмежень'},
@@ -25,6 +42,40 @@ const paywallTexts = TextsData([
     'benefitSupport',
     en: 'Support for the work on the app',
     translations: {'uk': 'Підтримка роботи над застосунком'},
+  ),
+  LocalizedText(
+    'trialHeadline',
+    en: 'How your free trial works',
+    translations: {'uk': 'Як працює безкоштовний період'},
+  ),
+  LocalizedText('trialToday', en: 'Today', translations: {'uk': 'Сьогодні'}),
+  LocalizedText(
+    'trialTodayText',
+    en: 'Every feature of the app opens. You pay nothing.',
+    translations: {
+      'uk': 'Відкриваються всі можливості застосунку. Ви нічого не платите.',
+    },
+  ),
+  LocalizedText(
+    'trialUntil',
+    en: 'Until the trial ends',
+    translations: {'uk': 'До кінця періоду'},
+  ),
+  LocalizedText(
+    'trialUntilText',
+    en: 'Cancel at least a day before, and you are not charged.',
+    translations: {'uk': 'Скасуйте щонайменше за день, і гроші не знімуть.'},
+  ),
+  LocalizedText('trialAfter', en: 'After', translations: {'uk': 'Через'}),
+  LocalizedText(
+    'trialStarts',
+    en: 'Your plan starts',
+    translations: {'uk': 'Починається ваш план'},
+  ),
+  LocalizedText(
+    'allPlans',
+    en: 'See all plans',
+    translations: {'uk': 'Показати всі плани'},
   ),
   LocalizedText(
     'bestValue',
