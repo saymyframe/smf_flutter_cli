@@ -243,7 +243,9 @@ Future<void> _record(Future<void> Function() call) =>
 /// holds them in memory, and gives them to PostHog once collection is on again
 /// in the same run of the app. So an app that turns collection on at a later
 /// start calls `setUserId()` right after it, with the id of the user who is
-/// signed in, or with `null` when nobody is.
+/// signed in, or with `null` when nobody is. `setUserId(null)` drops the
+/// properties that still wait, as those of a user without an id do until the
+/// next id, so the app sets its own again after it.
 final class PostHogAnalyticsService implements AnalyticsService {
   /// Creates the service, which records to the PostHog that
   /// [initPostHogAnalytics] started.

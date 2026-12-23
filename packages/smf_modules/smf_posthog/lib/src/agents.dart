@@ -14,7 +14,7 @@ With `posthog_flutter`:
 - Every event has `${PostHogModule.flavorProperty}`, the flavor of the build, but those that PostHog records while it starts on a new install.
 - `setUserId(null)` starts a new anonymous user in PostHog: call it when the user signs out, not at each start.
 - After each start, call `setUserId(id)` for a user who is signed in: until then, the properties of `setUserProperty()` wait in memory, and they are lost if the app closes.
-- While collection is off, a new user, a sign-out and a property wait in memory, and PostHog gets them once collection is on again, but only in the same run of the app. So code that turns collection on at a later start calls `setUserId()` right after `setAnalyticsCollectionEnabled(true)`, with the id of the user who is signed in, or with `null` when nobody is.
+- While collection is off, a new user, a sign-out and a property wait in memory, and PostHog gets them once collection is on again, but only in the same run of the app. So code that turns collection on at a later start calls `setUserId()` right after `setAnalyticsCollectionEnabled(true)`, with the id of the user who is signed in, or with `null` when nobody is. `setUserId(null)` drops the properties that still wait, as those of a user without an id do until the next id: after it, set the properties of your code again.
 - Record through `AnalyticsService`, and never call `Posthog().optIn()`, `Posthog().optOut()` or `Posthog().reset()`: `reset()` erases the setting of collection that PostHog keeps on the device, which the service keeps.
 ''';
 

@@ -273,6 +273,26 @@ void main() {
     });
 
     test(
+        'setUserId(null) right after collection is turned on drops the '
+        'properties that wait, and one that the code sets after it goes to the '
+        'next user', () async {
+      final service = await _start(collecting: false);
+      await service.setUserProperty(name: 'plan', value: 'free');
+      await service.setUserProperty(name: 'size', value: 'large');
+
+      await service.setAnalyticsCollectionEnabled(true);
+      await service.setUserId(null);
+      await service.setUserProperty(name: 'size', value: 'large');
+      await service.setUserId('user-2');
+
+      expect(
+        postHogDevice.people['user-2'],
+        {'size': 'large'},
+        reason: 'The properties that wait belong to the user who leaves.',
+      );
+    });
+
+    test(
         'setUserId(null) while PostHog collects starts a new anonymous user '
         'with the flavor, and the next start still collects', () async {
       final service = await _start();
