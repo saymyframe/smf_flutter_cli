@@ -57,7 +57,8 @@ final String _expectedListener = parseString(
 void logFirebaseScreenView(String? route, String location) {
   final name = route ?? (Uri.parse(location).path == '/' ? '/' : null);
   if (name == null) return;
-  FirebaseAnalytics.instance.logScreenView(screenName: name).catchError(
+  final analytics = FirebaseAnalytics.instance;
+  _inOrder(() => analytics.logScreenView(screenName: name)).catchError(
     (Object error) => debugPrint('Firebase Analytics: $error'),
     test: (error) => error is PlatformException,
   );
@@ -889,8 +890,9 @@ void main() {
           '${declaration.implementsClause!.interfaces.single}',
           'AnalyticsService',
         );
-        final factory =
-            unit.declarations.whereType<FunctionDeclaration>().single;
+        final factory = unit.declarations
+            .whereType<FunctionDeclaration>()
+            .singleWhere((function) => !function.name.lexeme.startsWith('_'));
         expect(factory.name.lexeme, 'createFirebaseAnalyticsService');
         expect('${factory.returnType}', 'AnalyticsService');
         expect(factory.functionExpression.parameters!.parameters, isEmpty);
@@ -920,35 +922,29 @@ void main() {
       });
 
       test(
-          'forwards each call to Firebase Analytics, a sign-in and a sign-up '
-          'as its standard events with their parameters', () {
-        String callOf(String method) =>
-            '${(methods[method]!.body as ExpressionFunctionBody).expression}';
+          'makes each call of Firebase Analytics in the one order of its file, '
+          'a sign-in and a sign-up as its standard events with their '
+          'parameters', () {
+        // The app test of the module sees that order in a running app.
+        final calls = {
+          for (final MapEntry(key: name, value: method) in methods.entries)
+            name: '${(method.body as ExpressionFunctionBody).expression}',
+        };
 
-        expect(
-          callOf('logEvent'),
-          '_analytics.logEvent(name: name, parameters: parameters)',
-        );
-        expect(
-          callOf('logSignIn'),
-          '_analytics.logLogin(loginMethod: method, parameters: parameters)',
-        );
-        expect(
-          callOf('logSignUp'),
-          '_analytics.logSignUp(signUpMethod: method, parameters: parameters)',
-        );
-        expect(
-          callOf('setAnalyticsCollectionEnabled'),
-          '_analytics.setAnalyticsCollectionEnabled(enabled)',
-        );
-        expect(callOf('setUserId'), '_analytics.setUserId(id: userId)');
-        // It waits for the property before, which the app test of the module
-        // sees in a running app.
-        expect(
-          '_analytics.setUserProperty(name: name, value: value)'
-              .allMatches('${methods['setUserProperty']!.body}'),
-          hasLength(1),
-        );
+        expect(calls, {
+          for (final MapEntry(key: name, value: call) in const {
+            'logEvent': 'logEvent(name: name, parameters: parameters)',
+            'logSignIn': 'logLogin(loginMethod: method, '
+                'parameters: parameters)',
+            'logSignUp': 'logSignUp(signUpMethod: method, '
+                'parameters: parameters)',
+            'setAnalyticsCollectionEnabled':
+                'setAnalyticsCollectionEnabled(enabled)',
+            'setUserId': 'setUserId(id: userId)',
+            'setUserProperty': 'setUserProperty(name: name, value: value)',
+          }.entries)
+            name: '_inOrder(() => _analytics.$call)',
+        });
       });
     });
   });

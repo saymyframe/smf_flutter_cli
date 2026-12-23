@@ -151,9 +151,9 @@ Future<MatrixAppTests> smfAppTests() async {
       ),
       // The analytics service of the module reaches Firebase Analytics, and
       // creating it sends nothing, so the setting of collection that Firebase
-      // Analytics keeps holds, and a user property waits until Firebase
-      // Analytics answered the one before. The test leaves out the other
-      // analytics services that the app may have. It also reads the native
+      // Analytics keeps holds, and each call waits until Firebase Analytics
+      // answered the one before. The test leaves out the other analytics
+      // services that the app may have. It also reads the native
       // projects: they turn the collection of Firebase Analytics off by
       // default exactly when the analytics role chose that the app collects
       // nothing before its code chose (see _collectedFromFirstStartOf).
@@ -174,10 +174,10 @@ Future<MatrixAppTests> smfAppTests() async {
       // The first screen of an app with a router is logged once, under the
       // name of the screen that the app starts on (see _startScreenOf), and
       // a page route with a name that code shows on the root navigator past
-      // the router under that name, whichever module provides the router,
-      // which calls the listener of the screen of Firebase Analytics: a
-      // test of the router role too, so it finds the apps with a router by
-      // their roles.
+      // the router under that name, after the event that the app logged
+      // before it, whichever module provides the router, which calls the
+      // listener of the screen of Firebase Analytics: a test of the router
+      // role too, so it finds the apps with a router by their roles.
       MatrixAppTest(
         '$analytics/screen_views',
         appliesTo: (app) =>

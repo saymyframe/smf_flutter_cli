@@ -50,16 +50,17 @@ const onboardingScreenRole = OnboardingScreenRole._();
 ///   `build` of the widget that shows them, so that they follow the language
 ///   of the app;
 /// - calls [OnboardingStep.run] once when the user taps the button of the
-///   action, with the `BuildContext` of the screen, also for two taps
-///   before the next frame, and takes no tap on the buttons of the step
-///   until the future completes. It takes such a tap only once its pages
-///   rest on the page of the step: a tap while they turn to it calls
-///   nothing, since the user has not read the page yet. Then it goes on to
-///   the next page, also when the future fails or the user turned the phone
-///   while a screen of the action covered the onboarding, and leaves the
-///   error uncaught or reports it with `FlutterError.reportError`, so that
-///   it reaches the handlers of the errors of the app. The button of `later`
-///   goes on without calling the function;
+///   action, with the `BuildContext` of the screen, and takes no tap on the
+///   buttons of the step until the future completes, also none that comes
+///   before the next frame: neither a second one on the action nor one on
+///   `later`. It takes a tap on the action only once its pages rest on the
+///   page of the step: a tap while they turn to it calls nothing, since the
+///   user has not read the page yet. Then it goes on to the next page, also
+///   when the future fails or the user turned the phone while a screen of
+///   the action covered the onboarding, and leaves the error uncaught or
+///   reports it with `FlutterError.reportError`, so that it reaches the
+///   handlers of the errors of the app. The button of `later` goes on
+///   without calling the function;
 /// - shows, says to a screen reader and does on a tap what belongs to one
 ///   page whenever its pages rest, whatever the size and the insets of the
 ///   screen and however they changed: a `PageView` that is covered may have
