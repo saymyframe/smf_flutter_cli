@@ -501,6 +501,9 @@ With `google_mobile_ads`:
 
 With `firebase_analytics`:
 
+- While collection is off, Firebase Analytics drops a new user and a sign-out. The service gives it the last one of `setUserId()` once collection is on again, but only in the same run of the app. So code that turns collection on at a later start calls `setUserId()` right after `setAnalyticsCollectionEnabled(true)`, with the id of the user who is signed in, or with `null` when nobody is.
+- A user property that the code sets with `setUserProperty()` while collection is off is lost: set it again once collection is on.
+
 - Screen views need no code: the router calls `logFirebaseScreenView()` with each screen that the user sees, and it logs the screen under the name of its route.
 - A screen that code pushes itself with `Navigator.of(context, rootNavigator: true)` is logged under the name of its route too, so pass that route `RouteSettings(name: 'my_feature.offer')` as its settings. A dialog, a sheet and a route without a name are not logged.
 - `android/app/src/main/AndroidManifest.xml` and `ios/Runner/Info.plist` turn off the screen views that Firebase Analytics logs itself, which would name the one activity or view controller of Flutter rather than a screen.
@@ -1007,6 +1010,8 @@ The events of the app reach Google Analytics only once the Firebase project is l
 The link belongs to the project, and every app of the project sends its events there. So repeat this in each Firebase project of your flavors. Flavors that share a project need it once, and their events go to one property.
 
 Firebase Analytics keeps what `setAnalyticsCollectionEnabled()` chose on the device, across starts. It starts before any Dart code runs, and records the first open of the app and the start of a session there. So in an app generated with `--analytics-collection=off`, its collection is off by default in the native projects too: `firebase_analytics_collection_enabled` is `false` in `android/app/src/main/AndroidManifest.xml`, and `FIREBASE_ANALYTICS_COLLECTION_ENABLED` is `false` in `ios/Runner/Info.plist`. An app generated with `--analytics-collection=on`, or without the option, has neither line. To change what the app does before its code chose, change those lines together with `analyticsCollectedFromFirstStart`, as the section Analytics tells. An install whose user turns collection on later records its `first_open` event then, with the parameter `deferred_analytics_collection`.
+
+While collection is off, Firebase Analytics drops the id that `setUserId()` gives it, and a sign-out too. The analytics service keeps the last one in memory, and gives it to Firebase Analytics once collection is on again in the same run of the app. Firebase Analytics keeps its user on the device from one start to the next, but the service does not know that user. So if your code turns collection on at a later start, call `setUserId()` right after `setAnalyticsCollectionEnabled(true)`, with the id of the user who is signed in, or with `null` when nobody is. Otherwise the events may join a user who signed out while collection was off. Firebase Analytics also drops a user property that your code sets with `setUserProperty()` while collection is off, and the service does not keep it: set it again once collection is on.
 
 Firebase Analytics adds the permission `com.google.android.gms.permission.AD_ID` to the Android app, so the declaration of the advertising ID in Play Console applies to the app: declare that it uses the advertising ID, for analytics.
 
@@ -4251,11 +4256,23 @@ Future<void> _inOrder(Future<void> Function() call) async {
 ///
 /// A sign-in and a sign-up are the standard `login` and `sign_up` events of
 /// Firebase Analytics, with the method in their `method` parameter.
+///
+/// While collection is off, Firebase Analytics drops the id of a user that it
+/// gets, and a sign-out too. The service keeps the last one, and gives it to
+/// Firebase Analytics once collection is on again in the same run of the app.
+/// Firebase Analytics keeps its user on the device from one start to the next,
+/// but the service does not know that user. So an app that turns collection on
+/// at a later start calls `setUserId()` right after it, with the id of the user
+/// who is signed in, or with `null` when nobody is.
 final class FirebaseAnalyticsService implements AnalyticsService {
   /// Creates the service on the given [FirebaseAnalytics].
   FirebaseAnalyticsService(this._analytics);
 
   final FirebaseAnalytics _analytics;
+
+  /// The user that the code of the app set last in this run, whose id is `null`
+  /// after a sign-out, or `null` while it set none.
+  ({String? id})? _user;
 
   @override
   Future<void> logEvent(String name, {Map<String, Object>? parameters}) =>
@@ -4275,13 +4292,26 @@ final class FirebaseAnalyticsService implements AnalyticsService {
     () => _analytics.logSignUp(signUpMethod: method, parameters: parameters),
   );
 
+  /// Turns collection on or off, which Firebase Analytics keeps on the device.
+  ///
+  /// Once it is on, the service gives Firebase Analytics the user that the code
+  /// set last in this run once more, before any later call: Firebase Analytics
+  /// dropped a user who came while collection was off. The same user a second
+  /// time changes nothing.
   @override
   Future<void> setAnalyticsCollectionEnabled(bool enabled) =>
-      _inOrder(() => _analytics.setAnalyticsCollectionEnabled(enabled));
+      _inOrder(() async {
+        await _analytics.setAnalyticsCollectionEnabled(enabled);
+        if (!enabled) return;
+        if (_user case (:final id)) await _analytics.setUserId(id: id);
+      });
 
   @override
-  Future<void> setUserId(String? userId) =>
-      _inOrder(() => _analytics.setUserId(id: userId));
+  Future<void> setUserId(String? userId) => _inOrder(() {
+    // In its turn: the events before it belong to the user before.
+    _user = (id: userId);
+    return _analytics.setUserId(id: userId);
+  });
 
   @override
   Future<void> setUserProperty({

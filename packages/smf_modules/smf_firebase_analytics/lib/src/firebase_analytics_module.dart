@@ -57,14 +57,20 @@ import 'package:smf_firebase_core/smf_firebase_core.dart';
 /// [iosCollectionKey] in `Info.plist`, both false. An app that collects from
 /// its first start has neither.
 ///
+/// The SDKs of Firebase Analytics drop the id of a user, and a sign-out, that
+/// they get while collection is off. So the service keeps the last id that
+/// `setUserId()` got in the run of the app, `null` included, and gives it to
+/// Firebase Analytics again once collection is on.
+///
 /// The events of the app reach Google Analytics only once the Firebase
 /// project is linked to it, which a project that `flutterfire configure`
 /// creates is not, so every app of the module lists the step by hand
 /// [googleAnalyticsStep], and its section of the README tells that the step
 /// repeats for each Firebase project of the flavors of the app.
 ///
-/// In the guide for coding agents of an app with a router, the module adds
-/// to the section of the analytics that the screen views need no code.
+/// The module adds a note to the section of the analytics in the guide for
+/// coding agents, on the user who changes while collection is off, and one more
+/// in an app with a router: the screen views need no code.
 final class FirebaseAnalyticsModule extends SmfModule {
   /// Creates the module.
   const FirebaseAnalyticsModule();
@@ -147,6 +153,10 @@ final class FirebaseAnalyticsModule extends SmfModule {
           when: {routerRole},
         ),
         AppEntryRole.readmeSections.entry(readmeHeading, readmeSection),
+        AppEntryRole.agentSections.entry(
+          analyticsRole.description,
+          AgentNote(agentNote),
+        ),
         // Of the listener, which only an app with a router has.
         AppEntryRole.agentSections.entry(
           analyticsRole.description,

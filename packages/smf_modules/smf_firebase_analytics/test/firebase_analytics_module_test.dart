@@ -410,6 +410,7 @@ void _expectTheAppWithout(
   // The note of the screen views is in the apps with a router, which have
   // the listener that it names.
   expect(_notesOfModule(app), [
+    AgentNote(agentNote),
     if (app.files.containsKey(RouterRole.appRouterFile))
       AgentNote(screenViewsAgentNote),
   ]);
@@ -562,18 +563,22 @@ void main() {
         'service, created without waiting, the step by hand of Google '
         'Analytics, a listener of the screen for a router with the screen '
         'views of Firebase itself turned off, its section of the README and '
-        'its note for coding agents, and nothing else', () {
+        'its notes for coding agents, and nothing else', () {
       final contributions = module.contribute(ContractHarness.defaultContext);
 
-      expect(contributions, hasLength(9));
-      // Of the listener of the screen, which only an app with a router has.
-      final note = contributions.last as SocketContribution;
+      expect(contributions, hasLength(10));
+      final note = contributions[8] as SocketContribution;
       expect(note.socket, AppEntryRole.agentSections);
       expect(note.entryKey, analyticsRole.description);
-      expect(note.entryValue, AgentNote(screenViewsAgentNote));
-      expect(note.when, {routerRole});
-      final section =
-          contributions[contributions.length - 2] as SocketContribution;
+      expect(note.entryValue, AgentNote(agentNote));
+      expect(note.when, isEmpty);
+      // Of the listener of the screen, which only an app with a router has.
+      final screensNote = contributions[9] as SocketContribution;
+      expect(screensNote.socket, AppEntryRole.agentSections);
+      expect(screensNote.entryKey, analyticsRole.description);
+      expect(screensNote.entryValue, AgentNote(screenViewsAgentNote));
+      expect(screensNote.when, {routerRole});
+      final section = contributions[7] as SocketContribution;
       expect(section.socket, AppEntryRole.readmeSections);
       expect(section.entryKey, readmeHeading);
       expect(section.entryValue, readmeSection);
@@ -836,12 +841,51 @@ void main() {
       }
       expect(index.invocationsOf('logLogin').single.target, '_analytics');
       expect(index.invocationsOf('logSignUp').single.target, '_analytics');
-      // Without a router, the module has nothing to tell coding agents:
-      // the guide says nothing of screen views.
-      expect(_notesOfModule(withAnalytics), isEmpty);
+      // Without a router, the guide says nothing of screen views.
+      expect(_notesOfModule(withAnalytics), [AgentNote(agentNote)]);
       expect(
         withAnalytics.files[AppEntryRole.agentsFile]!.text,
-        isNot(contains('Screen views')),
+        allOf(
+          contains('\n\n${agentNote.trim()}\n'),
+          isNot(contains('Screen views')),
+        ),
+      );
+    });
+
+    test(
+        'tells in the README, in the guide for coding agents and in the doc of '
+        'its service that Firebase Analytics gets a user who changed while '
+        'collection was off only in the same run of the app, and what an app '
+        'does that turns it on at a later start', () {
+      expect(agentNote, startsWith('With `firebase_analytics`:\n'));
+      for (final text in [_sectionOf(readmeOf: withAnalytics), agentNote]) {
+        expect(
+          text,
+          allOf(
+            contains('once collection is on again'),
+            contains('in the same run of the app'),
+            contains('turns collection on at a later start'),
+            contains('`setUserId()` right after '
+                '`setAnalyticsCollectionEnabled(true)`, with the id of the '
+                'user who is signed in, or with `null` when nobody is'),
+            contains('set it again once collection is on'),
+          ),
+        );
+      }
+      final service = _unitOf(withAnalytics, _implementation)
+          .declarations
+          .whereType<ClassDeclaration>()
+          .single;
+      expect(
+        service.documentationComment!.tokens
+            .map((line) => line.lexeme.replaceFirst('///', '').trim())
+            .join(' '),
+        allOf(
+          contains('once collection is on again in the same run of the app'),
+          contains('So an app that turns collection on at a later start calls '
+              '`setUserId()` right after it, with the id of the user who is '
+              'signed in, or with `null` when nobody is.'),
+        ),
       );
     });
 
@@ -931,6 +975,27 @@ void main() {
             name: '${(method.body as ExpressionFunctionBody).expression}',
         };
 
+        // The user goes to Firebase Analytics once more when collection is
+        // on, in the turn of that call: the SDKs drop one who comes before.
+        for (final (name, sent) in const [
+          (
+            'setAnalyticsCollectionEnabled',
+            ['setAnalyticsCollectionEnabled(enabled)', 'setUserId(id: id)'],
+          ),
+          ('setUserId', ['setUserId(id: userId)']),
+        ]) {
+          final call = calls.remove(name)!;
+          expect(call, startsWith('_inOrder(() '), reason: name);
+          expect(
+            [
+              for (final match
+                  in RegExp(r'_analytics\.(\w+\([^)]*\))').allMatches(call))
+                match[1],
+            ],
+            sent,
+            reason: name,
+          );
+        }
         expect(calls, {
           for (final MapEntry(key: name, value: call) in const {
             'logEvent': 'logEvent(name: name, parameters: parameters)',
@@ -938,9 +1003,6 @@ void main() {
                 'parameters: parameters)',
             'logSignUp': 'logSignUp(signUpMethod: method, '
                 'parameters: parameters)',
-            'setAnalyticsCollectionEnabled':
-                'setAnalyticsCollectionEnabled(enabled)',
-            'setUserId': 'setUserId(id: userId)',
             'setUserProperty': 'setUserProperty(name: name, value: value)',
           }.entries)
             name: '_inOrder(() => _analytics.$call)',
@@ -1111,14 +1173,14 @@ void main() {
     test(
         'tells coding agents that the listener of its file logs the screen '
         'views', () {
-      expect(_notesOfModule(withAnalytics), [AgentNote(screenViewsAgentNote)]);
+      expect(
+        _notesOfModule(withAnalytics),
+        [AgentNote(agentNote), AgentNote(screenViewsAgentNote)],
+      );
+      // After the note of the module, whose heading names the package.
       expect(
         withAnalytics.files[AppEntryRole.agentsFile]!.text,
-        contains('\n\n${screenViewsAgentNote.trim()}\n'),
-      );
-      expect(
-        screenViewsAgentNote,
-        startsWith('With `firebase_analytics`:\n'),
+        contains('\n\n${agentNote.trim()}\n\n${screenViewsAgentNote.trim()}\n'),
       );
       // The listener that the note names: the function of the file of the
       // module that the router gets, as the tests above show.
