@@ -61,7 +61,7 @@ final class AppRemoteConfigController extends ChangeNotifier
 
   /// How much longer than [fetchTimeout] the controller waits for a fetch of
   /// a provider that does not stop, before it goes on with the other calls
-  /// of the service.
+  /// of the service. What such a fetch gets later still becomes active.
   static const fetchGrace = Duration(seconds: 5);
 
   /// Whether the app has a parameter: an app without one asks the backend
@@ -155,14 +155,22 @@ final class AppRemoteConfigController extends ChangeNotifier
   }
 
   /// Fetches with the service of [run] in its turn and makes what it got
-  /// active, unless a fetch waits for its turn already.
+  /// active, unless a fetch waits for its turn already. A fetch that takes
+  /// longer than the controller waits, as the first one on a slow network
+  /// may, loses its turn, and what it got becomes active once it ends.
   void _fetchLater(_Run run) {
     if (run.fetchWaits) return;
     run.fetchWaits = true;
     unawaited(
       _inTurn(run, () async {
         run.fetchWaits = false;
-        await run.service.fetch().timeout(fetchTimeout + fetchGrace);
+        final fetch = run.service.fetch();
+        try {
+          await fetch.timeout(fetchTimeout + fetchGrace);
+        } on TimeoutException {
+          fetch.then((_) => _activateLater(run)).ignore();
+          rethrow;
+        }
         await _activate(run);
       }),
     );

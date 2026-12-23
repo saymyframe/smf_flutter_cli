@@ -455,6 +455,52 @@ Future<void> main(List<String> arguments, SendPort port) async {
 }
 ''';
 
+/// A fetch that takes longer than the controller waits, as the first one on
+/// a slow network may, in a zone whose timers take a hundredth of their
+/// time: what it got becomes active once it ends. A slow fetch that fails
+/// changes nothing.
+const _slowFetch = '''
+Future<void> main(List<String> arguments, SendPort port) => runZoned(
+      () => run(port),
+      zoneSpecification: ZoneSpecification(
+        createTimer: (self, parent, zone, duration, run) =>
+            parent.createTimer(zone, duration ~/ 100, run),
+      ),
+    );
+
+/// Waits until the controller gave up the fetch that is on its way.
+Future<void> giveUp() => Future<void>.delayed(
+      AppRemoteConfigController.fetchTimeout +
+          AppRemoteConfigController.fetchGrace * 2,
+    );
+
+Future<void> run(SendPort port) async {
+  backend = {'fake_config_user_greeting': 'Slow'};
+  final slow = holds['fetch'] = Completer<void>();
+  await initRemoteConfig();
+  await giveUp();
+  result['the calls while it is on its way'] = takeCalls();
+  result['the values while it is on its way'] = shown(appRemoteConfig.value);
+  result['printed'] = [...debugPrinted];
+  slow.complete();
+  await pump();
+  await pump();
+  result['the calls once it ended'] = takeCalls();
+  result['the values once it ended'] = shown(appRemoteConfig.value);
+  backend = {'fake_config_user_greeting': 'Failed'};
+  final failing = holds['fetch'] = Completer<void>();
+  resumeApp();
+  await giveUp();
+  takeCalls();
+  failing.completeError('no network');
+  await pump();
+  await pump();
+  result['the calls once a slow one failed'] = takeCalls();
+  result['the values once a slow one failed'] = shown(appRemoteConfig.value);
+  port.send(result);
+}
+''';
+
 /// A service that tells of the values that the backend publishes, and one
 /// that does not, at the next start.
 const _live = '''
@@ -1667,6 +1713,31 @@ void main() {
           'fetch 1',
           'activate 1',
         ],
+      });
+    });
+
+    test(
+        'waits for a fetch no longer than fetchTimeout and fetchGrace, and '
+        'makes active what a slower one got once it ends', () async {
+      const defaults = {
+        'greeting': 'Hello',
+        'enabled': true,
+        'limit': 3,
+        'ratio': 0.5,
+      };
+      expect(await app.run('$_notes$_withParameters$_slowFetch'), {
+        'the calls while it is on its way': ['open 1', 'activate 1', 'fetch 1'],
+        'the values while it is on its way': defaults,
+        'printed': [
+          startsWith(
+            'Remote config keeps its values; its service failed: '
+            'TimeoutException',
+          ),
+        ],
+        'the calls once it ended': ['activate 1'],
+        'the values once it ended': {...defaults, 'greeting': 'Slow'},
+        'the calls once a slow one failed': <Object?>[],
+        'the values once a slow one failed': {...defaults, 'greeting': 'Slow'},
       });
     });
 

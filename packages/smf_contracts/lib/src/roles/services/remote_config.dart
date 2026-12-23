@@ -70,7 +70,8 @@ const remoteConfigRole = RemoteConfigRole._();
 /// of the start: so code that runs right after the start reads what the
 /// start made active. It asks again each time the user comes back to the
 /// app, which the provider throttles to the fetch interval of the role, and
-/// makes the new values active at once, also while a screen shows. Where the
+/// makes the new values active at once, also while a screen shows, and also
+/// those of a fetch that took longer than the controller waits. Where the
 /// provider tells of values that the backend publishes while the app runs
 /// (`RemoteConfigService.liveUpdates`), the controller listens to them and
 /// makes each active as it comes. While the app has no parameter, it asks
@@ -91,7 +92,8 @@ const remoteConfigRole = RemoteConfigRole._();
 /// - the function of the implementation asks the backend nothing, and may be
 ///   called again, as at the next launch of the app;
 /// - `open` comes once, before any other member, with the defaults of the
-///   parameters of the app, the fetch interval and the timeout of a fetch;
+///   parameters of the app, the fetch interval and the timeout of a fetch,
+///   and needs no network, also on the first launch of the app;
 /// - what was activated stays on the device from one launch to the next:
 ///   after `open`, `activate` makes what the last fetch got active, also
 ///   without the network;
