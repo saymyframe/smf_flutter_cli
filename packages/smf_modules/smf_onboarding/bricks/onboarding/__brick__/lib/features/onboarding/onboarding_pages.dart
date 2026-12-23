@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
@@ -72,14 +73,14 @@ List<Widget> onboardingPages(BuildContext context) => [
 ];
 
 /// What a page of the onboarding knows of the pages around it: its place
-/// among them, and the controller that tells how far the user has turned
-/// them. The screen of the onboarding puts one around each page, so that
-/// the parts of a page can move at their own pace while the pages turn.
+/// among them, and how far the user has turned them. The screen of the
+/// onboarding puts one around each page, so that the parts of a page can move
+/// at their own pace while the pages turn.
 class OnboardingPageScope extends InheritedWidget {
   /// Creates the scope of the page at [index].
   const OnboardingPageScope({
     required this.index,
-    required this.controller,
+    required this.position,
     required super.child,
     super.key,
   });
@@ -87,25 +88,19 @@ class OnboardingPageScope extends InheritedWidget {
   /// The place of the page among the pages, from zero.
   final int index;
 
-  /// The controller of the pages.
-  final PageController controller;
+  /// How far the user has turned the pages, in pages: zero on the first
+  /// page, one on the second, and a fraction in between while they turn.
+  ///
+  /// The screen of the onboarding tells it, and not the controller of the
+  /// pages, whose page is a wrong one while the pages are laid out in another
+  /// size, as when the user turns the phone. A page builds its parts for the
+  /// new size just then.
+  final ValueListenable<double> position;
 
   /// The scope of the page around [context], or `null` for a page that is
   /// shown outside the screen of the onboarding.
   static OnboardingPageScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<OnboardingPageScope>();
-
-  /// How far the user has turned the pages of [controller], in pages: zero
-  /// on the first page, one on the second, and a fraction in between while
-  /// they turn. Before the pages are first laid out, it is the page that
-  /// they start on.
-  ///
-  /// The controller knows its page from the first layout on, also right
-  /// after its pages got a new scroll position, as when the language of the
-  /// device changes: a page that is built then stays where it is.
-  static double turnedOf(PageController controller) =>
-      (controller.hasClients ? controller.page : null) ??
-      controller.initialPage.toDouble();
 
   /// Whether a screen of [size] is low, as that of a phone on its side is,
   /// and wide enough for a page with the buttons beside it.
@@ -114,11 +109,11 @@ class OnboardingPageScope extends InheritedWidget {
   /// How far the pages are turned away from this page: zero while it is the
   /// one on the screen, up to one once the user has turned on to the next
   /// page, and down to minus one before the user has reached it.
-  double get turned => (turnedOf(controller) - index).clamp(-1, 1);
+  double get turned => (position.value - index).clamp(-1, 1);
 
   @override
   bool updateShouldNotify(OnboardingPageScope oldWidget) =>
-      oldWidget.index != index || oldWidget.controller != controller;
+      oldWidget.index != index || oldWidget.position != position;
 }
 
 /// A page of the onboarding: a cell of the periodic table with [symbol] or
@@ -192,7 +187,7 @@ class OnboardingPage extends StatelessWidget {
           return _build(constraints, texts, low: low, turned: 0, index: 0);
         }
         return AnimatedBuilder(
-          animation: scope.controller,
+          animation: scope.position,
           child: texts,
           builder: (context, texts) => _build(
             constraints,
