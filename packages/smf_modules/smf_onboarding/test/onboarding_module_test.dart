@@ -3084,8 +3084,8 @@ import 'package:contract_app/${MemoryAnalyticsModule.file}';
             .argumentList
             .toSource(),
         '(context, '
-        '((constraints.maxHeight - 2 * _margin) / _Cell.side)'
-        '.clamp(0.0, 1.0))',
+        '((constraints.maxHeight - 2 * _margin) / '
+        '_Cell.side).clamp(0.0, 1.0))',
       );
       expect(
         [
