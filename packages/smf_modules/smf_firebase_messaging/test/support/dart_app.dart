@@ -61,10 +61,11 @@ class FirebaseException implements Exception {
 ///
 /// A test scripts and reads it through the top-level names: `token` and
 /// `apnsToken`, what the device has; `initialMessage`, the message whose
-/// tap launched the app; `failNext`, the error that the next call of a
-/// method fails with; `firebaseCalls`, each call that reached the platform;
-/// and `platformDelivers()`, `platformOpens()` and `platformRefreshes()`,
-/// what the platform tells of.
+/// tap launched the app; `failNext` and `failAlways`, the errors that the
+/// next call and every call of a method fail with; `holdToken`, which holds
+/// the answer of `getToken()` back until it completes; `firebaseCalls`, each
+/// call that reached the platform; and `platformDelivers()`,
+/// `platformOpens()` and `platformRefreshes()`, what the platform tells of.
 const _firebaseMessaging = r'''
 import 'dart:async';
 
@@ -82,6 +83,12 @@ RemoteMessage? initialMessage;
 
 /// The error that the next call of a method fails with, by the method.
 final Map<String, Object> failNext = {};
+
+/// The error that every call of a method fails with, by the method.
+final Map<String, Object> failAlways = {};
+
+/// Holds the answer of `getToken()` back until it completes, or `null`.
+Completer<void>? holdToken;
 
 /// How many times the app deleted the registration token of the device.
 int deletions = 0;
@@ -107,7 +114,7 @@ void platformRefreshes(String newToken) {
 
 void _called(String method, [List<Object?> arguments = const []]) {
   firebaseCalls.add('$method(${arguments.join(', ')})');
-  final failure = failNext.remove(method);
+  final failure = failNext.remove(method) ?? failAlways[method];
   if (failure != null) throw failure;
 }
 
@@ -157,7 +164,9 @@ class FirebaseMessaging {
       );
     }
     _called('getToken');
-    return token;
+    final answer = token;
+    await holdToken?.future;
+    return answer;
   }
 
   Future<void> deleteToken() async {

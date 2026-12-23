@@ -20,15 +20,18 @@ const iconMetaData = 'com.google.firebase.messaging.default_notification_icon';
 const iconResource = '@drawable/${NotificationsRole.androidIcon}';
 
 /// The section of the module in the README of the app, which also has the
-/// section of the push role: the address of the device, the key of the
-/// Apple Push Notification service that Firebase needs for iOS, how to
-/// upload it, what repeats for the iOS app of each flavor and that the
-/// section of the steps by hand lists the upload, how to send a test message,
-/// what a reset of the address does, what the module set up for Android,
-/// why the service sets the presentation options of iOS, and how the app
-/// would handle a message in the background.
+/// section of the push role: the address of the device and what the app does
+/// when Android gives none for a moment, the key of the Apple Push
+/// Notification service that Firebase needs for iOS, how to upload it, what
+/// repeats for the iOS app of each flavor and that the section of the steps
+/// by hand lists the upload, how to send a test message, what a reset of the
+/// address does, what the module set up for Android, why the service sets the
+/// presentation options of iOS, and how the app would handle a message in the
+/// background.
 const String readmeSection = '''
 The app receives its push messages with [firebase_messaging](https://pub.dev/packages/firebase_messaging): `$serviceFile` implements the push service of the app on it (see the section ${PushRole.readmeHeading}). The address of this device is its registration token of Firebase Cloud Messaging.
+
+On Android, getting that token may fail for a moment, such as while Google Play services has no connection. The app then asks Firebase again while it runs, less and less often, for about two minutes, and later each time the user comes back to it. In debug mode it prints each failure. A device without Google Play services never gets an address.
 
 Firebase sends messages to iOS through the Apple Push Notification service (APNs), with an APNs key of your team, which you upload by hand:
 

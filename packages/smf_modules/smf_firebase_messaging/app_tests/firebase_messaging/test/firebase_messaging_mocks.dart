@@ -77,6 +77,7 @@ final class MockFirebaseMessaging {
   final List<MethodCall> calls = [];
 
   final Map<String, PlatformException> _failures = {};
+  final Map<String, PlatformException> _lastingFailures = {};
   final Set<String> _held = {};
   Map<String, Object?>? _launch;
 
@@ -94,7 +95,19 @@ final class MockFirebaseMessaging {
     required String code,
     required String message,
   }) =>
-      _failures['Messaging#$method'] = PlatformException(
+      _failures['Messaging#$method'] = _failureOf(code, message);
+
+  /// Answers every call of [method] from now on, such as `getToken` on a
+  /// device without Google Play services, with an error as [failNext] does.
+  void failAlways(
+    String method, {
+    required String code,
+    required String message,
+  }) =>
+      _lastingFailures['Messaging#$method'] = _failureOf(code, message);
+
+  static PlatformException _failureOf(String code, String message) =>
+      PlatformException(
         code: 'firebase_messaging',
         message: message,
         details: {'code': code, 'message': message},
@@ -143,6 +156,7 @@ final class MockFirebaseMessaging {
       calls.add(call);
       if (_held.remove(call.method)) return Completer<Object?>().future;
       if (_failures.remove(call.method) case final failure?) throw failure;
+      if (_lastingFailures[call.method] case final failure?) throw failure;
       return _answer(call);
     });
   }

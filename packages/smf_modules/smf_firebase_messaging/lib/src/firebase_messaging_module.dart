@@ -33,6 +33,11 @@ import 'package:smf_firebase_messaging/src/readme.dart';
 ///   addresses, it asks iOS for the token, a read without the network,
 ///   with waits that double from half a second up to eight seconds, for at
 ///   most two minutes;
+/// - on Android it asks Firebase again after a registration that failed,
+///   which the Firebase SDK does not: while the app listens to the new
+///   addresses, with waits that double from half a second up to 32 seconds,
+///   for about two minutes, since a failure that stays, as on a device
+///   without Google Play services, looks the same to the app;
 /// - a value of the data of a message that is no string, which iOS may
 ///   give, is its JSON;
 /// - on iOS it sets the presentation options of a notification in the

@@ -42,11 +42,14 @@ PushMessage _messageOf(RemoteMessage message) => PushMessage(
       },
     );
 
-/// How long the service waits before it asks iOS for the token of the Apple
-/// Push Notification service the first time: twice as long each next time,
-/// up to [_longestWait], until it has waited [_longestWatch] in all.
+/// How long the service waits the first time before it asks again: iOS for
+/// the token of the Apple Push Notification service, which needs no network,
+/// or Firebase on Android for the registration token, which does. It waits
+/// twice as long each next time, up to [_longestWaitOnIOS] or
+/// [_longestWaitOnAndroid], until it has waited [_longestWatch] in all.
 const _firstWait = Duration(milliseconds: 500);
-const _longestWait = Duration(seconds: 8);
+const _longestWaitOnIOS = Duration(seconds: 8);
+const _longestWaitOnAndroid = Duration(seconds: 32);
 const _longestWatch = Duration(minutes: 2);
 
 /// The push messages of the app on
@@ -65,6 +68,16 @@ const _longestWatch = Duration(minutes: 2);
 /// for at most two minutes, and tells of the registration token once iOS
 /// has the token. [addressChanges] also tells of each new token that
 /// Firebase gives the device.
+///
+/// On Android a registration may fail for a moment, such as while Google
+/// Play services has no connection, and the Firebase SDK does not
+/// [try it again](https://github.com/firebase/firebase-android-sdk/issues/8937).
+/// So after a failure, while something listens to [addressChanges], the
+/// service asks Firebase again, less and less often, and tells of the
+/// registration token once it has one. A failure that stays, as on a device
+/// without Google Play services, looks the same to the app, so the service
+/// stops after about two minutes of waits. The next [address] that fails
+/// starts them again.
 ///
 /// On Android, the system shows a message that arrives in the background,
 /// in the channel and with the icon that the manifest of the app names, and
@@ -92,17 +105,24 @@ final class FirebasePushService implements PushService {
 
   StreamSubscription<String>? _tokenSubscription;
 
-  /// Whether the service waits for the token of the Apple Push Notification
-  /// service, since [address] failed for want of it.
-  bool _awaitingApnsToken = false;
+  /// Whether the service waits for the first address, since [address] failed:
+  /// on iOS for want of the token of the Apple Push Notification service, and
+  /// on Android for any failure of Firebase.
+  bool _awaitingAddress = false;
 
-  /// The timer of the next time the service asks iOS for that token.
+  /// The timer of the next time the service asks for it.
   Timer? _nextCheck;
 
   /// How long the service waits before it asks next time, and how long it
-  /// has waited for that token so far.
+  /// has waited so far.
   Duration _wait = _firstWait;
   Duration _waited = Duration.zero;
+
+  /// How many times the service deleted the registration token: an answer to
+  /// a question asked before the last one may be the deleted token.
+  int _resets = 0;
+
+  bool get _onAndroid => defaultTargetPlatform == TargetPlatform.android;
 
   @override
   bool get platformShowsInForeground =>
@@ -126,11 +146,12 @@ final class FirebasePushService implements PushService {
     } on FirebaseException catch (error) {
       _printWithoutAddress(error);
       // The plugin gives no token on iOS before the device has the token of
-      // the Apple Push Notification service.
-      if (error.code == 'apns-token-not-set') _awaitApnsToken();
+      // the Apple Push Notification service. Android has no token without
+      // Google Play services or their connection, and the plugin gives every
+      // failure there the same code.
+      if (_onAndroid || error.code == 'apns-token-not-set') _awaitAddress();
       return null;
     } on Object catch (error) {
-      // Android has no token without Google Play services or a network.
       _printWithoutAddress(error);
       return null;
     }
@@ -146,8 +167,9 @@ final class FirebasePushService implements PushService {
   Future<void> resetAddress() async {
     try {
       await _messaging.deleteToken();
+      _resets++;
     } on FirebaseException catch (error) {
-      if (error.code == 'apns-token-not-set') _awaitApnsToken();
+      if (error.code == 'apns-token-not-set') _awaitAddress();
       rethrow;
     }
   }
@@ -173,7 +195,7 @@ final class FirebasePushService implements PushService {
 
   void _startListening() {
     _tokenSubscription = _tokens.listen(_tellAddress);
-    if (_awaitingApnsToken) _scheduleCheck();
+    if (_awaitingAddress) _scheduleCheck();
   }
 
   /// No timer of the service outlives the last listener.
@@ -185,15 +207,15 @@ final class FirebasePushService implements PushService {
   }
 
   void _tellAddress(String address) {
-    _awaitingApnsToken = false;
+    _awaitingAddress = false;
     _nextCheck?.cancel();
     _nextCheck = null;
     _addresses.add(address);
   }
 
-  void _awaitApnsToken() {
-    if (_awaitingApnsToken) return;
-    _awaitingApnsToken = true;
+  void _awaitAddress() {
+    if (_awaitingAddress) return;
+    _awaitingAddress = true;
     _wait = _firstWait;
     _waited = Duration.zero;
     if (_addresses.hasListener) _scheduleCheck();
@@ -202,13 +224,33 @@ final class FirebasePushService implements PushService {
   void _scheduleCheck() {
     if (_nextCheck != null) return;
     if (_waited >= _longestWatch) {
-      _awaitingApnsToken = false;
+      _awaitingAddress = false;
       return;
     }
     final wait = _wait;
+    final longest = _onAndroid ? _longestWaitOnAndroid : _longestWaitOnIOS;
     _waited += wait;
-    _wait = wait * 2 > _longestWait ? _longestWait : wait * 2;
-    _nextCheck = Timer(wait, () => unawaited(_checkApnsToken()));
+    _wait = wait * 2 > longest ? longest : wait * 2;
+    _nextCheck = Timer(
+      wait,
+      () => unawaited(_onAndroid ? _askAgain() : _checkApnsToken()),
+    );
+  }
+
+  /// Asks Firebase for the registration token again on Android, which it
+  /// tells of, or waits longer for the next time.
+  Future<void> _askAgain() async {
+    _nextCheck = null;
+    final resets = _resets;
+    String? address;
+    try {
+      address = await _messaging.getToken();
+    } on Object catch (error) {
+      _printWithoutAddress(error);
+    }
+    if (!_awaitingAddress || !_addresses.hasListener) return;
+    if (address == null || resets != _resets) return _scheduleCheck();
+    _tellAddress(address);
   }
 
   /// Asks iOS for the token of the Apple Push Notification service, and
@@ -222,9 +264,9 @@ final class FirebasePushService implements PushService {
     } on Object {
       apnsToken = null;
     }
-    if (!_awaitingApnsToken || !_addresses.hasListener) return;
+    if (!_awaitingAddress || !_addresses.hasListener) return;
     if (apnsToken == null) return _scheduleCheck();
-    _awaitingApnsToken = false;
+    _awaitingAddress = false;
     try {
       final address = await _messaging.getToken();
       if (address != null && _addresses.hasListener) _addresses.add(address);

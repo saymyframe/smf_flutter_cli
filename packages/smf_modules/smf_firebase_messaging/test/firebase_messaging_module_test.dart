@@ -134,6 +134,7 @@ List<String> _startUpOf(ContractResult result) => [
 /// It imports the file of the module and the file of the role with
 /// `PushService`, which need nothing but the stand-ins.
 const _script = r'''
+import 'dart:async';
 import 'dart:isolate';
 
 import 'package:contract_app/core/push/firebase_push_service.dart';
@@ -170,6 +171,29 @@ Future<List<String>> printedBy(Future<void> Function() action) async {
   printed.clear();
   await action();
   return [...printed];
+}
+
+/// Runs [action] without the waits of its timers, and returns how long each
+/// would have waited, in milliseconds.
+Future<List<int>> waitsOf(Future<void> Function() action) async {
+  final waits = <int>[];
+  await runZoned(
+    action,
+    zoneSpecification: ZoneSpecification(
+      createTimer: (self, parent, zone, duration, callback) {
+        waits.add(duration.inMilliseconds);
+        return parent.createTimer(zone, Duration.zero, callback);
+      },
+    ),
+  );
+  return waits;
+}
+
+/// Lets the timers that wait for nothing run, and what they start.
+Future<void> settleTimers() async {
+  for (var turn = 0; turn < 40; turn++) {
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+  }
 }
 
 Future<void> main(List<String> arguments, SendPort port) async {
@@ -333,6 +357,76 @@ Future<void> main(List<String> arguments, SendPort port) async {
   }
   result['addresses once the APNs token came after a reset'] = beforeReset;
   await waiting.cancel();
+
+  // On Android, the service asks again after a registration that failed.
+  defaultTargetPlatform = TargetPlatform.android;
+  token = 'token of the device';
+  final failure = FirebaseException(
+    plugin: 'firebase_messaging',
+    code: 'unknown',
+    message: 'java.io.IOException: FCM Registration failed!',
+  );
+  service = createFirebasePushService();
+  final cameAgain = <String>[];
+  final again = service.addressChanges.listen(cameAgain.add);
+  failNext['getToken'] = failure;
+  firebaseCalls.clear();
+  result['waits after a registration that failed'] = await waitsOf(() async {
+    await service.address();
+  });
+  await settleTimers();
+  result['calls after a registration that failed'] = [...firebaseCalls];
+  result['addresses after a registration that failed'] = cameAgain;
+  await again.cancel();
+
+  // It stops while the registration keeps failing, and starts again once
+  // the app asks for the address.
+  service = createFirebasePushService();
+  final noAddress = <String>[];
+  final failing = service.addressChanges.listen(noAddress.add);
+  failAlways['getToken'] = failure;
+  firebaseCalls.clear();
+  for (final time in ['first', 'second']) {
+    result['waits while the registration fails, the $time time'] =
+        await waitsOf(() async {
+      await service.address();
+      await Zone.root.run(settleTimers);
+    });
+  }
+  result['calls while the registration fails'] = firebaseCalls.length;
+  result['addresses while the registration fails'] = noAddress;
+  await failing.cancel();
+
+  // Nothing but a failure of Firebase starts the waits, such as a plugin
+  // that has no platform side in a test.
+  service = createFirebasePushService();
+  final broken = service.addressChanges.listen((_) {});
+  failAlways['getToken'] = StateError('No platform side.');
+  result['waits after another failure'] = await waitsOf(() async {
+    await service.address();
+    await Zone.root.run(settleTimers);
+  });
+  failAlways.clear();
+  await broken.cancel();
+
+  // An answer that comes after a reset of the address may be the token that
+  // the reset deleted.
+  service = createFirebasePushService();
+  final afterReset = <String>[];
+  final resetting = service.addressChanges.listen(afterReset.add);
+  failNext['getToken'] = failure;
+  await waitsOf(() async {
+    await service.address();
+    final held = holdToken = Completer<void>();
+    await Zone.root.run(settleTimers);
+    await service.resetAddress();
+    holdToken = null;
+    held.complete();
+    await Zone.root.run(settleTimers);
+  });
+  result['addresses after a reset meanwhile'] = afterReset;
+  result['token after a reset meanwhile'] = token;
+  await resetting.cancel();
 
   result['every call'] = everyCall;
   port.send(result);
@@ -865,6 +959,51 @@ void main() {
       });
 
       test(
+          'on Android asks for the registration token again after a '
+          'registration that failed, and tells of it', () {
+        expect(sent['waits after a registration that failed'], [500]);
+        expect(
+          sent['calls after a registration that failed'],
+          ['getToken()', 'getToken()'],
+        );
+        expect(
+          sent['addresses after a registration that failed'],
+          ['token of the device'],
+        );
+      });
+
+      test(
+          'on Android asks less and less often while the registration fails, '
+          'and stops after two minutes of waits, until the app asks for the '
+          'address again', () {
+        const waits = [
+          500, 1000, 2000, 4000, 8000, 16000, 32000, 32000, 32000, //
+        ];
+        expect(
+          sent['waits while the registration fails, the first time'],
+          waits,
+        );
+        expect(
+          sent['waits while the registration fails, the second time'],
+          waits,
+        );
+        expect(
+          sent['calls while the registration fails'],
+          2 * (1 + waits.length),
+        );
+        expect(sent['addresses while the registration fails'], isEmpty);
+        expect(sent['waits after another failure'], isEmpty);
+      });
+
+      test(
+          'on Android drops the answer of a question that it asked before a '
+          'reset of the address, and asks again', () {
+        final token = sent['token after a reset meanwhile'];
+        expect(token, startsWith('token after deletion'));
+        expect(sent['addresses after a reset meanwhile'], [token]);
+      });
+
+      test(
           'resets the address: deletes the registration token, so that the '
           'next address is a new token, fails without the network, and on '
           'iOS before the token of the Apple Push Notification service tells '
@@ -953,6 +1092,26 @@ void main() {
         expect(
           readmeSection,
           contains('(see the section ${PushRole.readmeHeading})'),
+        );
+      });
+
+      test(
+          'tells that the app asks for its address again on Android after a '
+          'failure, and for how long', () {
+        expect(
+          readmeSection,
+          allOf(
+            contains('On Android, getting that token may fail for a moment'),
+            contains('for about two minutes, and later each time the user '
+                'comes back to it.'),
+            contains('A device without Google Play services never gets an '
+                'address.'),
+          ),
+        );
+        expect(
+          agentNote,
+          contains('with waits that double from half a second to 32 seconds, '
+              'for about two minutes'),
         );
       });
 
