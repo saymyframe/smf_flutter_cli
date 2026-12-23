@@ -668,8 +668,7 @@ void main() {
           ('of_user_d', 'user-d', '{{default_flavor}}'),
         ],
         reason: 'A reset forgets the user and the flavor at once, and the '
-            'service gives PostHog the flavor and the next user only after '
-            'it.',
+            'service gives PostHog the next user only after it.',
       );
     });
 
@@ -697,6 +696,29 @@ void main() {
         ],
         reason: 'The service knows that PostHog kept user-a only once PostHog '
             'told its distinct id.',
+      );
+    });
+
+    test(
+        'an event that PostHog records on its own in the moment of a change '
+        'of the user has the flavor', () async {
+      final service = await _start();
+      await service.setUserId('user-a');
+      postHogDevice
+        ..events.clear()
+        ..hold = Completer<void>().future
+        ..held = {'reset'};
+
+      unawaited(service.setUserId(null));
+      postHogDevice.recordOwn('Application Backgrounded');
+
+      expect(
+        _usersOfEvents(),
+        const [
+          ('Application Backgrounded', 'anonymous-2', '{{default_flavor}}'),
+        ],
+        reason: 'Such an event waits for nothing, so PostHog gets the flavor '
+            'together with the reset that forgets it.',
       );
     });
 
@@ -930,7 +952,10 @@ void main() {
       // Nor does a change of the user wait for the answer to an event, which
       // PostHog has already.
       unawaited(service.setUserId(null));
-      expect(postHogDevice.methods, ['capture', 'capture', 'reset']);
+      expect(
+        postHogDevice.methods,
+        ['capture', 'capture', 'reset', 'register'],
+      );
       expect(postHogDevice.events.last.distinctId, 'user-a');
     });
 

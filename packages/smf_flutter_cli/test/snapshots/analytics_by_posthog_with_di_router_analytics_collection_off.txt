@@ -1268,11 +1268,12 @@ Future<void> _reset() async {
   // The new user has none of the properties.
   _sentProperties.clear();
   // reset() forgets the registered properties, and the setting of collection
-  // that PostHog kept on the device.
-  await Posthog().reset();
+  // that PostHog kept on the device. The flavor goes to PostHog together with
+  // it, so that an event which PostHog records on its own, such as
+  // `Application Backgrounded`, hardly ever comes between the two.
+  await Future.wait([Posthog().reset(), _registerFlavor()]);
   _identifiedId = null;
   _identityKnown = true;
-  await _registerFlavor();
   if (!analyticsCollectedFromFirstStart) {
     // The next start of an app that collects nothing before its code chose
     // would collect nothing, though the user agreed: so PostHog keeps that

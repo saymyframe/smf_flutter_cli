@@ -700,7 +700,13 @@ void main() {
       expect(_postHogCallsIn(reset), ['reset', 'optOut', 'optIn']);
       expect(
         '$reset',
-        contains('if (!analyticsCollectedFromFirstStart) {'),
+        allOf(
+          contains('await Future.wait([Posthog().reset(), '
+              '_registerFlavor()]);'),
+          contains('if (!analyticsCollectedFromFirstStart) {'),
+        ),
+        reason: 'The flavor goes to PostHog together with the reset that '
+            'forgets it.',
       );
       expect(
         _functionsOf(unit),

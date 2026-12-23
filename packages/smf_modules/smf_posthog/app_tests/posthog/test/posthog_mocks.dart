@@ -162,6 +162,10 @@ final class MockPostHog extends PosthogFlutterPlatformInterface {
     return result as T;
   }
 
+  /// Records [event] as the SDK does one of its own, such as
+  /// `Application Backgrounded`, which it takes at any moment.
+  void recordOwn(String event) => _record(event, null);
+
   void _record(String event, Map<String, Object?>? properties) {
     if (optedOut) return;
     events.add((
