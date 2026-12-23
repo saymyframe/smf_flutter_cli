@@ -9,6 +9,11 @@
 // which PostHog would keep on the device and give to the events that it
 // records while the app starts again, before its first screen.
 //
+// A screen that the user sees while a change of the user is on its way, as
+// the first one after a sign-out usually is, waits for that change as the
+// events do, and is recorded for the new user, with the flavor. An event that
+// waits keeps the name of the screen on which the app logged it.
+//
 // It runs over the mocks of the platform side of PostHog (posthog_mocks.dart
 // of the test of the module), a device that forgets the screen at a reset, as
 // the SDKs for Android and iOS do, and calls the listener of the module
@@ -19,6 +24,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:posthog_flutter/posthog_flutter.dart';
 import 'package:{{app_name}}/core/analytics/analytics_service.dart';
@@ -171,6 +177,79 @@ void main() {
         (r'$screen', 'home.home'),
         ('after_sign_out', 'home.home'),
       ]);
+    });
+
+    test(
+        'a screen that the user opens right after a sign-out is recorded for '
+        'the new user, with the flavor, and an event that waited has the name '
+        'of the screen on which the app logged it', () async {
+      final service = await _start();
+      await service.setUserId('user-a');
+      logPostHogScreen('settings.settings', '/settings');
+      final flavor = postHogDevice.registered['app_flavor'];
+      expect(flavor, isNotNull);
+      postHogDevice.answersLate = true;
+
+      // The app awaits none of them, and the router tells the screen itself.
+      final made = [service.setUserId(null), service.logEvent('signed_out')];
+      logPostHogScreen('home.home', '/home');
+      made.add(service.logEvent('on_home'));
+      logPostHogScreen(null, '/');
+      await Future.wait(made);
+      await pumpEventQueue();
+
+      expect(
+        [
+          for (final event in postHogDevice.events.skip(1))
+            (
+              event.event,
+              event.properties[r'$screen_name'],
+              event.distinctId,
+              event.properties['app_flavor'],
+            ),
+        ],
+        [
+          (r'$screen', 'settings.settings', 'user-a', flavor),
+          ('signed_out', 'settings.settings', 'anonymous-2', flavor),
+          (r'$screen', 'home.home', 'anonymous-2', flavor),
+          ('on_home', 'home.home', 'anonymous-2', flavor),
+          (r'$screen', '/', 'anonymous-2', flavor),
+        ],
+      );
+    });
+
+    test(
+        'the error of a screen is printed, also of one that waited for a '
+        'change of the user, and the next event is recorded', () async {
+      final service = await _start();
+      await service.setUserId('user-a');
+      final lines = <String?>[];
+      final print = debugPrint;
+      debugPrint = (message, {wrapWidth}) => lines.add(message);
+      try {
+        postHogDevice
+          ..answersLate = true
+          ..failing = {'screen'};
+        // The test would fail with an error that nothing catches.
+        logPostHogScreen('settings.settings', '/settings');
+        final signOut = service.setUserId(null);
+        logPostHogScreen('home.home', '/home');
+        final event = service.logEvent('on_home');
+        await signOut;
+        await event;
+        await pumpEventQueue();
+      } finally {
+        debugPrint = print;
+      }
+
+      expect(
+        lines,
+        List.filled(
+          2,
+          allOf(startsWith('PostHog: '), contains('screen failed')),
+        ),
+      );
+      expect(postHogDevice.events.last.event, 'on_home');
     });
 
     test(

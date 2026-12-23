@@ -1,3 +1,5 @@
+import 'dart:async';
+
 {{#has_router}}import 'package:flutter/foundation.dart' show debugPrint;
 {{/has_router}}import 'package:flutter/services.dart' show appFlavor;
 import 'package:posthog_flutter/posthog_flutter.dart';
@@ -39,19 +41,24 @@ bool _userHeld = false;
 
 /// The properties of the user that PostHog has not got yet, `null` for one
 /// that the code cleared: those of a user without an id, which go with the
-/// next id, those that the code set while collection was off, and those that
-/// it set while PostHog was getting another user or other properties.
+/// next id, and those that the code set while collection was off.
 final Map<String, Object?> _pendingProperties = {};
 
 /// The properties that PostHog got in this run for the user whom it has
 /// identified, `null` for one that it cleared, so that none goes to it a
-/// second time: each time would be an event of its own. A new map each time
+/// second time: each time would be an event of its own. Empty each time
 /// PostHog may have none of them.
-Map<String, Object?> _sentProperties = {};
+final Map<String, Object?> _sentProperties = {};
 
-/// How many calls are giving PostHog a user or properties. Meanwhile PostHog
-/// may still have the user before, or an anonymous one, so a property waits.
-int _sending = 0;
+/// Completes once PostHog answered the last call that [_inOrder] took, or
+/// `null` while it has none on its way.
+Completer<void>? _lastCall;
+
+/// The properties of the last call that [_inOrder] took, while that call
+/// waits and is one of `setUserProperty()`, or `null`. The next call of
+/// `setUserProperty()` adds its own to them, so that properties that wait in a
+/// row are one event of PostHog rather than one each.
+Map<String, String?>? _waitingProperties;
 
 {{#has_router}}/// The name of the screen that [logPostHogScreen] was told last in this run,
 /// or `null` before the first one: the screen that the user sees, for the
@@ -102,7 +109,9 @@ Future<AnalyticsService> initPostHogAnalytics() async {
   _identityKnown = false;
   _userHeld = false;
   _pendingProperties.clear();
-  _sentProperties = {};
+  _sentProperties.clear();
+  _lastCall = null;
+  _waitingProperties = null;
 {{#has_router}}  _screenName = null;
 {{/has_router}}  await Posthog().setup(config);
   _collecting = !await Posthog().isOptOut();
@@ -150,7 +159,51 @@ bool _isWebAddress(String value) {
 Future<void> _registerFlavor() =>
     Posthog().register('app_flavor', appFlavor ?? '{{default_flavor}}');
 
+/// Makes [call] once PostHog answered the calls that this took before, or at
+/// once while none is on its way, and completes as [call] does.
+///
+/// Every call that changes the user, its properties or the setting of
+/// collection goes through here, and so does an event that comes meanwhile
+/// (see [_record]). A change of the user is several calls of PostHog: the
+/// first resets it, so that until the others it has an anonymous user and no
+/// flavor, which such an event would get.
+///
+/// A call that fails does so for its own caller, and the next one goes out
+/// all the same. The wait has no limit: posthog_flutter answers every call,
+/// and past a limit an event could join the wrong user again.
+///
+/// A call of `setUserProperty()` gives its [properties]; see
+/// [_waitingProperties].
+Future<void> _inOrder(
+  Future<void> Function() call, {
+  Map<String, String?>? properties,
+}) async {
+  final before = _lastCall;
+  final last = _lastCall = Completer<void>();
+  _waitingProperties = before == null ? null : properties;
+  if (before != null) await before.future;
+  if (identical(_lastCall, last)) _waitingProperties = null;
+  try {
+    await call();
+  } finally {
+    last.complete();
+    if (identical(_lastCall, last)) _lastCall = null;
+  }
+}
+
+/// Makes [call], which records an event: at once while [_inOrder] has no call
+/// on its way, and else in its turn, once PostHog has the user and the flavor.
+///
+/// An event that goes out at once holds nothing back, since posthog_flutter
+/// hands the calls to PostHog in the order in which it gets them.
+Future<void> _record(Future<void> Function() call) =>
+    _lastCall == null ? call() : _inOrder(call);
+
 /// Records what users do in the app with PostHog.
+///
+/// The app need not await a call: PostHog gets them in the order in which the
+/// app made them, and an event that comes after `setUserId()` waits until
+/// PostHog has the new user and the flavor.
 ///
 /// A sign-in and a sign-up are the events `login` and `sign_up`, with the
 /// method in their property `method`, as Firebase Analytics names them.
@@ -160,10 +213,9 @@ Future<void> _registerFlavor() =>
 /// than the one that PostHog has identified resets PostHog first, since
 /// PostHog would ignore it and the events of that user would join the user
 /// before. A property of a user without an id waits for the next id, since
-/// PostHog would make a person profile for it. A property that the code sets
-/// while PostHog is getting another user waits for that user, and one that
-/// PostHog has already, as after a second `setUserId()` of the same user,
-/// does not go to it again.
+/// PostHog would make a person profile for it. A property that PostHog has
+/// already, as after a second `setUserId()` of the same user, does not go to
+/// it again.
 ///
 /// PostHog keeps the user on the device from one start to the next, but the
 /// service does not know that user, so after each start the app calls
@@ -196,58 +248,56 @@ final class PostHogAnalyticsService implements AnalyticsService {
   /// Once it is on again, PostHog gets the user that the code set or
   /// cleared while it was off, and the properties that it set then.
   @override
-  Future<void> setAnalyticsCollectionEnabled(bool enabled) async {
-    // Before the call, so that a call of this service that comes meanwhile
-    // already knows.
-    _collecting = enabled;
-    if (!enabled) {
-      // PostHog drops a property that it gets from now on.
-      _sentProperties = {};
-      await Posthog().optOut();
-      return;
-    }
-    await Posthog().optIn();
-    if (_userHeld) {
-      _userHeld = false;
-      await _sendUser();
-    } else {
-      await _sendProperties();
-    }
-  }
+  Future<void> setAnalyticsCollectionEnabled(bool enabled) =>
+      _inOrder(() async {
+        _collecting = enabled;
+        if (!enabled) {
+          // PostHog drops a property that it gets from now on.
+          _sentProperties.clear();
+          await Posthog().optOut();
+          return;
+        }
+        await Posthog().optIn();
+        if (_userHeld) {
+          _userHeld = false;
+          await _sendUser();
+        } else {
+          await _sendProperties();
+        }
+      });
 
   @override
-  Future<void> setUserId(String? userId) async {
-    if (userId == null || (_userId != null && _userId != userId)) {
-      // The properties that wait belong to the user who leaves.
-      _pendingProperties.clear();
-    }
-    _userId = userId;
-    if (!_collecting) {
-      _userHeld = true;
-      return;
-    }
-    _userHeld = false;
-    await _sendUser();
-  }
+  Future<void> setUserId(String? userId) => _inOrder(() async {
+        if (userId == null || (_userId != null && _userId != userId)) {
+          // The properties that wait belong to the user who leaves.
+          _pendingProperties.clear();
+        }
+        _userId = userId;
+        if (!_collecting) {
+          _userHeld = true;
+          return;
+        }
+        _userHeld = false;
+        await _sendUser();
+      });
 
   @override
-  Future<void> setUserProperty({
-    required String name,
-    required String? value,
-  }) async {
-    if (_userId == null) {
-      // PostHog would make a person profile for a user without an id, so
-      // the property waits for the next id. One that the code cleared has
-      // nothing to wait for.
-      if (value == null) {
-        _pendingProperties.remove(name);
-      } else {
-        _pendingProperties[name] = value;
+  Future<void> setUserProperty({required String name, required String? value}) {
+    if (_waitingProperties case final waiting?) {
+      waiting[name] = value;
+      return _lastCall!.future;
+    }
+    final properties = {name: value};
+    return _inOrder(properties: properties, () async {
+      _pendingProperties.addAll(properties);
+      // PostHog would make a person profile for a user without an id, so the
+      // properties wait for the next id. One that the code cleared has nothing
+      // to wait for.
+      if (_userId == null) {
+        _pendingProperties.removeWhere((_, value) => value == null);
       }
-      return;
-    }
-    _pendingProperties[name] = value;
-    await _sendProperties();
+      await _sendProperties();
+    });
   }
 }
 
@@ -265,12 +315,16 @@ final class PostHogAnalyticsService implements AnalyticsService {
 /// So the service remembers the name and gives it to each event itself. The
 /// events that PostHog records on its own, such as `Application Backgrounded`,
 /// name none from a reset until the next screen.
+Future<void> _capture(String name, Map<String, Object>? properties) {
+  // Before the wait, during which the user may open another screen.
+  final named = {r'$screen_name': ?_screenName, ...?properties};
+  return _record(() => Posthog().capture(eventName: name, properties: named));
+}
 {{/has_router}}{{^has_router}}/// Records the event [name] of the app with [properties].
-{{/has_router}}Future<void> _capture(String name, Map<String, Object>? properties) =>
-    Posthog().capture(
-      eventName: name,
-      properties: {{#has_router}}{r'$screen_name': ?_screenName, ...?properties}{{/has_router}}{{^has_router}}properties{{/has_router}},
+Future<void> _capture(String name, Map<String, Object>? properties) => _record(
+      () => Posthog().capture(eventName: name, properties: properties),
     );
+{{/has_router}}
 
 /// Gives PostHog the user that the code set last: identifies a user with an
 /// id, with the properties that wait, and starts a new anonymous user
@@ -287,15 +341,9 @@ final class PostHogAnalyticsService implements AnalyticsService {
 /// of an anonymous user, which PostHog links to the user whom it identifies,
 /// from that user.
 ///
-/// A property that the code sets meanwhile, or that it cleared, goes to
-/// PostHog afterwards.
+/// A property that the code cleared goes to PostHog afterwards.
 Future<void> _sendUser() async {
-  _sending++;
-  try {
-    await _identifyOrReset();
-  } finally {
-    _sending--;
-  }
+  await _identifyOrReset();
   await _sendProperties();
 }
 
@@ -311,17 +359,15 @@ Future<void> _identifyOrReset() async {
   }
   final set = _takeSetProperties();
   final userProperties = set.isEmpty ? null : set;
-  var sent = _sentProperties;
   await Posthog().identify(userId: userId, userProperties: userProperties);
   if (!_identityKnown && await Posthog().getDistinctId() != userId) {
     // PostHog kept the user of an earlier start, and ignored the identify.
     await _reset();
-    sent = _sentProperties;
     await Posthog().identify(userId: userId, userProperties: userProperties);
   }
   _identifiedId = userId;
   _identityKnown = true;
-  sent.addAll(set);
+  _sentProperties.addAll(set);
 }
 
 /// Resets PostHog to a new anonymous user, with the flavor, and in an app
@@ -329,48 +375,34 @@ Future<void> _identifyOrReset() async {
 /// kept again.
 Future<void> _reset() async {
   // The new user has none of the properties.
-  _sentProperties = {};
+  _sentProperties.clear();
   // reset() forgets the registered properties, and the setting of collection
   // that PostHog kept on the device.
   await Posthog().reset();
   _identifiedId = null;
   _identityKnown = true;
   await _registerFlavor();
-  if (!analyticsCollectedFromFirstStart && _collecting) {
+  if (!analyticsCollectedFromFirstStart) {
     // The next start of an app that collects nothing before its code chose
     // would collect nothing, though the user agreed: so PostHog keeps that
     // collection is on again, through off, which records nothing meanwhile,
     // since PostHog does nothing for a call that changes nothing.
     await Posthog().optOut();
-    if (_collecting) await Posthog().optIn();
+    await Posthog().optIn();
   }
 }
 
 /// Gives PostHog the properties that wait and that it does not have, once it
-/// has the user with an id whose they are and collects: one call after
-/// another, so that the last value of a property stays.
+/// has the user with an id whose they are and collects.
 Future<void> _sendProperties() async {
-  while (_sending == 0 &&
-      _collecting &&
-      !_userHeld &&
-      _userId != null &&
-      _pendingProperties.isNotEmpty) {
-    final set = _takeSetProperties();
-    final cleared = _takeClearedProperties();
-    final sent = _sentProperties;
-    _sending++;
-    try {
-      // Both at once, so that no other user comes between them.
-      await Future.wait([
-        if (set.isNotEmpty)
-          Posthog().setPersonProperties(userPropertiesToSet: set),
-        if (cleared.isNotEmpty) _unset(cleared),
-      ]);
-      sent.addAll({...set, for (final name in cleared) name: null});
-    } finally {
-      _sending--;
-    }
-  }
+  if (!_collecting || _userHeld || _userId == null) return;
+  final set = _takeSetProperties();
+  final cleared = _takeClearedProperties();
+  await Future.wait([
+    if (set.isNotEmpty) Posthog().setPersonProperties(userPropertiesToSet: set),
+    if (cleared.isNotEmpty) _unset(cleared),
+  ]);
+  _sentProperties.addAll({...set, for (final name in cleared) name: null});
 }
 
 /// Takes the properties that the code set from those that wait, and returns
@@ -417,14 +449,16 @@ Future<void> _unset(List<String> names) =>
 /// as a token of a link. Nothing is recorded until PostHog started, or in a
 /// build without a project token.
 ///
-/// Nothing waits for the screen, so an error of the platform is printed
+/// A screen that the user sees while PostHog is getting another user, as the
+/// first one after a sign-out usually is, is recorded once PostHog has that
+/// user. Nothing waits for the screen, so an error of the platform is printed
 /// rather than left to the handler of the uncaught errors of the app.
 void logPostHogScreen(String? route, String location) {
   if (!_started) return;
   final name = route ?? (Uri.parse(location).path == '/' ? '/' : null);
   if (name == null) return;
   _screenName = name;
-  Posthog().screen(screenName: name).catchError(
-        (Object error) => debugPrint('PostHog: $error'),
-      );
+  _record(() => Posthog().screen(screenName: name)).catchError(
+    (Object error) => debugPrint('PostHog: $error'),
+  );
 }{{/has_router}}

@@ -193,7 +193,9 @@ Future<MatrixAppTests> smfAppTests() async {
       // _posthogValuesOf); each call reaches PostHog as PostHog names it; and
       // setUserId(null) resets PostHog only while it collects, so that the
       // setting of collection that PostHog keeps holds at the next start. A
-      // property goes only to the user whose it is, and once.
+      // property goes only to the user whose it is, and once, and an event
+      // that the app logs while the user changes has the new user and the
+      // flavor.
       // Without a project token, the app starts without PostHog. The tests
       // leave out the other analytics services that the app may have. The
       // mocks give posthog_flutter a device in memory, with the semantics of
@@ -227,7 +229,8 @@ Future<MatrixAppTests> smfAppTests() async {
       // router, which calls the listener: a test of the router role too, so
       // it finds the apps with a router by their roles. The events of the app
       // have the name of the screen that the user sees, also after PostHog
-      // was reset for another user, which records the screen no second time.
+      // was reset for another user, which records the screen no second time,
+      // and the first screen after a sign-out has the new user.
       MatrixAppTest(
         '$posthog/posthog_screens',
         appliesTo: (app) =>
