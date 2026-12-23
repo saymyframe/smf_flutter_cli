@@ -24,7 +24,12 @@
 // - while it is opted out, it records no event and no property. identify()
 //   still makes the user its distinct id then, as the SDKs for Android and
 //   iOS do, and only its event is dropped.
-// It keeps to both SDKs in three more ways:
+// It keeps to both SDKs in four more ways:
+// - it does what a call asks for when the call reaches it, one call after
+//   another, and answers later: a call that comes before the answer to a
+//   reset() already finds neither the user nor the registered properties. A
+//   test sets how late the answers come, and which calls the SDK refuses or
+//   fail;
 // - once it identified a user, it ignores an identify of another id until a
 //   reset, and keeps that user across starts: PostHog for Android and iOS
 //   log "already identified" and change nothing then, so that the events of
@@ -100,14 +105,30 @@ final class MockPostHog extends PosthogFlutterPlatformInterface {
   /// sent.
   final Map<String, Map<String, Object?>> people = {};
 
-  /// A future that the calls of the methods in [held] wait for before they
-  /// answer, as an SDK that does not answer at once, or `null` for one that
-  /// answers at once.
+  /// A future that the answers to the calls of the methods in [held] wait
+  /// for, as those of an SDK that does not answer at once, or `null` for a
+  /// device that answers at once.
   Future<void>? hold;
 
-  /// The methods whose calls wait for [hold]: the reads of the device, unless
-  /// a test names others.
+  /// The methods whose answers wait for [hold]: the reads of the device,
+  /// unless a test names others.
   Set<String> held = {'isOptOut', 'getDistinctId'};
+
+  /// Whether the answer to each call comes in a later turn of the event loop,
+  /// as it does from the SDKs, which are on the other side of a channel. Not
+  /// unless a test says so, since it takes a timer, which never ends in the
+  /// fake time of a widget test.
+  bool answersLate = false;
+
+  /// The methods whose calls the SDK refuses: they change nothing on the
+  /// device and complete without an error, since posthog_flutter catches the
+  /// error of the SDK, prints it in a debug build and tells no caller.
+  Set<String> refused = {};
+
+  /// The methods whose calls fail with a [StateError] and change nothing on
+  /// the device. No error of an SDK comes so today (see [refused]), but
+  /// posthog_flutter does not promise that.
+  Set<String> failing = {};
 
   int _anonymous = 1;
 
@@ -128,6 +149,23 @@ final class MockPostHog extends PosthogFlutterPlatformInterface {
     screenName = null;
   }
 
+  /// Takes [call], a method and its arguments: does [run], what the SDK does
+  /// for it, at once, and completes with its result once the device answers.
+  Future<T> _take<T>(List<Object?> call, T Function() run) async {
+    calls.add(call);
+    final method = call.first;
+    final fails = failing.contains(method);
+    final result = fails || refused.contains(method) ? null : run();
+    if (held.contains(method)) await hold;
+    if (answersLate) await Future<void>.delayed(Duration.zero);
+    if (fails) throw StateError('$method failed on the device.');
+    return result as T;
+  }
+
+  /// Records [event] as the SDK does one of its own, such as
+  /// `Application Backgrounded`, which it takes at any moment.
+  void recordOwn(String event) => _record(event, null);
+
   void _record(String event, Map<String, Object?>? properties) {
     if (optedOut) return;
     events.add((
@@ -142,58 +180,45 @@ final class MockPostHog extends PosthogFlutterPlatformInterface {
   }
 
   @override
-  Future<void> setup(PostHogConfig config) async {
-    calls.add(['setup', config]);
-    if (this.config != null) return;
-    this.config = config;
-    optedOut = storedOptOut ?? config.optOut;
-  }
+  Future<void> setup(PostHogConfig config) => _take(['setup', config], () {
+        if (this.config != null) return;
+        this.config = config;
+        optedOut = storedOptOut ?? config.optOut;
+      });
 
   @override
-  Future<bool> isOptOut() async {
-    calls.add(['isOptOut']);
-    if (held.contains('isOptOut')) await hold;
-    return optedOut;
-  }
+  Future<bool> isOptOut() => _take(['isOptOut'], () => optedOut);
 
   @override
-  Future<void> disable() async {
-    calls.add(['disable']);
-    if (optedOut) return;
-    optedOut = true;
-    storedOptOut = true;
-  }
+  Future<void> disable() => _take(['disable'], () {
+        if (optedOut) return;
+        optedOut = true;
+        storedOptOut = true;
+      });
 
   @override
-  Future<void> enable() async {
-    calls.add(['enable']);
-    if (!optedOut) return;
-    optedOut = false;
-    storedOptOut = false;
-  }
+  Future<void> enable() => _take(['enable'], () {
+        if (!optedOut) return;
+        optedOut = false;
+        storedOptOut = false;
+      });
 
   @override
-  Future<void> reset() async {
-    calls.add(['reset']);
-    if (held.contains('reset')) await hold;
-    storedOptOut = null;
-    screenName = null;
-    identified = false;
-    registered.clear();
-    distinctId = 'anonymous-${++_anonymous}';
-  }
+  Future<void> reset() => _take(['reset'], () {
+        storedOptOut = null;
+        screenName = null;
+        identified = false;
+        registered.clear();
+        distinctId = 'anonymous-${++_anonymous}';
+      });
 
   @override
-  Future<void> register(String key, Object value) async {
-    calls.add(['register', key, value]);
-    registered[key] = value;
-  }
+  Future<void> register(String key, Object value) =>
+      _take(['register', key, value], () => registered[key] = value);
 
   @override
-  Future<void> unregister(String key) async {
-    calls.add(['unregister', key]);
-    registered.remove(key);
-  }
+  Future<void> unregister(String key) =>
+      _take(['unregister', key], () => registered.remove(key));
 
   @override
   Future<void> capture({
@@ -201,89 +226,78 @@ final class MockPostHog extends PosthogFlutterPlatformInterface {
     Map<String, Object>? properties,
     Map<String, Object>? userProperties,
     Map<String, Object>? userPropertiesSetOnce,
-  }) async {
-    calls.add(['capture', eventName, properties]);
-    if (held.contains('capture')) await hold;
-    _record(eventName, properties);
-    if (optedOut || eventName != r'$set') return;
-    final unset = properties?[r'$unset'];
-    if (unset is List) {
-      people[distinctId]?.removeWhere((name, _) => unset.contains(name));
-    }
-  }
+  }) =>
+      _take(['capture', eventName, properties], () {
+        _record(eventName, properties);
+        if (optedOut || eventName != r'$set') return;
+        final unset = properties?[r'$unset'];
+        if (unset is List) {
+          people[distinctId]?.removeWhere((name, _) => unset.contains(name));
+        }
+      });
 
   @override
   Future<void> screen({
     required String screenName,
     Map<String, Object>? properties,
-  }) async {
-    calls.add(['screen', screenName]);
-    if (!optedOut) this.screenName = screenName;
-    _record(r'$screen', {r'$screen_name': screenName, ...?properties});
-  }
+  }) =>
+      _take(['screen', screenName], () {
+        if (!optedOut) this.screenName = screenName;
+        _record(r'$screen', {r'$screen_name': screenName, ...?properties});
+      });
 
   @override
   Future<void> identify({
     required String userId,
     Map<String, Object>? userProperties,
     Map<String, Object>? userPropertiesSetOnce,
-  }) async {
-    calls.add(['identify', userId, userProperties]);
-    if (userId != distinctId) {
-      // Already identified with another id: the SDKs change nothing.
-      if (identified) return;
-      distinctId = userId;
-      identified = true;
-      // The event of the identification carries the properties.
-      if (optedOut) return;
-      (people[userId] ??= {}).addAll({...?userProperties});
-      _record(r'$identify', null);
-      return;
-    }
-    // The same id: the SDKs set the properties, and mark an anonymous id
-    // that the app gave identified.
-    final transition = !identified;
-    identified = true;
-    if (optedOut || (!transition && (userProperties?.isEmpty ?? true))) {
-      return;
-    }
-    (people[userId] ??= {}).addAll({...?userProperties});
-    _record(r'$set', null);
-  }
+  }) =>
+      _take(['identify', userId, userProperties], () {
+        if (userId != distinctId) {
+          // Already identified with another id: the SDKs change nothing.
+          if (identified) return;
+          distinctId = userId;
+          identified = true;
+          // The event of the identification carries the properties.
+          if (optedOut) return;
+          (people[userId] ??= {}).addAll({...?userProperties});
+          _record(r'$identify', null);
+          return;
+        }
+        // The same id: the SDKs set the properties, and mark an anonymous id
+        // that the app gave identified.
+        final transition = !identified;
+        identified = true;
+        if (optedOut || (!transition && (userProperties?.isEmpty ?? true))) {
+          return;
+        }
+        (people[userId] ??= {}).addAll({...?userProperties});
+        _record(r'$set', null);
+      });
 
   @override
   Future<void> setPersonProperties({
     Map<String, Object>? userPropertiesToSet,
     Map<String, Object>? userPropertiesToSetOnce,
-  }) async {
-    calls.add(['setPersonProperties', userPropertiesToSet]);
-    if (optedOut) return;
-    (people[distinctId] ??= {}).addAll({...?userPropertiesToSet});
-    _record(r'$set', null);
-  }
+  }) =>
+      _take(['setPersonProperties', userPropertiesToSet], () {
+        if (optedOut) return;
+        (people[distinctId] ??= {}).addAll({...?userPropertiesToSet});
+        _record(r'$set', null);
+      });
 
   @override
-  Future<String> getDistinctId() async {
-    calls.add(['getDistinctId']);
-    if (held.contains('getDistinctId')) await hold;
-    return distinctId;
-  }
+  Future<String> getDistinctId() => _take(['getDistinctId'], () => distinctId);
 
   @override
-  Future<void> flush() async {
-    calls.add(['flush']);
-    if (held.contains('flush')) await hold;
-  }
+  Future<void> flush() => _take(['flush'], () {});
 
   @override
-  Future<void> debug(bool enabled) async {
-    calls.add(['debug', enabled]);
-  }
+  Future<void> debug(bool enabled) => _take(['debug', enabled], () {});
 
   @override
-  Future<void> close() async {
-    calls.add(['close']);
-    config = null;
-    screenName = null;
-  }
+  Future<void> close() => _take(['close'], () {
+        config = null;
+        screenName = null;
+      });
 }

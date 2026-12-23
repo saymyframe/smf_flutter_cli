@@ -664,7 +664,8 @@ void main() {
       expect(_postHogCallsIn(capture), ['capture']);
       expect(
         '$capture',
-        contains('(eventName: name, properties: properties)'),
+        contains('_record(() => Posthog().capture(eventName: name, '
+            'properties: properties))'),
         reason: 'An app without a router records no screen, so its events '
             'name none.',
       );
@@ -699,7 +700,13 @@ void main() {
       expect(_postHogCallsIn(reset), ['reset', 'optOut', 'optIn']);
       expect(
         '$reset',
-        contains('if (!analyticsCollectedFromFirstStart && _collecting) {'),
+        allOf(
+          contains('await Future.wait([Posthog().reset(), '
+              '_registerFlavor()]);'),
+          contains('if (!analyticsCollectedFromFirstStart) {'),
+        ),
+        reason: 'The flavor goes to PostHog together with the reset that '
+            'forgets it.',
       );
       expect(
         _functionsOf(unit),
@@ -709,6 +716,39 @@ void main() {
       final file = app.files[serviceFile]!.text;
       for (final printing in ['print(', 'debugPrint(']) {
         expect(file, isNot(contains(printing)), reason: printing);
+      }
+    });
+
+    test(
+        'makes each call that changes the user, a property or the setting of '
+        'collection in the one order of its file, and an event in its turn '
+        'while such a call is on its way, without a timeout', () {
+      // The app test of the module sees that order in a running app.
+      final methods = _methodsOf(unit, 'PostHogAnalyticsService');
+      for (final name in [
+        'setAnalyticsCollectionEnabled',
+        'setUserId',
+        'setUserProperty',
+      ]) {
+        expect('${methods[name]}', contains('_inOrder('), reason: name);
+      }
+      expect(
+        '${_functionOf(unit, '_record').functionExpression.body}',
+        '=> _lastCall == null || _lastHandedOver ? call() : '
+            '_inOrder(call, atOnce: true);',
+      );
+      expect(
+        '${_functionOf(unit, 'initPostHogAnalytics')}',
+        allOf(
+          contains('_starts++;'),
+          contains('_lastCall = null; _waitingProperties = null;'),
+        ),
+        reason: 'A start waits for no call of the one before, and does not '
+            'make those that still wait.',
+      );
+      final file = app.files[serviceFile]!.text;
+      for (final limit in ['Timer', 'timeout(', 'Duration']) {
+        expect(file, isNot(contains(limit)), reason: limit);
       }
     });
 
@@ -781,6 +821,7 @@ void main() {
             contains('`setUserId(null)` starts a new anonymous user in '
                 'PostHog, so call it when the user signs out, not at each '
                 'start'),
+            contains('The app need not wait for `setUserId()`'),
             contains('so `setUserId(id)` of another user resets PostHog '
                 'first: the events of the next user never join the user '
                 'before'),
@@ -930,7 +971,14 @@ void main() {
             'null);',
       );
       expect(_postHogCallsIn(listener), ['screen']);
-      expect('$listener', contains(r"debugPrint('PostHog: $error')"));
+      expect(
+        '$listener',
+        allOf(
+          contains('_record(() => Posthog().screen(screenName: name))'),
+          contains(r"debugPrint('PostHog: $error')"),
+        ),
+        reason: 'The screen after a sign-out waits for the new user.',
+      );
     });
 
     test(
@@ -948,10 +996,16 @@ void main() {
       expect(_postHogCallsIn(_functionOf(unit, '_capture')), ['capture']);
       expect(
         app.files[serviceFile]!.text,
-        contains(
-          r"properties: {r'$screen_name': ?_screenName, ...?properties}",
-        ),
+        contains(r"final named = {r'$screen_name': ?_screenName, "
+            '...?properties};'),
         reason: 'A name that the event has itself wins.',
+      );
+      expect(
+        '${_functionOf(unit, '_capture')}',
+        contains('return _record(() => Posthog().capture(eventName: name, '
+            'properties: named));'),
+        reason: 'An event that waits keeps the screen on which the app logged '
+            'it.',
       );
       expect(
         _postHogCallsIn(_functionOf(unit, '_reset')),
