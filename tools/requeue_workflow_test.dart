@@ -12,11 +12,11 @@
 // The tests run its step with a stand-in for gh, which answers as GitHub
 // does. When each job of a run that did not pass got no runner, but for CI,
 // which sums up the others, the step queues these jobs again: at once the
-// first time, half an hour later the second, and no third time. A run stays
-// as it is when a job failed on a runner, when a newer run or cancel.yml
-// cancelled it, when a newer run of the branch took its place, whose run
-// the queued jobs would cancel, when its pull request is closed, and when
-// someone ran the jobs again in the meantime.
+// first time, half an hour later each further time, until the run had eight
+// attempts. A run stays as it is when a job failed on a runner, when a
+// newer run or cancel.yml cancelled it, when a newer run of the branch took
+// its place, whose run the queued jobs would cancel, when its pull request
+// is closed, and when someone ran the jobs again in the meantime.
 import 'dart:convert';
 import 'dart:io';
 
@@ -545,15 +545,20 @@ jobs:
         );
       });
 
-      test('waits for half an hour before the third attempt, the last', () {
-        final second = _runRequeue(
-          requeue,
-          run: _run(attempt: 2),
-          jobs: [...lost, _ci],
-        );
-        expect(second, _queued);
-        expect(second.slept, [1800]);
-        for (final attempt in [3, 4]) {
+      test('waits for half an hour before each attempt from the third on', () {
+        for (final attempt in [2, 3, 4, 5, 6, 7]) {
+          final result = _runRequeue(
+            requeue,
+            run: _run(attempt: attempt),
+            jobs: [...lost, _ci],
+          );
+          expect(result, _queued, reason: 'after attempt $attempt');
+          expect(result.slept, [1800], reason: 'after attempt $attempt');
+        }
+      });
+
+      test('leaves a run after its eighth attempt', () {
+        for (final attempt in [8, 9]) {
           expect(
             _runRequeue(
               requeue,

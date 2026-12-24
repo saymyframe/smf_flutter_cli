@@ -18,12 +18,14 @@ jobs:
   requeue:
     name: Queue the jobs that got no runner again
     # A run that a newer one or cancel.yml cancelled ends as cancelled, and
-    # one with jobs that got no runner as failed. Three attempts in all, those
+    # one with jobs that got no runner as failed. Eight attempts in all, those
     # by hand among them: GitHub fires completed for each attempt of a run,
-    # also for one that the token of this workflow started.
-    if: ${{ github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3 }}
+    # also for one that the token of this workflow started. Five were not
+    # enough for a run of Build on 2026-12-24.
+    if: ${{ github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 8 }}
     runs-on: ubuntu-latest
-    # The wait before the third attempt, half an hour, and a few requests.
+    # The wait before the third attempt and each later one, half an hour,
+    # and a few requests.
     timeout-minutes: 45
     # To queue the jobs, and nothing else: the job checks out nothing and
     # uses no action. GitHub runs it from main also for the run of a pull
@@ -105,10 +107,10 @@ jobs:
           fi
 
           # The first time at once. GitHub may lack runners for hours, though,
-          # and an attempt takes as little as 15 minutes, so the last one
-          # comes later.
+          # and an attempt takes as little as 15 minutes, so each later one
+          # waits.
           if [ "$ATTEMPT" -gt 1 ]; then
-            echo "Waits for half an hour before the last attempt."
+            echo "Waits for half an hour before the next attempt."
             sleep 1800
           fi
 
