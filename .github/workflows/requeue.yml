@@ -1,0 +1,151 @@
+name: Requeue
+# GitHub has fewer macOS runners than the jobs that ask for them. It gives up
+# on a job that got none about 15 minutes after its turn came: the job ends
+# as cancelled, with the annotation "The job was not acquired by Runner of
+# type hosted even after multiple attempts", and its run as failed, although
+# none of its steps ran. So once a run of Build or Nightly failed only for
+# such jobs, this workflow queues them again.
+on:
+  workflow_run:
+    # Every workflow with jobs on macOS, by its name, which
+    # tools/requeue_workflow_test.dart checks.
+    workflows: [ Build, Nightly ]
+    types: [ completed ]
+
+permissions: {}
+
+jobs:
+  requeue:
+    name: Queue the jobs that got no runner again
+    # A run that a newer one or cancel.yml cancelled ends as cancelled, and
+    # one with jobs that got no runner as failed. Three attempts in all, those
+    # by hand among them: GitHub fires completed for each attempt of a run,
+    # also for one that the token of this workflow started.
+    if: ${{ github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3 }}
+    runs-on: ubuntu-latest
+    # The wait before the third attempt, half an hour, and a few requests.
+    timeout-minutes: 45
+    # To queue the jobs, and nothing else: the job checks out nothing and
+    # uses no action. GitHub runs it from main also for the run of a pull
+    # request from a fork, whose branch may have any name, so what the event
+    # says reaches the script only through the environment.
+    permissions:
+      actions: write
+
+    steps:
+      # tools/requeue_workflow_test.dart runs this step with a stand-in for
+      # gh.
+      - name: Queue the jobs that got no runner again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+          CHECK_SUITE: ${{ github.event.workflow_run.check_suite_node_id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          HEAD_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
+        run: |
+          # What gh api answers, asked up to three times: GitHub answers 502
+          # now and then.
+          ask() {
+            local answer try
+            for try in 1 2 3; do
+              if answer="$(gh api "$@")"; then
+                printf '%s\n' "$answer"
+                return
+              fi
+              if [ "$try" -lt 3 ]; then
+                sleep 20
+              fi
+            done
+            echo "::error::GitHub did not answer, so the run stays as it is." >&2
+            return 1
+          }
+          leave() {
+            echo "$1"
+            exit 0
+          }
+
+          # The jobs of the last attempt that did not pass, but for CI of
+          # build.yml, which fails because another job did: those that got no
+          # runner as "lost <job>", and any other as "failed <job>". GraphQL
+          # gives only these jobs, with their annotations. The REST API gives
+          # every job of the run, about 770 of a nightly run, and mostly
+          # answered 502 for its second attempt.
+          jobs="$(ask graphql -f suite="$CHECK_SUITE" -f query='
+            query($suite: ID!) {
+              node(id: $suite) {
+                ... on CheckSuite {
+                  checkRuns(first: 100, filterBy: {
+                    checkType: LATEST
+                    conclusions: [ACTION_REQUIRED, CANCELLED, FAILURE, STALE, STARTUP_FAILURE, TIMED_OUT]
+                  }) {
+                    nodes { name conclusion annotations(first: 20) { nodes { message } } }
+                  }
+                }
+              }
+            }' --jq '
+            .data.node.checkRuns.nodes[]
+            | select((.name == "CI" and .conclusion == "FAILURE") | not)
+            | if .conclusion == "CANCELLED"
+                and any(.annotations.nodes[].message; contains("not acquired by Runner"))
+              then "lost \(.name)"
+              else "failed \(.name) (\(.conclusion))"
+              end')"
+          if [ -z "$jobs" ]; then
+            leave "Every job of the run got a runner."
+          fi
+          echo "$jobs"
+          if grep -q '^failed ' <<< "$jobs"; then
+            leave "A job did not pass for another reason than a missing runner, so the run waits for someone to look at it."
+          fi
+
+          # The first time at once. GitHub may lack runners for hours, though,
+          # and an attempt takes as little as 15 minutes, so the last one
+          # comes later.
+          if [ "$ATTEMPT" -gt 1 ]; then
+            echo "Waits for half an hour before the last attempt."
+            sleep 1800
+          fi
+
+          state="$(ask "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '"\(.status) \(.run_attempt)"')"
+          if [ "$state" != "completed $ATTEMPT" ]; then
+            leave "Someone ran the jobs again already."
+          fi
+
+          # Nobody needs the checks of a pull request that is merged or
+          # closed, as in cancel.yml. A run of main has no pull request.
+          pull_request="$(ask --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+            -f state=all -f head="$HEAD_OWNER:$HEAD_BRANCH" -f per_page=100 --jq '
+            [.[] | select(.head.sha == $ENV.HEAD_SHA) | .state]
+            | if length > 0 and all(. != "open") then "closed" else "open or none" end')"
+          if [ "$pull_request" = closed ]; then
+            leave "The pull request of the run is closed."
+          fi
+
+          # A newer run of the branch takes the place of this one. Its jobs
+          # would also join the concurrency group of the newer run, and
+          # cancel it. Of two runs of one commit, the one by hand counts, as
+          # it runs every job: that of a pull request into a branch other
+          # than main, started after it, does not. A fork may have a branch
+          # of the same name.
+          newer="$(ask --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW_ID/runs" \
+            -f branch="$HEAD_BRANCH" -f per_page=100 --jq '
+            [.workflow_runs[]
+              | select(.run_number > ($ENV.RUN_NUMBER | tonumber))
+              | select(.head_repository.full_name == $ENV.HEAD_REPOSITORY)
+              | select(.head_sha != $ENV.HEAD_SHA or .event == $ENV.EVENT or .event == "workflow_dispatch")
+              | .html_url]
+            | first // ""')"
+          if [ -n "$newer" ]; then
+            leave "A newer run took the place of this one: $newer"
+          fi
+
+          # Failed jobs are to GitHub all those that did not pass, the
+          # cancelled ones too, with the jobs that need them, such as CI.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/rerun-failed-jobs" > /dev/null
+          echo "Queued them again, as attempt $((ATTEMPT + 1)) of the run."
