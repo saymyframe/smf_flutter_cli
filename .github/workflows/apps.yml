@@ -7,7 +7,8 @@ name: Generated apps
 # of the roles that take one, the product of their numbers, such as 48 for
 # two app entries, two routers, two DI containers, three state managers and
 # two layouts. So the job Plan runs the matrix tools with --plan, and each
-# other job takes one app or one shard of the plan from its matrix: the
+# other job takes one app or one shard of the plan from its matrix, or, on
+# macOS, an app to build and one to start, to ask for fewer runners: the
 # shards of the matrices, which check a pairwise covering of the apps with
 # every module, in which every pair of providers of two different roles is
 # in one of the apps; a pairwise covering that CI builds for Android and
@@ -111,6 +112,7 @@ jobs:
       shards: ${{ steps.plan.outputs.shards }}
       apps: ${{ steps.plan.outputs.apps }}
       start: ${{ steps.plan.outputs.start }}
+      apps_and_start: ${{ steps.plan.outputs.apps_and_start }}
       entries: ${{ steps.plan.outputs.entries }}
 
     steps:
@@ -126,6 +128,7 @@ jobs:
       # repository, and a copy for each change of a pubspec.
       - &pub_get
         name: Get the packages of the workspace
+        id: packages
         run: dart pub get
 
       # Each matrix tool prints its plan as one line of JSON (matrixPlanOf
@@ -139,7 +142,10 @@ jobs:
       # the modules whose steps need an external service; and entries, one
       # app for each provider of the app entry. With every_combination, the
       # matrices check every combination, or a 3-wise covering of more than
-      # 100.
+      # 100. apps_and_start pairs the apps of the first two lists by their
+      # places, {app, start}, for the jobs on macOS, each of which builds one
+      # and starts the other. The lists may differ in length, and an item
+      # past the end of the shorter one has only the app of the longer.
       - name: Plan the jobs of the apps
         id: plan
         env:
@@ -160,6 +166,9 @@ jobs:
                 | .plan.shards[] | {registry: $registry, shard: ., combinations: $combinations})')"
             echo "apps=$(jq -c .apps <<< "$real")"
             echo "start=$(jq -c .start <<< "$real")"
+            echo "apps_and_start=$(jq -c '
+              [.apps, .start] | transpose
+              | map({app: .[0], start: .[1]} | with_entries(select(.value != null)))' <<< "$real")"
             echo "entries=$(jq -c .entries <<< "$real")"
           } >> "$GITHUB_OUTPUT"
 
@@ -905,9 +914,8 @@ jobs:
       # The FlutterFire CLI in the version that firebase_core activates on
       # the machine of a user, which a tool of the module prints, so that CI
       # configures the apps with that version whichever it is.
-      - &install_firebase
-        name: Install the Firebase CLI and the FlutterFire CLI
-        run: |
+      - name: Install the Firebase CLI and the FlutterFire CLI
+        run: &install_firebase_run |
           npm install --global firebase-tools
           firebase --version
           version="$(dart run packages/smf_modules/smf_firebase_core/tool/flutterfire_version.dart | jq -er .version)"
@@ -1235,27 +1243,46 @@ jobs:
       # As in the jobs on Linux.
       - *annotate
 
-  # An app with every module of the plan, of a pairwise covering of them,
-  # as on Linux, generated with --create and --app as ios_app or
-  # ios_app_<providers>, in a directory whose name has a space and letters
-  # beyond ASCII, and built for the iOS simulator. GitHub runs only a few
-  # macOS jobs of a repository at a time, so the jobs of each matrix on
-  # macOS that grows with the plan run two at a time, which leaves macOS
-  # runners to the other jobs and runs.
+  # Two apps of the plan for iOS, one after the other. First an app with
+  # every module, of a pairwise covering of them, as on Linux, generated with
+  # --create and --app as ios_app or ios_app_<providers>, in a directory
+  # whose name has a space and letters beyond ASCII, and built for the iOS
+  # simulator. Then an app with every module but the modules whose steps need
+  # an external service and those that need them, of a pairwise covering of
+  # them, with the start check, as on Linux, which start_app.sh builds for
+  # the iOS simulator and starts there.
+  # GitHub has fewer macOS runners than jobs that ask for them, and gives up
+  # on a job that got none in time. So one job checks both apps, as does
+  # ios-firebase below, rather than ask for a runner for each. The steps of
+  # the second app also run when a check of the first one failed, so that a
+  # run shows the problems of both: each has !cancelled() in its condition,
+  # with the step that it needs. tools/workflow_apps_test.dart checks this.
+  # The jobs of this matrix, which grows with the plan, run two at a time,
+  # which leaves macOS runners to the other jobs and runs.
   ios:
-    name: iOS (${{ matrix.app }})
+    name: iOS build and start (${{ matrix.app || matrix.start }})
     needs: plan
     if: inputs.macos_and_windows
     runs-on: macos-26
-    # About 10 minutes: the app and its build. When the job writes an entry
-    # of the cache of Swift packages from an empty cache, it clones every
-    # package, which took 8 minutes for an app with every module on a Mac.
-    timeout-minutes: 30
+    # About 32 minutes: 15 for the first app and its build; and for the
+    # second one its generation, the simulator, the build, which takes up to
+    # 10 minutes on a busy runner, its install, which start_app.sh gives the
+    # simulator up to 8 minutes for, its start, which the script gives 240 s
+    # once the simulator has the app, and premium access in RevenueCat, about
+    # a minute. In the nightly run with its latest Flutter also the build and
+    # the start of the second app as smf create makes it by default, about 12
+    # minutes more. The timeout covers the timeouts of its steps, 25 minutes
+    # for the build of the first app, 10 for the simulator, 28 for the start
+    # and 28 for the start of the app by default, and the steps before them,
+    # so that a step that runs out of time fails with its own message.
+    timeout-minutes: 105
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        app: ${{ fromJSON(needs.plan.outputs.apps) }}
+        # app, the one to build, and start, the one to start; an item has
+        # only one of them when the plan has more apps of one kind.
+        include: ${{ fromJSON(needs.plan.outputs.apps_and_start) }}
     env: *macos_env
 
     steps:
@@ -1272,6 +1299,7 @@ jobs:
       - *pub_get
 
       - name: Generate the app with every module
+        if: matrix.app != ''
         env: *app_env
         run: |
           dart run packages/smf_flutter_cli/tool/matrix.dart --create --app "$APP" \
@@ -1293,13 +1321,12 @@ jobs:
       # in the runs of build.yml on main, and the job Native caches of
       # build.yml deletes every entry of a family but the newest. The ids of
       # the app and the build phase that flutterfire adds to its Xcode
-      # project download nothing, so the apps that the other jobs archive
-      # and configure with Firebase need nothing beyond the entry of their
-      # stack, and the apps that CI starts without Firebase have plugins
-      # with iOS code but none whose Swift package names a remote package.
-      # The tool writes no file for an app without plugins with iOS code,
-      # which then has no cache.
+      # project download nothing, so the apps that the job ios-firebase
+      # archives and configures with Firebase need nothing beyond the entry
+      # of their stack. The tool writes no file for an app without plugins
+      # with iOS code, which then has no cache.
       - name: Find what the app builds with for iOS
+        if: matrix.app != ''
         run: dart tools/native_build.dart ios "$RUNNER_TEMP/SMF apps застосунки é/ios" build/native_build/ios.txt
 
       # Only in the runs that write the native caches: whether the cache has
@@ -1324,7 +1351,12 @@ jobs:
             ${{ runner.os }}-swiftpm-${{ hashFiles('build/native_build/ios.txt') }}-
             ${{ runner.os }}-swiftpm-
 
+      # When the job writes an entry of the cache from an empty cache, the
+      # build clones every package, which took 8 minutes for an app with
+      # every module on a Mac. The timeout leaves the second app its time.
       - name: Build the app with every module for the iOS simulator
+        if: matrix.app != ''
+        timeout-minutes: 25
         run: |
           .github/scripts/each_app.sh "$RUNNER_TEMP/SMF apps застосунки é/ios" \
             flutter build ios --simulator --no-codesign
@@ -1337,40 +1369,12 @@ jobs:
           path: *swiftpm_path
           key: ${{ steps.swiftpm_lookup.outputs.cache-primary-key }}
 
-  # An app with every module but the modules whose steps need an external
-  # service and those that need them, of a pairwise covering of them, with
-  # the start check, as on Linux. start_app.sh builds it for the iOS
-  # simulator.
-  ios-start:
-    name: iOS start (${{ matrix.app }})
-    needs: plan
-    if: inputs.macos_and_windows
-    runs-on: macos-26
-    # About 16 minutes: the app, the simulator, the build of the app, which
-    # takes up to 10 minutes on a busy runner, its install, which
-    # start_app.sh gives the simulator up to 8 minutes for, its start, which
-    # the script gives 240 s once the simulator has the app, and premium
-    # access in RevenueCat, about a minute, and in the nightly run with its
-    # latest Flutter the build and the start of the app as smf create makes
-    # it by default, about 12 minutes more. The timeout covers the timeouts
-    # of its steps, 10 minutes for the simulator, 28 for the start and 28
-    # for the start of the app by default, and the steps before them, so
-    # that a step that runs out of time fails with its own message.
-    timeout-minutes: 75
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        app: ${{ fromJSON(needs.plan.outputs.start) }}
-    env: *macos_env
-
-    steps:
-      - uses: actions/checkout@v7
-      - *setup_flutter_macos
-      - *check_tools_macos
-      - *swiftpm_week
-      - *pub_get
-
+      # The second app of the job. It builds after the step that saves the
+      # cache of Swift packages, so that an entry holds only what the build
+      # of the first app needs, and it restores no entry of its own: it takes
+      # the packages that the first app left in the cache of the runner, and
+      # downloads what they lack.
+      #
       # The values of CI for .env, such as the key of the Test Store of the
       # RevenueCat project of CI, come from the secret CI_APP_ENV, lines
       # KEY=value, through a file that only this step has: --env-values
@@ -1382,8 +1386,10 @@ jobs:
       # and never shows. The step names no key, so a module with a value of
       # its own only adds a line to the secret.
       - name: Generate the app without external services to start
+        id: start_app
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' && matrix.start != '' }}
         env:
-          APP: ${{ matrix.app }}
+          APP: ${{ matrix.start }}
           CI_APP_ENV: ${{ secrets.CI_APP_ENV }}
         run: |
           apps="$RUNNER_TEMP/SMF apps застосунки é/start"
@@ -1401,26 +1407,13 @@ jobs:
               "${app%/}" packages/smf_flutter_cli/app_tests/start
           done
 
-      # The cache of Swift packages, as in the job iOS.
-      - name: Find what the app builds with for iOS
-        run: dart tools/native_build.dart ios "$RUNNER_TEMP/SMF apps застосунки é/start" build/native_build/ios.txt
-
-      # As in the job iOS, in a job that writes no entry.
-      - &restore_swiftpm
-        name: Restore the cache of Swift packages
-        if: hashFiles('build/native_build/ios.txt') != ''
-        uses: actions/cache/restore@v6
-        with:
-          path: *swiftpm_path
-          key: *swiftpm_key
-          restore-keys: *swiftpm_restore_keys
-
       # A new iPhone of the newest iOS runtime of the image that the SDK of
       # the Xcode of the job runs apps on; the image has several of each.
-      - &boot_simulator
-        name: Boot an iOS simulator
+      - name: Boot an iOS simulator
+        id: simulator
+        if: ${{ !cancelled() && steps.start_app.outcome == 'success' }}
         timeout-minutes: 10
-        run: |
+        run: &boot_simulator_run |
           sdk="$(xcrun --sdk iphonesimulator --show-sdk-version)"
           runtime="$(xcrun simctl list runtimes available --json | jq -c --arg sdk "$sdk" '
             def version: split(".") | map(tonumber);
@@ -1453,6 +1446,7 @@ jobs:
       # would a debug app whose Swift package of RevenueCat was built without
       # DEBUG, so the check runs on iOS too.
       - name: Start the app without external services on the iOS simulator, and grant it premium access in RevenueCat
+        if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
         timeout-minutes: 28
         env:
           REVENUECAT_SECRET_KEY: ${{ secrets.REVENUECAT_SECRET_KEY }}
@@ -1476,8 +1470,9 @@ jobs:
       # Only with the input default_output, as in the job Android start.
       - name: Generate the app without external services as smf create makes it by default
         id: default_app
-        if: ${{ !cancelled() && inputs.default_output }}
-        env: *app_env
+        if: ${{ !cancelled() && inputs.default_output && steps.packages.outcome == 'success' && matrix.start != '' }}
+        env:
+          APP: ${{ matrix.start }}
         run: |
           apps="$RUNNER_TEMP/SMF apps застосунки é/by default"
           dart run packages/smf_flutter_cli/tool/matrix.dart --create --without-external-steps --app "$APP" \
@@ -1497,22 +1492,36 @@ jobs:
       - *annotate
 
   # The app with every module of each provider of the app entry, as on
-  # Linux, archived for a flavor with the build phases that flutterfire
+  # Linux, twice, in one job for the two checks, as in the job ios.
+  # First archived for a flavor with the build phases that flutterfire
   # configure adds, the one for Crashlytics fixed by the command that the
-  # README of the app gives.
+  # README of the app gives. It comes first, before the FlutterFire CLI is on
+  # the runner, whose place a stand-in takes in the archive.
   # The test of smf_firebase_crashlytics skips an app that does not depend on
   # firebase_crashlytics, to which flutterfire adds no such phase. It needs
   # no Firebase project, so it runs without the key too. Its archive is a
   # release build, so it gets the arguments of the flutter tool that give
   # the app its values, which the --create of the matrix tool writes next
   # to the app, in SMF_TOOL_ARGUMENTS from each_app.sh --tool-arguments.
-  ios-archive:
-    name: iOS archive (${{ matrix.app }})
-    needs: plan
+  # Then with the names and ids of the apps on Linux, configured by
+  # flutterfire in the Firebase project of CI, which registers them only in
+  # the runs of build.yml, as on Linux, and started on the iOS simulator. An
+  # app of its own rather than that of the archive, whose Xcode project has
+  # the build phase for Crashlytics of the test of the archive. Without the
+  # key of the service account, the job only archives the first app.
+  ios-firebase:
+    name: iOS archive and Firebase (${{ matrix.app }})
+    needs: [plan, firebase-key]
     if: inputs.macos_and_windows
     runs-on: macos-26
-    # About 12 minutes: the app and its archive.
-    timeout-minutes: 25
+    # About 36 minutes: 14 for the first app and its archive; and for the
+    # second one its generation, its configuration, its sign-in methods, the
+    # simulator, the build, which takes up to 15 minutes on a busy runner,
+    # its install, which start_app.sh gives the simulator up to 8 minutes
+    # for, and its start, which the script gives 240 s once the simulator has
+    # the app. On a busy runner the steps of the second app before its start
+    # take up to 13 minutes, and the job leaves the start its own 24.
+    timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
@@ -1532,52 +1541,31 @@ jobs:
           dart run packages/smf_flutter_cli/tool/matrix.dart --create --app "$APP" \
             "$RUNNER_TEMP/SMF apps застосунки é/archive" archive_app
 
-      # The cache of Swift packages, as in the job iOS.
+      # The cache of Swift packages, as in the job ios, in a job that writes
+      # no entry. The second app of the job builds with the same packages.
       - name: Find what the app builds with for iOS
         run: dart tools/native_build.dart ios "$RUNNER_TEMP/SMF apps застосунки é/archive" build/native_build/ios.txt
 
-      - *restore_swiftpm
+      - name: Restore the cache of Swift packages
+        if: hashFiles('build/native_build/ios.txt') != ''
+        uses: actions/cache/restore@v6
+        with:
+          path: *swiftpm_path
+          key: *swiftpm_key
+          restore-keys: *swiftpm_restore_keys
 
+      # The timeout leaves the second app its time.
       - name: Archive the app with every module
+        timeout-minutes: 20
         working-directory: packages/smf_modules/smf_firebase_crashlytics
         run: |
           "$GITHUB_WORKSPACE/.github/scripts/each_app.sh" --env SMF_CRASHLYTICS_APP --tool-arguments \
             "$RUNNER_TEMP/SMF apps застосунки é/archive" dart test test/crashlytics_archive_test.dart --file-reporter json:build/test-results/crashlytics_archive_test.json
 
-      - *annotate
-
-  # The app with every module of each provider of the app entry, with the
-  # names and ids of the apps on Linux, which flutterfire configures in the
-  # Firebase project of CI and registers only in the runs of build.yml, as
-  # on Linux, before it starts on the iOS simulator. An app of its own
-  # rather than that of the archive, whose Xcode project has the build phase
-  # for Crashlytics of the test of the archive.
-  ios-firebase:
-    name: iOS with Firebase (${{ matrix.app }})
-    needs: [plan, firebase-key]
-    if: inputs.macos_and_windows && needs.firebase-key.outputs.key == 'true'
-    runs-on: macos-26
-    # About 25 minutes: the app, its configuration, its sign-in methods, the
-    # simulator, the build of the app, which takes up to 15 minutes on a
-    # busy runner, its install, which start_app.sh gives the simulator up
-    # to 8 minutes for, and its start, which the script gives 240 s once
-    # the simulator has the app. On a busy runner the steps before the start
-    # take up to 13 minutes, and the job leaves the start its own 24.
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        app: ${{ fromJSON(needs.plan.outputs.entries) }}
-    env: *macos_env
-
-    steps:
-      - uses: actions/checkout@v7
-      - *setup_flutter_macos
-      - *check_tools_macos
-      - *swiftpm_week
-      - *pub_get
-
+      # The second app of the job.
       - name: Generate the app with every module to configure with Firebase
+        id: firebase_app
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' && needs.firebase-key.outputs.key == 'true' }}
         env: *app_env
         run: |
           apps="$RUNNER_TEMP/SMF apps застосунки é/firebase"
@@ -1590,7 +1578,10 @@ jobs:
 
       # The build phase for Crashlytics that flutterfire adds runs flutterfire
       # from ~/.pub-cache/bin in each build for iOS.
-      - *install_firebase
+      - name: Install the Firebase CLI and the FlutterFire CLI
+        id: firebase_cli
+        if: ${{ !cancelled() && steps.firebase_app.outcome == 'success' }}
+        run: *install_firebase_run
 
       # A test of smf_firebase_core runs the command of the README of the app
       # for the flavors dev and prod on iOS, with the key of the service
@@ -1598,6 +1589,8 @@ jobs:
       # for each flavor, one for each of its build configurations. It skips an
       # app that does not depend on firebase_core, as on Linux.
       - name: Configure the app with every module with Firebase for iOS
+        id: configured_app
+        if: ${{ !cancelled() && steps.firebase_cli.outcome == 'success' }}
         working-directory: packages/smf_modules/smf_firebase_core
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -1624,6 +1617,7 @@ jobs:
       # which the script that tool/configure_firebase.dart runs after
       # flutterfire wrote: this is the only job that configures the iOS apps.
       - name: Check the sign-in methods and the URL schemes of the app with every module in Firebase
+        if: ${{ !cancelled() && steps.configured_app.outcome == 'success' }}
         working-directory: packages/smf_modules/smf_firebase_auth
         env:
           SMF_FIREBASE_PROJECT: saymyframe-app-cli
@@ -1636,18 +1630,17 @@ jobs:
       # flutterfire added fixed, and skips an app that does not depend on
       # firebase_crashlytics.
       - name: Check the build phase for Crashlytics of the app with every module
+        if: ${{ !cancelled() && steps.configured_app.outcome == 'success' }}
         working-directory: packages/smf_modules/smf_firebase_crashlytics
         run: |
           "$GITHUB_WORKSPACE/.github/scripts/each_app.sh" --env SMF_CONFIGURED_APP \
             "$RUNNER_TEMP/SMF apps застосунки é/firebase" dart test test/flutterfire_phase_test.dart --file-reporter json:build/test-results/flutterfire_phase_test.json
 
-      # The cache of Swift packages, as in the job iOS, once the app is
-      # configured.
-      - name: Find what the app builds with for iOS
-        run: dart tools/native_build.dart ios "$RUNNER_TEMP/SMF apps застосунки é/firebase" build/native_build/ios.txt
-
-      - *restore_swiftpm
-      - *boot_simulator
+      - name: Boot an iOS simulator
+        id: simulator
+        if: ${{ !cancelled() && steps.configured_app.outcome == 'success' }}
+        timeout-minutes: 10
+        run: *boot_simulator_run
 
       # The step gives start_app.sh no answer. The probes of
       # firebase_remote_config and firebase_messaging ask for one, and
@@ -1656,6 +1649,7 @@ jobs:
       # machine of CI never gets the token of the Apple Push Notification
       # service, so the app has no address for a push message.
       - name: Start the app with every module on the iOS simulator
+        if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
         timeout-minutes: 24
         run: |
           .github/scripts/each_app.sh "$RUNNER_TEMP/SMF apps застосунки é/firebase" \

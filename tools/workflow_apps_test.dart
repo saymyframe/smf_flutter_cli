@@ -73,6 +73,7 @@
 // shared_project_answers of its workflow is true, when the workflow lacks
 // that input or sets it by default, when a job calls the workflow with it
 // for more than one item of its matrix, and when Build calls it without it.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
@@ -1212,11 +1213,7 @@ List<String> nativeCacheProblemsOf(String workflow, {required String file}) {
     for (final (index, use) in uses.indexed) {
       if (use == null) continue;
       final ids = {for (final step in steps.take(index)) step['id']};
-      final read = {
-        for (final match in RegExp(r'steps\.([\w-]+)\.')
-            .allMatches('${steps[index]['if'] ?? ''}'))
-          match[1]!,
-      };
+      final read = _stepsReadBy('${steps[index]['if'] ?? ''}');
       for (final id in read.difference(ids)) {
         problems.add(
           _readsMissingStep(
@@ -2549,6 +2546,62 @@ Set<String> _packagesIn(String text) => {
           in RegExp(r'packages[/\\]smf_modules[/\\](\w+)').allMatches(text))
         match[1]!,
     };
+
+/// The problems of the jobs of [workflow], the text of the workflow [file]
+/// of GitHub Actions, that generate several apps, each in a step with the
+/// --create of a matrix tool, and check them one after another, as the jobs
+/// on macOS do to ask for fewer runners. A run shows the problems of each
+/// app only when a failed check of one app does not skip the steps of the
+/// next. So the check fails:
+/// - on a step from the second such step on whose `if` has neither
+///   `!cancelled()` nor `always()`: GitHub skips it once a step before it
+///   failed;
+/// - and on a step of such a job whose `if` reads a step that the job does
+///   not have before it: GitHub reads that step as nothing, so the check of
+///   an app would never run, and the job would pass without it.
+List<String> severalAppsProblemsOf(String workflow, {required String file}) {
+  final problems = <String>[];
+  final jobs = _jobsOf(loadYaml(workflow) as YamlMap);
+  for (final MapEntry(key: job, :value) in jobs.entries) {
+    final steps = _stepsOf(value as YamlMap);
+    final second = [
+      for (final (index, step) in steps.indexed)
+        if ('${step['run'] ?? ''}'.contains('--create')) index,
+    ].elementAtOrNull(1);
+    if (second == null) continue;
+    final ids = <Object?>{};
+    for (final (index, step) in steps.indexed) {
+      final where = '$file, job $job, step "${_nameOf(step)}"';
+      final condition = '${step['if'] ?? ''}';
+      problems.addAll([
+        if (index >= second &&
+            !condition.contains('!cancelled()') &&
+            !condition.contains('always()'))
+          _skippedByAnother(where),
+        for (final id in _stepsReadBy(condition).difference(ids))
+          _readsMissingStep(where, id),
+      ]);
+      ids.add(step['id']);
+    }
+  }
+  return problems;
+}
+
+/// The ids of the steps that [condition], the `if` of a step, reads the
+/// outputs or the outcome of.
+Set<String> _stepsReadBy(String condition) => {
+      for (final match in RegExp(r'steps\.([\w-]+)\.').allMatches(condition))
+        match[1]!,
+    };
+
+/// The problem that [where], a step of the second app of a job or of one
+/// after it, does not run once a check of an app before it failed.
+String _skippedByAnother(String where) =>
+    '$where is for another app than the first one of its job, and GitHub '
+    'skips it once a step of an app before it failed, so the run would not '
+    r'show whether its own app passes: give it if: ${{ !cancelled() && '
+    "steps.<id>.outcome == 'success' }}, with the step before it that it "
+    'needs.';
 
 /// The input of the reusable workflow of the jobs with Flutter with which a
 /// run also checks the apps with every module as `smf create` makes them by
@@ -4932,6 +4985,183 @@ jobs:
     });
   });
 
+  group('the jobs that check several apps', () {
+    const job = r"""
+jobs:
+  ios:
+    steps:
+      - name: Packages
+        id: packages
+        run: dart pub get
+      - name: Generate
+        run: dart run packages/smf_flutter_cli/tool/matrix.dart --create --app "$APP" "$RUNNER_TEMP/a" app
+      - name: Build
+        run: flutter build ios --simulator
+      - name: Generate the second
+        id: second_app
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        run: dart run packages/smf_flutter_cli/tool/matrix.dart --create --app "$START" "$RUNNER_TEMP/b" start_app
+      - name: Start
+        if: ${{ !cancelled() && steps.second_app.outcome == 'success' }}
+        run: .github/scripts/start_app.sh ios "$SIMULATOR" 240
+      - name: Annotate
+        if: always()
+        run: dart tools/test_annotations.dart
+""";
+
+    test(
+        'pass when the steps of the second app also run once a step of the '
+        'first one failed', () {
+      expect(severalAppsProblemsOf(job, file: 'apps.yml'), isEmpty);
+      // The steps of the only app of a job depend on each other.
+      expect(
+        severalAppsProblemsOf(
+          job
+              .replaceFirst(r'--create --app "$START"', r'--app "$START"')
+              .replaceAll('!cancelled() && ', ''),
+          file: 'apps.yml',
+        ),
+        isEmpty,
+      );
+    });
+
+    test('fail when a failed step of an app skips a step of the next one', () {
+      String problem(String step) => 'apps.yml, job ios, step "$step" is for '
+          'another app than the first one of its job, and GitHub skips it once '
+          'a step of an app before it failed, so the run would not show '
+          r'whether its own app passes: give it if: ${{ !cancelled() && '
+          "steps.<id>.outcome == 'success' }}, with the step before it that "
+          'it needs.';
+
+      expect(
+        severalAppsProblemsOf(
+          job.replaceAll('!cancelled() && ', ''),
+          file: 'apps.yml',
+        ),
+        [problem('Generate the second'), problem('Start')],
+      );
+      expect(
+        severalAppsProblemsOf(
+          job.replaceFirst('        if: always()\n', ''),
+          file: 'apps.yml',
+        ),
+        [problem('Annotate')],
+      );
+    });
+
+    test('fail when a step reads a step that the job does not have before it',
+        () {
+      expect(
+        severalAppsProblemsOf(
+          job.replaceFirst('id: second_app', 'id: other_app'),
+          file: 'apps.yml',
+        ),
+        [
+          startsWith(
+            'apps.yml, job ios, step "Start" reads the step second_app, '
+            'which its job does not have before it',
+          ),
+        ],
+      );
+    });
+  });
+
+  test(
+      'the jobs with Flutter ask for no more macOS runners than their checks '
+      'need: one for the tests, one for each app that CI builds, with the app '
+      'that it starts, and one for each provider of the app entry', () {
+    final jobs = _jobsOf(
+      loadYaml(
+        File('${repositoryRoot()}/.github/workflows/apps.yml')
+            .readAsStringSync(),
+      ) as YamlMap,
+    );
+    final matrices = {
+      for (final MapEntry(key: job, :value) in jobs.entries)
+        if ('${(value as YamlMap)['runs-on']}'.startsWith('macos'))
+          job: (value['strategy'] as YamlMap?)?['matrix'],
+    };
+
+    expect(
+      matrices,
+      {
+        'macos': null,
+        'ios': {
+          'include': r'${{ fromJSON(needs.plan.outputs.apps_and_start) }}',
+        },
+        'ios-firebase': {
+          'app': r'${{ fromJSON(needs.plan.outputs.entries) }}',
+        },
+      },
+      reason: 'GitHub has fewer macOS runners than jobs that ask for them, and '
+          'gives up on a job that got none in time, which fails the run. Add '
+          'the check of an app to a job that has such a runner already, and a '
+          'job of its own here only when none of them has the time for it.',
+    );
+  });
+
+  test(
+    'the plan pairs the apps that the jobs on macOS build with those that '
+    'they start, and leaves out none when one list is longer',
+    () {
+      final jobs = _jobsOf(
+        loadYaml(
+          File('${repositoryRoot()}/.github/workflows/apps.yml')
+              .readAsStringSync(),
+        ) as YamlMap,
+      );
+      final step = _stepsOf(jobs['plan'] as YamlMap)
+          .singleWhere((step) => step['id'] == 'plan');
+      final directory = Directory.systemTemp.createTempSync('plan_');
+      addTearDown(() => directory.deleteSync(recursive: true));
+      final dart = File('${directory.path}/dart')
+        ..writeAsStringSync('#!/usr/bin/env bash\nprintf "%s" "\$PLAN"\n');
+      expect(Process.runSync('chmod', ['+x', dart.path]).exitCode, 0);
+
+      Object? pairsOf(List<String> apps, List<String> start) {
+        final output = File('${directory.path}/output')..writeAsStringSync('');
+        final result = Process.runSync(
+          'bash',
+          ['-e', '-c', '${step['run']}'],
+          environment: {
+            'PATH': '${directory.path}:${Platform.environment['PATH']}',
+            'EVERY_COMBINATION': 'false',
+            'GITHUB_OUTPUT': output.path,
+            'PLAN': jsonEncode({
+              'combinations': 'pairwise',
+              'shards': ['1/1'],
+              'apps': apps,
+              'start': start,
+              'entries': ['a'],
+            }),
+          },
+        );
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+        const name = 'apps_and_start=';
+        return jsonDecode(
+          output
+              .readAsLinesSync()
+              .singleWhere((line) => line.startsWith(name))
+              .substring(name.length),
+        );
+      }
+
+      expect(pairsOf(['a', 'b'], ['x', 'y']), [
+        {'app': 'a', 'start': 'x'},
+        {'app': 'b', 'start': 'y'},
+      ]);
+      expect(pairsOf(['a', 'b'], ['x']), [
+        {'app': 'a', 'start': 'x'},
+        {'app': 'b'},
+      ]);
+      expect(pairsOf(['a'], ['x', 'y']), [
+        {'app': 'a', 'start': 'x'},
+        {'start': 'y'},
+      ]);
+    },
+    testOn: '!windows',
+  );
+
   group('the release builds', () {
     test(
         'finds a step that builds an app as a release without the tool '
@@ -5716,6 +5946,7 @@ jobs:
           ...problemsOf(file.readAsStringSync(), file: name, used: used),
           ...planProblemsOf(file.readAsStringSync(), file: name),
           ...nativeCacheProblemsOf(file.readAsStringSync(), file: name),
+          ...severalAppsProblemsOf(file.readAsStringSync(), file: name),
           ...mavenCentralProblemsOf(file.readAsStringSync(), file: name),
           ...apkBuildProblemsOf(file.readAsStringSync(), file: name),
           ...releaseBuildProblemsOf(

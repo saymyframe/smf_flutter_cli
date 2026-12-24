@@ -829,7 +829,8 @@ const maxEveryCombination = 100;
 ///   matrix, and count once: the jobs do not check them a second time;
 /// and, with the role [native], the app entry role, whose provider owns the
 /// native projects of an app, the names of the apps with every module that
-/// CI generates one for each job:
+/// CI generates one for each job, but on macOS, where a job builds one of
+/// `apps` and starts one of `start`:
 /// - `apps`: a pairwise covering of them, which CI builds for Android and
 ///   iOS;
 /// - `start`: a pairwise covering of those without the modules whose steps
