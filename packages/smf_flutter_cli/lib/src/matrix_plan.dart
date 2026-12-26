@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'dart:io' show stderr, stdout;
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 
 import 'package:smf_contracts/core.dart';
 import 'package:smf_flutter_cli/matrix.dart';
@@ -482,11 +482,10 @@ List<List<String>> _subsets(List<String> values, int size) {
   return subsets;
 }
 
-/// One of the [count] shares of the apps of a run of the matrix that jobs
-/// of CI check side by side, the one numbered [index], from 1: the apps at
-/// the positions whose remainder after division by [count] is `index - 1`,
-/// so each app is in exactly one share and the apps of a share keep their
-/// order.
+/// One of the [count] shares of the apps of the matrix that jobs of CI check
+/// side by side, the one numbered [index], from 1. The shares take about the
+/// same time, since a [MatrixSelection] with a shard shares the apps out by
+/// their modules (see [MatrixSelection.of]).
 final class MatrixShard {
   /// Creates the share [index] of [count].
   const MatrixShard(this.index, this.count);
@@ -514,14 +513,36 @@ final class MatrixShard {
   /// The number of the shards.
   final int count;
 
-  /// The items of [items] that the shard takes, in their order.
-  List<T> of<T>(List<T> items) => [
-        for (final (position, item) in items.indexed)
-          if (position % count == index - 1) item,
-      ];
-
   @override
   String toString() => '$index/$count';
+}
+
+/// The number of modules of the apps that each shard of a matrix has so
+/// far, while the apps are shared out.
+final class _ShardLoads {
+  _ShardLoads(int count) : _modules = List.filled(count, 0);
+
+  final List<int> _modules;
+
+  /// Gives each of [apps] to a shard, and returns the number of the shard of
+  /// each, from 1, in their order: the apps with the most modules first,
+  /// each to the shard with the fewest modules so far. A tie goes to the
+  /// first app and to the first shard, so the same apps are always shared
+  /// out the same way.
+  List<int> give(List<MatrixApp> apps) {
+    final shards = List.filled(apps.length, 0);
+    final order = [for (final (place, _) in apps.indexed) place]..sort((a, b) {
+        final byModules =
+            apps[b].modules.length.compareTo(apps[a].modules.length);
+        return byModules != 0 ? byModules : a.compareTo(b);
+      });
+    for (final place in order) {
+      final shard = _modules.indexOf(_modules.reduce(min));
+      _modules[shard] += apps[place].modules.length;
+      shards[place] = shard + 1;
+    }
+    return shards;
+  }
 }
 
 /// The apps of a matrix that a run of [runMatrix] checks: every app of the
@@ -576,16 +597,45 @@ final class MatrixSelection {
   /// The apps of [apps], the apps of the matrix, that the run checks, each
   /// with its position in the matrix, from 0, which it keeps when only some
   /// are checked.
+  ///
+  /// With a [shard], they are the share of it, and each app is in the share
+  /// of exactly one shard. The time that an app takes grows with the number
+  /// of its modules, so an app with every module takes several times as long
+  /// as most others, and the apps are shared out by their modules rather
+  /// than by their number.
+  ///
+  /// A job of CI checks its shard of the matrix, and then the same shard of
+  /// the apps with every module alone ([everyModule]) in another directory.
+  /// So the shares of the two runs are balanced together: a shard with
+  /// fewer modules in the one has more in the other. In the nightly run, a
+  /// job checks its shard of the apps with every module once more, with
+  /// [dartFix]. Those are few, and go to the shards after all the others.
   List<(int, MatrixApp)> of(List<MatrixApp> apps) {
     final only = this.only;
-    final selected = [
+    final named = [
       for (final (index, app) in apps.indexed)
-        if ((only == null || only.contains(app.name)) &&
-            (!everyModule ||
-                (app.everyModuleWith != null && app.modes.isEmpty)))
-          (index, app),
+        if (only == null || only.contains(app.name)) (index, app),
     ];
-    return shard?.of(selected) ?? selected;
+    final alone = [
+      for (final (index, app) in named)
+        if (app.everyModuleWith != null && app.modes.isEmpty) (index, app),
+    ];
+    final selected = everyModule ? alone : named;
+    final shard = this.shard;
+    if (shard == null) return selected;
+    List<MatrixApp> appsOf(List<(int, MatrixApp)> entries) =>
+        [for (final (_, app) in entries) app];
+    final loads = _ShardLoads(shard.count);
+    final both = loads.give([...appsOf(named), ...appsOf(alone)]);
+    final shards = switch ((everyModule, dartFix)) {
+      (false, _) => both,
+      (true, false) => both.sublist(named.length),
+      (true, true) => loads.give(appsOf(alone)),
+    };
+    return [
+      for (final (place, entry) in selected.indexed)
+        if (shards[place] == shard.index) entry,
+    ];
   }
 
   /// The problems of the selection with [apps], the apps of the matrix: a
@@ -799,10 +849,11 @@ final class MatrixToolOptions {
   final String? problem;
 }
 
-/// The number of apps that a job of CI checks at most in a shard of a
-/// matrix: about 20 minutes, as generating, analyzing and testing an app
-/// with Flutter takes 45 to 50 seconds on Linux.
-const appsPerShard = 24;
+/// The number of modules that the apps of a shard of a matrix have on
+/// average at most, by default: about 20 minutes. Generating, analyzing and
+/// testing an app of the CLI on Linux takes about 8 seconds for each of its
+/// modules, and up to 11 on a slow runner.
+const modulesPerShard = 150;
 
 /// The number of the apps with every module, one for each combination of
 /// the providers of the roles that take one, and one more for each such
@@ -822,11 +873,13 @@ const maxEveryCombination = 100;
 ///   when there are more;
 /// - `shards`: the shards of the matrix, `1/<count>` to
 ///   `<count>/<count>`, one for each job of the matrix: as many as it takes
-///   for each to check at most [appsPerShard] apps, the apps of the matrix
-///   and its apps with every module, which the jobs check once more in a
-///   directory whose name has letters beyond ASCII. The apps with every
-///   module for the other values of the mode options are apps of the
-///   matrix, and count once: the jobs do not check them a second time;
+///   for the apps of each to have at most [perShard] modules on average,
+///   the apps of the matrix and its apps with every module, which the jobs
+///   check once more in a directory whose name has letters beyond ASCII. The
+///   apps with every module for the other values of the mode options are
+///   apps of the matrix, and count once: the jobs do not check them a second
+///   time. [MatrixSelection.of] shares the apps out, each shard about as
+///   many modules;
 /// and, with the role [native], the app entry role, whose provider owns the
 /// native projects of an app, the names of the apps with every module that
 /// CI generates one for each job, but on macOS, where a job builds one of
@@ -848,13 +901,15 @@ const maxEveryCombination = 100;
 ///
 /// So a new provider or module changes the plan, not the jobs of CI, and a
 /// job that takes its app or shard from the plan does not take longer as the
-/// apps get more: only the number of jobs grows, with a pairwise or 3-wise
-/// covering rather than with every combination.
+/// apps get more, nor does one with a shard as the modules of each app do:
+/// only the number of jobs grows, with a pairwise or 3-wise covering rather
+/// than with every combination.
 Future<({Map<String, Object> plan, List<String> problems})> matrixPlanOf(
   List<SmfModule> modules, {
   bool everyCombination = false,
   Role? native,
   Map<String, String?> roleOptions = const {},
+  int perShard = modulesPerShard,
 }) async {
   // In the order found, once each.
   final problems = <String>{};
@@ -891,8 +946,10 @@ Future<({Map<String, Object> plan, List<String> problems})> matrixPlanOf(
 
   // The apps with every module for the other values of the mode options
   // are among the apps of the matrix; the second directory has none.
-  final checked =
-      matrix.apps.length + combinations.select(every.apps, modules).length;
+  final checked = [
+    ...matrix.apps,
+    ...combinations.select(every.apps, modules),
+  ].fold(0, (sum, app) => sum + app.modules.length);
   List<String> names(List<MatrixApp> apps) =>
       [for (final app in apps) app.name];
   return (
@@ -900,7 +957,7 @@ Future<({Map<String, Object> plan, List<String> problems})> matrixPlanOf(
       'combinations': combinations.option,
       'shards': [
         for (final shard in MatrixShard.allOf(
-          max(1, (checked + appsPerShard - 1) ~/ appsPerShard),
+          max(1, (checked / perShard).ceil()),
         ))
           '$shard',
       ],
@@ -924,13 +981,15 @@ Future<({Map<String, Object> plan, List<String> problems})> matrixPlanOf(
 /// for `--plan` of a matrix tool with [options], which may be
 /// `--every-combination`, and returns the exit code: 0; 1, when the cases
 /// of the contract harness failed, with their problems instead; and 64,
-/// with the usage, for other options. [out] gets the plan, by default the
+/// with the usage, for other options. The apps of a shard have at most
+/// [perShard] modules on average. [out] gets the plan, by default the
 /// standard output, and [err] the problems and the usage, by default the
 /// standard error.
 Future<int> printMatrixPlan(
   List<SmfModule> modules,
   List<String> options, {
   Role? native,
+  int perShard = modulesPerShard,
   void Function(String line)? out,
   void Function(String line)? err,
 }) async {
@@ -959,6 +1018,7 @@ Future<int> printMatrixPlan(
     modules,
     everyCombination: everyCombination,
     native: native,
+    perShard: perShard,
   );
   if (problems.isNotEmpty) {
     printErr('Problems:');
