@@ -468,7 +468,9 @@ Future<void> main(List<String> arguments, SendPort port) => runZoned(
       ),
     );
 
-/// Waits until the controller gave up the fetch that is on its way.
+/// Waits until the controller gave up the fetch that is on its way, which
+/// must have begun: a wait that begins before the fetch may end before the
+/// controller gives it up, when the machine stalls in between.
 Future<void> giveUp() => Future<void>.delayed(
       AppRemoteConfigController.fetchTimeout +
           AppRemoteConfigController.fetchGrace * 2,
@@ -477,7 +479,15 @@ Future<void> giveUp() => Future<void>.delayed(
 Future<void> run(SendPort port) async {
   backend = {'fake_config_user_greeting': 'Slow'};
   final slow = holds['fetch'] = Completer<void>();
+  // The machine stalls right after the start, for longer than the 50 ms, in
+  // the time of the zone, that giveUp() waits longer than the controller.
+  Timer.run(() {
+    final busy = Stopwatch()..start();
+    while (busy.elapsedMilliseconds < 100) {}
+  });
   await initRemoteConfig();
+  // The controller fetches in a later turn of the event loop than the start.
+  await pump();
   await giveUp();
   result['the calls while it is on its way'] = takeCalls();
   result['the values while it is on its way'] = shown(appRemoteConfig.value);
