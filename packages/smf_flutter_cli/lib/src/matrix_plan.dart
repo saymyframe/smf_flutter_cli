@@ -603,13 +603,6 @@ final class MatrixSelection {
   /// of its modules, so an app with every module takes several times as long
   /// as most others, and the apps are shared out by their modules rather
   /// than by their number.
-  ///
-  /// A job of CI checks its shard of the matrix, and then the same shard of
-  /// the apps with every module alone ([everyModule]) in another directory.
-  /// So the shares of the two runs are balanced together: a shard with
-  /// fewer modules in the one has more in the other. In the nightly run, a
-  /// job checks its shard of the apps with every module once more, with
-  /// [dartFix]. Those are few, and go to the shards after all the others.
   List<(int, MatrixApp)> of(List<MatrixApp> apps) {
     final only = this.only;
     final named = [
@@ -623,19 +616,37 @@ final class MatrixSelection {
     final selected = everyModule ? alone : named;
     final shard = this.shard;
     if (shard == null) return selected;
-    List<MatrixApp> appsOf(List<(int, MatrixApp)> entries) =>
-        [for (final (_, app) in entries) app];
-    final loads = _ShardLoads(shard.count);
-    final both = loads.give([...appsOf(named), ...appsOf(alone)]);
-    final shards = switch ((everyModule, dartFix)) {
-      (false, _) => both,
-      (true, false) => both.sublist(named.length),
-      (true, true) => loads.give(appsOf(alone)),
-    };
+    final shards = _shardsOf(shard.count, named: named, alone: alone);
     return [
       for (final (place, entry) in selected.indexed)
         if (shards[place] == shard.index) entry,
     ];
+  }
+
+  /// The number of the shard, from 1 to [count], of each app that the run
+  /// would check without a [shard]: of [alone], the apps with every module,
+  /// with [everyModule], and of [named], all the apps, without it.
+  ///
+  /// A job of CI checks its shard of the matrix, and then the same shard of
+  /// the apps with every module alone in another directory. So the shares of
+  /// the two runs are balanced together: a shard with fewer modules in the
+  /// one has more in the other. In the nightly run, a job checks its shard
+  /// of the apps with every module once more, with [dartFix]. Those are few,
+  /// and go to the shards after all the others.
+  List<int> _shardsOf(
+    int count, {
+    required List<(int, MatrixApp)> named,
+    required List<(int, MatrixApp)> alone,
+  }) {
+    List<MatrixApp> appsOf(List<(int, MatrixApp)> entries) =>
+        [for (final (_, app) in entries) app];
+    final loads = _ShardLoads(count);
+    final both = loads.give([...appsOf(named), ...appsOf(alone)]);
+    return switch ((everyModule, dartFix)) {
+      (false, _) => both.sublist(0, named.length),
+      (true, false) => both.sublist(named.length),
+      (true, true) => loads.give(appsOf(alone)),
+    };
   }
 
   /// The problems of the selection with [apps], the apps of the matrix: a
