@@ -9,6 +9,13 @@ import 'package:smf_flutter_cli/matrix.dart';
 import 'package:smf_flutter_cli/matrix_ci.dart';
 import 'package:smf_flutter_cli/matrix_env.dart';
 
+/// The number of modules that the apps of a shard of the matrix have on
+/// average at most, about 25 minutes: a module of the fixtures has little
+/// code and few tests, so an app takes about 3 seconds for each of its
+/// modules, and up to 4 on a slow runner, where one of the CLI takes 8 to 11
+/// (`modulesPerShard`).
+const _modulesPerShard = 450;
+
 /// Generates the apps of the matrix of the fixture modules in the directory
 /// given as the first argument, analyzes each with Flutter, so that every
 /// feature of the module model compiles, and runs the tests of the apps in
@@ -55,7 +62,13 @@ import 'package:smf_flutter_cli/matrix_env.dart';
 /// ids each test uses.
 Future<void> main(List<String> given) async {
   if (given case ['--plan', ...final options]) {
-    exit(await printMatrixPlan(fixtureModules(), options));
+    exit(
+      await printMatrixPlan(
+        fixtureModules(),
+        options,
+        perShard: _modulesPerShard,
+      ),
+    );
   }
   final choice = MatrixToolOptions.parse(given);
   if (choice.problem case final problem?) _usage(problem);

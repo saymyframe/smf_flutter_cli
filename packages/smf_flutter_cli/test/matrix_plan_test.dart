@@ -6,6 +6,7 @@
 // them, the shards of the matrix, the options of the matrix tools that
 // choose them, and the plan that the tools print for the workflows.
 import 'dart:convert';
+import 'dart:math' show max, min;
 
 import 'package:file/memory.dart';
 import 'package:smf_bloc/smf_bloc.dart';
@@ -282,6 +283,12 @@ final _constrained = <SmfModule>[
 /// once, when a test reads them first. The tests only read them.
 final Future<({List<MatrixApp> apps, List<ContractResult> failed})>
     _cliEveryModule = everyModuleAppsOf(smfModules);
+
+/// The matrix of the CLI with every app with every module, which several
+/// tests read: built once, when a test reads it first. The tests only read
+/// it.
+final Future<({List<MatrixApp> apps, List<ContractResult> failed})> _cliMatrix =
+    matrixOf(smfModules);
 
 /// The plan of the jobs of CI of the CLI, with the app entry role as the
 /// role of the native projects, as its matrix tool prints it, which several
@@ -851,26 +858,119 @@ void main() {
       }
     });
 
-    test(
-        'takes every app in exactly one of the shards, in the order of the '
-        'apps, one after another round the shards', () {
-      final items = [for (var item = 1; item <= 10; item++) item];
-
-      final shards = [
-        for (final shard in MatrixShard.allOf(3)) shard.of(items),
-      ];
-
+    test('is one of 1/<count> to <count>/<count>', () {
       expect(
         [for (final shard in MatrixShard.allOf(3)) '$shard'],
         ['1/3', '2/3', '3/3'],
       );
-      expect(shards, [
-        [1, 4, 7, 10],
-        [2, 5, 8],
-        [3, 6, 9],
+    });
+
+    /// The names of the apps of [apps] that each of [count] shards checks.
+    List<List<String>> sharesOf(
+      List<MatrixApp> apps,
+      int count, {
+      bool everyModule = false,
+      bool dartFix = false,
+    }) =>
+        [
+          for (final shard in MatrixShard.allOf(count))
+            [
+              for (final (index, app) in MatrixSelection(
+                everyModule: everyModule,
+                dartFix: dartFix,
+                shard: shard,
+              ).of(apps))
+                // An app keeps its position in the matrix.
+                if (identical(apps[index], app)) app.name,
+            ],
+        ];
+
+    test(
+        'takes every app in exactly one of the shards, in the order of the '
+        'matrix: the apps with the most modules first, each to the shard with '
+        'the fewest so far, those that a job checks again among them', () {
+      /// An app with [count] modules, with every module if [every].
+      MatrixApp app(String name, int count, {bool every = false}) => MatrixApp(
+            name,
+            [
+              for (var module = 0; module < count; module++)
+                ModuleId('m$module'),
+            ],
+            everyModuleWith: every ? const [] : null,
+          );
+      final apps = [
+        app('a', 2),
+        app('b', 10, every: true),
+        app('c', 3),
+        app('d', 4),
+        app('e', 10, every: true),
+        app('f', 2),
+        app('g', 5),
+      ];
+
+      // b and e of the matrix, b and e again, and then g, d, c, a and f.
+      expect(sharesOf(apps, 3), [
+        ['b'],
+        ['a', 'e', 'f', 'g'],
+        ['c', 'd'],
       ]);
-      expect([for (final shard in shards) ...shard]..sort(), items);
-      expect(const MatrixShard(1, 1).of(items), items);
+      // So the shards have 20, 19 and 17 modules.
+      expect(sharesOf(apps, 3, everyModule: true), [
+        ['e'],
+        <String>[],
+        ['b'],
+      ]);
+      // Once more, after the others.
+      expect(sharesOf(apps, 3, everyModule: true, dartFix: true), [
+        <String>[],
+        ['e'],
+        ['b'],
+      ]);
+
+      // One shard has them all.
+      expect(sharesOf(apps, 1).single, _names(apps));
+      expect(sharesOf(apps, 1, everyModule: true).single, ['b', 'e']);
+    });
+
+    test(
+        'of the matrix of the CLI has about as many modules as any other, '
+        'with the apps with every module that its job checks again, and at '
+        'most one app more with the full dart fix', () async {
+      final (:apps, :failed) = await _cliMatrix;
+      expect(failed, isEmpty);
+      final modules = {
+        for (final app in apps) app.name: app.modules.length,
+      };
+      final names = [...modules.keys]..sort();
+      final alone = [
+        for (final app in apps)
+          if (app.everyModuleWith != null && app.modes.isEmpty) app.name,
+      ]..sort();
+      List<String> allOf(List<List<String>> shares) =>
+          [for (final share in shares) ...share]..sort();
+
+      for (final count in [2, 5, 8, 9, 12]) {
+        final matrix = sharesOf(apps, count);
+        final again = sharesOf(apps, count, everyModule: true);
+        final byDefault =
+            sharesOf(apps, count, everyModule: true, dartFix: true);
+
+        final sums = [
+          for (var shard = 0; shard < count; shard++)
+            [...matrix[shard], ...again[shard]]
+                .fold(0, (sum, name) => sum + modules[name]!),
+        ];
+        expect(
+          sums.reduce(max) - sums.reduce(min),
+          lessThan(5),
+          reason: '$sums',
+        );
+        // Each app once in each run.
+        expect(allOf(matrix), names);
+        expect(allOf(again), alone);
+        expect(allOf(byDefault), alone);
+        expect(byDefault, everyElement(hasLength(lessThan(2))));
+      }
     });
   });
 
@@ -919,7 +1019,7 @@ void main() {
     test(
         'checks in each shard its share of the apps, each in exactly one '
         'shard, with its number in the matrix', () async {
-      final (:apps, :failed) = await matrixOf(smfModules);
+      final (:apps, :failed) = await _cliMatrix;
       expect(failed, isEmpty);
 
       final shards = <List<String>>[];
@@ -934,8 +1034,8 @@ void main() {
       expect(shards, [
         for (final shard in MatrixShard.allOf(3))
           [
-            for (final (index, _) in apps.indexed)
-              if (index % 3 == shard.index - 1) number(index),
+            for (final (index, _) in MatrixSelection(shard: shard).of(apps))
+              number(index),
           ],
       ]);
       expect(
@@ -1013,13 +1113,15 @@ void main() {
       expect(createdWith(), ['app_7', 'app_8']);
       expect(log.last, '\n2 apps generated in /apps.');
 
-      // A shard of the matrix has its share of them.
+      // A shard of the matrix has its share of them: every second one of the
+      // six with three modules, then of the five with two, and flutter_core
+      // alone, since the other shard got one more with two.
       created.clear();
       expect(await run(doorsOfWood, shard: const MatrixShard(2, 2)), 0);
       expect(createdWith(), [
-        'app_2',
-        'app_4',
-        'app_6 --access=anyone',
+        'app_1',
+        'app_3',
+        'app_5 --access=guests',
         'app_8',
         'app_10 --access=anyone',
         'app_12 --access=anyone',
@@ -1438,16 +1540,16 @@ void main() {
   group('the plan of the jobs of CI', () {
     test(
         'of the CLI checks its matrix, with a pairwise covering of the apps '
-        'with every module, in six shards, builds and starts each app of '
+        'with every module, in eight shards, builds and starts each app of '
         'pairwise coverings, and one app for each app entry', () async {
       final (:plan, :problems) = await _cliPlan;
 
       expect(problems, isEmpty);
       expect(plan, {
         'combinations': 'pairwise',
-        // More apps than five shards check (appsPerShard): those of the
-        // matrix, and the apps with every module once more.
-        'shards': ['1/6', '2/6', '3/6', '4/6', '5/6', '6/6'],
+        // More modules than seven shards have (modulesPerShard): those of the
+        // apps of the matrix, and of the apps with every module once more.
+        'shards': [for (var shard = 1; shard <= 8; shard++) '$shard/8'],
         'apps': ['every module (bloc)', 'every module (riverpod)'],
         'start': ['every module (bloc)', 'every module (riverpod)'],
         'entries': ['every module (bloc)'],
@@ -1470,8 +1572,8 @@ void main() {
 
     test(
         'with every combination checks all of them up to 100, and a 3-wise '
-        'covering of more, in as many shards as it takes for each to check '
-        'at most 24 apps', () async {
+        'covering of more, in as many shards as it takes for the apps of '
+        'each to have at most 150 modules on average', () async {
       final cli = await matrixPlanOf(smfModules, everyCombination: true);
       expect(cli.problems, isEmpty);
       expect(cli.plan['combinations'], 'all');
@@ -1491,10 +1593,12 @@ void main() {
         modules,
         everyModuleApps: EveryModuleCombinations.threeWise,
       );
-      final checked = matrix.apps.length +
-          matrix.apps.where((app) => app.everyModuleWith != null).length;
-      final count = (checked + appsPerShard - 1) ~/ appsPerShard;
-      expect(appsPerShard, 24);
+      final checked = [
+        ...matrix.apps,
+        ...matrix.apps.where((app) => app.everyModuleWith != null),
+      ].fold(0, (sum, app) => sum + app.modules.length);
+      final count = (checked / modulesPerShard).ceil();
+      expect(modulesPerShard, 150);
       expect(count, greaterThan(1));
       expect(plan['shards'], [
         for (var shard = 1; shard <= count; shard++) '$shard/$count',
@@ -1588,14 +1692,21 @@ void main() {
         ),
         hasLength(2),
       );
-      expect(appsPerShard, 24);
+      int modulesOf(Iterable<MatrixApp> apps) =>
+          apps.fold(0, (sum, app) => sum + app.modules.length);
+      final checked = modulesOf(matrix.apps) +
+          modulesOf(
+            matrix.apps.where(
+              (app) => app.everyModuleWith != null && app.modes.isEmpty,
+            ),
+          );
 
-      final full = await matrixPlanOf(withMore(10));
+      final full = await matrixPlanOf(withMore(10), perShard: checked);
       expect(full.problems, isEmpty);
       expect(full.plan['shards'], ['1/1']);
 
-      // One app more is one more than a shard checks.
-      final over = await matrixPlanOf(withMore(11));
+      // One module more than a shard has.
+      final over = await matrixPlanOf(withMore(10), perShard: checked - 1);
       expect(over.problems, isEmpty);
       expect(over.plan['shards'], ['1/2', '2/2']);
     });

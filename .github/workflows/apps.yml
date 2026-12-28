@@ -16,10 +16,11 @@ name: Generated apps
 # of the app entry, which owns the native projects and their configuration
 # with Firebase. A new provider or module then needs no change of this
 # workflow, and no job that takes its app or shard from the plan takes
-# longer as the apps get more: only the number of jobs grows, with the
-# covering rather than with every combination. The job CLI from pub.dev of
-# the nightly run alone checks the apps of a release one after another, as
-# a release that came out before the plan has none.
+# longer as the apps get more, nor does one with a shard as the modules of
+# each app do: only the number of jobs grows, with the covering rather than
+# with every combination. The job CLI from pub.dev of the nightly run alone
+# checks the apps of a release one after another, as a release that came out
+# before the plan has none.
 # tools/workflow_apps_test.dart fails when a job generates or checks a whole
 # selection of apps rather than its app or shard of the plan, and when a job
 # or a step computes its timeout.
@@ -134,18 +135,21 @@ jobs:
       # Each matrix tool prints its plan as one line of JSON (matrixPlanOf
       # of packages/smf_flutter_cli/lib/src/matrix_plan.dart): the
       # combinations of the providers that the apps with every module of its
-      # matrix cover, and the shards of the matrix, as many as it takes for a
-      # job to check at most 24 apps, about 20 minutes. The tool of the CLI
-      # adds the apps that the jobs below generate, one for each job, by the
-      # names of their cases, such as "every module (bloc)": apps, a pairwise
-      # covering of the apps with every module; start, one of those without
-      # the modules whose steps need an external service; and entries, one
-      # app for each provider of the app entry. With every_combination, the
-      # matrices check every combination, or a 3-wise covering of more than
-      # 100. apps_and_start pairs the apps of the first two lists by their
-      # places, {app, start}, for the jobs on macOS, each of which builds one
-      # and starts the other. The lists may differ in length, and an item
-      # past the end of the shorter one has only the app of the longer.
+      # matrix cover, and the shards of the matrix, as many as it takes for
+      # the apps of each to have at most 150 modules on average, or 450 of
+      # the fixtures, 20 to 25 minutes: the time of an app grows with the
+      # number of its modules, by which the tools share the apps out. The
+      # tool of the CLI adds the apps that the jobs below generate, one for
+      # each job, by the names of their cases, such as "every module (bloc)":
+      # apps, a pairwise covering of the apps with every module; start, one
+      # of those without the modules whose steps need an external service;
+      # and entries, one app for each provider of the app entry. With
+      # every_combination, the matrices check every combination, or a 3-wise
+      # covering of more than 100. apps_and_start pairs the apps of the first
+      # two lists by their places, {app, start}, for the jobs on macOS, each
+      # of which builds one and starts the other. The lists may differ in
+      # length, and an item past the end of the shorter one has only the app
+      # of the longer.
       - name: Plan the jobs of the apps
         id: plan
         env:
@@ -214,7 +218,9 @@ jobs:
     name: Generated apps (${{ matrix.registry }}, ${{ matrix.shard }})
     needs: plan
     runs-on: ubuntu-latest
-    # About 20 minutes: at most 24 apps, 45 to 50 seconds each.
+    # 20 to 25 minutes: about 8 seconds for each module of an app, or 3 in
+    # the fixtures. A slow runner takes up to 10 minutes more, and the app that
+    # a job checks with default_output up to 7.
     timeout-minutes: 40
     strategy:
       fail-fast: false
