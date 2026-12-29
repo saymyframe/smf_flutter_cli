@@ -27,8 +27,10 @@
 // registered, whichever way that shows: Firebase refuses the second app, and
 // the script fails (see registerRefusedHint), or the project has two.
 //
-// For iOS, the check of the module of an archive for the App Store then lets
-// the configured app pass.
+// The checks of the module of a build for a store then find the app
+// configured: the one of an archive for the App Store lets it pass, and its
+// options for Android no longer have the error of the placeholder, at which the
+// one of an app bundle for Google Play stops. Only Gradle runs that one.
 @TestOn('vm')
 library;
 
@@ -239,6 +241,17 @@ void main() {
         if (problems.isNotEmpty) {
           fail('The flavor ${flavor.name}:\n${problems.join('\n')}');
         }
+      }
+
+      if (platform == 'android') {
+        const release = AppEntryRole.releaseFlavor;
+        expect(
+          File('$app/lib/firebase_options_${release.name}.dart')
+              .readAsStringSync(),
+          isNot(contains(androidPlaceholderError)),
+          reason: 'The app is configured, so an app bundle for Google Play '
+              'has to pass the check of the module.',
+        );
       }
 
       // The check of the module of an archive for the App Store, on the file

@@ -537,6 +537,16 @@ void main() {
       for (final file in files) {
         expect(readmeSection, contains('while `$file` is missing'));
       }
+      // The other file that the check for Android reads.
+      final options = _optionsOf(AppEntryRole.releaseFlavor);
+      expect(
+        androidStoreCheck,
+        contains('or $options has no options for Android.'),
+      );
+      expect(
+        readmeSection,
+        contains('or `$options` has no options for Android'),
+      );
       expect(
         agentNote,
         contains('A build of `$release` for a store stops until the script '
