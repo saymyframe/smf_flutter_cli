@@ -144,6 +144,9 @@ final class FakeAppStoreConnect {
         issuer,
       );
 
+  /// The Team ID of the team.
+  static const team = 'Q7W8E9R0T1';
+
   final HttpServer _server;
   final String _publicKey;
   final String keyId;
@@ -155,6 +158,10 @@ final class FakeAppStoreConnect {
   final apps = <String, String>{};
 
   final appIds = <AppId>[];
+
+  /// What stands before each App ID of the team: its Team ID, but in an App ID
+  /// from before Apple did so.
+  String prefix = team;
 
   /// The versions of each app for iOS, by its number: the text and the state of
   /// each.
@@ -318,7 +325,11 @@ final class FakeAppStoreConnect {
         Ask.appIds => [
             for (final appId in appIds)
               if (fits('filter[identifier]', appId.identifier))
-                ('bundleIds', appId.id, {'identifier': appId.identifier}),
+                (
+                  'bundleIds',
+                  appId.id,
+                  {'identifier': appId.identifier, 'seedId': prefix},
+                ),
           ],
         Ask.capabilities => [
             for (final type

@@ -149,7 +149,7 @@ Future<void> _checkTestFlight() async {
   final text = await found.of(appleKeyText);
   final id = await found.of(appleKeyId);
   final issuer = await found.of(appleIssuerId);
-  await found.of(appleTeamId);
+  final team = await found.of(appleTeamId);
   final entitlements = await found.of(entitlementsFile);
   await found.of(entitlementsOfApp);
   if (hasExtension()) found.wrong.add(extensionProblem);
@@ -158,7 +158,7 @@ Future<void> _checkTestFlight() async {
     await found.of(
       () => app == null
           ? withRepeats(store.tryKey)
-          : _askAppStoreConnect(store, app, entitlements, found),
+          : _askAppStoreConnect(store, app, team, entitlements, found),
     );
   }
   _lookAtEncryption(found);
@@ -166,57 +166,64 @@ Future<void> _checkTestFlight() async {
   found.reportFor('TestFlight', notSeen: _notSeenForTestFlight);
 }
 
-/// Asks [store] everything that it knows of a release of [app], whose
-/// [entitlements] are in that file, or `null` when nobody knows it.
+/// Asks [store] everything that it knows of a release of [app] by [team]. The
+/// file [entitlements] has what the app asks for. Either is `null` when the
+/// check does not know it.
 ///
 /// The release needs the first answer: the number of the app. It goes on
 /// without the others, so one that Apple does not give is no problem, and
-/// nobody asks for it twice.
+/// nobody asks for it twice. Only a [KeyProblem] is one in any answer.
 Future<void> _askAppStoreConnect(
   AppStoreConnect store,
   String app,
+  String? team,
   String? entitlements,
   _Findings found,
 ) async {
   String? number;
+  Problem? noNumber;
   try {
     number = await withRepeats(() => store.numberOf(app));
-  } on Fault {
-    rethrow;
   } on Problem catch (problem) {
-    found.wrong.add(problem.text);
-    if (problem is AccountProblem) return;
+    if (problem is Fault || problem is AccountProblem) rethrow;
+    noNumber = problem;
   }
 
   try {
-    final on = await store.capabilitiesOf(app);
-    _compareCapabilities(on, app, entitlements, found);
+    _judgeAppId(await store.appId(app), app, team, entitlements, found);
   } on Problem catch (problem) {
-    found.notes.add(
-      '${problem.text} Look at developer.apple.com/account, under Identifiers, '
-      'whether the App ID `$app` has the capabilities that '
-      '${entitlements ?? 'the app'} asks for. Apple does not sign the app '
-      'without them.',
+    found.addRefusal(
+      problem,
+      'Look at developer.apple.com/account, under Identifiers, whether the App '
+      'ID `$app` has the capabilities that ${entitlements ?? 'the app'} asks '
+      'for. Apple does not sign the app without them.',
     );
+  } finally {
+    // App Store Connect offers only an App ID of the team for a new app, so
+    // the developer reads of a missing App ID first.
+    if (noNumber != null) found.wrong.add(noNumber.text);
   }
 
   if (number == null) return;
   try {
     _compareVersions(await store.approvedVersions(number), found);
   } on Problem catch (problem) {
-    found.notes.add(
-      '${problem.text} Look there, under Distribution, whether Apple has '
-      'approved version ${version()} of the app already: then it takes no more '
-      'builds of it, and `version` in pubspec.yaml has to be higher.',
+    found.addRefusal(
+      problem,
+      'Look there, under Distribution, whether Apple has approved version '
+      '${version()} of the app already: then it takes no more builds of it, '
+      'and `version` in pubspec.yaml has to be higher.',
     );
   }
 }
 
-/// Adds to [found] what the App ID of [app] lacks, whose capabilities are [on],
-/// for the file [entitlements], or that there is no such App ID.
-void _compareCapabilities(
-  Set<String>? on,
+/// Adds to [found] what [appId], the App ID of [app], lacks for the file
+/// [entitlements], or that there is none, and whether it is of another team
+/// than [team].
+void _judgeAppId(
+  AppId? appId,
   String app,
+  String? team,
   String? entitlements,
   _Findings found,
 ) {
@@ -228,7 +235,7 @@ void _compareCapabilities(
         in capabilities.entries)
       if (asked.contains(entitlement)) capability,
   ];
-  if (on == null) {
+  if (appId == null) {
     final names = needed.map((capability) => capability.name).join(', ');
     found.wrong.add(
       'Your team has no App ID `$app`. Register it at '
@@ -239,7 +246,7 @@ void _compareCapabilities(
     return;
   }
   for (final (:type, :name) in needed) {
-    if (on.contains(type)) continue;
+    if (appId.capabilities.contains(type)) continue;
     found.wrong.add(
       'The App ID `$app` lacks the capability $name, which $entitlements asks '
       'for, and Apple does not sign the app without it. Turn it on at '
@@ -253,6 +260,15 @@ void _compareCapabilities(
       'under Identifiers, whether `$app` has it.',
     );
   }
+  if (team == null || appId.prefix == null) return;
+  found.seen.add(_teamOfKey);
+  if (appId.prefix == team) return;
+  found.notes.add(
+    'The App ID `$app` has another prefix than the value of APPLE_TEAM_ID. '
+    'Only an old App ID may have one that is not the Team ID. So look in the '
+    'membership details whether the value is the Team ID of the team that your '
+    'key is of: Apple does not sign the app for another one.',
+  );
 }
 
 /// Tells in [found] when Apple takes no more builds of the version of the app,
@@ -287,10 +303,13 @@ void _lookAtEncryption(_Findings found) {
   }
 }
 
+const _teamOfKey =
+    'Whether the Team ID is that of the team that your key is of.';
+
 const _notSeenForTestFlight = [
   'Whether your key has the role Admin. Apple signs the app for no other key, '
       'and tells it only at the upload.',
-  'Whether the Team ID is that of the team that your key is of.',
+  _teamOfKey,
   accentInName,
   'What Apple finds in the app after the upload, such as a missing text for a '
       'permission. It writes you a mail about it.',
@@ -303,6 +322,9 @@ class _Findings {
 
   /// What the developer has to know before the release, and may be right.
   final notes = <String>{};
+
+  /// What the checks could see this time, of what they often cannot.
+  final seen = <String>{};
 
   final _unchecked = <String>{};
 
@@ -320,8 +342,20 @@ class _Findings {
     return null;
   }
 
+  /// Adds [problem], with which a store refused a question that the release
+  /// itself does not need. It is something to know, with where to [look], but
+  /// for a [KeyProblem], and an [AccountProblem] ends the questions.
+  void addRefusal(Problem problem, String look) {
+    if (problem is AccountProblem) throw problem;
+    if (problem is KeyProblem) {
+      wrong.add(problem.text);
+    } else {
+      notes.add('${problem.text} $look');
+    }
+  }
+
   /// Reports what the checks of [store] found, and [notSeen], what no check can
-  /// see before the release.
+  /// see before the release, without what these have [seen].
   void reportFor(String store, {required List<String> notSeen}) {
     final failed = wrong.isNotEmpty || _unchecked.isNotEmpty;
     report(
@@ -336,7 +370,10 @@ class _Findings {
         if (!failed) 'The check found no problem in the setup for $store.',
         if (notes.isNotEmpty)
           _list('Look at this before the release goes on:', notes),
-        _list('No check can see this before a release to $store:', notSeen),
+        _list(
+          'No check can see this before a release to $store:',
+          notSeen.where((item) => !seen.contains(item)),
+        ),
       ].join('\n\n'),
       failed: failed,
     );

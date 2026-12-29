@@ -84,7 +84,7 @@ const _advice = {
       'Apple has a new agreement. The Account Holder of your team has to accept '
       'it, at developer.apple.com/account or in App Store Connect, under '
       'Business. Every key of the team waits for that.',
-  'does not allow this request': _roleOfKey,
+  _notAllowed: _roleOfKey,
   'Cloud signing permission error': _roleOfKey,
   'access to cloud-managed distribution certificates': _roleOfKey,
   'cannot register bundle identifier':
@@ -111,10 +111,13 @@ const _advice = {
 
 const _noAgreement = 'agreement is missing or has expired';
 
+const _notAllowed = 'does not allow this request';
+
 const _roleOfKey =
     'The key needs the role Admin, since Apple signs an app for no other key. '
-    'Nobody can change the role of a key, so make a new one, and revoke the old '
-    'one. If the key has that role, Apple may have a fault: try again later. '
+    'Nobody can change the role of a key, so make a new one for the release. '
+    'Revoke the old one only when nothing else uses it: Apple cannot bring it '
+    'back. If the key has that role, Apple may have a fault: try again later. '
     '$testFlightSetup';
 
 const _closedVersion =
@@ -130,12 +133,16 @@ const noEncryptionCode =
     'under `ITSEncryptionExportComplianceCode`. If the app uses only encryption '
     'that is exempt, the value is `false`: that is a legal statement of yours.';
 
-/// What Apple does with an app of a team whose name has such a letter.
+/// What Apple does with an app of a team whose name has such a letter, and the
+/// way out that developers report. A certificate of their own is none: Xcode
+/// writes the letter in another form into the signature than it has there.
 const accentInName =
     'Apple refuses the signature that it makes itself when the name of your '
     'team, or of its Account Holder, has a letter with an accent or another '
-    'letter outside ASCII. Then this way does not work for your team: archive '
-    'the app in Xcode, and send it from there.';
+    'letter outside ASCII, also when you send the app from Xcode. What has '
+    'helped: ask Apple Developer Support to write that name in ASCII letters, '
+    'and then delete the cloud-managed Apple Distribution certificate of your '
+    'team, so that Apple makes a new one for the next upload.';
 
 /// What the developer does about a refusal of Apple in [words], after a space,
 /// or nothing for words that the scripts do not know.
@@ -144,11 +151,21 @@ String adviceFor(String words) {
   return sign == null ? '' : ' ${_advice[sign]}';
 }
 
-/// A problem of the key or of the whole team, such as an agreement that nobody
-/// has accepted. Apple answers no question before it is solved.
-class AccountProblem extends Problem {
+/// A refusal that a release cannot pass, whatever the question was: the role of
+/// the key is too low. Apple may still answer another question.
+class KeyProblem extends Problem {
+  KeyProblem(super.text);
+}
+
+/// A problem of the key itself or of the whole team, such as an agreement that
+/// nobody has accepted. Apple answers no question before it is solved.
+class AccountProblem extends KeyProblem {
   AccountProblem(super.text);
 }
+
+/// An App ID of the team: the types of its capabilities, and what stands before
+/// it, which is the Team ID unless the App ID is an old one.
+typedef AppId = ({Set<String> capabilities, String? prefix});
 
 /// The API of App Store Connect, which the scripts only ask. Nothing here
 /// changes anything there.
@@ -176,9 +193,8 @@ class AppStoreConnect {
     );
   }
 
-  /// The types of the capabilities that the App ID [bundleId] has, or `null`
-  /// when the team has no such App ID.
-  Future<Set<String>?> capabilitiesOf(String bundleId) async {
+  /// The App ID [bundleId], or `null` when the team has no such one.
+  Future<AppId?> appId(String bundleId) async {
     final appIds = await _ask(
       'the App IDs of your team',
       'bundleIds',
@@ -191,10 +207,16 @@ class AppStoreConnect {
       'bundleIds/${appId.id}/bundleIdCapabilities',
       {'limit': '200'},
     );
-    return {
-      for (final (id: _, :attributes) in capabilities)
-        '${attributes['capabilityType']}',
-    };
+    return (
+      capabilities: {
+        for (final (id: _, :attributes) in capabilities)
+          '${attributes['capabilityType']}',
+      },
+      prefix: switch (appId.attributes['seedId']) {
+        final String prefix => prefix,
+        _ => null,
+      },
+    );
   }
 
   /// The versions of the app with [number] that Apple has approved for the App
@@ -277,6 +299,7 @@ class AppStoreConnect {
     if (status == 401 || words.contains(_noAgreement)) {
       throw AccountProblem(problem);
     }
+    if (words.contains(_notAllowed)) throw KeyProblem(problem);
     throw Problem(problem);
   }
 

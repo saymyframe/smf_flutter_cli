@@ -26,7 +26,7 @@ const _teamId = 'APPLE_TEAM_ID';
 
 const _app = 'com.acme.shop';
 const _number = '6479013344';
-const _team = 'Q7W8E9R0T1';
+const String _team = FakeAppStoreConnect.team;
 
 const _push = 'aps-environment';
 const _appleSignIn = 'com.apple.developer.applesignin';
@@ -39,6 +39,9 @@ const _toGuide = 'See the step "Before releasing to TestFlight from CI, set up '
 /// The end of a problem that comes before the upload.
 const _onlyAgain = 'Nothing was sent. Once this is solved, repeat only the '
     'upload: it takes the same archive again.';
+
+/// The title of what no check can see.
+const _notSeen = 'No check can see this before a release to TestFlight:';
 
 /// What the check and the upload say of an app with an app extension.
 const _noExtension = 'The app has an app extension, such as a widget, which '
@@ -306,15 +309,53 @@ void main() {
 
       test('tells what it cannot see, with and without a problem', () async {
         final complete = await check();
-        values[_teamId] = '';
+        write(AppEntryRole.infoPlistFile, _plist(_notExempt));
         final incomplete = await check();
 
-        const unseen = 'No check can see this before a release to TestFlight:';
-        final list = complete.output.substring(complete.output.indexOf(unseen));
+        final list = complete.output.substring(
+          complete.output.indexOf(_notSeen),
+        );
         expect(list, contains('the role Admin'));
         expect(list, contains('a letter with an accent'));
-        expect(list, contains('the Team ID is that of the team'));
         expect(incomplete.errors, endsWith(list));
+      });
+
+      group('compares the Team ID with the prefix of the App ID', () {
+        const unseen = '- Whether the Team ID is that of the team that your '
+            'key is of.';
+
+        test('and lists it as nothing to look at when they are the same',
+            () async {
+          final result = await check();
+
+          expect(notesOf(result), isEmpty);
+          expect(listOf(result, _notSeen), isNot(contains(unseen)));
+        });
+
+        test('and only tells of another one, as an old App ID may have',
+            () async {
+          store.prefix = 'A0B1C2D3E4';
+
+          final result = await check();
+
+          expect(result.exitCode, 0, reason: result.errors);
+          expect(
+            notesOf(result).single,
+            allOf(
+              startsWith('- The App ID `$_app` has another prefix than the '
+                  'value of $_teamId.'),
+              // The log may be public.
+              isNot(contains(store.prefix)),
+            ),
+          );
+          expect(listOf(result, _notSeen), isNot(contains(unseen)));
+        });
+
+        test('and says that it cannot see it without an App ID', () async {
+          store.appIds.removeLast();
+
+          expect(listOf(await check(), _notSeen), contains(unseen));
+        });
       });
 
       test(
@@ -473,6 +514,18 @@ void main() {
           'capabilities Push Notifications, Sign In with Apple. $_toGuide',
         );
         expect(store.asked, [Ask.apps, Ask.appIds, Ask.versions]);
+      });
+
+      // App Store Connect offers only an App ID of the team for a new app.
+      test('names the App ID before the app when both are missing', () async {
+        store.apps.clear();
+        store.appIds.clear();
+
+        final problems = problemsOf(await check());
+
+        expect(problems, hasLength(2));
+        expect(problems[0], startsWith('- Your team has no App ID `$_app`.'));
+        expect(problems[1], startsWith('- App Store Connect has no app with '));
       });
 
       test('reports each capability that the App ID lacks', () async {
@@ -721,7 +774,14 @@ void main() {
 
       group('goes on after a refusal', () {
         test('of the App IDs, and says where to look', () async {
-          store.trouble[Ask.appIds] = [Refuses.role()];
+          store.trouble[Ask.appIds] = [
+            Refuses.error(
+              400,
+              'PARAMETER_ERROR.INVALID',
+              'A parameter has an invalid value',
+              'There is no such filter.',
+            ),
+          ];
           store.versions[_number] = {'1.2.0': 'READY_FOR_DISTRIBUTION'};
 
           final result = await check();
@@ -733,11 +793,34 @@ void main() {
             notesOf(result).single,
             allOf(
               startsWith('- App Store Connect did not show the App IDs of your '
-                  'team: "This request is forbidden for security reasons The '
-                  'API key in use does not allow this request" (403).'),
+                  'team: "A parameter has an invalid value There is no such '
+                  'filter." (400).'),
               contains('under Identifiers, whether the App ID `$_app` has'),
             ),
           );
+        });
+
+        // Apple refuses no question to a key with the role Admin, and signs
+        // the app for no other key.
+        test('for the role of the key, which is a problem in any answer',
+            () async {
+          for (final ask in [Ask.appIds, Ask.capabilities, Ask.versions]) {
+            store.trouble[ask] = [Refuses.role()];
+            store.asked.clear();
+
+            final result = await check();
+
+            expect(result.exitCode, 1);
+            expect(
+              problemsOf(result).single,
+              allOf(
+                contains('The API key in use does not allow this request'),
+                contains('The key needs the role Admin'),
+              ),
+            );
+            expect(notesOf(result), isEmpty);
+            expect(store.asked, contains(Ask.versions));
+          }
         });
 
         test('of the versions, as for an app that never had one', () async {
@@ -769,15 +852,16 @@ void main() {
           final problems = problemsOf(await check());
 
           expect(problems, hasLength(2));
+          expect(problems[0], contains('has no App ID `$_app`'));
           expect(
-            problems[0],
+            problems[1],
             allOf(
               startsWith('- App Store Connect did not show your apps: '),
               contains('The key needs the role Admin'),
+              contains('Revoke the old one only when nothing else uses it'),
               endsWith(_toGuide),
             ),
           );
-          expect(problems[1], contains('has no App ID `$_app`'));
         });
 
         test('and asks once for what the release does not need', () async {
@@ -830,6 +914,17 @@ void main() {
             ),
           );
           expect(problems[1], contains('ITSEncryptionExportComplianceCode'));
+        });
+
+        test('takes $name for a problem also in a later answer', () async {
+          store.trouble[Ask.appIds] = [refusal];
+
+          final result = await check();
+
+          expect(result.exitCode, 1);
+          expect(problemsOf(result).single, contains(advice));
+          expect(notesOf(result), isEmpty);
+          expect(store.asked, [Ask.apps, Ask.appIds]);
         });
       }
 
@@ -1773,7 +1868,7 @@ error: exportArchive Cloud signing permission error
           'ERROR: [altool.1] Invalid Signature. The binary with bundle '
               "identifier '$_app' contains an invalid signature. (90035)\n",
           '"Invalid Signature. ',
-          'archive the app in Xcode, and send it from there',
+          'ask Apple Developer Support to write that name in ASCII letters',
         ),
         (
           'words that nobody knows',

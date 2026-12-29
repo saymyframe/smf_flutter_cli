@@ -221,7 +221,7 @@ echo "error: The id \"$id\" is of another shop."
           'APPLE_API_KEY': key.readAsStringSync(),
           'APPLE_API_KEY_ID': store.keyId,
           'APPLE_API_ISSUER_ID': store.issuer,
-          'APPLE_TEAM_ID': 'Q7W8E9R0T1',
+          'APPLE_TEAM_ID': FakeAppStoreConnect.team,
         };
       });
 
