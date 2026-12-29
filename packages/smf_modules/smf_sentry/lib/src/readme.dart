@@ -23,9 +23,13 @@ final String _dsn = SentryModule.dsnKey.name;
 const String _env = EnvRole.dotEnvFile;
 
 /// The block of the Gradle plugin of Sentry with which a release build
-/// passes without a token, sends nothing and changes no bytecode.
+/// passes without a token, sends nothing and changes no bytecode, and with a
+/// token uploads its mapping. The upload needs the project, which no token
+/// tells, and the organization, which only some tokens tell.
 const _gradleBlock = '''
 sentry {
+    org.set("<org>")
+    projectName.set("<project>")
     autoUploadProguardMapping.set(providers.environmentVariable("SENTRY_AUTH_TOKEN").isPresent)
     uploadNativeSymbols.set(false)
     telemetry.set(false)

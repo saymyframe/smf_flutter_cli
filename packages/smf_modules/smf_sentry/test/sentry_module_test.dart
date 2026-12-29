@@ -580,6 +580,12 @@ void main() {
             contains('sentry-cli debug-files upload --org <org> --project '
                 '<project> build/ios/archive/Runner.xcarchive/dSYMs'),
             contains('id("io.sentry.android.gradle") version "6.27.0"'),
+            // With a token, the plugin runs `sentry-cli upload-proguard`, which
+            // stops without a project, and a token has at most the
+            // organization.
+            contains('   sentry {\n'
+                '       org.set("<org>")\n'
+                '       projectName.set("<project>")\n'),
             contains('autoUploadProguardMapping.set(providers.'
                 'environmentVariable("SENTRY_AUTH_TOKEN").isPresent)'),
             contains('telemetry.set(false)'),
