@@ -1564,10 +1564,14 @@ jobs:
         app: ${{ fromJSON(needs.plan.outputs.entries) }}
     env:
       FLUTTER_SHA256: ${{ inputs.macos_sha256 }}
-      # A final version of Xcode, which the image keeps, while GitHub removes
-      # a beta or a release candidate again. Not the default Xcode of the
-      # image, 27.1: the runtime of iOS 27.1 has the iPhone Duo alone, while
-      # iOS 27.2 has a runtime with the other iPhones too.
+      # A final version of Xcode, since GitHub removes a beta or a release
+      # candidate from the image again. Not the default Xcode of the image,
+      # 27.1: the runtime of iOS 27.1 has the iPhone Duo alone, while iOS
+      # 27.2 has a runtime with the other iPhones too. The image keeps every
+      # minor version of Xcode 27, but the platforms and the simulator
+      # runtimes of only three, betas and release candidates among them. So
+      # this has to name a newer final version before iOS 27.2 is no longer
+      # one of the three.
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 
     steps:
