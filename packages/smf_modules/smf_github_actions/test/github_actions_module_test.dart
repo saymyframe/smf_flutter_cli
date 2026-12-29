@@ -288,6 +288,8 @@ void main() {
       expect(rule, lessThan(part.indexOf('gh secret set')));
       // It holds for the other workflow too, which builds for `prod` as well.
       expect(part, contains('`${GithubActionsModule.workflowFile}` too'));
+      // Whoever can push to the default branch can change the workflow there.
+      expect(part, contains('protect that branch where others can push'));
     });
 
     test('has no command with a value in it', () async {
@@ -295,6 +297,27 @@ void main() {
 
       expect('gh secret set'.allMatches(part), hasLength(3));
       expect(part, isNot(contains('--body')));
+    });
+
+    test(
+        'takes each file with a secret from outside the app, where git cannot '
+        'get it, and the keystore from where the README had it made', () async {
+      final result = await renderedApp(withKeys);
+      final part = _partsOf(result).release;
+      final readme = result.app!.files[AppEntryRole.readmeFile]!.text;
+      final paths = [
+        // The path after a `<` that is no placeholder.
+        for (final match in RegExp('< ([^|`]+)').allMatches(part))
+          match[1]!.trim(),
+      ];
+
+      expect(paths, hasLength(2));
+      expect(paths, everyElement(startsWith(r'"$HOME/')));
+      final made = RegExp('keytool -genkeypair .*-keystore ("[^"]+")')
+          .firstMatch(readme)![1];
+      expect(paths, contains(made));
+      expect(part, contains('in the directory of the app'));
+      expect(part, contains('git does not ignore it there'));
     });
 
     test('names the jobs of the workflow, and how long GitHub keeps the file',
@@ -308,6 +331,15 @@ void main() {
       }
       expect(part, contains('$releaseFileDays days'));
       expect(part, contains('**Re-run failed jobs**'));
+      // A run again has the files of the first run, also the workflow.
+      expect(
+        part,
+        contains(
+          'Both take the commit of the first run: after you changed a file of '
+          'the app, such as its id or this workflow, push the change and start '
+          'a new release with **Run workflow** instead.',
+        ),
+      );
       expect(part, contains('public repository'));
       expect(part, contains('keeps only the newest'));
     });

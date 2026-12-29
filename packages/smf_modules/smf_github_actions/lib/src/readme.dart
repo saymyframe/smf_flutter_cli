@@ -102,18 +102,20 @@ gh workflow run release.yml
 This file has to be on the default branch too. Before the first release, set up the environment `$environment` on GitHub, in this order:
 
 1. In **Settings**, **Environments**, create `$environment` if it is not there.
-2. Under **Deployment branches and tags** of `$environment`, pick **Selected branches and tags** and add your default branch. Without this rule, everyone who can push to the repository can read the secrets, with a workflow on a branch of their own. **Protected branches only** does not do it: in a repository without a protected branch, it lets every branch in. The rule holds for a build of `$environment` by `${GithubActionsModule.workflowFile}` too.
+2. Under **Deployment branches and tags** of `$environment`, pick **Selected branches and tags** and add your default branch. Without this rule, everyone who can push to the repository can read the secrets, with a workflow on a branch of their own. **Protected branches only** does not do it: in a repository without a protected branch, it lets every branch in. The rule holds for a build of `$environment` by `${GithubActionsModule.workflowFile}` too. It is as strong as your default branch: whoever can push there can still read the secrets, so protect that branch where others can push. A private repository on the Free plan cannot protect a branch.
 3. Add these values to `$environment`. The steps of the section "${AppEntryRole.setupHeading}" tell how to get them.
 
 | Name | Where | Value |
 | --- | --- | --- |
 $rows
 
-In a terminal of macOS or Linux, the GitHub CLI sets a secret in one of three ways, none of which leaves the value in the history:
+In a terminal of macOS or Linux, in the directory of the app, the GitHub CLI sets a secret in one of three ways, none of which leaves the value in the history. Give it the path of your file:
 
 - A password, which it asks for: `gh secret set <NAME> --env $environment`
-- The text of a file, such as a JSON key: `gh secret set <NAME> --env $environment < key.json`
-- A file in base64, such as a keystore: `base64 < upload-keystore.jks | gh secret set <NAME> --env $environment`
+- The text of a file, such as a JSON key: `gh secret set <NAME> --env $environment < "\$HOME/Downloads/key.json"`
+- A file in base64, such as a keystore: `base64 < "\$HOME/upload-keystore.jks" | gh secret set <NAME> --env $environment`
+
+Keep the file of a JSON key out of the directory of the app, since git does not ignore it there, and delete it once GitHub has it.
 
 GitHub documents the secrets and the branch rule of an environment on a private repository only for its paid plans, though a private repository on the Free plan has both too. If yours does not, add the values under **Secrets and variables**, **Actions** instead, where everyone who can push to the repository can read the secrets.
 ''');
@@ -131,7 +133,9 @@ $_copyFilledKeys $environment
 
 A release has three jobs, each only after the one before it passed: $jobs The packages of the app run their code in the build and can read what that job gets, so give it no key of a store account.
 
-When only the upload fails, for example since the store does not let your account in yet, fix the cause and pick **Re-run failed jobs** on the page of the run. That sends the same file again, without a new build, for as long as GitHub keeps the file: $releaseFileDays days. After that, or with **Re-run all jobs**, GitHub builds the app again. The file is an artifact of the run, so in a public repository everyone who is signed in to GitHub can download it.
+When only the upload fails, for example since the store does not let your account in yet, fix the cause and pick **Re-run failed jobs** on the page of the run. That sends the same file again, without a new build, for as long as GitHub keeps the file: $releaseFileDays days. After that, or with **Re-run all jobs**, GitHub builds the app again. Both take the commit of the first run: after you changed a file of the app, such as its id or this workflow, push the change and start a new release with **Run workflow** instead.
+
+The file is an artifact of the run, so in a public repository everyone who is signed in to GitHub can download it.
 
 One release runs at a time. The next one waits for it, and when several wait, GitHub keeps only the newest and cancels the others.
 ''');
