@@ -1233,6 +1233,20 @@ jobs:
           ruby -e "require 'xcodeproj'; puts \"xcodeproj #{Xcodeproj::VERSION}\""
           /usr/bin/ruby --version
 
+      # GitHub removes a beta or a release candidate from an image again, and
+      # the short path of a version may be a link to one, as Xcode_27.3.app
+      # was to Xcode_27.3_Release_Candidate.app. So the step reads the name
+      # of the bundle that the path ends at. tools/final_xcode_test.dart runs
+      # it.
+      - &check_xcode_macos
+        name: Check that Xcode is a final version
+        run: |
+          xcode="$(cd "$DEVELOPER_DIR/../.." && pwd -P)"
+          if [[ ! "${xcode##*/}" =~ ^Xcode_[0-9.]+\.app$ ]]; then
+            echo "::error::The Xcode of DEVELOPER_DIR is $xcode, which is not a final version."
+            exit 1
+          fi
+
       - *pub_get
 
       # A test has 90 seconds here, three times the default of dart test: the
@@ -1296,6 +1310,7 @@ jobs:
       - uses: actions/checkout@v7
       - *setup_flutter_macos
       - *check_tools_macos
+      - *check_xcode_macos
 
       # The week of the entries, as for Gradle.
       - &swiftpm_week
@@ -1559,6 +1574,7 @@ jobs:
       - uses: actions/checkout@v7
       - *setup_flutter_macos
       - *check_tools_macos
+      - *check_xcode_macos
       - *swiftpm_week
       - *pub_get
 

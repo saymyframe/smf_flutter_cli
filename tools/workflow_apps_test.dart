@@ -5118,8 +5118,8 @@ jobs:
 
   test(
       'CI archives an app with Xcode 27, whose SDK of iOS App Store Connect '
-      'asks for from April 2027, and builds one with Xcode 26, each with a '
-      'final version of the image of its job', () {
+      'asks for from April 2027, and builds one with Xcode 26, each on the '
+      'image with that Xcode', () {
     final jobs = _jobsOf(
       loadYaml(
         File('${repositoryRoot()}/.github/workflows/apps.yml')
@@ -5128,9 +5128,8 @@ jobs:
     );
 
     /// The runner of the job whose steps have [command], and the major
-    /// version of its Xcode, or `null` when its path is not that of a final
-    /// version, such as Xcode_27.3_Release_Candidate.app, which GitHub
-    /// removes from the image again.
+    /// version of its Xcode. Whether that is a final version, only the runner
+    /// can tell, in a step that final_xcode_test.dart runs.
     (Object?, String?) xcodeOf(String command) {
       final job = jobs.values.cast<YamlMap>().singleWhere(
             (job) => _stepsOf(job).any(
@@ -5140,8 +5139,7 @@ jobs:
       final path = '${(job['env'] as YamlMap)['DEVELOPER_DIR']}';
       return (
         job['runs-on'],
-        RegExp(r'^/Applications/Xcode_(\d+)\.\d+\.app/Contents/Developer$')
-            .firstMatch(path)?[1],
+        RegExp(r'^/Applications/Xcode_(\d+)').firstMatch(path)?[1],
       );
     }
 
