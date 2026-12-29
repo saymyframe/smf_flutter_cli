@@ -1414,7 +1414,13 @@ jobs:
           done
 
       # A new iPhone of the newest iOS runtime of the image that the SDK of
-      # the Xcode of the job runs apps on; the image has several of each.
+      # the Xcode of the job runs apps on; the image has several of each. But
+      # not an iPhone Duo, on whose inner screen an app of Flutter may stay
+      # blank (https://github.com/flutter/flutter/issues/195401). Some
+      # runtimes have no other iPhone, such as that of iOS 27.1 and one of
+      # the two of iOS 27.2, so the step takes the newest runtime with
+      # another one. tools/boot_simulator_test.dart runs this step with a
+      # stand-in for xcrun.
       - name: Boot an iOS simulator
         id: simulator
         if: ${{ !cancelled() && steps.start_app.outcome == 'success' }}
@@ -1423,14 +1429,16 @@ jobs:
           sdk="$(xcrun --sdk iphonesimulator --show-sdk-version)"
           runtime="$(xcrun simctl list runtimes available --json | jq -c --arg sdk "$sdk" '
             def version: split(".") | map(tonumber);
-            [.runtimes[] | select(.platform == "iOS" and (.version | version) <= ($sdk | version))]
+            [.runtimes[] | select(.platform == "iOS" and (.version | version) <= ($sdk | version))
+              | .iphones = [.supportedDeviceTypes[] | select(.productFamily == "iPhone" and (.name | startswith("iPhone Duo") | not)) | .identifier]
+              | select(.iphones != [])]
             | sort_by(.version | version) | last // empty')"
           if [ -z "$runtime" ]; then
-            echo "::error::The image has no iOS runtime for the iOS $sdk SDK of Xcode."
+            echo "::error::The image has no iOS runtime with an iPhone other than the iPhone Duo for the iOS $sdk SDK of Xcode."
             xcrun simctl list runtimes
             exit 1
           fi
-          device_type="$(jq -r '[.supportedDeviceTypes[] | select(.productFamily == "iPhone")] | first | .identifier' <<< "$runtime")"
+          device_type="$(jq -r '.iphones[0]' <<< "$runtime")"
           udid="$(xcrun simctl create 'SMF start' "$device_type" "$(jq -r .identifier <<< "$runtime")")"
           echo "iOS $(jq -r .version <<< "$runtime"), $device_type: $udid"
           xcrun simctl bootstatus "$udid" -b
