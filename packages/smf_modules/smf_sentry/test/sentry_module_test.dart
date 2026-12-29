@@ -621,8 +621,8 @@ void main() {
           'slugs, though the Gradle plugin calls one projectName', () {
         expect(
           readmeSection,
-          contains('`<org>` and `<project>` are the slugs of your organization '
-              'and project in Sentry, not their names:\n\n1. '),
+          contains('with the slugs of your organization and project, not their '
+              'names, for `<org>` and `<project>`:\n\n1. '),
         );
       });
 
