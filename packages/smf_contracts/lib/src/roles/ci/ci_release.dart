@@ -61,11 +61,12 @@ const _appleAccount = [
 /// and the minute of its start in UTC, such as `263631215` for 12:15 on
 /// 2026-12-29.
 ///
-/// A store takes a number for one build only, and Google Play does so also when
-/// the release with it failed, so a build that runs again needs another one.
-/// This number grows with the clock. It asks the developer for no setting and
-/// does not start again when the app moves to another host, as the number of a
-/// run does. It stays below 2100000000, the largest that Google Play takes.
+/// A store takes a number for one build of a version only, and Google Play for
+/// one app bundle of the app, also when the release with it failed. So a build
+/// that runs again needs another one. This number grows with the clock. It asks
+/// the developer for no setting and does not start again when the app moves to
+/// another host, as the number of a run does. It stays below 2100000000, the
+/// largest that Google Play takes.
 const _buildNumber = r'$(date -u +%y%j%H%M)';
 
 /// The command that builds [target] of the app of [environment] for a store,
