@@ -6,7 +6,8 @@ import 'dart:io';
 
 /// The scripts by their names.
 ///
-/// - `codesign` keeps what it signs an app with in a file of the app.
+/// - `codesign` keeps what it signs an app with in a file of the app. With
+///   `FAKE_SIGN`, it signs nothing and fails with that text.
 /// - `plutil` prints a file that is a text already.
 /// - `xcodebuild` exports an archive: it signs the app again with what the
 ///   signature in the archive asks for, as the real one does, so an archive
@@ -25,6 +26,7 @@ echo "codesign $*" >> "$FAKE_LOG"
 for path; do :; done
 case "$1" in
   --force)
+    if [ -n "$FAKE_SIGN" ]; then echo "$path: $FAKE_SIGN" >&2; exit 1; fi
     [ -d "$path" ] || exit 0
     mkdir -p "$path/_CodeSignature"
     if [ "$4" = --entitlements ]; then

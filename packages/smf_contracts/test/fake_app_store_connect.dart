@@ -156,8 +156,13 @@ final class FakeAppStoreConnect {
 
   final appIds = <AppId>[];
 
-  /// The versions of each app, by its number: the text and the state of each.
+  /// The versions of each app for iOS, by its number: the text and the state of
+  /// each.
   final versions = <String, Map<String, String>>{};
+
+  /// The versions of the app for macOS under the same number, as in [versions].
+  /// The API shows them too, unless a request asks for one platform.
+  final versionsForMac = <String, Map<String, String>>{};
 
   /// The signature that a token has to have, or `null` for any that the key
   /// made.
@@ -290,9 +295,14 @@ final class FakeAppStoreConnect {
 
   /// The items that [ask] shows with [query], below [id].
   Refuses _itemsOf(Ask ask, String? id, Map<String, String> query) {
-    /// The one filter that a request may have, by the start of the text.
+    /// The one filter that a request has, by the start of the text. Without it,
+    /// the first page may lack what a script looks for, so only the question
+    /// whether Apple takes the key, which asks for one item, goes without it.
     bool fits(String filter, String text) {
       _check(query.keys.toSet().difference({'limit', filter}), <String>{});
+      if (!query.containsKey(filter) && query['limit'] != '1') {
+        throw _Wrong('A request without $filter.');
+      }
       return text.startsWith(query[filter] ?? '');
     }
 
@@ -320,14 +330,22 @@ final class FakeAppStoreConnect {
               ),
           ],
         Ask.versions => [
-            for (final MapEntry(key: version, value: state)
-                in versions[id]!.entries)
-              if (fits('filter[platform]', 'IOS'))
-                (
-                  'appStoreVersions',
-                  'version-$version',
-                  {'versionString': version, 'appVersionState': state},
-                ),
+            for (final (platform, ofPlatform) in [
+              ('MAC_OS', versionsForMac[id] ?? const <String, String>{}),
+              ('IOS', versions[id]!),
+            ])
+              for (final MapEntry(key: version, value: state)
+                  in ofPlatform.entries)
+                if (fits('filter[platform]', platform))
+                  (
+                    'appStoreVersions',
+                    '$platform-$version',
+                    {
+                      'platform': platform,
+                      'versionString': version,
+                      'appVersionState': state,
+                    },
+                  ),
           ],
       },
     ];

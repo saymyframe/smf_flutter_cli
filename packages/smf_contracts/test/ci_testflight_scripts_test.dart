@@ -542,7 +542,8 @@ void main() {
         'REPLACED_WITH_NEW_VERSION',
       ]) {
         test('reports a version that Apple closed: $state', () async {
-          store.versions[_number] = {'1.2.0': state, '1.1.0': state};
+          // Apple gives them in no order that it tells of.
+          store.versions[_number] = {'1.1.0': state, '1.2.0': state};
 
           final result = await check();
 
@@ -562,8 +563,12 @@ void main() {
           '1.1.0': 'READY_FOR_DISTRIBUTION',
           '1.3.0': 'IN_REVIEW',
         };
+        // An app for the Mac may have the same number, and versions of its own.
+        store.versionsForMac[_number] = {'9.0.0': 'READY_FOR_DISTRIBUTION'};
 
-        expect((await check()).exitCode, 0);
+        final result = await check();
+
+        expect(result.exitCode, 0, reason: result.errors);
       });
 
       for (final (pubspec, plist, closed, next) in [
@@ -1180,6 +1185,9 @@ exit 1
               'Connect. '),
         );
         expect(result.summary, isNot(contains(_encryptionQuestion)));
+        // The log has what the tools of Xcode say, line by line.
+        expect(result.output, contains('** EXPORT SUCCEEDED **'));
+        expect(result.output, contains('UPLOAD SUCCEEDED with no errors'));
       });
 
       test('gives Xcode the options of an export for the App Store', () async {
@@ -1434,6 +1442,49 @@ error: exportArchive Cloud signing permission error
         });
       }
 
+      test('starts no export when codesign cannot sign the app for it',
+          () async {
+        archive();
+
+        final result = await upload(
+          environment: {'FAKE_SIGN': 'internal error in Code Signing'},
+        );
+
+        expect(result.exitCode, 1);
+        expect(
+          result.errors,
+          allOf(
+            startsWith('Could not sign Runner.app for the export: "'),
+            contains('internal error in Code Signing" (exit code 1).'),
+          ),
+        );
+        expect(toolsOf(calls()), ['codesign']);
+      });
+
+      test('sends nothing when it cannot unpack the signed app', () async {
+        archive();
+        final broken = Directory('${root.path}/broken');
+        writeFakeXcode(broken);
+        final unzip = File('${broken.path}/unzip')
+          ..writeAsStringSync('#!/bin/sh\necho "No space left" >&2; exit 1');
+        Process.runSync('chmod', ['755', unzip.path]);
+
+        final result = await upload(
+          environment: {
+            'PATH': '${broken.path}:${Platform.environment['PATH']}',
+          },
+        );
+
+        expect(result.exitCode, 1);
+        expect(
+          result.errors,
+          startsWith(
+            'Could not unpack the signed app: "No space left" (exit code 1).',
+          ),
+        );
+        expect(toolsOf(calls()), isNot(contains('xcrun')));
+      });
+
       test('sends nothing when the export made no file', () async {
         archive();
         final silent = Directory('${root.path}/silent');
@@ -1575,6 +1626,7 @@ error: exportArchive Cloud signing permission error
           );
           // Another line with ERROR, which is there in every run.
           expect(result.errors, isNot(contains('CDUploaderStateInfo')));
+          expect(result.output, contains(output.split('\n').first));
           expect(result.summary, isNot(contains('is in App Store Connect')));
         });
       }
