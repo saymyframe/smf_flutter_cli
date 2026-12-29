@@ -150,6 +150,9 @@ final class FakeGooglePlay {
   /// The releases of the internal track, in their order.
   final released = <Release>[];
 
+  /// The version codes that Google Play knows from other files than [bundle].
+  final codesOfOtherFiles = <int>{};
+
   /// What a script did that the API does not take.
   final wrong = <String>[];
 
@@ -282,7 +285,8 @@ final class FakeGooglePlay {
         if (base64.encode(body) != base64.encode(bundle)) {
           throw _Wrong('Got ${body.length} bytes that are not the bundle.');
         }
-        if (released.any((r) => r.versionCode == versionCode)) {
+        // It takes the same file again, also after its release.
+        if (codesOfOtherFiles.contains(versionCode)) {
           return Answers.error(
             403,
             'Version code $versionCode has already been used.',
@@ -508,13 +512,15 @@ final class FakeGooglePlay {
         'changesNotSentForReview must not be set.',
       );
     }
-    released.add(
-      (
-        versionCode: release.versionCode,
-        status: release.status,
-        sentForReview: !byHand,
-      ),
-    );
+    released
+      ..removeWhere((r) => r.versionCode == release.versionCode)
+      ..add(
+        (
+          versionCode: release.versionCode,
+          status: release.status,
+          sentForReview: !byHand,
+        ),
+      );
     final id = _edit!.id;
     _edit = null;
     return _json({'id': '$id'});

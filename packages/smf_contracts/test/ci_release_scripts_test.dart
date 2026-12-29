@@ -1308,8 +1308,8 @@ exec "$path" "\$@"
       });
 
       test(
-          'looks again when the commit works only while it sends the file '
-          'again', () async {
+          'releases the same file once more when the track does not show the '
+          'release yet', () async {
         play
           ..trouble[Call.commit] = [const Breaks(done: true)]
           // The track does not show the release yet.
@@ -1319,8 +1319,27 @@ exec "$path" "\$@"
 
         expect(result.exitCode, 0, reason: result.errors);
         expect(play.released, hasLength(1));
-        expect(play.calls.where((c) => c == Call.readTrack), hasLength(2));
-        expect(play.calls.where((c) => c == Call.sendBundle), hasLength(2));
+        expect(play.calls, [
+          ...oneEdit,
+          Call.signIn,
+          Call.openEdit,
+          Call.readTrack,
+          Call.deleteEdit,
+          ...oneEdit.skip(1),
+        ]);
+      });
+
+      test('takes the same file again after its release', () async {
+        expect((await upload()).exitCode, 0);
+
+        final result = await upload();
+
+        expect(result.exitCode, 0, reason: result.errors);
+        expect(play.released, hasLength(1));
+        expect(
+          result.summary,
+          startsWith('Version code 4711 is on the internal track'),
+        );
       });
 
       test(
@@ -1361,11 +1380,8 @@ exec "$path" "\$@"
         });
       }
 
-      test('takes a used version code for what it is without a lost answer',
-          () async {
-        play.released.add(
-          (versionCode: 4711, status: 'completed', sentForReview: true),
-        );
+      test('says what to do when another file had the version code', () async {
+        play.codesOfOtherFiles.add(4711);
 
         final result = await upload();
 
