@@ -265,7 +265,7 @@ final class _Machine {
   /// Runs `smf create <name> -m firebase_core --org <org>` with [options].
   Future<int> create([
     List<String> options = const [],
-    String org = 'com.example',
+    String org = 'com.acme',
     String name = 'my_app',
   ]) =>
       runSmf(

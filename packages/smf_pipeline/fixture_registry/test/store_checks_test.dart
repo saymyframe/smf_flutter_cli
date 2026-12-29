@@ -31,6 +31,7 @@ void main() {
     root = Directory.systemTemp.createTempSync('fixture_store_checks_');
     for (final path in [
       AppEntryRole.iosStoreChecksFile,
+      AppEntryRole.infoPlistFile,
       FakeSocketsModule.shipFile,
     ]) {
       File('${root.path}/$path')
@@ -70,12 +71,13 @@ void main() {
     expect(stopped.stdout, 'error: ${FakeSocketsModule.notReadyMessage}\n');
   });
 
-  test('the Gradle file of the app has the check of the fixture in its block',
-      () {
+  test(
+      'the Gradle file of the app has the check of the fixture in its block, '
+      'before those of the app entry', () {
     const message = FakeSocketsModule.notReadyMessage;
     expect(
       texts[AppEntryRole.gradleAppFile],
-      endsWith(
+      contains(
         '"${AppEntryRole.androidStoreBuildTask}" }) {\n'
         '    // The fixture: ${FakeSocketsModule.shipFile} says whether the '
         'app is ready to ship.\n'
@@ -83,7 +85,7 @@ void main() {
         '!= "ready") {\n'
         '        throw GradleException("$message")\n'
         '    }\n'
-        '}\n',
+        '    // The checks of the app itself',
       ),
     );
   });

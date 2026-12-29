@@ -184,7 +184,7 @@ final class _Machine {
           '-m',
           '${FirebaseAuthModule.id}',
           '--org',
-          'com.example',
+          'com.acme',
           ...options,
         ],
         modules: const [

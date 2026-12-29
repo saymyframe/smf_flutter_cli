@@ -399,9 +399,10 @@ jobs:
     # commands of the CI of the app add a minute, and the first job of the
     # matrix builds a release app three times more: once in the clone of its
     # CI, and twice in the check that a release build stops without the
-    # values of .env and carries those that .env has, and starts an app bundle
-    # that a check of a module stops while Gradle configures it, within a
-    # minute.
+    # values of .env and carries those that .env has. It also starts an app
+    # bundle once for each check of the Gradle file of the app, which stops it
+    # while Gradle configures the app: within a minute the first time, and
+    # within seconds after that.
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -578,11 +579,17 @@ jobs:
 
       # Only in the first job of the matrix: an app bundle of the flavor for a
       # release, a build for Google Play, stops while Gradle configures the
-      # app when a check that a module adds to the Gradle file of the app does
-      # not pass, with the message of the check, for x86_64 alone. The test
-      # knows no module and reads the checks from the Gradle file, and it
-      # skips an app without checks. Gradle stops within a minute.
-      - name: Check that a build of the app with every module for Google Play stops while a check of a module does not pass
+      # app when a check of the Gradle file of the app does not pass, one that
+      # a module adds or one of the app entry on the id and the upload key,
+      # with the message of the check, for x86_64 alone. The test knows no
+      # module: it reads the checks from the Gradle file, cuts the one that
+      # stopped the build out and builds again, up to that of an app without
+      # an upload key, and then gives the app a throwaway key with a wrong
+      # password. Then Gradle only plans the build, with a key that opens and
+      # as Android Studio starts it, which no check may stop. The test puts
+      # the app back. Gradle stops within a minute the first time, and takes
+      # seconds after that.
+      - name: Check that a build of the app with every module for Google Play stops at each check that the new app does not pass
         if: strategy.job-index == 0
         working-directory: packages/smf_contracts
         run: |
@@ -802,6 +809,17 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/revenuecat-secret-key"
 
+      # The upload key that signs the release app of the next step, as a
+      # developer names one in the app: a throwaway one that keytool makes in
+      # the temporary directory of the runner, with a password that only the
+      # file of the app has.
+      - name: Give the app without external services a throwaway upload key
+        if: strategy.job-index == 0
+        working-directory: packages/smf_contracts
+        run: |
+          "$GITHUB_WORKSPACE/.github/scripts/each_app.sh" --env SMF_SIGNED_APP \
+            "$RUNNER_TEMP/SMF apps/start" dart run test/throwaway_upload_key.dart
+
       # The app as a user installs it: a release build of the flavor for a
       # release, which the script takes from a file next to the start check
       # that the matrix tool wrote from the app entry role, and in which R8
@@ -825,6 +843,17 @@ jobs:
         run: |
           .github/scripts/each_app.sh "$RUNNER_TEMP/SMF apps/start" \
             "$GITHUB_WORKSPACE/.github/scripts/start_app.sh" android emulator-5554 240 release
+
+      # The certificate of the APK that the step above built is that of the
+      # upload key, not that of the debug key: only the APK shows which of the
+      # signing configs of the Gradle file Gradle took. It builds nothing, and
+      # takes seconds.
+      - name: Check that the upload key signed the release app without external services
+        if: strategy.job-index == 0
+        working-directory: packages/smf_contracts
+        run: |
+          "$GITHUB_WORKSPACE/.github/scripts/each_app.sh" --env SMF_SIGNED_APP \
+            "$RUNNER_TEMP/SMF apps/start" dart test test/upload_key_test.dart --file-reporter json:build/test-results/upload_key_test.json
 
       # Only with the input default_output, in the nightly run with its latest
       # Flutter: the app once more as smf create makes it by default, with

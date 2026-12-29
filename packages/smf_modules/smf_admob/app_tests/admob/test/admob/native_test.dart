@@ -148,7 +148,9 @@ void main() {
     final androidCheck = gradle.indexOf(
       'contains("$samplePublisher")',
     );
-    final iosCheck = script.indexOf("Print :$iosAppIdKey");
+    final iosCheck = script.indexOf(
+      "grep -q '$iosAppIdKey</key<string$samplePublisher'",
+    );
 
     expect(
       androidCheck,
@@ -162,6 +164,5 @@ void main() {
       reason: 'An archive of the flavor for a release checks the App ID of '
           'Info.plist.',
     );
-    expect(script, contains('$samplePublisher*)'));
   });
 }

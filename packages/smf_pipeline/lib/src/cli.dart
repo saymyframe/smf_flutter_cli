@@ -254,7 +254,9 @@ final class _CreateCommand extends Command<int> {
   /// as the user or the options of the run asked, come after the line of
   /// the app as a list; see [_leftForLater]. Then comes the link to the
   /// guide of the steps that the developer does by hand, which asks
-  /// nothing, so every run gives it; see [_byHand].
+  /// nothing, so every run gives it; see [_byHand]. An app with the ids of
+  /// an example gets a line on that, no warning either: it runs as it is, and
+  /// only its first release needs other ids.
   void _report(GeneratedApp app, SmfHost host) {
     final logger = host.logger;
     if (app.leftOut.isNotEmpty) {
@@ -283,6 +285,7 @@ final class _CreateCommand extends Command<int> {
     if (app.setupLink case final link?) {
       logger.info(_byHand(app.manualSteps.length, link));
     }
+    if (app.hasExampleId) logger.info(_exampleId);
     logger.info(
       // After the steps, since the run does not know which of them the app
       // needs to start.
@@ -292,6 +295,13 @@ final class _CreateCommand extends Command<int> {
     );
   }
 }
+
+/// What a run says of an app with the ids of an example (see
+/// [AppIdentity.isExample]).
+const _exampleId = 'No store takes an app with an id under '
+    '${AppIdentity.exampleOrg}: before the first release of the app, create '
+    'it again with an organization of your own, such as '
+    '--${CreateOptions.org} com.yourcompany.';
 
 /// The list of [steps], which the run left for later, in the order in which
 /// they run: each with why it is left, its command on a line of its own,
