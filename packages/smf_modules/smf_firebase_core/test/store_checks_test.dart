@@ -276,6 +276,7 @@ void main() {
             releaseId.substring(0, releaseId.length - 1),
           ),
           ('an id with other signs', releaseId.replaceAll('.', '-')),
+          ('the tests of the app', '$releaseId.RunnerTests'),
         ]) {
           configure(_release, bundleId);
           expectStopped(await runChecks(), contains('"$bundleId"'), name);
@@ -297,11 +298,46 @@ void main() {
       });
 
       test(
+          'passes with any file of the flavor for a release when only Xcode '
+          'can tell the id of the app, not the text of its project', () async {
+        final project = texts[AppEntryRole.xcodeProjectFile]!;
+        final setting = RegExp(
+          r'\n\s*PRODUCT_BUNDLE_IDENTIFIER = "?'
+          '${RegExp.escape(releaseId)}"?;',
+        );
+        expect(project, contains(setting));
+        configure(_release, 'com.acme.shop');
+        expectStopped(await runChecks(), contains('com.acme.shop'), 'as text');
+
+        for (final (name, line) in [
+          ('a build setting', r'"$(APP_ID)"'),
+          ('a build setting in braces', r'"${APP_ID}"'),
+          ('a part of it is a build setting', r'"com.acme.$(APP_NAME)"'),
+          // The tests of the app still have theirs in the project.
+          ('no setting, as with an .xcconfig file', null),
+        ]) {
+          write(
+            AppEntryRole.xcodeProjectFile,
+            project.replaceAll(
+              setting,
+              line == null
+                  ? ''
+                  : '\n\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = $line;',
+            ),
+          );
+          expectPassed(await runChecks(), name);
+        }
+
+        File('${root.path}/${outputOf('ios-out', _release)}').deleteSync();
+        expectStopped(await runChecks(), missing(), 'no file');
+      });
+
+      test(
           'uses only tools that Linux has too, which it finds on the PATH, '
           'not those of macOS', () async {
         // The tools of POSIX alone, each where this machine has it.
         final bin = Directory('${root.path}/bin')..createSync();
-        for (final tool in const ['grep', 'sed', 'tr']) {
+        for (final tool in const ['sed', 'tr']) {
           final found = ['/usr/bin/$tool', '/bin/$tool']
               .firstWhere((file) => File(file).existsSync());
           Link('${bin.path}/$tool').createSync(found);
