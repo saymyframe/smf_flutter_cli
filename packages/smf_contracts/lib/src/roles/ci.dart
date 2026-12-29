@@ -1,4 +1,5 @@
 import 'package:meta/meta.dart';
+import 'package:smf_contracts/bundles/ci_role_bundle.dart';
 import 'package:smf_contracts/bundles/ci_role_env_bundle.dart';
 import 'package:smf_contracts/smf_contracts.dart';
 import 'package:smf_contracts/src/roles/shell_words.dart';
@@ -78,12 +79,17 @@ const ciRole = CiRole._();
 /// sends the file with the upload of its host does not keep to the role, and
 /// the rule below reports it.
 ///
-/// The template of the role generates, in an app with the env role,
-/// [writeEnvFile], the script that writes [EnvRole.dotEnvFile] for a build.
-/// It also writes the section [readmeHeading] of the README of the app, and
-/// the notes of the role in the guide for coding agents. A provider tells in a
-/// section of its own how a developer starts a build and a release on its host,
-/// and where the values of an environment and the secrets of a release go.
+/// The template of the role generates the scripts of a release, the Dart files
+/// of [interface], and in an app with the env role [writeEnvFile], the script
+/// that writes [EnvRole.dotEnvFile] for a build. They need only Dart and
+/// `openssl`, and run on macOS and Linux. None of them takes a secret as an
+/// argument or prints one, also not when a store repeats one in its answer. The
+/// template keeps every keystore out of git with [AppEntryRole.gitignore],
+/// wherever in the app the developer puts it. It also writes the section
+/// [readmeHeading] of the README of the app, and the notes of the role in the
+/// guide for coding agents. A provider tells in a section of its own how a
+/// developer starts a build and a release on its host, and where the values of
+/// an environment and the secrets of a release go.
 ///
 /// The rule `ci.pipeline_rendered` checks that the files of the provider have
 /// the commands. It reads text, so it sees what the files have and not what
@@ -110,16 +116,26 @@ final class CiRole extends Role<NoDsl> {
 
   /// The path of the script that checks what the developer has set up for a
   /// release, [CiStoreRelease.check]. It takes the id of a store as its one
-  /// argument, reports every problem that it sees at once, and fails when there
-  /// is one.
+  /// argument, and reports every problem that it sees at once, with what to do
+  /// about each, and what no check can see before the release. It fails when
+  /// there is a problem. It also fails when it could not check something, such
+  /// as without a connection to the store, but then it does not call the setup
+  /// wrong.
   static const checkReleaseFile = 'tool/release/check.dart';
 
   /// The path of the script that writes [AppEntryRole.uploadKeyFile], and the
-  /// keystore that it names, for a build of a release.
+  /// keystore that it names, for a build of a release. It never replaces a file
+  /// that is there already.
   static const writeUploadKeyFile = 'tool/release/write_upload_key.dart';
 
   /// The path of the script that sends the [CiStoreRelease.artifact] of Google
   /// Play to the internal track there.
+  ///
+  /// It never cancels a review of the app that is in progress. After a fault
+  /// that may pass, it starts again with the same file, and after a commit
+  /// without an answer it first looks whether the release is there. For an app
+  /// from which Google Play takes only a draft, or whose changes a person has
+  /// to send for review, it ends well and says what is left to do.
   static const uploadToGooglePlayFile =
       'tool/release/upload_to_google_play.dart';
 
@@ -144,6 +160,19 @@ final class CiRole extends Role<NoDsl> {
 
   @override
   Set<Role> get uses => const {envRole};
+
+  /// The scripts of a release, which the template generates in every app with
+  /// the role: the three of the commands, and what they share.
+  @override
+  RoleInterface get interface => const RoleInterface(
+        files: [
+          checkReleaseFile,
+          writeUploadKeyFile,
+          uploadToGooglePlayFile,
+          'tool/release/google_play.dart',
+          'tool/release/release_tools.dart',
+        ],
+      );
 
   @override
   RoleTemplate<NoDsl> get template => const _CiTemplate();

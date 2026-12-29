@@ -3,6 +3,7 @@ library;
 
 import 'dart:io';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:smf_contracts/bundles/ci_role_env_bundle.dart';
 import 'package:smf_contracts/smf_contracts.dart';
 import 'package:test/test.dart';
@@ -295,8 +296,17 @@ void main() {
       expect(CiRole.releaseSummaryVariable, 'RELEASE_SUMMARY');
     });
 
-    test('names no file and no symbol that a provider has to generate', () {
-      expect(ciRole.interface.files, isEmpty);
+    test(
+        'has the scripts of a release in its interface, and names no file and '
+        'no symbol that a provider has to generate', () {
+      expect(ciRole.interface.files, [
+        CiRole.checkReleaseFile,
+        CiRole.writeUploadKeyFile,
+        CiRole.uploadToGooglePlayFile,
+        'tool/release/google_play.dart',
+        'tool/release/release_tools.dart',
+      ]);
+      expect(ciRole.interface.providerFiles, isEmpty);
       expect(ciRole.interface.symbols, isEmpty);
     });
 
@@ -1269,14 +1279,25 @@ void main() {
 
   group('the template of the role', () {
     test(
-        'generates the script of a build only in an app with the env role, '
-        'and contributes no file of a host', () async {
+        'generates the scripts of a release in every app, the script of a '
+        'build only in one with the env role, and no file of a host', () async {
       final withEnv = await renderTemplate(ciRole, present: {envRole});
-      expect(withEnv.files.keys, [CiRole.writeEnvFile]);
-      expect(withEnv.files.values.single, contains("File('.env.example')"));
+      expect(
+        withEnv.files.keys,
+        unorderedEquals([...ciRole.interface.files, CiRole.writeEnvFile]),
+      );
 
       final withoutEnv = await renderTemplate(ciRole);
-      expect(withoutEnv.files, isEmpty);
+      expect(withoutEnv.files.keys, unorderedEquals(ciRole.interface.files));
+    });
+
+    test('generates scripts that parse, with no variable left in them',
+        () async {
+      final rendered = await renderTemplate(ciRole, present: {envRole});
+      for (final MapEntry(key: path, value: text) in rendered.files.entries) {
+        expect(parseString(content: text, path: path).errors, isEmpty);
+        expect(text, isNot(contains('{{')), reason: path);
+      }
     });
 
     test(

@@ -23,6 +23,12 @@ const _googlePlayServiceAccount = CiVariable._(
   secret: true,
 );
 
+/// The title of the step by hand in which the developer sets up a release to
+/// Google Play. The scripts of a release name it, so that a problem leads to
+/// its guide.
+const _googlePlayStep =
+    'Before releasing to Google Play from CI, set up the release';
+
 /// The number of a build for a store: the year, the day of the year, the hour
 /// and the minute of its start in UTC, such as `263631215` for 12:15 on
 /// 2026-12-29.
