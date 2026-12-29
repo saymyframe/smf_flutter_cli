@@ -3961,6 +3961,27 @@ void main() {
         '`flutter run --release`, which builds `dev`',
         'keeps knowing `dev` and `staging` by the debug key',
         'A lost upload key does not cost you the app',
+        // keytool leaves a file that is there as it is.
+        'It makes no key when that file is there already',
+        'Make a new one, in a file with another name',
+      ]) {
+        expect(section, contains(text), reason: text);
+      }
+    });
+
+    test(
+        'is made with the keytool of Android Studio on a machine without '
+        'Java, by commands that take the spaces of its path', () {
+      final section = sectionOf(testContext);
+      const inAndroidStudio = '/Applications/Android '
+          'Studio.app/Contents/jbr/Contents/Home/bin/keytool';
+
+      for (final text in [
+        // What the keytool of macOS says without Java.
+        'unable to locate a Java Runtime',
+        '`"$inAndroidStudio"`',
+        r'`& "C:\Program Files\Android\Android Studio\jbr\bin\keytool"`',
+        '`flutter doctor -v`',
       ]) {
         expect(section, contains(text), reason: text);
       }
@@ -4001,6 +4022,16 @@ void main() {
             '`${AppEntryRole.xcodeProjectFile}`',
           ),
           contains('for `com.example.my_app` and `com.example.my-app`.'),
+          contains('Every other file that has it'),
+        ),
+      );
+      // The manifest names the activity by the namespace, so a new package
+      // of its Kotlin file alone gives an app that crashes at its start.
+      expect(
+        sectionOf(testContext),
+        contains(
+          'Leave the `namespace` next to it and the `package` line of '
+          '`MainActivity.kt` as they are',
         ),
       );
       expect(
@@ -4011,6 +4042,29 @@ void main() {
         ),
       );
       expect(sectionOf(oneId), contains('for `org.acme.app`.'));
+    });
+
+    test(
+        'comes after the id of an app under com.example, since a new app in '
+        'its place has no upload key', () {
+      final section = sectionOf(testContext);
+      final keytool = section.indexOf('keytool');
+
+      expect(
+        section.indexOf('The id of this app is under `com.example`'),
+        inInclusiveRange(0, keytool),
+      );
+      expect(
+        section.indexOf('Give the app an id of your own before you make the '
+            'key'),
+        inInclusiveRange(0, keytool),
+      );
+      expect(
+        section,
+        contains('deletes the old directory with all that it has: your '
+            'changes, its git history and the files that git ignores, such as '
+            '`${AppEntryRole.uploadKeyFile}`'),
+      );
     });
 
     test('is for the developer alone, as the note of the role tells agents',
