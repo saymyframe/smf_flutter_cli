@@ -3961,9 +3961,11 @@ void main() {
         '`flutter run --release`, which builds `dev`',
         'keeps knowing `dev` and `staging` by the debug key',
         'A lost upload key does not cost you the app',
-        // keytool leaves a file that is there as it is.
-        'It makes no key when that file is there already',
+        // keytool adds the key to a file that is there, unless the file has
+        // one with that alias.
+        'for another app, give the new one another name, in the command and',
         'Make a new one, in a file with another name',
+        'The owner or an admin of the account in the Play Console',
       ]) {
         expect(section, contains(text), reason: text);
       }

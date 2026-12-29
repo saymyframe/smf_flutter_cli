@@ -1893,7 +1893,7 @@ flutter pub get
 flutter build apk --release --flavor <environment> --dart-define-from-file=.env
 ```
 
-The APK is `build/app/outputs/flutter-apk/app-<environment>-release.apk`, and it is for testers. CI gives this build no upload key of yours, so the debug key signs it and no store takes it. CI builds the iOS app only for a release.
+The APK is `build/app/outputs/flutter-apk/app-<environment>-release.apk`, and it is for testers. CI gives this build no upload key of yours, so a debug key signs it and no store takes it. Where each run gets a new machine, that key is new each time: a tester removes the app before installing the next APK, and a service that knows the app by its key does not know this one. CI builds the iOS app only for a release.
 
 On request, it also releases the app of `prod` to the testers of Google Play:
 
@@ -1906,7 +1906,7 @@ flutter build appbundle --release --flavor prod --build-number $(date -u +%y%j%H
 dart tool/release/upload_to_google_play.dart
 ```
 
-Your upload key signs the app bundle, `build/app/outputs/bundle/prodRelease/app-prod-release.aab`, and the last command sends it to the internal track. Google may send changes that wait for review in Play Console along with the release, also those of another track or of the store listing, so look there under **Publishing overview** before you start one. Google Play refuses a build number that it has seen, even after a release that failed, and takes no lower one later: once you have released from CI, the app cannot go back to 1, 2 and 3.
+Your upload key signs the app bundle, `build/app/outputs/bundle/prodRelease/app-prod-release.aab`, and the last command sends it to the internal track. Google may send changes that nobody has sent for review yet along with the release, also those of another track or of the store listing, so look in Play Console, under **Publishing overview**, before you start one. Google Play takes each build number for one app bundle only, even when the release with it failed, and no lower one later: once you have released from CI, the app cannot go back to 1, 2 and 3.
 
 On request, it also releases the app of `prod` to the testers of TestFlight:
 
