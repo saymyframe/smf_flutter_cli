@@ -343,7 +343,7 @@ What each start of the app sends to Sentry:
 
 Next to another crash reporter, both record the native crashes that each of them catches: an uncaught exception of Java or Kotlin reaches both, and a signal of native code on Android may reach Sentry alone. On iOS, another crash reporter may warn in the log that another handler of exceptions is installed, which does no harm. The free plan of Sentry has a monthly quota of errors, which the [pricing](https://sentry.io/pricing/) of Sentry tells.
 
-Without `--obfuscate`, the Dart frames of an event have their functions, files and lines, also in a release build. The other cases need files that a release build writes, uploaded with an auth token of Sentry that may upload debug files, in `SENTRY_AUTH_TOKEN`:
+Without `--split-debug-info`, which `--obfuscate` needs, the Dart frames of an event have their functions, files and lines, also in a release build. The other cases need files that a release build writes, uploaded with an auth token of Sentry that may upload debug files, in `SENTRY_AUTH_TOKEN`:
 
 1. The native frames of iOS need the dSYMs of the archive. After `flutter build ipa`, upload them with [sentry-cli](https://docs.sentry.io/cli/installation/):
 
@@ -363,7 +363,7 @@ Without `--obfuscate`, the Dart frames of an event have their functions, files a
    }
    ```
 
-3. The Dart frames of a build with `--obfuscate` need its symbols. Build with `--obfuscate --split-debug-info=build/debug-info --extra-gen-snapshot-options=--save-obfuscation-map=build/app/obfuscation.map.json`, add [sentry_dart_plugin](https://pub.dev/packages/sentry_dart_plugin) `^3.5.0` to the `dev_dependencies`, give the `pubspec.yaml` of the app this block, and run `dart run sentry_dart_plugin`:
+3. The Dart frames of a build with `--split-debug-info` need its symbols, and with `--obfuscate` also the map of its names. Build with `--obfuscate --split-debug-info=build/debug-info --extra-gen-snapshot-options=--save-obfuscation-map=build/app/obfuscation.map.json`, add [sentry_dart_plugin](https://pub.dev/packages/sentry_dart_plugin) `^3.5.0` to the `dev_dependencies`, give the `pubspec.yaml` of the app this block, and run `dart run sentry_dart_plugin`:
 
    ```yaml
    sentry:
