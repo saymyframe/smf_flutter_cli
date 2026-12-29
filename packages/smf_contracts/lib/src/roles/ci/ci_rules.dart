@@ -103,11 +103,7 @@ List<SmfIssue> _checkPipelineRendered(StructuralRuleInput<CiData> input) {
   if (provider == null) return const [];
   final origin = ModuleOrigin(provider);
 
-  final lines = [
-    for (final MapEntry(key: path, value: text) in input.texts.entries)
-      if (!path.endsWith('.dart') && _isOwnedBy(input.owners[path], provider))
-        ...text.split('\n').where((line) => !_isComment(line)),
-  ];
+  final lines = _linesOf(provider, input);
   if (lines.isEmpty) {
     return [
       SmfIssue(
@@ -120,22 +116,10 @@ List<SmfIssue> _checkPipelineRendered(StructuralRuleInput<CiData> input) {
     ];
   }
 
-  final CiPipeline(:checks, :build, :release) =
-      ciRole.pipelineIn(input.roleInput);
+  final pipeline = ciRole.pipelineIn(input.roleInput);
+  final CiPipeline(:build, :release) = pipeline;
   final rendered = _RenderedPipeline(lines, origin);
-  // Several jobs may run one command, which the rule reports once.
-  final commands = {
-    for (final command in [
-      ...checks,
-      ...build.prepare,
-      for (final store in release.stores) ...[
-        store.check,
-        ...store.build,
-        ...store.publish,
-      ],
-    ])
-      command.command,
-  };
+  final commands = _commonCommandsOf(pipeline);
   // A command that names the file which it writes hands it to no job.
   final besides = rendered.without([
     for (final command in commands) _commandAtEnd(command),
@@ -170,6 +154,29 @@ List<SmfIssue> _checkPipelineRendered(StructuralRuleInput<CiData> input) {
         ),
   ];
 }
+
+/// The lines of the files that [provider] generated, without comments. Its Dart
+/// files are no files of CI.
+List<String> _linesOf(ModuleId provider, StructuralRuleInput<CiData> input) => [
+      for (final MapEntry(key: path, value: text) in input.texts.entries)
+        if (!path.endsWith('.dart') && _isOwnedBy(input.owners[path], provider))
+          ...text.split('\n').where((line) => !_isComment(line)),
+    ];
+
+/// The commands of [pipeline] that are the same for every environment, each
+/// once, since several jobs may run one.
+Set<String> _commonCommandsOf(CiPipeline pipeline) => {
+      for (final command in [
+        ...pipeline.checks,
+        ...pipeline.build.prepare,
+        for (final store in pipeline.release.stores) ...[
+          store.check,
+          ...store.build,
+          ...store.publish,
+        ],
+      ])
+        command.command,
+    };
 
 /// The [lines] of the files of the provider of the role, without comments,
 /// with the [origin] of the problems that the rule finds in them.
