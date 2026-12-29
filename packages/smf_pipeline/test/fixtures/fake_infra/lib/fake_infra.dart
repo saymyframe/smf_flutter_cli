@@ -112,6 +112,10 @@ const _filesAgentNote = 'The assets of the fixture are in `assets/fixture/`, '
 /// signs, so it lists the step by hand of the role for them,
 /// [AppEntryRole.iosAppIdStep], and an app with it has a section of the
 /// steps by hand in its README.
+///
+/// It feeds the CI role [phasesTool], as a module does whose part of the Xcode
+/// project calls a tool, though the fixture has no such part and nothing
+/// installs the tool.
 final class FakeSocketsModule extends SmfModule {
   /// Creates the module.
   const FakeSocketsModule();
@@ -140,14 +144,18 @@ final class FakeSocketsModule extends SmfModule {
     translations: {'uk': 'Текст фікстури в Info.plist'},
   );
 
+  /// The Dart tool that the module gives the CI role.
+  static const phasesTool = CiDartTool('fixture_phases', '1.0.0');
+
   @override
   ModuleDescriptor get descriptor => const ModuleDescriptor(
         id: id,
         description: 'Every socket of the app entry (fixture)',
         kind: ModuleKinds.infrastructure,
-        // It gives the localization role a text of Info.plist alone, and
-        // renders the same files with the role and without it.
-        feeds: {localizationRole},
+        // It gives the localization role a text of Info.plist alone and the
+        // CI role a tool, and renders the same files with the two and without
+        // them.
+        feeds: {localizationRole, ciRole},
       );
 
   @override
@@ -253,6 +261,7 @@ final class FakeSocketsModule extends SmfModule {
         // A text of Info.plist in English, and in Ukrainian in an app with
         // the localization role in Ukrainian.
         ...LocalizationRole.infoPlistText(infoPlistKey, infoPlistText),
+        ciRole.data(phasesTool),
         AppEntryRole.infoPlist.entry(
           'SKAdNetworkItems',
           const PlistDictionaryArray([
@@ -1794,14 +1803,14 @@ final class FakeCiModule extends SmfModule {
 }
 
 /// Writes the pipeline of the app for [FakeCiModule].
-final class _FakeCiProvider extends RoleProvider<NoDsl> {
+final class _FakeCiProvider extends RoleProvider<CiData> {
   const _FakeCiProvider();
 
   @override
-  Role<NoDsl> get role => ciRole;
+  Role<CiData> get role => ciRole;
 
   @override
-  RoleOutput render(RoleHookInput<NoDsl> input) {
+  RoleOutput render(RoleHookInput<CiData> input) {
     final CiPipeline(:checks, :build, :release) = ciRole.pipelineIn(input);
     return RoleOutput(
       files: {

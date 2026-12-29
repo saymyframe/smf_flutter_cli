@@ -57,14 +57,14 @@ final class GithubActionsModule extends SmfModule {
 
 /// The provider of the CI role: its render hook writes the two workflows and
 /// the section of the README, from the pipeline of the app.
-final class _GithubActionsProvider extends RoleProvider<NoDsl> {
+final class _GithubActionsProvider extends RoleProvider<CiData> {
   const _GithubActionsProvider();
 
   @override
-  Role<NoDsl> get role => ciRole;
+  Role<CiData> get role => ciRole;
 
   @override
-  RoleOutput render(RoleHookInput<NoDsl> input) {
+  RoleOutput render(RoleHookInput<CiData> input) {
     final pipeline = ciRole.pipelineIn(input);
     return RoleOutput(
       files: {

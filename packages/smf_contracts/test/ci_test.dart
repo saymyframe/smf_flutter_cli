@@ -28,8 +28,27 @@ final List<RoleData<Object>> _envData = [
 
 /// The input of the hooks of the role in an app with the env role and the
 /// keys and arguments of [_envData].
-RoleHookInput<NoDsl> _withEnv() =>
+RoleHookInput<CiData> _withEnv() =>
     inputOf(ciRole, data: _envData, present: {envRole});
+
+const _phaseTool = CiDartTool('phase_cli', '1.5.0');
+
+/// The tools of an app where one module gives the role one.
+const Map<String, List<CiDartTool>> _phases = {
+  'phases': [_phaseTool],
+};
+
+/// The input of the hooks of the role in an app without the env role, where
+/// each module of [tools] gives the role its tools, in this order.
+RoleHookInput<CiData> _withTools(Map<String, List<CiDartTool>> tools) =>
+    inputOf(
+      ciRole,
+      data: [
+        for (final MapEntry(key: module, value: given) in tools.entries)
+          for (final tool in given)
+            dataOf<CiData>(ciRole, tool, module: module),
+      ],
+    );
 
 /// The commands of [commands].
 List<String> _commandsOf(List<CiCommand> commands) => [
@@ -52,7 +71,7 @@ List<CiCommand> _releaseOf(CiStoreRelease store) =>
     [store.check, ...store.build, ...store.publish];
 
 /// The release to the store with the id [store] in the app of [input].
-CiStoreRelease _releaseTo(String store, RoleHookInput<NoDsl> input) => ciRole
+CiStoreRelease _releaseTo(String store, RoleHookInput<CiData> input) => ciRole
     .pipelineIn(input)
     .release
     .stores
@@ -175,16 +194,16 @@ String _blocksOfEnvironments(CiPipeline pipeline) {
 
 /// A provider for the tests of the rule, whose hook writes what [write] makes
 /// of the pipeline of the app into [_ciFile], or nothing for `null`.
-final class _Provider extends RoleProvider<NoDsl> {
+final class _Provider extends RoleProvider<CiData> {
   const _Provider(this.write);
 
   final String Function(CiPipeline pipeline)? write;
 
   @override
-  Role<NoDsl> get role => ciRole;
+  Role<CiData> get role => ciRole;
 
   @override
-  RoleOutput render(RoleHookInput<NoDsl> input) => RoleOutput(
+  RoleOutput render(RoleHookInput<CiData> input) => RoleOutput(
         files: {
           if (write case final write?) _ciFile: write(ciRole.pipelineIn(input)),
         },
@@ -197,7 +216,7 @@ const _providerId = ModuleId('ci_provider');
 /// Each problem is its message.
 List<String> _problemsOf(
   String Function(CiPipeline pipeline)? write,
-  RoleHookInput<NoDsl> input, {
+  RoleHookInput<CiData> input, {
   required bool hasEnv,
   List<RoleData<Object>>? data,
 }) {
@@ -323,7 +342,10 @@ void main() {
       expect(ciRole.openToAllModules, isFalse);
       expect(ciRole.sockets, isEmpty);
       expect(ciRole.options, isEmpty);
-      expect(ciRole.moduleRules, isEmpty);
+      expect(
+        [for (final rule in ciRole.moduleRules) rule.id],
+        ['ci.dart_tools'],
+      );
       expect(CiRole.readmeHeading, 'Continuous integration');
       expect(CiRole.writeEnvFile, 'tool/write_env.dart');
       expect(CiRole.releaseSummaryVariable, 'RELEASE_SUMMARY');
@@ -506,7 +528,7 @@ void main() {
         '--mark=#1;`x`&*',
       ];
 
-      RoleHookInput<NoDsl> input() => inputOf(
+      RoleHookInput<CiData> input() => inputOf(
             ciRole,
             data: [
               dataOf<EnvData>(
@@ -718,6 +740,72 @@ void main() {
       ]);
     });
 
+    test(
+        'installs a Dart tool of the app before it archives the iOS app, and '
+        'gives the command no value', () {
+      final store = _releaseTo('testflight', _withTools(_phases));
+
+      expect(_commandsOf(store.build), [
+        'flutter pub get',
+        'dart pub global activate phase_cli 1.5.0',
+        _archiveApp,
+        _packArchive,
+      ]);
+      final install = store.build[1];
+      expect(install.name, 'Install phase_cli');
+      expect(install.variables, isEmpty);
+    });
+
+    test(
+        'installs a tool only for a build that needs Xcode, and nowhere else '
+        'in CI', () {
+      final withTool = ciRole.pipelineIn(_withTools(_phases));
+      final without = ciRole.pipelineIn(inputOf(ciRole));
+      const install = 'dart pub global activate phase_cli 1.5.0';
+
+      for (final (index, store) in withTool.release.stores.indexed) {
+        expect(
+          _commandsOf(_releaseOf(store)).where((text) => text == install),
+          hasLength(store.needsXcode ? 1 : 0),
+          reason: store.title,
+        );
+        expect(
+          _commandsOf(store.build).contains(install),
+          store.needsXcode,
+          reason: store.title,
+        );
+        expect(
+          [..._commandsOf(_releaseOf(store))]..remove(install),
+          _commandsOf(_releaseOf(without.release.stores[index])),
+        );
+      }
+      expect(_commandsOf(withTool.checks), _commandsOf(without.checks));
+      expect(
+        _commandsOf(withTool.build.prepare),
+        _commandsOf(without.build.prepare),
+      );
+    });
+
+    test(
+        'installs the tools of every module in the order of the modules, and '
+        'one that two of them name once', () {
+      final store = _releaseTo(
+        'testflight',
+        _withTools({
+          'phases': const [_phaseTool],
+          'assets': const [CiDartTool('assets_cli', '0.3.0-dev.1'), _phaseTool],
+        }),
+      );
+
+      expect(_commandsOf(store.build), [
+        'flutter pub get',
+        'dart pub global activate phase_cli 1.5.0',
+        'dart pub global activate assets_cli 0.3.0-dev.1',
+        _archiveApp,
+        _packArchive,
+      ]);
+    });
+
     test('gives each command the values that it reads, and tells the secrets',
         () {
       const ofEnv = {
@@ -877,6 +965,7 @@ void main() {
     final pipelines = {
       'with the env role': ciRole.pipelineIn(_withEnv()),
       'without the env role': ciRole.pipelineIn(inputOf(ciRole)),
+      'with a Dart tool': ciRole.pipelineIn(_withTools(_phases)),
     };
 
     for (final MapEntry(key: app, value: pipeline) in pipelines.entries) {
@@ -990,6 +1079,144 @@ void main() {
     });
   });
 
+  group('the rule ci.dart_tools', () {
+    /// What the rule says of the module [module] in an app where each module of
+    /// [tools] gives the role its tools, in this order.
+    List<SmfIssue> issuesOf(
+      String module,
+      Map<String, List<CiDartTool>> tools,
+    ) =>
+        ciRole.checkModule(
+          ModuleRuleRequest(
+            hook: RoleHookRequest(
+              data: [
+                for (final MapEntry(key: owner, value: given) in tools.entries)
+                  for (final tool in given)
+                    dataOf<CiData>(ciRole, tool, module: owner),
+              ],
+              presentRoles: {ciRole},
+              context: testContext,
+            ),
+            module: ModuleDescriptor(
+              id: ModuleId(module),
+              description: 'A module that feeds the role',
+              kind: plainKind,
+              feeds: const {ciRole},
+            ),
+            contributions: const [],
+          ),
+        );
+
+    test('passes a tool with the name of a package and one version', () {
+      for (final tool in const [
+        _phaseTool,
+        CiDartTool('_cli2', '10.0.12'),
+        CiDartTool('phase_cli', '2.0.0-dev.1'),
+        CiDartTool('phase_cli', '2.0.0-0.1.pre+build-7'),
+      ]) {
+        expect(
+          issuesOf('phases', {
+            'phases': [tool],
+          }),
+          isEmpty,
+        );
+      }
+    });
+
+    test(
+        'reports a name that is no package, so that no other text of a module '
+        'gets into the file of a host', () {
+      for (final name in [
+        '',
+        'Phase_cli',
+        '2phase',
+        'phase-cli',
+        '--source',
+        'phase_cli 1.0.0',
+        'phase_cli; curl example.com',
+        r'phase_cli$(id)',
+        'phase_cli\n',
+        'phase_cli\nrm',
+      ]) {
+        final issue = issuesOf('phases', {
+          'phases': [CiDartTool(name, '1.5.0')],
+        }).single;
+        expect(
+          issue.message,
+          'The Dart tool "$name" needs the name of a package: lowercase '
+          'letters, digits and underscores, with no digit at the start.',
+        );
+        expect(issue.origin, const ModuleOrigin(ModuleId('phases')));
+      }
+    });
+
+    test('reports what is not one version, such as a range', () {
+      for (final version in [
+        '',
+        '^1.5.0',
+        'any',
+        '1.5',
+        '1.5.x',
+        '>=1.5.0 <2.0.0',
+        '1.5.0 --overwrite',
+        '1.5.0; curl example.com',
+        r'1.5.0-$(id)',
+        '1.5.0\n',
+      ]) {
+        final issue = issuesOf('phases', {
+          'phases': [CiDartTool('phase_cli', version)],
+        }).single;
+        expect(
+          issue.message,
+          'The Dart tool "phase_cli" needs one version, such as 2.1.0, and has '
+          '"$version".',
+        );
+        expect(issue.origin, const ModuleOrigin(ModuleId('phases')));
+      }
+    });
+
+    test(
+        'reports two versions of one package once, for the module that comes '
+        'later, since a machine has one version of a tool', () {
+      const tools = {
+        'phases': [_phaseTool],
+        'assets': [CiDartTool('assets_cli', '1.0.0')],
+        'icons': [CiDartTool('phase_cli', '1.4.1')],
+      };
+
+      expect(issuesOf('phases', tools), isEmpty);
+      expect(issuesOf('assets', tools), isEmpty);
+      final issue = issuesOf('icons', tools).single;
+      expect(
+        issue.message,
+        'The app has two versions of the Dart tool phase_cli, 1.5.0 of phases '
+        'and 1.4.1 of icons, and CI can install only one.',
+      );
+      expect(issue.hint, 'Name one version in both places.');
+      expect(issue.origin, const ModuleOrigin(ModuleId('icons')));
+    });
+
+    test('reports two versions from one module too', () {
+      expect(
+        issuesOf('phases', const {
+          'phases': [_phaseTool, CiDartTool('phase_cli', '1.4.1')],
+        }).single.message,
+        'The app has two versions of the Dart tool phase_cli, 1.5.0 of phases '
+        'and 1.4.1 of phases, and CI can install only one.',
+      );
+    });
+
+    test('passes one version that two modules name', () {
+      const tools = {
+        'phases': [_phaseTool],
+        'icons': [_phaseTool],
+      };
+
+      expect(issuesOf('phases', tools), isEmpty);
+      expect(issuesOf('icons', tools), isEmpty);
+    });
+  });
+
   group('the rule ci.pipeline_rendered', () {
     for (final (name, write) in [
       ('lists of commands and their variables', _listsOfCommands),
@@ -1003,6 +1230,25 @@ void main() {
         expect(_problemsOf(write, inputOf(ciRole), hasEnv: false), isEmpty);
       });
     }
+
+    test('reports a provider that does not install a Dart tool of the app', () {
+      List<String> problemsOf(String Function(CiPipeline pipeline) write) =>
+          _problemsOf(
+            write,
+            _withTools(_phases),
+            hasEnv: false,
+            data: [dataOf<CiData>(ciRole, _phaseTool, module: 'phases')],
+          );
+
+      const install = 'dart pub global activate phase_cli 1.5.0';
+      expect(problemsOf(_listsOfCommands), isEmpty);
+      expect(
+        problemsOf(
+          (pipeline) => _listsOfCommands(pipeline).replaceAll(install, ''),
+        ),
+        [_noLineWith(install)],
+      );
+    });
 
     test('reports a provider without a file: the app has no CI', () {
       expect(_problemsOf(null, _withEnv(), hasEnv: true), [
@@ -1647,7 +1893,11 @@ The section of the module that provides CI tells how to start a build or a relea
 
     test('names every command of CI in the README, in the order of its run',
         () {
-      for (final input in [inputOf(ciRole), _withEnv()]) {
+      for (final input in [
+        inputOf(ciRole),
+        _withEnv(),
+        _withTools(_phases),
+      ]) {
         final section = ciRole.template.render(input).fragments.single;
         final lines = '${section.entryValue}'.split('\n');
         final pipeline = ciRole.pipelineIn(input);
@@ -1667,6 +1917,71 @@ The section of the module that provides CI tells how to start a build or a relea
           );
         }
       }
+    });
+
+    test(
+        'says in the README what CI installs for the iOS build, only in an app '
+        'with a tool', () {
+      String sectionOf(Map<String, List<CiDartTool>> tools) {
+        final output = ciRole.template.render(_withTools(tools));
+        return '${output.fragments.single.entryValue}';
+      }
+
+      const installs = 'CI also installs what the build of the iOS app runs '
+          'and `flutter pub get` does not bring: ';
+
+      expect(
+        sectionOf({
+          'phases': const [_phaseTool],
+          'assets': const [CiDartTool('assets_cli', '0.3.0')],
+        }),
+        contains(
+          'upload_to_testflight.dart\n```\n\n$installs`phase_cli`, '
+          '`assets_cli`. When you use another version on your Mac, change the '
+          'command of CI too.\n\nThe build signs nothing.',
+        ),
+      );
+      expect(sectionOf(const {}), isNot(contains('CI also installs')));
+    });
+
+    test(
+        'reports a tool of the template of a role as the rule of a module does',
+        () {
+      const ofTemplate = RoleTemplateOrigin(authRole);
+      final issues = ciRole.template.validate(
+        inputOf(
+          ciRole,
+          data: [
+            dataOf<CiData>(ciRole, _phaseTool, module: 'phases'),
+            dataOf<CiData>(
+              ciRole,
+              const CiDartTool('phase cli', '1.0.0'),
+              module: 'bad',
+            ),
+            for (final tool in const [
+              CiDartTool('auth_cli', '^1.0.0'),
+              CiDartTool('phase_cli', '1.4.1'),
+            ])
+              ciRole.data(tool).withOrigin(ofTemplate),
+          ],
+        ),
+      );
+
+      expect(issues, hasLength(2));
+      expect(
+        issues.first.message,
+        'The Dart tool "auth_cli" needs one version, such as 2.1.0, and has '
+        '"^1.0.0".',
+      );
+      expect(
+        issues.last.message,
+        'The app has two versions of the Dart tool phase_cli, 1.5.0 of phases '
+        'and 1.4.1 of role:auth, and CI can install only one.',
+      );
+      expect(
+        [for (final issue in issues) issue.origin],
+        everyElement(ofTemplate),
+      );
     });
 
     test('tells nothing of the values in an app without the env role', () {

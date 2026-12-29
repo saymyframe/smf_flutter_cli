@@ -112,7 +112,7 @@ The build number is the time of the build in UTC: the year, the day of the year,
 /// that set it up, one for each store, the script that writes the values of a
 /// build, the files that git ignores, the section of the role in the README of
 /// the app, and its notes for coding agents.
-final class _CiTemplate extends RoleTemplate<NoDsl> {
+final class _CiTemplate extends RoleTemplate<CiData> {
   const _CiTemplate();
 
   @override
@@ -138,8 +138,16 @@ final class _CiTemplate extends RoleTemplate<NoDsl> {
         ),
       ];
 
+  /// Checks the tools of the templates of roles, which the module rule
+  /// `ci.dart_tools` does not read.
   @override
-  RoleOutput render(RoleHookInput<NoDsl> input) => RoleOutput(
+  List<SmfIssue> validate(RoleHookInput<CiData> input) => _toolIssuesOf(
+        input.data.where((data) => data.origin is RoleTemplateOrigin),
+        input,
+      );
+
+  @override
+  RoleOutput render(RoleHookInput<CiData> input) => RoleOutput(
         vars: {
           'google_play_step': CiRole.googlePlayReleaseStep.title,
           'testflight_step': CiRole.testFlightReleaseStep.title,

@@ -4,6 +4,7 @@ import 'package:smf_contracts/bundles/ci_role_env_bundle.dart';
 import 'package:smf_contracts/smf_contracts.dart';
 import 'package:smf_contracts/src/roles/shell_words.dart';
 
+part 'ci/ci_data.dart';
 part 'ci/ci_pipeline.dart';
 part 'ci/ci_release.dart';
 part 'ci/ci_rules.dart';
@@ -21,8 +22,10 @@ const ciRole = CiRole._();
 /// data, the same for every provider, and the provider writes them in the
 /// format of its host, from its render hook. A file with such a format comes
 /// from [RoleOutput.files], since its syntax may read like a tag of a brick.
-/// The modules give the role nothing: what the app needs before a command
-/// runs is in git or comes from `flutter pub get`.
+/// What the app needs before a command runs is in git or comes from
+/// `flutter pub get`, but for a tool that the build of the iOS app runs: a
+/// module names it as a [CiDartTool], and the role installs it. The modules
+/// give the role nothing else.
 ///
 /// A provider keeps to the following, which only its own tests and a real run
 /// on its host can show:
@@ -39,6 +42,9 @@ const ciRole = CiRole._();
 ///   check and the upload of a release need only Dart and `openssl`. For a
 ///   store with [CiStoreRelease.needsXcode], the build and the upload run on a
 ///   Mac, with Xcode in place of the JDK;
+/// - the commands of a build run on one machine with one home directory and,
+///   where the host sets one, one `PUB_CACHE`, since a [CiDartTool] that one of
+///   them installs is in the pub cache for a later one;
 /// - a command gets a variable of the process for each of its
 ///   [CiCommand.variables], with the value that the developer gave it on the
 ///   host for the environment of the build or of the release, and none that
@@ -104,10 +110,11 @@ const ciRole = CiRole._();
 /// host, and where the values of an environment and the secrets of a release
 /// go.
 ///
-/// The rule `ci.pipeline_rendered` checks that the files of the provider have
-/// the commands. It reads text, so it sees what the files have and not what
-/// they do; see [CiRole.structuralRules].
-final class CiRole extends Role<NoDsl> {
+/// The rule `ci.dart_tools` checks the tools that the modules name. The rule
+/// `ci.pipeline_rendered` checks that the files of the provider have the
+/// commands. It reads text, so it sees what the files have and not what they
+/// do; see [CiRole.structuralRules].
+final class CiRole extends Role<CiData> {
   const CiRole._();
 
   /// The heading of the section of the README of the app in which the
@@ -232,7 +239,18 @@ final class CiRole extends Role<NoDsl> {
       );
 
   @override
-  RoleTemplate<NoDsl> get template => const _CiTemplate();
+  RoleTemplate<CiData> get template => const _CiTemplate();
+
+  @override
+  List<ModuleRule<CiData>> get moduleRules => const [
+        ModuleRule(
+          id: 'ci.dart_tools',
+          description: 'Each Dart tool that a module gives the role has the '
+              'name of a package and one exact version of it, the same as '
+              'every other module that names the package.',
+          check: _checkDartTools,
+        ),
+      ];
 
   /// The rule `ci.pipeline_rendered`.
   ///
@@ -255,7 +273,7 @@ final class CiRole extends Role<NoDsl> {
   /// It looks for no variable of a command, since a host may give a job all the
   /// variables of an environment, and then no file of the provider names one.
   @override
-  List<StructuralRule<NoDsl>> get structuralRules => const [
+  List<StructuralRule<CiData>> get structuralRules => const [
         StructuralRule(
           id: 'ci.pipeline_rendered',
           description: 'The files of the provider of the role, other than '
@@ -288,6 +306,11 @@ final class CiRole extends Role<NoDsl> {
   /// The format check names `lib` and `test`, which every app has, since
   /// `flutter pub get` may write Dart files of tools below `build/`, which
   /// are not formatted. `flutter analyze` takes no tool arguments.
+  ///
+  /// The build for each store with [CiStoreRelease.needsXcode] installs every
+  /// [CiDartTool] of the app, in the order of the modules that give them,
+  /// before the command that builds the app. No other command does, since only
+  /// the build of the iOS app runs them.
   CiPipeline pipelineIn(RoleHookInput<Object> input) {
     final hasEnv = input.has(envRole);
     final arguments = [
@@ -309,6 +332,10 @@ final class CiRole extends Role<NoDsl> {
         ),
       packages,
     ];
+    final tools = {
+      for (final (tool, _) in _toolsOf(dataIn(input)))
+        tool.package: tool.version,
+    };
     final releaseEnvironment = AppEntryRole.releaseFlavor.name;
     return CiPipeline._(
       checks: [
@@ -350,6 +377,7 @@ final class CiRole extends Role<NoDsl> {
           _testFlightRelease(
             environment: releaseEnvironment,
             prepare: prepare,
+            tools: tools,
             arguments: arguments,
           ),
         ],

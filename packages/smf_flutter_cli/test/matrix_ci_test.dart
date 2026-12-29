@@ -30,14 +30,14 @@ final class _Pipelines extends SmfModule {
       );
 }
 
-final class _PipelinesProvider extends RoleProvider<NoDsl> {
+final class _PipelinesProvider extends RoleProvider<CiData> {
   const _PipelinesProvider();
 
   @override
-  Role<NoDsl> get role => ciRole;
+  Role<CiData> get role => ciRole;
 
   @override
-  RoleOutput render(RoleHookInput<NoDsl> input) {
+  RoleOutput render(RoleHookInput<CiData> input) {
     final CiPipeline(:checks, :build, :release) = ciRole.pipelineIn(input);
     return RoleOutput(
       files: {

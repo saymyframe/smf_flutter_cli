@@ -10,7 +10,7 @@ The role says what CI runs, and this module writes that into two workflows. `.gi
 `.github/workflows/release.yml` releases the app of `prod` to the internal track of Google Play, to TestFlight, or to both. It runs only when a developer starts it and picks the store, from the Actions tab or with `gh workflow run release.yml`. Each store has three jobs:
 
 - The first one checks the setup before a build starts, and lists every problem that it finds.
-- The next one builds the app. For Google Play, your upload key signs the app bundle. For TestFlight, the job archives the iOS app and signs nothing.
+- The next one builds the app. For Google Play, your upload key signs the app bundle. For TestFlight, the job archives the iOS app and signs nothing. Before that, it installs the Dart tools that the modules of the app name for the iOS build.
 - The last one sends the app to the store. For TestFlight, it first signs the app with your key of App Store Connect, so you make no certificate and no provisioning profile. When only this job fails, GitHub can run it again with the same file for three days.
 
 A problem with one store does not stop the release to the other. The build and the upload for TestFlight run on a Mac with Xcode 27, and every other job runs on Linux.

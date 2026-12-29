@@ -473,7 +473,8 @@ on request staging
 '''),
           contains('on request prod\n'),
           // The jobs of a release to each store, none of which names a secret
-          // that it reads. Those that need Xcode ask for it.
+          // that it reads. Those that need Xcode ask for it, and the one that
+          // builds there installs the tool of the fixture sockets.
           endsWith(r'''
 on release google_play, check for prod
   run Check the setup for Google Play = dart tool/release/check.dart google_play
@@ -492,6 +493,7 @@ on release testflight, build for prod
   needs Xcode
   run Write .env from the variables of the environment = dart tool/write_env.dart
   run Get the packages = flutter pub get
+  run Install fixture_phases = dart pub global activate fixture_phases 1.0.0
   run Archive the iOS app = flutter build ipa --release --no-codesign --flavor prod --build-number $(date -u +%y%j%H%M) --dart-define-from-file .env
   run Pack the archive into one file = tar -C build/ios/archive -cf build/ios/archive.tar .
   keep build/ios/archive.tar
