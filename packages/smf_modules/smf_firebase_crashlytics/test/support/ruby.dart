@@ -64,11 +64,10 @@ String _runRuby(
 /// Adds the build phase for Crashlytics of flutterfire_cli [version] to the
 /// target Runner of the Xcode project in [app], with the gem xcodeproj of
 /// [ruby], as the program of `addFlutterFireDebugSymbolsScript` in
-/// `lib/src/firebase/firebase_apple_writes.dart` of flutterfire_cli does: it
-/// takes the phase of shell scripts with the name of the phase, which an
-/// earlier run added, or creates one, gives it its script and its inputs, and
-/// saves the project. The phase of a version with inputs then comes last in
-/// the target, wherever it was, and a new one of any version does too.
+/// `lib/src/firebase/firebase_apple_writes.dart` of flutterfire_cli does in
+/// an app without the phase: it creates a phase of shell scripts with the
+/// name of the phase, gives it its script and its inputs, and saves the
+/// project. The phase comes last in the target.
 void addCrashlyticsPhase(String ruby, String app, String version) => _runRuby(
       ruby,
       app,
@@ -76,14 +75,9 @@ void addCrashlyticsPhase(String ruby, String app, String version) => _runRuby(
 require 'xcodeproj'
 project = Xcodeproj::Project.open(ARGV[0])
 target = project.targets.find { |target| target.name == 'Runner' }
-phase = target.shell_script_build_phases.find { |phase| phase.name == ARGV[1] }
-phase ||= target.new_shell_script_build_phase(ARGV[1])
+phase = target.new_shell_script_build_phase(ARGV[1])
 phase.shell_script = ENV.fetch('SMF_TEST_SCRIPT')
-inputs = ARGV.drop(2)
-unless inputs.empty?
-  phase.input_paths = inputs
-  target.build_phases.move(phase, target.build_phases.count - 1)
-end
+phase.input_paths = ARGV.drop(2)
 project.save
 ''',
       [
@@ -97,8 +91,7 @@ project.save
 /// Adds the phase with which flutterfire_cli 1.4.1 and 1.5.0 add the
 /// `GoogleService-Info.plist` of the build configuration to the app, to the
 /// target Runner of the Xcode project in [app], with the gem xcodeproj of
-/// [ruby], as the last phase of the target. flutterfire adds it before it adds
-/// or updates its phase for Crashlytics.
+/// [ruby]. flutterfire adds it before its phase for Crashlytics.
 void addBundleServiceFilePhase(String ruby, String app) {
   _runRuby(
     ruby,

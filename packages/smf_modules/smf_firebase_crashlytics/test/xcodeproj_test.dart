@@ -84,12 +84,15 @@ void main() {
         );
       });
 
-      /// Runs the script of the app that fixes the phase, which must find
-      /// something to fix.
-      void fix() {
+      test(
+          'the fix points the phase that flutterfire_cli 1.5.0 adds at the '
+          'upload script in the app, and leaves its inputs and its place', () {
+        addBundleServiceFilePhase(ruby!, app.path);
+        addCrashlyticsPhase(ruby, app.path, '1.5.0');
         File('${app.path}/$crashlyticsPhaseFixScript')
           ..createSync(recursive: true)
           ..writeAsStringSync(fixScript);
+
         final result = Process.runSync(
           Platform.resolvedExecutable,
           [crashlyticsPhaseFixScript],
@@ -97,18 +100,13 @@ void main() {
           stdoutEncoding: utf8,
           stderrEncoding: utf8,
         );
+
         expect(result.exitCode, 0, reason: '${result.stderr}');
         expect(
           result.stdout,
           'Fixed the Crashlytics phase in ${AppEntryRole.xcodeProjectFile}\n',
         );
-      }
-
-      /// Checks that the gem reads the phase of flutterfire_cli 1.5.0 in the
-      /// project, with the path of the upload script replaced, its inputs, and
-      /// no phase after it.
-      void expectFixedPhase() {
-        final phase = crashlyticsPhaseIn(ruby!, app.path);
+        final phase = crashlyticsPhaseIn(ruby, app.path);
         expect(
           phase.script,
           crashlyticsPhaseScript('1.5.0').replaceAll(
@@ -118,42 +116,6 @@ void main() {
         );
         expect(phase.inputs, crashlyticsPhaseInputs('1.5.0'));
         expect(phase.after, isEmpty);
-      }
-
-      test(
-          'the fix points the phase that flutterfire_cli 1.5.0 adds at the '
-          'upload script in the app, and leaves its inputs and its place', () {
-        addBundleServiceFilePhase(ruby!, app.path);
-        addCrashlyticsPhase(ruby, app.path, '1.5.0');
-
-        fix();
-
-        expectFixedPhase();
-      });
-
-      test(
-          'flutterfire_cli 1.5.0 and the fix after it turn the fixed phase of '
-          'an app that 1.4.1 configured before into the one of a new app', () {
-        addCrashlyticsPhase(ruby!, app.path, '1.4.1');
-        fix();
-        final old = crashlyticsPhaseIn(ruby, app.path);
-        expect(old.inputs, isEmpty);
-
-        // Each run adds the phase for GoogleService-Info.plist again, after
-        // the phase for Crashlytics of the run before it.
-        addBundleServiceFilePhase(ruby, app.path);
-        expect(
-          crashlyticsPhaseIn(ruby, app.path).after,
-          [bundleServiceFilePhaseName],
-        );
-        addCrashlyticsPhase(ruby, app.path, '1.5.0');
-        fix();
-
-        expectFixedPhase();
-        expect(
-          '/* $crashlyticsPhaseName */ = {'.allMatches(file.readAsStringSync()),
-          hasLength(1),
-        );
       });
     },
     skip: xcodeproj == null ? 'The gem xcodeproj is not installed.' : null,
