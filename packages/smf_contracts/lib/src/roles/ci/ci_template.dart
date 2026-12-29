@@ -5,6 +5,7 @@ part of '../ci.dart';
 const _agentNote = '''
 - On each push, CI runs the first commands of the section "${CiRole.readmeHeading}" of `README.md`, the checks, in a fresh copy of the repository. Keep them passing, and run them before you finish a change. The other commands of that section are for a build and for a release.
 - A generated file that the app needs stays in git, or comes from `flutter pub get`, since no other check writes it.
+- The scripts of a release name the flavor `prod`: a renamed `prod` also changes in `tool/release/google_play.dart` and `${CiRole.uploadToGooglePlayFile}`.
 - Only the developer starts a release, so never run `${CiRole.uploadToGooglePlayFile}`, which sends the app to testers. The scripts of `tool/release/` run next to the key of the store account, so they import the libraries of Dart and each other, and no package.
 ''';
 
@@ -79,7 +80,9 @@ On request, it also releases the app of `$environment` to the testers of ${store
 
 ${_commandBlock(_commandsOf(store))}
 
-The first command looks at your setup before a build starts, and lists every problem that it finds. Your upload key signs the app bundle, `${store.artifact}`, and the last command sends it to the internal track. The scripts in `tool/release/` are part of the app. They run on macOS and Linux, need only Dart and `openssl`, and read the secrets of the release from variables of the process.
+The first command looks at your setup before a build starts, and lists every problem that it finds. Your upload key signs the app bundle, `${store.artifact}`, and the last command sends it to the internal track. Google may send changes that wait for review in Play Console along with the release, also those of another track or of the store listing, so look there under **Publishing overview** before you start one.
+
+The scripts in `tool/release/` are part of the app. They run on macOS and Linux, need only Dart and `openssl`, and read the secrets of the release from variables of the process. A renamed `$environment` also changes in `tool/release/google_play.dart`, which reads the id of the app, and in `${CiRole.uploadToGooglePlayFile}`, which has the path of the app bundle.
 
 The build number is the time of the build in UTC: the year, the day of the year, the hour and the minute. It grows with every build, so a new one never has a number that ${store.title} has seen, which it refuses even after a release that failed. ${store.title} takes no lower number later either: once you have released from CI, the app cannot go back to 1, 2 and 3. The version that users see is still the part of `version` in `pubspec.yaml` before the `+`.
 ''';

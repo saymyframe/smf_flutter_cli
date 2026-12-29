@@ -1395,7 +1395,9 @@ flutter build appbundle --release --flavor prod --build-number $(date -u +%y%j%H
 dart tool/release/upload_to_google_play.dart
 ```
 
-The first command looks at your setup before a build starts, and lists every problem that it finds. Your upload key signs the app bundle, `build/app/outputs/bundle/prodRelease/app-prod-release.aab`, and the last command sends it to the internal track. The scripts in `tool/release/` are part of the app. They run on macOS and Linux, need only Dart and `openssl`, and read the secrets of the release from variables of the process.
+The first command looks at your setup before a build starts, and lists every problem that it finds. Your upload key signs the app bundle, `build/app/outputs/bundle/prodRelease/app-prod-release.aab`, and the last command sends it to the internal track. Google may send changes that wait for review in Play Console along with the release, also those of another track or of the store listing, so look there under **Publishing overview** before you start one.
+
+The scripts in `tool/release/` are part of the app. They run on macOS and Linux, need only Dart and `openssl`, and read the secrets of the release from variables of the process. A renamed `prod` also changes in `tool/release/google_play.dart`, which reads the id of the app, and in `tool/release/upload_to_google_play.dart`, which has the path of the app bundle.
 
 The build number is the time of the build in UTC: the year, the day of the year, the hour and the minute. It grows with every build, so a new one never has a number that Google Play has seen, which it refuses even after a release that failed. Google Play takes no lower number later either: once you have released from CI, the app cannot go back to 1, 2 and 3. The version that users see is still the part of `version` in `pubspec.yaml` before the `+`.
 
@@ -1478,6 +1480,32 @@ The section of the module that provides CI tells how to start a build or a relea
         ),
       );
       expect(note.text, isNot(contains('.env')));
+    });
+
+    test(
+        'names each file of the template that names the flavor of a release, '
+        'in the README and in the note, for a flavor that is renamed',
+        () async {
+      final rendered = await renderTemplate(ciRole, present: {envRole});
+      final flavor = AppEntryRole.releaseFlavor.name;
+      final files = [
+        for (final MapEntry(key: path, value: text) in rendered.files.entries)
+          // As a word of its own, or as the start of `prodRelease`.
+          if (RegExp('\\b$flavor(?![a-z])').hasMatch(text)) path,
+      ];
+      expect(files, isNotEmpty);
+
+      for (final text in [
+        '${ciRole.template.render(_withEnv()).fragments.single.entryValue}',
+        agentNoteOf(ciRole).text,
+      ]) {
+        final part = text
+            .split('\n')
+            .singleWhere((line) => line.contains('renamed `$flavor`'));
+        for (final file in files) {
+          expect(part, contains('`$file`'));
+        }
+      }
     });
 
     test(
