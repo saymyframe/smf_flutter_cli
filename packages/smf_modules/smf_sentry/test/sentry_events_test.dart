@@ -557,7 +557,7 @@ void main() {
           'No exception of it has the nonce of the request in its text.',
         ],
       );
-      // A build with --obfuscate gives frames with addresses alone.
+      // A build with --split-debug-info gives frames with addresses alone.
       expect(
         problemsOfEvent(
           _eventJson(

@@ -573,6 +573,10 @@ void main() {
             contains('a session, from which Sentry counts the users'),
             contains('Next to another crash reporter'),
             contains('monthly quota of errors'),
+            // Flutter gives the compiler --dwarf-stack-traces, which takes the
+            // names out of the frames, with this flag and not with --obfuscate.
+            contains('Without `--split-debug-info`, which `--obfuscate` '
+                'needs, the Dart frames of an event have their functions'),
             contains('sentry-cli debug-files upload --org <org> --project '
                 '<project> build/ios/archive/Runner.xcarchive/dSYMs'),
             contains('id("io.sentry.android.gradle") version "6.27.0"'),
