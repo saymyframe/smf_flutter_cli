@@ -86,10 +86,12 @@ const ciRole = CiRole._();
 /// argument or prints one, also not when a store repeats one in its answer. The
 /// template keeps every keystore out of git with [AppEntryRole.gitignore],
 /// wherever in the app the developer puts it. It also writes the section
-/// [readmeHeading] of the README of the app, and the notes of the role in the
-/// guide for coding agents. A provider tells in a section of its own how a
-/// developer starts a build and a release on its host, and where the values of
-/// an environment and the secrets of a release go.
+/// [readmeHeading] of the README of the app, which has the commands of
+/// [pipelineIn], and the notes of the role in the guide for coding agents, and
+/// lists [googlePlayReleaseStep] among the steps by hand of the app. A provider
+/// tells in a section of its own how a developer starts a build and a release
+/// on its host, and where the values of an environment and the secrets of a
+/// release go.
 ///
 /// The rule `ci.pipeline_rendered` checks that the files of the provider have
 /// the commands. It reads text, so it sees what the files have and not what
@@ -148,6 +150,19 @@ final class CiRole extends Role<NoDsl> {
   /// [CiCommand.variables]. A script also prints what it adds to the file, so
   /// nothing is lost on a host without one.
   static const releaseSummaryVariable = 'RELEASE_SUMMARY';
+
+  /// The step by hand in which the developer of the app sets up a release to
+  /// Google Play: the app in Play Console, the upload key, the account that
+  /// sends the app, and the value of each variable of [CiStoreRelease.check] on
+  /// the host.
+  ///
+  /// An app has CI for its checks too, and may never release, so the title says
+  /// when the step is due. The scripts of a release name the step by its title,
+  /// so that a problem of the setup leads to the guide.
+  static const googlePlayReleaseStep = ManualStep(
+    ManualStepId.role(ciRole, 'google_play_release'),
+    'Before releasing to Google Play from CI, set up the release',
+  );
 
   @override
   String get id => 'ci';

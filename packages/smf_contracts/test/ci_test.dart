@@ -1301,6 +1301,38 @@ void main() {
     });
 
     test(
+        'lists the step by hand of a release in every app, by the title that '
+        'the scripts of the release send the developer to', () async {
+      for (final present in [
+        <Role>{},
+        {envRole},
+      ]) {
+        final rendered = await renderTemplate(ciRole, present: present);
+        final steps = rendered.contributions.whereType<ManualStep>();
+        expect(
+          [for (final step in steps) (step.id.wire, step.title)],
+          [
+            (
+              'ci.google_play_release',
+              'Before releasing to Google Play from CI, set up the release',
+            ),
+          ],
+        );
+        expect(
+          steps.single.title.length,
+          lessThanOrEqualTo(ManualStep.maxTitleLength),
+        );
+
+        final named = {
+          for (final text in rendered.files.values)
+            for (final match in RegExp('"(Before [^"]*)"').allMatches(text))
+              match[1],
+        };
+        expect(named, {steps.single.title});
+      }
+    });
+
+    test(
         'keeps a keystore out of git wherever in the app it lies, with or '
         'without the env role', () async {
       for (final present in [

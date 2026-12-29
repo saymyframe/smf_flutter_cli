@@ -60,15 +60,17 @@ The section of the module that provides CI tells how to start a build.
   return '$buffer';
 }
 
-/// The template of the [CiRole]: the scripts of a release, the script that
-/// writes the values of a build, the files that git ignores, the section of the
-/// role in the README of the app, and its notes for coding agents.
+/// The template of the [CiRole]: the scripts of a release and the step by hand
+/// that sets it up, the script that writes the values of a build, the files
+/// that git ignores, the section of the role in the README of the app, and its
+/// notes for coding agents.
 final class _CiTemplate extends RoleTemplate<NoDsl> {
   const _CiTemplate();
 
   @override
   List<Contribution> contribute(ModuleContext context) => [
         BrickContribution(ciRoleBundle),
+        CiRole.googlePlayReleaseStep,
         BrickContribution(ciRoleEnvBundle, when: const {envRole}),
         for (final pattern in const ['*.jks', '*.keystore'])
           AppEntryRole.gitignore.entry(pattern, _keystoreComment),
@@ -85,8 +87,8 @@ final class _CiTemplate extends RoleTemplate<NoDsl> {
 
   @override
   RoleOutput render(RoleHookInput<NoDsl> input) => RoleOutput(
-        vars: const {
-          'google_play_step': _googlePlayStep,
+        vars: {
+          'google_play_step': CiRole.googlePlayReleaseStep.title,
           'setup_heading': AppEntryRole.setupHeading,
         },
         fragments: [
