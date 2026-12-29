@@ -623,14 +623,15 @@ jobs:
     # the app is built and starts, which start_app.sh gives 240 s once the
     # emulator has the app, and gets premium access in RevenueCat, which
     # takes about a minute. The first app of the plan then starts once more
-    # as a release app, which takes a few minutes more, and in the nightly
-    # run with its latest Flutter the app starts once more as smf create
-    # makes it by default, about 6 minutes. The timeout covers the timeouts
-    # of its steps, 15 minutes for the emulator, 16 for the start, 15 for
-    # the release start and 16 for the start of the app by default, and the
-    # steps before them, so that a step that runs out of time fails with its
-    # own message.
-    timeout-minutes: 70
+    # as a release app, which takes a few minutes more, and builds as an app
+    # bundle, a few more, and in the nightly run with its latest Flutter the
+    # app starts once more as smf create makes it by default, about 6
+    # minutes. The timeout covers the timeouts of its steps, 15 minutes for
+    # the emulator, 16 for the start, 15 for the release start, 12 for the
+    # app bundle and 16 for the start of the app by default, and the steps
+    # before them, so that a step that runs out of time fails with its own
+    # message.
+    timeout-minutes: 82
     strategy:
       fail-fast: false
       matrix:
@@ -809,10 +810,12 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/revenuecat-secret-key"
 
-      # The upload key that signs the release app of the next step, as a
-      # developer names one in the app: a throwaway one that keytool makes in
-      # the temporary directory of the runner, with a password that only the
-      # file of the app has.
+      # The upload key that signs the release app of the next step and the app
+      # bundle after it: a throwaway one that keytool makes in the temporary
+      # directory of the runner, with a password that only the file of the app
+      # has. The script of the app that writes the key of the developer in CI
+      # writes this one too, from the same variables, so the two builds show
+      # that Gradle signs with what that script writes.
       - name: Give the app without external services a throwaway upload key
         if: strategy.job-index == 0
         working-directory: packages/smf_contracts
@@ -854,6 +857,21 @@ jobs:
         run: |
           "$GITHUB_WORKSPACE/.github/scripts/each_app.sh" --env SMF_SIGNED_APP \
             "$RUNNER_TEMP/SMF apps/start" dart test test/upload_key_test.dart --file-reporter json:build/test-results/upload_key_test.json
+
+      # The app bundle of a release to Google Play, which the CI of an app
+      # builds with the command that its README has: at the path that the
+      # upload takes it from, signed with the upload key, and with the clock
+      # as its version code. The test cuts the checks for a store that a new
+      # app does not pass out of the Gradle file, all but those on the upload
+      # key, and puts the file back. The build is for x86_64 alone, and Gradle
+      # has compiled most of it for the release app above.
+      - name: Check that the command of a release builds a signed app bundle of the app without external services for Google Play
+        if: strategy.job-index == 0
+        timeout-minutes: 12
+        working-directory: packages/smf_contracts
+        run: |
+          "$GITHUB_WORKSPACE/.github/scripts/each_app.sh" --env SMF_SIGNED_APP \
+            "$RUNNER_TEMP/SMF apps/start" dart test test/release_bundle_test.dart --file-reporter json:build/test-results/release_bundle_test.json
 
       # Only with the input default_output, in the nightly run with its latest
       # Flutter: the app once more as smf create makes it by default, with
