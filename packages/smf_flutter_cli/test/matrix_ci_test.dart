@@ -38,7 +38,7 @@ final class _PipelinesProvider extends RoleProvider<NoDsl> {
 
   @override
   RoleOutput render(RoleHookInput<NoDsl> input) {
-    final CiPipeline(:checks, :build) = ciRole.pipelineIn(input);
+    final CiPipeline(:checks, :build, :release) = ciRole.pipelineIn(input);
     return RoleOutput(
       files: {
         'ci/pipeline.txt': [
@@ -48,6 +48,12 @@ final class _PipelinesProvider extends RoleProvider<NoDsl> {
             for (final command in build.prepare) command.command,
             build.command.of(environment),
             build.artifact.of(environment),
+          ],
+          for (final CiStoreRelease(:check, :build, :artifact, :publish)
+              in release.stores) ...[
+            for (final command in [check, ...build, ...publish])
+              command.command,
+            artifact,
           ],
           '',
         ].join('\n'),

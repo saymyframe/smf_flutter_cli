@@ -1765,13 +1765,14 @@ final class _FakeEnvProvider extends RoleProvider<EnvData> {
 
 /// A provider of the CI role in a format of its own, which no host reads: the
 /// file [file], with a block for each environment that has the name of the
-/// environment in its commands.
+/// environment in its commands, and a block for each of the three jobs of the
+/// release to a store, the last of which takes the file that the second keeps.
 ///
 /// It shows that the role needs no host, and that a provider may name none of
-/// the variables that the commands read, since some hosts give a job every
-/// variable of its environment. The template of the role does the rest,
-/// whichever module provides it: the script that writes `.env`, and the
-/// section of the role in the README.
+/// the variables that the commands read, the secrets of a release too, since
+/// some hosts give a job every variable of its environment. The template of the
+/// role does the rest, whichever module provides it: the script that writes
+/// `.env`, and the section of the role in the README.
 final class FakeCiModule extends SmfModule {
   /// Creates the module.
   const FakeCiModule();
@@ -1800,19 +1801,28 @@ final class _FakeCiProvider extends RoleProvider<NoDsl> {
 
   @override
   RoleOutput render(RoleHookInput<NoDsl> input) {
-    final pipeline = ciRole.pipelineIn(input);
-    final build = pipeline.build;
+    final CiPipeline(:checks, :build, :release) = ciRole.pipelineIn(input);
     return RoleOutput(
       files: {
         FakeCiModule.file: [
           '# The CI of a fixture.',
           'on push',
-          for (final check in pipeline.checks) _run(check),
+          for (final check in checks) _run(check),
           for (final environment in build.environments) ...[
             'on request $environment',
             for (final command in build.prepare) _run(command),
             '  run ${build.name} = ${build.command.of(environment)}',
             '  keep ${build.artifact.of(environment)}',
+          ],
+          for (final store in release.stores) ...[
+            'on release ${store.id}, check for ${release.environment}',
+            _run(store.check),
+            'on release ${store.id}, build for ${release.environment}',
+            for (final command in store.build) _run(command),
+            '  keep ${store.artifact}',
+            'on release ${store.id}, publish for ${release.environment}',
+            '  take ${store.artifact}',
+            for (final command in store.publish) _run(command),
           ],
           '',
         ].join('\n'),

@@ -24,6 +24,11 @@ final _filesHave = 'The files of the provider of the $ciRole have';
 RegExp _commandAtEnd(String command) =>
     RegExp('$_boundary${RegExp.escape(command)}$_closes');
 
+/// What may not stand after the path of a file in a line: a character of a path
+/// would make it another file. A format may have the path inside a list on one
+/// line, so the path need not end the line.
+const _pathEnds = r'(?![\w./-])';
+
 /// [text] in a line, followed by [end], with anything in place of the name of
 /// the environment, in the first group: a name, or what stands for one in the
 /// format of a provider, whatever its syntax.
@@ -67,13 +72,26 @@ List<SmfIssue> _checkPipelineRendered(StructuralRuleInput<NoDsl> input) {
     ];
   }
 
-  final pipeline = ciRole.pipelineIn(input.roleInput);
-  final build = pipeline.build;
+  final CiPipeline(:checks, :build, :release) =
+      ciRole.pipelineIn(input.roleInput);
   final rendered = _RenderedPipeline(lines, origin);
+  // Several jobs may run one command, which the rule reports once.
+  final commands = {
+    for (final command in [
+      ...checks,
+      ...build.prepare,
+      for (final store in release.stores) ...[
+        store.check,
+        ...store.build,
+        ...store.publish,
+      ],
+    ])
+      command.command,
+  };
   return [
-    for (final command in [...pipeline.checks, ...build.prepare])
-      if (!rendered.hasLine(_commandAtEnd(command.command)))
-        rendered.problem('no line that ends with `${command.command}`'),
+    for (final command in commands)
+      if (!rendered.hasLine(_commandAtEnd(command)))
+        rendered.problem('no line that ends with `$command`'),
     ...rendered.placeProblems(
       _perEnvironment(build.command, _closes),
       build.environments,
@@ -81,11 +99,8 @@ List<SmfIssue> _checkPipelineRendered(StructuralRuleInput<NoDsl> input) {
       missing: 'no line that ends with the command of the build, '
           '`${build.command.of('<environment>')}`',
     ),
-    // A format may have the path inside a list on one line, so the path need
-    // not end the line. A character of a path after it would make it another
-    // file.
     ...rendered.placeProblems(
-      _perEnvironment(build.artifact, r'(?![\w./-])'),
+      _perEnvironment(build.artifact, _pathEnds),
       build.environments,
       what: 'the file of the build',
       missing: 'no line with the file of the build, '
@@ -94,6 +109,13 @@ List<SmfIssue> _checkPipelineRendered(StructuralRuleInput<NoDsl> input) {
     for (final environment in build.environments)
       if (!rendered.hasWord(environment))
         rendered.problem('no environment `$environment`'),
+    for (final CiStoreRelease(:title, :artifact) in release.stores)
+      if (!rendered.hasLine(
+        RegExp('$_boundary${RegExp.escape(artifact)}$_pathEnds'),
+      ))
+        rendered.problem(
+          'no line with the file of the release to $title, `$artifact`',
+        ),
   ];
 }
 
@@ -113,9 +135,9 @@ final class _RenderedPipeline {
 
   SmfIssue problem(String what) => SmfIssue(
         '$_filesHave $what.',
-        hint: 'Write each command, the file of the build and each environment '
-            'that CiRole.pipelineIn() gives into the files of the provider, '
-            'outside comments.',
+        hint: 'Write each command, each file and each environment that '
+            'CiRole.pipelineIn() gives for the checks, the build and the '
+            'release into the files of the provider, outside comments.',
         origin: origin,
       );
 
