@@ -14,6 +14,12 @@ const _envAgentNote = '''
 - A value of `${EnvRole.dotEnvFile}` ends up in the app, so never give a build of CI a secret through it.
 ''';
 
+/// The comment of the patterns of a keystore in the `.gitignore` of the app.
+/// The file of the Android project ignores a keystore only below `android/`,
+/// and a developer may put it anywhere in the app to give it to CI.
+const _keystoreComment =
+    'The keystore with your upload key, which stays out of git';
+
 /// A block of shell [commands] for the README of the app.
 String _commandBlock(Iterable<String> commands) =>
     '```bash\n${commands.join('\n')}\n```';
@@ -63,6 +69,8 @@ final class _CiTemplate extends RoleTemplate<NoDsl> {
   @override
   List<Contribution> contribute(ModuleContext context) => [
         BrickContribution(ciRoleEnvBundle, when: const {envRole}),
+        for (final pattern in const ['*.jks', '*.keystore'])
+          AppEntryRole.gitignore.entry(pattern, _keystoreComment),
         AppEntryRole.agentSections.entry(
           ciRole.description,
           AgentNote.ofRole(_agentNote),

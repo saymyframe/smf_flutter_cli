@@ -1280,6 +1280,29 @@ void main() {
     });
 
     test(
+        'keeps a keystore out of git wherever in the app it lies, with or '
+        'without the env role', () async {
+      for (final present in [
+        <Role>{},
+        {envRole},
+      ]) {
+        final rendered = await renderTemplate(ciRole, present: present);
+        final patterns = {
+          for (final pattern in rendered.contributions
+              .whereType<SocketContribution>()
+              .where((c) => c.socket == AppEntryRole.gitignore))
+            pattern.entryKey: pattern.entryValue,
+        };
+
+        expect(patterns, {
+          for (final pattern in ['*.jks', '*.keystore'])
+            pattern: 'The keystore with your upload key, which stays out of '
+                'git',
+        });
+      }
+    });
+
+    test(
         'tells the commands in the section of the README of an app with the '
         'env role, and where the values of a build come from', () {
       final section = ciRole.template.render(_withEnv()).fragments.single;
