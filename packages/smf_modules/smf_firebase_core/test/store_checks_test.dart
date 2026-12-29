@@ -1,0 +1,292 @@
+// The checks of the module in the checks of a build of the app for a store:
+// each stops the build while tool/configure_firebase.dart has not configured
+// the flavor for a release, whose app would show the screen of a failed start.
+//
+// Xcode runs the check of an archive for the App Store with /bin/sh from the
+// first build phase of the app, and CI without a Mac runs it by hand, so the
+// tests run it on macOS and on Linux; Windows has no /bin/sh. Only Gradle runs
+// the check of an app bundle for Google Play: the test here reads which file it
+// looks for, and test/store_checks_test.dart of smf_contracts sees it stop an
+// app bundle in CI.
+@TestOn('vm')
+library;
+
+import 'dart:io';
+
+import 'package:smf_contracts/smf_contracts.dart';
+import 'package:smf_firebase_core/smf_firebase_core.dart';
+import 'package:smf_firebase_core/src/readme.dart';
+import 'package:smf_flutter_core/smf_flutter_core.dart';
+import 'package:smf_pipeline/smf_pipeline.dart';
+import 'package:smf_pipeline/testing.dart';
+import 'package:test/test.dart';
+
+/// The flavor whose builds go to a store.
+const AppFlavor _release = AppEntryRole.releaseFlavor;
+
+/// The command that configures Firebase for it, as the messages give it.
+final _command = 'dart tool/configure_firebase.dart ${_release.name}';
+
+/// `GoogleService-Info.plist` of an iOS app with the bundle id [bundleId], as
+/// Firebase gives it, without a bundle id when that is `null`.
+String _servicePlist(String? bundleId) => '''
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>API_KEY</key>
+	<string>a-key</string>
+	<key>GCM_SENDER_ID</key>
+	<string>1234567890</string>
+	<key>PLIST_VERSION</key>
+	<string>1</string>
+${bundleId == null ? '' : '	<key>BUNDLE_ID</key>\n	<string>$bundleId</string>\n'}	<key>PROJECT_ID</key>
+	<string>my-project</string>
+	<key>IS_ADS_ENABLED</key>
+	<false></false>
+	<key>GOOGLE_APP_ID</key>
+	<string>1:1234567890:ios:abcdef</string>
+</dict>
+</plist>''';
+
+void main() {
+  final identity = ContractHarness.defaultContext.appIdentity;
+  final releaseId = _release.bundleIdIn(identity);
+  late Map<String, String> texts;
+  late Directory root;
+
+  setUpAll(() async {
+    final result = await ContractHarness(
+      ModuleRegistry(const [FlutterCoreModule(), FirebaseCoreModule()]),
+    ).check(
+      const ContractCase('firebase', requested: [FirebaseCoreModule.id]),
+    );
+    expect(result.errors.map((issue) => '$issue'), isEmpty);
+    texts = result.app!.texts;
+  });
+
+  /// Writes [text] into the file at [path] of the app at [root].
+  void write(String path, String text) => File('${root.path}/$path')
+    ..createSync(recursive: true)
+    ..writeAsStringSync(text);
+
+  setUp(() {
+    root = Directory.systemTemp.createTempSync('firebase_store_checks_');
+    for (final path in [
+      AppEntryRole.iosStoreChecksFile,
+      AppEntryRole.infoPlistFile,
+      AppEntryRole.xcodeProjectFile,
+    ]) {
+      write(path, texts[path]!);
+    }
+  });
+
+  tearDown(() => root.deleteSync(recursive: true));
+
+  /// The file of [flavor] that the script of the app has flutterfire write
+  /// with [option], such as `android-out`.
+  String outputOf(String option, AppFlavor flavor) {
+    final outputs = RegExp("'--$option=([^']+)'")
+        .allMatches(texts[FirebaseCoreModule.configureScript]!);
+    expect(outputs, hasLength(1), reason: option);
+    return outputs.single[1]!.replaceAll(r'$flavor', flavor.name);
+  }
+
+  test(
+      'an app bundle of the flavor for a release looks for the file of that '
+      'flavor that only the script has flutterfire write for Android', () {
+    final gradle = texts[AppEntryRole.gradleAppFile]!;
+    final block = gradle
+        .substring(gradle.indexOf('"${AppEntryRole.androidStoreBuildTask}"'));
+    final checks = RegExp(
+      r'if \(!file\("([^"]+)"\)\.exists\(\)\) \{\s*'
+      r'throw GradleException\("([^"\\$]+)"\)\s*\}',
+    ).allMatches(block);
+    expect(checks, hasLength(1));
+    final [file!, message!] = checks.single.groups([1, 2]);
+
+    // Gradle resolves the path from the directory of its file.
+    final path = File(AppEntryRole.gradleAppFile).parent.uri.resolve(file).path;
+    expect(path, outputOf('android-out', _release));
+    expect(texts.keys, isNot(contains(path)));
+    expect(
+      message,
+      allOf(
+        contains('$path is missing'),
+        contains('Run $_command '),
+        endsWith('see the section $readmeHeading of README.md.'),
+      ),
+    );
+  });
+
+  group(
+    'an archive for the App Store',
+    () {
+      /// Gives the app `GoogleService-Info.plist` of [flavor], where the
+      /// script has flutterfire write it, for the iOS app with [bundleId].
+      void configure(AppFlavor flavor, String? bundleId) =>
+          write(outputOf('ios-out', flavor), _servicePlist(bundleId));
+
+      /// Runs the checks with [shell], as Xcode runs them for a build in
+      /// [configuration], with [action], and with code signing allowed unless
+      /// [signed] is `false`, and with [path] as the `PATH` when it is given.
+      Future<ProcessResult> runChecks({
+        String? configuration,
+        String action = 'install',
+        bool signed = true,
+        List<String> shell = const ['/bin/sh'],
+        String? path,
+      }) =>
+          Process.run(
+            shell.first,
+            [
+              ...shell.skip(1),
+              '${root.path}/${AppEntryRole.iosStoreChecksFile}',
+            ],
+            environment: {
+              'SRCROOT': '${root.path}/ios',
+              'CONFIGURATION':
+                  configuration ?? AppEntryRole.iosStoreBuildConfiguration,
+              'ACTION': action,
+              'CODE_SIGNING_ALLOWED': signed ? 'YES' : 'NO',
+              if (path != null) 'PATH': path,
+            },
+          );
+
+      /// That [result] is of an archive that passed the checks.
+      void expectPassed(ProcessResult result, String name) => expect(
+            (result.exitCode, '${result.stdout}', '${result.stderr}'),
+            (0, '', ''),
+            reason: name,
+          );
+
+      /// That [result] is of an archive that stopped with one line, an error
+      /// of Xcode that says [what] and to run the script on a Mac.
+      void expectStopped(ProcessResult result, Matcher what, String name) {
+        expect(result.exitCode, 1, reason: '$name: ${result.stderr}');
+        expect(result.stderr, isEmpty, reason: name);
+        expect(
+          result.stdout,
+          allOf(
+            matches(RegExp(r'^error: [^\n]+\n$')),
+            what,
+            contains(RegExp('[Rr]un ${RegExp.escape(_command)} ')),
+            contains(' on a Mac'),
+            endsWith('see the section $readmeHeading of README.md.\n'),
+          ),
+          reason: name,
+        );
+      }
+
+      /// That the file of the flavor for a release is missing.
+      Matcher missing() =>
+          contains('${outputOf('ios-out', _release)} is missing');
+
+      test(
+          'stops while the flavor for a release is not configured, also when '
+          'another one is', () async {
+        expectStopped(await runChecks(), missing(), 'no flavor');
+
+        const other = AppEntryRole.defaultFlavor;
+        configure(other, other.bundleIdIn(identity));
+        expectStopped(await runChecks(), missing(), other.name);
+      });
+
+      test('passes once the flavor for a release is configured', () async {
+        configure(_release, releaseId);
+
+        expectPassed(await runChecks(), 'as the app has its id');
+
+        // Xcode writes an id with a hyphen in quotes, and one without in none.
+        final id = RegExp('(PRODUCT_BUNDLE_IDENTIFIER = )"?([^";]+)"?;');
+        for (final quote in ['"', '']) {
+          write(
+            AppEntryRole.xcodeProjectFile,
+            texts[AppEntryRole.xcodeProjectFile]!.replaceAllMapped(
+              id,
+              (setting) => '${setting[1]}$quote${setting[2]}$quote;',
+            ),
+          );
+          expectPassed(await runChecks(), 'the id between "$quote"');
+        }
+      });
+
+      test(
+          'stops when the file of the flavor for a release is for another '
+          'iOS app than that of the flavor in the Xcode project', () async {
+        for (final (name, bundleId) in [
+          (
+            'the app of another flavor',
+            AppEntryRole.defaultFlavor.bundleIdIn(identity),
+          ),
+          ('an id that starts with that of the app', '${releaseId}s'),
+          (
+            'an id that the one of the app starts with',
+            releaseId.substring(0, releaseId.length - 1),
+          ),
+          ('an id with other signs', releaseId.replaceAll('.', '-')),
+        ]) {
+          configure(_release, bundleId);
+          expectStopped(await runChecks(), contains('"$bundleId"'), name);
+        }
+
+        configure(_release, null);
+        expectStopped(await runChecks(), contains('""'), 'no bundle id');
+
+        // The developer changed the id of the app in the Xcode project alone.
+        configure(_release, releaseId);
+        write(
+          AppEntryRole.xcodeProjectFile,
+          texts[AppEntryRole.xcodeProjectFile]!
+              .replaceAll(releaseId, 'com.acme.shop'),
+        );
+        expectStopped(await runChecks(), contains('"$releaseId"'), 'a new id');
+        configure(_release, 'com.acme.shop');
+        expectPassed(await runChecks(), 'the new id in both');
+      });
+
+      test(
+          'uses only tools that Linux has too, which it finds on the PATH, '
+          'not those of macOS', () async {
+        // The tools of POSIX alone, each where this machine has it.
+        final bin = Directory('${root.path}/bin')..createSync();
+        for (final tool in const ['grep', 'sed', 'tr']) {
+          final found = ['/usr/bin/$tool', '/bin/$tool']
+              .firstWhere((file) => File(file).existsSync());
+          Link('${bin.path}/$tool').createSync(found);
+        }
+        // A restricted bash runs no command by a path, such as
+        // /usr/libexec/PlistBuddy.
+        Future<ProcessResult> restricted() => runChecks(
+              shell: const ['/bin/bash', '-r'],
+              path: bin.path,
+            );
+
+        expectStopped(await restricted(), missing(), 'not configured');
+        configure(_release, 'com.acme.shop');
+        expectStopped(await restricted(), contains('com.acme.shop'), 'other');
+        configure(_release, releaseId);
+        expectPassed(await restricted(), 'configured');
+      });
+
+      test('lets every other build through without the file', () async {
+        for (final (name, run) in [
+          (
+            'an archive that Xcode does not sign',
+            () => runChecks(signed: false),
+          ),
+          (
+            'a build of another flavor',
+            () => runChecks(
+                  configuration: 'Release-${AppEntryRole.defaultFlavor.name}',
+                ),
+          ),
+          ('a build that is no archive', () => runChecks(action: 'build')),
+        ]) {
+          expectPassed(await run(), name);
+        }
+      });
+    },
+    testOn: '!windows',
+  );
+}

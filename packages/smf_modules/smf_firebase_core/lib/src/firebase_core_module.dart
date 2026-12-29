@@ -7,6 +7,7 @@ import 'package:smf_firebase_core/src/preflight/firebase_login.dart';
 import 'package:smf_firebase_core/src/preflight/flutterfire_cli.dart';
 import 'package:smf_firebase_core/src/preflight/xcode_project_tools.dart';
 import 'package:smf_firebase_core/src/readme.dart';
+import 'package:smf_firebase_core/src/store_checks.dart';
 
 /// The module that sets up Firebase in the app with the firebase_core
 /// package.
@@ -31,6 +32,10 @@ import 'package:smf_firebase_core/src/readme.dart';
 /// run of flutterfire, such as a change of a file that flutterfire writes,
 /// adds a Dart file to [configuredHooksDirectory], which the script runs by
 /// the order of the names and without knowing the module.
+///
+/// A build of [AppEntryRole.releaseFlavor] for a store stops with the command
+/// to run until the script has configured that flavor, since its app would
+/// stop at start-up (see [androidStoreCheck] and [iosStoreCheck]).
 ///
 /// Before anything else, the module refuses an app whose ids flutterfire
 /// would refuse, such as an app of the org `my-company`, whose Android
@@ -135,6 +140,14 @@ final class FirebaseCoreModule extends SmfModule {
         ),
       ),
       AppEntryRole.iosDeploymentTarget.value(minimumIosVersion),
+      SocketContribution.code(
+        AppEntryRole.androidStoreChecks,
+        Fragment(androidStoreCheck),
+      ),
+      SocketContribution.code(
+        AppEntryRole.iosStoreChecks,
+        Fragment(iosStoreCheck),
+      ),
       const Preflight([...needed, XcodeProjectOnMacCheck()]),
       // flutterfire writes paths relative to the app, so the script can run
       // in the temporary directory of the app.
