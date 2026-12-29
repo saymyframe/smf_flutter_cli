@@ -11,7 +11,7 @@ final class MatrixCiCommand {
   final String command;
 
   /// The variables of the process that the command reads, with a value for
-  /// each. No other command of the CI gets them.
+  /// each. The command gets none that only other commands of the CI have.
   final Map<String, String> environment;
 }
 
@@ -31,10 +31,10 @@ final class MatrixCiCommand {
 /// issue, an info too, as in the CI of the app.
 ///
 /// Each command gets the variables of its [MatrixCiCommand.environment] in its
-/// process, next to those of this one, and none of another command: so a
-/// command that reads a variable which the CI role does not list for it finds
-/// none here, as in the CI of the app. With [artifact], a path in the clone, a
-/// run whose commands all succeed fails when they left no such file.
+/// process, next to those of this one, and none that only other commands have:
+/// so a command that reads a variable which the CI role does not list for it
+/// finds none here, as in the CI of the app. With [artifact], a path in the
+/// clone, a run whose commands all succeed fails when they left no such file.
 Future<(int, String)> runCiCommands(
   String directory,
   List<MatrixCiCommand> commands, {
