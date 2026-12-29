@@ -82,6 +82,7 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
+import 'workflow_runners.dart';
 import 'workspace.dart';
 
 /// The steps that may refer to the package of a module, by the name of the
@@ -1202,7 +1203,7 @@ List<String> nativeCacheProblemsOf(String workflow, {required String file}) {
   final jobs = (loadYaml(workflow) as YamlMap)['jobs'] as YamlMap;
   for (final MapEntry(key: job, :value) in jobs.entries) {
     final definition = value as YamlMap;
-    final native = _nativeCacheOf('${definition['runs-on']}');
+    final native = _nativeCacheOf(definition);
     if (native == null) continue;
     final steps = _stepsOf(definition);
     final uses = [for (final step in steps) _cacheUseOf(step, native.path)];
@@ -1454,7 +1455,7 @@ List<String> nativeCacheWriterProblemsOf(Map<String, String> workflows) {
   for (final MapEntry(key: file, value: root) in roots.entries) {
     for (final MapEntry(key: job, :value) in _jobsOf(root).entries) {
       final definition = value as YamlMap;
-      final native = _nativeCacheOf('${definition['runs-on']}');
+      final native = _nativeCacheOf(definition);
       if (native == null) continue;
       final steps = _stepsOf(definition);
       final uses = [for (final step in steps) _cacheUseOf(step, native.path)];
@@ -1830,7 +1831,7 @@ List<String> mavenCentralProblemsOf(String workflow, {required String file}) {
   final jobs = (loadYaml(workflow) as YamlMap)['jobs'] as YamlMap;
   for (final MapEntry(key: job, :value) in jobs.entries) {
     final definition = value as YamlMap;
-    if (_nativeCacheOf('${definition['runs-on']}')?.platform != 'android') {
+    if (_nativeCacheOf(definition)?.platform != 'android') {
       continue;
     }
     final steps = [
@@ -2343,22 +2344,22 @@ typedef _NativeCache = ({
 /// only looks a key up (`lookup-only: true`).
 typedef _CacheUse = ({bool restores, bool saves, bool looksUp});
 
-/// The cache of the native builds on the runner [runsOn], or `null` for a
-/// runner that builds none.
-_NativeCache? _nativeCacheOf(String runsOn) => switch (runsOn) {
-      final label when label.startsWith('ubuntu') => (
+/// The cache of the native builds on the runner of [job], or `null` for a
+/// job whose runner builds none, and for one without a runner of its own.
+_NativeCache? _nativeCacheOf(YamlMap job) => switch (runnerSystemOf(job)) {
+      RunnerSystem.linux => (
           manager: 'Gradle',
           path: '.gradle/',
           platform: 'android',
           os: 'Linux',
         ),
-      final label when label.startsWith('macos') => (
+      RunnerSystem.macos => (
           manager: 'Swift Package Manager',
           path: 'org.swift.swiftpm',
           platform: 'ios',
           os: 'macOS',
         ),
-      _ => null,
+      RunnerSystem.windows || null => null,
     };
 
 /// Whether a step of [job] generates apps with --create.
@@ -4060,6 +4061,10 @@ jobs:
     runs-on: macos-26
     steps:
       - run: dart run packages/smf_flutter_cli/tool/matrix.dart --create --app "$APP" "$RUNNER_TEMP/apps" ios_app
+  ios-archive:
+    runs-on: xcode-27
+    steps:
+      - run: dart run packages/smf_flutter_cli/tool/matrix.dart --create --app "$APP" "$RUNNER_TEMP/apps" archive_app
   macos:
     runs-on: macos-26
     steps:
@@ -4075,6 +4080,11 @@ jobs:
           'apps.yml, job ios generates an app with --create to build it for '
           'its platform, but restores no cache of Swift Package Manager '
           '(org.swift.swiftpm):',
+        ),
+        startsWith(
+          'apps.yml, job ios-archive generates an app with --create to build '
+          'it for its platform, but restores no cache of Swift Package '
+          'Manager (org.swift.swiftpm):',
         ),
       ]);
     });
@@ -5084,7 +5094,7 @@ jobs:
     );
     final matrices = {
       for (final MapEntry(key: job, :value) in jobs.entries)
-        if ('${(value as YamlMap)['runs-on']}'.startsWith('macos'))
+        if (runnerSystemOf(value as YamlMap) == RunnerSystem.macos)
           job: (value['strategy'] as YamlMap?)?['matrix'],
     };
 
