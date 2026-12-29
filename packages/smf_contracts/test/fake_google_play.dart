@@ -14,11 +14,14 @@ enum Call {
   sendBundle('POST upload edits/#/bundles'),
   setTrack('PUT edits/#/tracks/internal'),
   readTrack('GET edits/#/tracks/internal'),
+  readTracks('GET edits/#/tracks'),
+  readReleases('GET tracks/*/releases'),
   commit('POST edits/#:commit');
 
   const Call(this.pattern);
 
-  /// The method and the path below the app, with `#` for the id of an edit.
+  /// The method and the path below the app, with `#` for the id of an edit and
+  /// `*` for the name of a track.
   final String pattern;
 }
 
@@ -29,7 +32,7 @@ sealed class Trouble {
 
 /// The fake answers [status] with [body], and does nothing else.
 final class Answers extends Trouble {
-  const Answers(this.status, this.body);
+  const Answers(this.status, this.body, {this.location});
 
   /// The error of the API with [status], [message] and [reason], the code that
   /// a few of its errors have in their details.
@@ -55,6 +58,10 @@ final class Answers extends Trouble {
 
   final int status;
   final String body;
+
+  /// Where the answer sends the request, or `null` for one that sends it
+  /// nowhere.
+  final String? location;
 }
 
 /// The connection breaks: before the fake does what the request asks for, or
@@ -78,6 +85,9 @@ final class ChangedByOthers extends Trouble {
 
 /// A release on the internal track.
 typedef Release = ({int versionCode, String status, bool sentForReview});
+
+/// A release on another track, with the end of its `releaseLifecycleState`.
+typedef OtherRelease = ({String name, int versionCode, String state});
 
 /// The fake, with one app and one service account.
 final class FakeGooglePlay {
@@ -121,11 +131,18 @@ final class FakeGooglePlay {
   /// Whether a person has to send the changes of the app for review.
   bool reviewByHand = false;
 
-  /// Whether Google reviews changes of the app.
+  /// Whether Google reviews changes of the app that are no release.
   bool inReview = false;
 
-  /// What goes wrong with the next requests of each kind.
-  final trouble = <Call, List<Trouble>>{};
+  /// The tracks of the app next to the internal one, with their releases.
+  final otherTracks = <String, List<OtherRelease>>{
+    'production': [],
+    'beta': [],
+    'alpha': [],
+  };
+
+  /// What goes wrong with the next requests of each kind, `null` for nothing.
+  final trouble = <Call, List<Trouble?>>{};
 
   /// The requests, in their order.
   final calls = <Call>[];
@@ -156,12 +173,13 @@ final class FakeGooglePlay {
       final planned = trouble[call] ?? [];
       final next = planned.isEmpty ? null : planned.removeAt(0);
       switch (next) {
-        case Answers(:final status, body: final text):
+        case Answers(:final status, body: final text, :final location):
           // An error may have what the request had in it.
           final sent = call == Call.signIn
               ? Uri.splitQueryString(utf8.decode(body))['assertion']!
               : request.headers.value('authorization')!;
           if (call == Call.signIn) secrets.add(sent);
+          if (location != null) response.headers.set('location', location);
           response
             ..statusCode = status
             ..write(text.replaceAll('<what the request sent>', sent));
@@ -205,11 +223,14 @@ final class FakeGooglePlay {
       'androidpublisher.googleapis.com',
     );
     final match = RegExp(
-      r'^(/upload)?/androidpublisher/v3/applications/([^/]+)/(edits.*)$',
+      '^(/upload)?/androidpublisher/v3/applications/([^/]+)/'
+      r'((?:edits|tracks/).*)$',
     ).firstMatch(uri.path);
     if (match == null) throw _Wrong('No such request: $method $uri');
     final id = RegExp(r'(?<=^edits/)\d+').firstMatch(match[3]!)?[0];
-    final path = match[3]!.replaceFirst(RegExp(r'(?<=^edits/)\d+'), '#');
+    final path = match[3]!
+        .replaceFirst(RegExp(r'(?<=^edits/)\d+'), '#')
+        .replaceFirst(RegExp('(?<=^tracks/)[^/]+'), '*');
     final pattern = '$method ${match[1] == null ? '' : 'upload '}$path';
     final call = Call.values.where((c) => c.pattern == pattern).firstOrNull;
     if (call == null) throw _Wrong('No such request: $method $uri');
@@ -238,12 +259,16 @@ final class FakeGooglePlay {
       _edit = (id: ++_edits, versionCode: null, release: null);
       return _json({'id': '$_edits', 'expiryTimeSeconds': '1798550000'});
     }
+    if (call == Call.readReleases) {
+      final segments = request.uri.pathSegments;
+      return _releasesOn(segments[segments.length - 2]);
+    }
     final open = _edit;
     if (open == null || edit != open.id) {
       return Answers.error(400, 'This Edit has been deleted.');
     }
     switch (call) {
-      case Call.signIn || Call.openEdit:
+      case Call.signIn || Call.openEdit || Call.readReleases:
         throw StateError('$call has its answer above.');
       case Call.deleteEdit:
         _edit = null;
@@ -303,22 +328,76 @@ final class FakeGooglePlay {
         );
         return _json(track);
       case Call.readTrack:
+        return _json(_internalTrack());
+      case Call.readTracks:
         return _json({
-          'track': 'internal',
-          if (released.isNotEmpty)
-            'releases': [
-              // A release that somebody prepares has no version code yet.
-              {'name': 'Next', 'status': 'draft'},
-              for (final release in released.reversed)
-                {
-                  'versionCodes': ['${release.versionCode}'],
-                  'status': release.status,
-                },
-            ],
+          'kind': 'androidpublisher#tracksListResponse',
+          'tracks': [
+            _internalTrack(),
+            for (final MapEntry(key: track, value: releases)
+                in otherTracks.entries)
+              {
+                'track': track,
+                if (releases.isNotEmpty)
+                  'releases': [
+                    for (final release in releases)
+                      {
+                        'name': release.name,
+                        'versionCodes': ['${release.versionCode}'],
+                        'status': 'completed',
+                      },
+                  ],
+              },
+          ],
         });
       case Call.commit:
         return _commit(open.release, query);
     }
+  }
+
+  /// The internal track, as an edit shows it.
+  Map<String, Object?> _internalTrack() => {
+        'track': 'internal',
+        if (released.isNotEmpty)
+          'releases': [
+            // A release that somebody prepares has no version code yet.
+            {'name': 'Next', 'status': 'draft'},
+            for (final release in released.reversed)
+              {
+                'versionCodes': ['${release.versionCode}'],
+                'status': release.status,
+              },
+          ],
+      };
+
+  /// The releases on [track] with how far each is in the review. A track
+  /// without a release has an empty answer.
+  Answers _releasesOn(String track) {
+    final releases = track == 'internal'
+        ? [
+            for (final release in released)
+              (
+                name: '${release.versionCode} (1.0.0)',
+                versionCode: release.versionCode,
+                state: 'PUBLISHED',
+              ),
+          ]
+        : otherTracks[track];
+    if (releases == null) return Answers.error(404, 'Track not found.');
+    return _json({
+      if (releases.isNotEmpty)
+        'releases': [
+          for (final (:name, :versionCode, :state) in releases)
+            {
+              'releaseName': name,
+              'track': track,
+              'activeArtifacts': [
+                {'versionCode': versionCode},
+              ],
+              'releaseLifecycleState': 'RELEASE_LIFECYCLE_STATE_$state',
+            },
+        ],
+    });
   }
 
   /// Checks the signed text of [body] as Google does, and gives a token for it.
@@ -404,7 +483,8 @@ final class FakeGooglePlay {
         'Only releases with status draft may be created on draft app.',
       );
     }
-    if (inReview) {
+    final releases = otherTracks.values.expand((releases) => releases);
+    if (inReview || releases.any((release) => release.state == 'IN_REVIEW')) {
       return Answers.error(
         400,
         'You already have changes in review. Cancel this review or wait for it '

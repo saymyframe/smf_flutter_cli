@@ -13,7 +13,7 @@ import 'release_tools.dart';
 
 /// The id of the app in Google Play, that of the flavor `prod`: the
 /// `applicationId` of the flavor or else of the app, and the suffix of the
-/// flavor.
+/// flavor. When you rename the flavor, change its name here too.
 String applicationId() {
   const path = 'android/app/build.gradle.kts';
   final file = File(path);
@@ -21,9 +21,19 @@ String applicationId() {
     file.existsSync() ? file.readAsStringSync() : '',
   );
   final flavors = _blockAfter(RegExp(r'\bproductFlavors\s*\{'), code);
-  final prod = _blockAfter(RegExp(r'\(\s*"prod"\s*\)\s*\{'), flavors);
-  final idOfApp = _textOf('applicationId', code.replaceFirst(flavors, ''));
-  final id = _textOf('applicationId', prod) ?? idOfApp;
+  final prod = _blockAfter(RegExp(r'\(\s*"prod"\s*\)\s*\{'), flavors ?? '');
+  if (flavors != null && prod == null) {
+    throw Problem(
+      'The script found no flavor `prod` in $path, and that is the one that a '
+      'release builds. If you renamed it, the section Continuous integration '
+      'of README.md names the scripts that need the new name too.',
+    );
+  }
+  final idOfApp = _textOf(
+    'applicationId',
+    code.replaceFirst(flavors ?? '', ''),
+  );
+  final id = _textOf('applicationId', prod ?? '') ?? idOfApp;
   if (id == null) {
     throw Problem(
       'The script found no `applicationId = "<the id of the app>"` in $path, '
@@ -37,7 +47,7 @@ String applicationId() {
       'after its first release: see the section Signing of README.md.',
     );
   }
-  return '$id${_textOf('applicationIdSuffix', prod) ?? ''}';
+  return '$id${_textOf('applicationIdSuffix', prod ?? '') ?? ''}';
 }
 
 /// [code] without its comments. Two slashes inside a string, as in an address,
@@ -48,10 +58,10 @@ String _withoutComments(String code) => code.replaceAllMapped(
 );
 
 /// What [code] has between the brace at the end of [start] and the brace that
-/// closes it, or nothing without a match.
-String _blockAfter(RegExp start, String code) {
+/// closes it, or `null` without a match.
+String? _blockAfter(RegExp start, String code) {
   final open = start.firstMatch(code);
-  if (open == null) return '';
+  if (open == null) return null;
   var depth = 1;
   // A brace inside a string opens and closes nothing.
   final stringsAndBraces = RegExp(r'"(?:\\.|[^"\\])*"|[{}]');
@@ -60,7 +70,7 @@ String _blockAfter(RegExp start, String code) {
     if (part[0] == '}') depth--;
     if (depth == 0) return code.substring(open.end, part.start);
   }
-  return '';
+  return null;
 }
 
 /// The id, or a part of one, that [code] gives the property [name].
@@ -164,18 +174,16 @@ enum Request {
         'Users and permissions. After you did, or after you invited the '
         'account, Google may take up to two days to know of it. $_uploadAgain '
         '$googlePlaySetup',
-    'CHANGES_ALREADY_IN_REVIEW':
-        'Google reviews changes of this app at the moment, and a release would '
-        'cancel that review. Wait until the review ends, or cancel it yourself '
-        'in Play Console, under Publishing overview. $_uploadAgain',
+    'CHANGES_ALREADY_IN_REVIEW': '$reviewInProgress $_uploadAgain',
     'existing users to upgrade':
-        'Google Play has a higher version code for this app already. The build '
-        r'takes its code from the clock: `--build-number $(date -u +%y%j%H%M)`. '
-        'Add a fixed number to it in the command that builds the app bundle, '
-        r'such as `$(( $(date -u +%y%j%H%M) + 1000000000 ))`, and start the '
-        'release again from the build. The code has to be higher than every '
-        'code of the app so far, and 2100000000 is the highest that Google '
-        'Play takes.',
+        'If a later run has released a newer build already, nothing is left to '
+        'do. Otherwise the app has a higher version code from before. The '
+        r'build takes its code from the clock: `--build-number $(date -u '
+        r'+%y%j%H%M)`. Add a fixed number to it in the command that builds the '
+        'app bundle, and start a new release with that change. The check at '
+        'the start of a release tells the highest code of the app and a number '
+        'that is large enough. 2100000000 is the highest code that Google Play '
+        'takes.',
     'advertising ID':
         'Play Console asks whether the app uses the advertising ID, and the '
         'answer has to fit the app, where ads and analytics may use it. '
@@ -185,6 +193,7 @@ enum Request {
         'content. $_uploadAgain',
   }),
   readTrack('Google Play did not show the internal track'),
+  readReleases('Google Play did not show the releases of the app'),
   deleteEdit('Google Play did not delete the edit');
 
   const Request(this.failure, [this.advice = const {}]);
@@ -202,6 +211,12 @@ const _otherUploadKey =
     'Google Play knows this app by another upload key, that of its first app '
     'bundle. Give CI the keystore with that key. If it is lost, the owner of '
     'the developer account can reset it: see the section Signing of README.md.';
+
+/// What stops a release while Google reviews the app.
+const reviewInProgress =
+    'Google reviews changes of this app at the moment, and a release would '
+    'cancel that review. Wait until the review ends, or cancel it yourself in '
+    'Play Console, under Publishing overview.';
 
 const _uploadAgain =
     'Then repeat only the upload, which sends the same app bundle again.';
@@ -372,17 +387,52 @@ class GooglePlay {
       'GET',
       'edits/$edit/tracks/internal',
     );
-    return switch (track) {
-      {'releases': final List<Object?> releases} => releases.any(
-        (release) => switch (release) {
-          {'versionCodes': final List<Object?> codes} => codes.contains(
-            '$versionCode',
-          ),
-          _ => false,
-        },
-      ),
-      _ => false,
+    return _versionCodesOn(track).contains(versionCode);
+  }
+
+  /// The tracks of the app by their names, each with the version codes of its
+  /// releases, as [edit] shows them.
+  Future<Map<String, Set<int>>> tracks(String edit) async {
+    final json = await _call(Request.readReleases, 'GET', 'edits/$edit/tracks');
+    return {
+      if (json['tracks'] case final List<Object?> tracks)
+        for (final track in tracks)
+          if (track case {'track': final String name})
+            name: _versionCodesOn(track),
     };
+  }
+
+  /// The version codes of the releases on [track], as Google gives a track.
+  static Set<int> _versionCodesOn(Object? track) => {
+    if (track case {'releases': final List<Object?> releases})
+      for (final release in releases)
+        // A release that somebody prepares may have no code yet.
+        if (release case {'versionCodes': final List<Object?> codes})
+          for (final code in codes) ?int.tryParse('$code'),
+  };
+
+  /// The releases on [track], each with how far it is in the review of Google,
+  /// such as `IN_REVIEW`. An edit does not show that.
+  ///
+  /// https://developers.google.com/android-publisher/api-ref/rest/v3/applications.tracks.releases
+  Future<List<({String name, String state})>> releasesOn(String track) async {
+    final json = await _call(
+      Request.readReleases,
+      'GET',
+      'tracks/$track/releases',
+    );
+    return [
+      if (json['releases'] case final List<Object?> releases)
+        for (final release in releases)
+          if (release case final Map<String, Object?> json)
+            (
+              name: '${json['releaseName'] ?? ''}',
+              state: '${json['releaseLifecycleState']}'.replaceFirst(
+                'RELEASE_LIFECYCLE_STATE_',
+                '',
+              ),
+            ),
+    ];
   }
 
   /// Commits [edit], which releases the app.

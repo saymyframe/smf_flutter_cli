@@ -1,8 +1,9 @@
 // The scripts of a release, which the template of the CI role gives every app
 // with the role, run here as a job of CI runs them: as a process, in the
 // directory of an app, with the secrets as variables. They talk to a fake
-// Google Play on this machine (fake_google_play.dart). Whatever they print and
-// add to the summary of a run is searched for each secret, in every test.
+// Google Play on this machine (fake_google_play.dart). Whatever they print, add
+// to the summary of a run or leave in a file is searched for each secret, in
+// every test.
 @TestOn('vm')
 library;
 
@@ -14,6 +15,7 @@ import 'package:test/test.dart';
 
 import 'fake_google_play.dart';
 import 'role_support.dart';
+import 'support.dart';
 
 const _keystore = 'ANDROID_UPLOAD_KEYSTORE';
 const _keystorePassword = 'ANDROID_UPLOAD_KEYSTORE_PASSWORD';
@@ -34,6 +36,17 @@ const _toGuide = 'See the step "Before releasing to Google Play from CI, set '
     'up the release" in the section "${AppEntryRole.setupHeading}" of '
     '${AppEntryRole.readmeFile}.';
 
+/// The keystore with the upload key, in the quotes of the command of the README
+/// that makes the key.
+final String _keystorePath = [
+  for (final contribution in appEntryRole.template
+      .contribute(testContext)
+      .whereType<SocketContribution>())
+    if (contribution.entryKey == AppEntryRole.signingHeading)
+      RegExp('keytool .*-keystore ("[^"]+")')
+          .firstMatch('${contribution.entryValue}')![1]!,
+].single;
+
 final CiStoreRelease _googlePlay = ciRole
     .pipelineIn(inputOf(ciRole))
     .release
@@ -50,7 +63,8 @@ final Object _needsOpenssl = Platform.isWindows
 /// `dart` command of the role. It sends every request to the fake on
 /// `FAKE_PORT` instead of its host, refuses one that is not for https, skips
 /// the pauses between two attempts, and waits for an answer no longer than two
-/// seconds.
+/// seconds. It adds the seconds of each pause and each limit that a script asks
+/// for to the file `FAKE_TIMERS`.
 const _program = '''
 import 'dart:async';
 import 'dart:io';
@@ -72,15 +86,21 @@ Future<void> main(List<String> arguments) async {
       _ToFake(),
     ),
     zoneSpecification: ZoneSpecification(
-      createTimer: (self, parent, zone, duration, run) => parent.createTimer(
-        zone,
-        switch (duration.inSeconds) {
-          5 || 15 || 45 => Duration.zero,
-          >= 60 => const Duration(seconds: 2),
-          _ => duration,
-        },
-        run,
-      ),
+      createTimer: (self, parent, zone, duration, run) {
+        File(Platform.environment['FAKE_TIMERS']!).writeAsStringSync(
+          '\${duration.inSeconds}\\n',
+          mode: FileMode.append,
+        );
+        return parent.createTimer(
+          zone,
+          switch (duration.inSeconds) {
+            5 || 15 || 45 => Duration.zero,
+            >= 60 => const Duration(seconds: 2),
+            _ => duration,
+          },
+          run,
+        );
+      },
     ),
   );
 }
@@ -130,9 +150,15 @@ android {
 }
 ''';
 
-/// The result of a script: what it printed, and what it added to the summary of
-/// the run.
-typedef _Run = ({int exitCode, String output, String errors, String summary});
+/// The result of a script: what it printed, what it added to the summary of the
+/// run, and the seconds of each pause and each limit that it asked for.
+typedef _Run = ({
+  int exitCode,
+  String output,
+  String errors,
+  String summary,
+  List<int> timers,
+});
 
 void main() {
   late Directory root;
@@ -250,15 +276,37 @@ void main() {
     }
   }
 
+  /// Fails when a file of the app or of the temporary directory has a secret of
+  /// the test. [command] may leave one only in the two files that it is there
+  /// to write.
+  void expectNoSecretInFiles(CiCommand command) {
+    final allowed = {
+      if (command.command.endsWith(CiRole.writeUploadKeyFile)) ...{
+        fileOf(AppEntryRole.uploadKeyFile).path,
+        fileOf(_keystoreFile).path,
+      },
+    };
+    for (final file in app.listSync(recursive: true).whereType<File>()) {
+      if (allowed.contains(file.path)) continue;
+      expectNoSecretIn(
+        utf8.decode(file.readAsBytesSync(), allowMalformed: true),
+      );
+    }
+  }
+
   /// Runs [command], one of the role, in the app with [secrets] and with
   /// [environment] on top. Only the variables that [command] names reach it, as
-  /// a host gives them.
+  /// a host gives them. Its temporary directory is inside the app.
   Future<_Run> run(
     CiCommand command, {
     Map<String, String> environment = const {},
   }) async {
     final summary = fileOf('summary.md');
-    if (summary.existsSync()) summary.deleteSync();
+    final timers = fileOf('timers');
+    for (final file in [summary, timers]) {
+      if (file.existsSync()) file.deleteSync();
+    }
+    final temporary = Directory('${app.path}/tmp')..createSync();
     final result = await Process.run(
       Platform.resolvedExecutable,
       [program, ...command.command.split(' ').skip(1)],
@@ -270,6 +318,8 @@ void main() {
               : '',
         CiRole.releaseSummaryVariable: summary.path,
         'FAKE_PORT': '${play.port}',
+        'FAKE_TIMERS': timers.path,
+        'TMPDIR': temporary.path,
         ...environment,
       },
     );
@@ -278,8 +328,12 @@ void main() {
       output: result.stdout as String,
       errors: result.stderr as String,
       summary: summary.existsSync() ? summary.readAsStringSync() : '',
+      timers: [
+        if (timers.existsSync()) ...timers.readAsLinesSync().map(int.parse),
+      ],
     );
     expectNoSecretIn('${run.output}\n${run.errors}\n${run.summary}');
+    expectNoSecretInFiles(command);
     // Whatever the summary tells is in the log too, for a host without one.
     for (final paragraph in run.summary.trim().split('\n\n')) {
       expect('${run.output}\n${run.errors}', contains(paragraph));
@@ -303,17 +357,42 @@ void main() {
   /// The first list of the errors of [run]: a line for each problem.
   List<String> problemsOf(_Run run) => run.errors.split('\n\n')[1].split('\n');
 
+  /// The list of [output], that of a check, below [title], or nothing without
+  /// it.
+  List<String> listOf(String output, String title) {
+    final parts = output.trim().split('\n\n');
+    final at = parts.indexOf(title);
+    return at == -1 ? const [] : parts[at + 1].split('\n');
+  }
+
+  /// What the check tells the developer to look at, and never fails for.
+  List<String> notesOf(_Run run) => listOf(
+        '${run.output}${run.errors}',
+        'Look at this before the release goes on:',
+      );
+
   group(
     'the check of the setup for Google Play',
     () {
+      /// How the check looks at the app, in an edit that it deletes.
+      const oneLook = [
+        Call.openEdit,
+        Call.readTracks,
+        // The internal track, production, beta and alpha.
+        Call.readReleases, Call.readReleases,
+        Call.readReleases, Call.readReleases,
+        Call.deleteEdit,
+      ];
+
       test(
           'passes with a setup that is complete, opens an edit to see that the '
           'account has access, and deletes it', () async {
         final result = await check();
 
         expect(result.exitCode, 0, reason: result.errors);
-        expect(play.calls, [Call.signIn, Call.openEdit, Call.deleteEdit]);
+        expect(play.calls, [Call.signIn, ...oneLook]);
         expect(play.released, isEmpty);
+        expect(notesOf(result), isEmpty);
         expect(
           result.output,
           startsWith(
@@ -333,7 +412,7 @@ void main() {
         expect(list, contains('"Release apps to testing tracks"'));
         expect(list, contains('knows your upload key'));
         expect(list, contains('advertising ID'));
-        expect(list, contains('nobody has sent for review'));
+        expect(list, contains('Changes in Play Console that are no release'));
         expect(list, contains('`${AppEntryRole.uploadKeyAlias}`'));
         expect(incomplete.errors, endsWith(list));
       });
@@ -351,7 +430,7 @@ void main() {
         expect(result.exitCode, 1);
         expect(
           result.errors,
-          startsWith('The setup for Google Play is not complete:\n\n- '),
+          startsWith('A release to Google Play would fail:\n\n- '),
         );
         final problems = problemsOf(result);
         expect(problems, hasLength(4));
@@ -376,7 +455,7 @@ void main() {
 
         expect(result.exitCode, 1);
         expect(problemsOf(result), hasLength(1));
-        expect(play.calls, [Call.signIn, Call.openEdit, Call.deleteEdit]);
+        expect(play.calls, [Call.signIn, ...oneLook]);
       });
 
       test('fails on another store than the role has', () async {
@@ -460,6 +539,10 @@ void main() {
           _gradle(app: r'applicationId = "$group.shop"'),
         ),
         ('is not there', null),
+        (
+          'names no id for the flavor and none for the app',
+          _gradle(app: '', prod: ''),
+        ),
       ]) {
         test('tells that it does not know the app when the Gradle file $name',
             () async {
@@ -479,6 +562,27 @@ void main() {
         });
       }
 
+      test(
+          'reports an app whose flavor prod has another name, and does not '
+          'take the id of the app without its flavor', () async {
+        fileOf('android/app/build.gradle.kts').writeAsStringSync(
+          _gradle(prod: 'applicationId = "com.acme.store"')
+              .replaceFirst('"prod"', '"production"'),
+        );
+
+        final result = await check();
+
+        expect(result.exitCode, 1);
+        expect(
+          problemsOf(result).single,
+          allOf(
+            contains('no flavor `prod` in android/app/build.gradle.kts'),
+            contains('the section ${CiRole.readmeHeading} of README.md'),
+          ),
+        );
+        expect(play.calls, [Call.signIn]);
+      });
+
       for (final (name, value) in [
         ('a text that is no base64', r'C:\keys\shop.jks'),
         ('the base64 of a text', base64.encode(utf8.encode('A keystore'))),
@@ -495,7 +599,7 @@ void main() {
             problemsOf(result).single,
             allOf(
               startsWith('- $_keystore is not a keystore in base64.'),
-              contains('`base64 < upload-keystore.jks`'),
+              contains('`base64 < $_keystorePath`'),
               endsWith(_toGuide),
             ),
           );
@@ -518,7 +622,7 @@ void main() {
             allOf(
               startsWith('- $_keystorePassword has a line break or a character '
                   'outside ASCII'),
-              contains('`keytool -storepasswd -keystore upload-keystore.jks`'),
+              contains('`keytool -storepasswd -keystore $_keystorePath`'),
               endsWith(_toGuide),
             ),
           );
@@ -660,8 +764,7 @@ void main() {
           Call.signIn,
           Call.openEdit,
           Call.openEdit,
-          Call.openEdit,
-          Call.deleteEdit,
+          ...oneLook,
         ]);
         expect(result.output, contains('(503). Trying again in 5 seconds.'));
         expect(
@@ -682,10 +785,14 @@ void main() {
         expect(result.exitCode, 1);
         expect(
           result.errors,
-          startsWith('Could not check the setup for Google Play:\n\n- The '
-              'connection to androidpublisher.googleapis.com failed: '),
+          startsWith('$_notChecked\n\n- The connection to '
+              'androidpublisher.googleapis.com failed: '),
         );
-        expect(result.errors, isNot(contains('is not complete')));
+        expect(
+          problemsOf(result).single,
+          endsWith(' Start the release again later.'),
+        );
+        expect(result.errors, isNot(contains('would fail')));
         expect(play.calls.where((c) => c == Call.openEdit), hasLength(4));
       });
 
@@ -700,9 +807,9 @@ void main() {
         expect(
           result.errors,
           stringContainsInOrder([
-            'The setup for Google Play is not complete:\n\n- $_keystore',
-            '\n\nCould not check the setup for Google Play:\n\n- Google did ',
-            'not sign the service account in (500).\n\n',
+            'A release to Google Play would fail:\n\n- $_keystore',
+            '\n\n$_notChecked\n\n- Google did not sign the service account in ',
+            '(500). Start the release again later.\n\n',
           ]),
         );
       });
@@ -723,9 +830,144 @@ void main() {
         expect(result.exitCode, 1);
         expect(
           result.errors,
-          startsWith('Could not check the setup for Google Play:\n\n- openssl '
-              'did not start. Install it on the machine of CI.\n\n'),
+          startsWith('$_notChecked\n\n- openssl did not start. Install it on '
+              'the machine of CI.\n\n'),
         );
+      });
+
+      for (final state in ['IN_REVIEW', 'QUEUED']) {
+        test(
+            'fails for a release whose state is $state, which would stop the '
+            'upload after the build', () async {
+          for (final track in ['production', 'beta']) {
+            play.otherTracks[track] = [
+              (name: '1.2.0', versionCode: 12, state: state),
+            ];
+          }
+
+          final result = await check();
+
+          expect(result.exitCode, 1);
+          expect(
+            problemsOf(result).single,
+            allOf(
+              startsWith('- Google reviews changes of this app at the moment'),
+              contains('Wait until the review ends'),
+              endsWith('Then start the release again.'),
+            ),
+          );
+          expect(play.calls.last, Call.deleteEdit);
+        });
+      }
+
+      test(
+          'names a release that Google may send for review along with this one',
+          () async {
+        // The name of a track that the developer made may have a space.
+        play.otherTracks['Friends of the shop'] = [
+          (name: '1.2.0', versionCode: 12, state: 'NOT_SENT_FOR_REVIEW'),
+        ];
+        play.otherTracks['production'] = [
+          (name: '1.1.0', versionCode: 11, state: 'PUBLISHED'),
+          (name: '1.2.0', versionCode: 12, state: 'DRAFT'),
+        ];
+
+        final result = await check();
+
+        expect(result.exitCode, 0, reason: result.errors);
+        expect(
+          notesOf(result).single,
+          '- Nobody has sent the release "1.2.0" on the track `Friends of the '
+          'shop` for review yet. Google may send it along with this release: '
+          'stop this one if that has to wait.',
+        );
+      });
+
+      test(
+          'names a number for the build of an app with a higher version code '
+          'than the clock gives, which Google Play takes', () async {
+        const highest = 2026122901;
+        play.otherTracks['alpha'] = [
+          (name: '1.1.0', versionCode: 7, state: 'PUBLISHED'),
+        ];
+        play.otherTracks['production'] = [
+          (name: '1.2.0', versionCode: highest, state: 'PUBLISHED'),
+        ];
+
+        final result = await check();
+
+        // The command of the build may add a number already, which the check
+        // does not see. So it must not stop such an app for good.
+        expect(result.exitCode, 0, reason: result.errors);
+        final note = notesOf(result).single;
+        expect(note, contains('the version code $highest in Google Play'));
+        final command = RegExp('`([^`]+)`').firstMatch(note)![1]!;
+        final clock = RegExp(r'--build-number (\$\(.+\))$')
+            .firstMatch(_googlePlay.build.last.command)![1]!;
+        expect(command, startsWith('--build-number \$(( $clock + '));
+        final number = await Process.run(
+          '/bin/sh',
+          ['-c', 'echo ${command.replaceFirst('--build-number ', '')}'],
+        );
+        expect(
+          int.parse('${number.stdout}'.trim()),
+          allOf(greaterThan(highest), lessThanOrEqualTo(2100000000)),
+        );
+      });
+
+      test('says nothing of version codes below the clock', () async {
+        play.released.add(
+          (versionCode: 193631215, status: 'completed', sentForReview: true),
+        );
+
+        expect(notesOf(await check()), isEmpty);
+      });
+
+      for (final (call, reads) in [
+        (Call.readTracks, 0),
+        (Call.readReleases, 1),
+      ]) {
+        for (final (name, trouble) in [
+          ('refuses', Answers.error(403, _noPermission)),
+          ('fails at', Answers.error(500, 'Internal error.')),
+          ('breaks off at', const Breaks()),
+        ]) {
+          test(
+              'passes when Google $name ${call.name}, which no release needs, '
+              'and says where to look', () async {
+            play.trouble[call] = [trouble];
+
+            final result = await check();
+
+            expect(result.exitCode, 0, reason: result.errors);
+            expect(
+              notesOf(result).single,
+              endsWith('Look in Play Console, under Publishing overview. A '
+                  'review that is in progress stops the upload, and Google may '
+                  'send what waits there for review along with this release.'),
+            );
+            expect(
+              play.calls.where((c) => c == Call.readReleases),
+              hasLength(reads),
+            );
+            expect(play.calls.last, Call.deleteEdit);
+          });
+        }
+      }
+
+      test('gives no other server what a request has in it', () async {
+        // A client follows a 303 of a POST on its own.
+        play.trouble[Call.signIn] = [
+          const Answers(303, '', location: 'https://acme.com/token'),
+        ];
+
+        final result = await check();
+
+        expect(
+          problemsOf(result).single,
+          startsWith('- Google did not sign the service account in (303).'),
+        );
+        expect(play.calls, [Call.signIn]);
       });
     },
     skip: _needsOpenssl,
@@ -753,7 +995,7 @@ void main() {
           'reaches openssl through its stdin alone: it is in no argument and '
           'in no file, and the file of the text is gone at the end', () async {
         final tools = Directory('${app.path}/bin')..createSync();
-        final temporary = Directory('${app.path}/tmp')..createSync();
+        final temporary = Directory('${app.path}/tmp');
         final seen = '${app.path}/seen';
         final real = await Process.run('/bin/sh', ['-c', 'command -v openssl']);
         final path = (real.stdout as String).trim();
@@ -766,10 +1008,7 @@ exec "$path" "\$@"
         await Process.run('chmod', ['+x', '${tools.path}/openssl']);
 
         final result = await check(
-          environment: {
-            'PATH': '${tools.path}:/usr/bin:/bin',
-            'TMPDIR': temporary.path,
-          },
+          environment: {'PATH': '${tools.path}:/usr/bin:/bin'},
         );
 
         expect(result.exitCode, 0, reason: result.errors);
@@ -822,8 +1061,20 @@ exec "$path" "\$@"
           result.summary,
           startsWith(
               'Version code 263631215 is on the internal track of Google '
-              'Play, and your testers get it within minutes.'),
+              'Play. The testers whom you added there have it within minutes.'),
         );
+        // Nobody can install the first release without these two.
+        expect(
+          result.summary,
+          stringContainsInOrder([
+            'add their email addresses under Internal testing',
+            'send them the link',
+          ]),
+        );
+        // A small request gets two minutes, and the app bundle ten.
+        expect(result.timers.where((seconds) => seconds >= 60), [
+          for (final call in oneEdit) call == Call.sendBundle ? 600 : 120,
+        ]);
       });
 
       test('sends nothing without the app bundle', () async {
@@ -977,26 +1228,16 @@ exec "$path" "\$@"
         });
       }
 
-      test(
-          'names a command for a higher version code that fits the build, and '
-          'stays below the highest that Google Play takes', () async {
+      test('names the number of the build for a version code that is too low',
+          () async {
         play.trouble[Call.commit] = [
           Answers.error(403, _lowerCode),
         ];
 
         final result = await upload();
 
-        final commands = [
-          for (final match in RegExp('`([^`]+)`').allMatches(result.errors))
-            match[1]!,
-        ];
-        final build = _googlePlay.build.last.command;
-        expect(commands, hasLength(2));
-        expect(build, contains(commands[0]));
-        final number = commands[0].replaceFirst('--build-number ', '');
-        expect(commands[1], '\$(( $number + 1000000000 ))');
-        // The number of the last minute of 2099.
-        expect(993652359 + 1000000000, lessThan(2100000000));
+        final number = RegExp('`([^`]+)`').allMatches(result.errors).single[1]!;
+        expect(_googlePlay.build.last.command, contains(number));
         expect(result.errors, contains('2100000000 is the highest'));
       });
 
@@ -1044,8 +1285,12 @@ exec "$path" "\$@"
         expect(result.exitCode, 1);
         expect(
           result.errors,
-          'Google Play did not take the app bundle: "Try later." (503).\n',
+          'Google Play did not take the app bundle: "Try later." (503). '
+          'Nothing was released. Repeat only the upload later, which sends the '
+          'same app bundle again.\n',
         );
+        // It asked for each pause that it told of.
+        expect(result.timers, containsAllInOrder([5, 15, 45]));
         expect(play.calls.where((c) => c == Call.sendBundle), hasLength(4));
         expect(result.output, contains('Trying again in 45 seconds.'));
         expect(play.released, isEmpty);
@@ -1095,8 +1340,14 @@ exec "$path" "\$@"
         final result = await upload();
 
         expect(result.exitCode, 1);
-        expect(result.errors, startsWith('Another release, or a person'));
-        expect(result.errors, isNot(contains('may have worked')));
+        expect(
+          result.errors,
+          allOf(
+            startsWith('Another release, or a person'),
+            contains('Nothing was released.'),
+            isNot(contains('may have worked')),
+          ),
+        );
         expect(play.released, isEmpty);
       });
 
@@ -1193,13 +1444,33 @@ exec "$path" "\$@"
         final result = await upload();
 
         expect(result.exitCode, 1);
-        expect(
-          result.errors,
-          endsWith('The release with version code 4711 may have worked all the '
-              'same: look under Internal testing in Play Console before you '
-              'release again.\n'),
-        );
+        expect(result.errors, endsWith(_mayHaveWorked));
+        expect(result.errors, isNot(contains('Nothing was released')));
       });
+
+      for (final call in [Call.openEdit, Call.readTrack, Call.sendBundle]) {
+        test(
+            'says so too when Google refuses ${call.name} after a commit '
+            'without an answer', () async {
+          play.trouble.addAll({
+            Call.commit: [const Breaks(done: true)],
+            // The track does not show the release yet.
+            Call.readTrack: [const Answers(200, '{}')],
+            call: [
+              // The attempt with the commit.
+              if (call != Call.readTrack) null,
+              Answers.error(403, _noPermission),
+            ],
+          });
+
+          final result = await upload();
+
+          expect(result.exitCode, 1);
+          expect(play.released.single.versionCode, 4711);
+          expect(result.errors, contains('"$_noPermission" (403).'));
+          expect(result.errors, endsWith(_mayHaveWorked));
+        });
+      }
 
       test('takes a used version code for what it is without a lost answer',
           () async {
@@ -1475,6 +1746,17 @@ exec "$path" "\$@"
       }
     });
 
+    test('leave it to Dart to check the certificate of a server', () {
+      // The program of these tests has no TLS, so it cannot see this.
+      for (final MapEntry(key: path, value: text) in scripts.entries) {
+        expect(
+          text,
+          isNot(matches('badCertificateCallback|SecurityContext')),
+          reason: path,
+        );
+      }
+    });
+
     test('name the sections that the README of the app has', () {
       final sections =
           RegExp(r'\bsection\s+"?([A-Z][A-Za-z ]+?)"?\s+of README');
@@ -1504,6 +1786,16 @@ Object? jsonDecodeOrNull(String text) {
     return null;
   }
 }
+
+/// The title of what the check could not check.
+const _notChecked = 'Could not check the setup for Google Play, which may be '
+    'right all the same:';
+
+/// The end of an upload that got no answer to a commit.
+const _mayHaveWorked =
+    ' The release with version code 4711 may have worked all '
+    'the same: look under Internal testing in Play Console before you release '
+    'again.\n';
 
 /// The keystore that the script of the upload key writes.
 const _keystoreFile = 'android/upload-keystore.jks';
@@ -1658,8 +1950,10 @@ final List<_Refusal> _refusalsOfRelease = [
     },
     'Google Play did not release the app bundle: "$_lowerCode" (403).',
     [
-      'has a higher version code for this app already',
-      'start the release again from the build',
+      'If a later run has released a newer build already, nothing is left to ',
+      'has a higher version code from before',
+      'start a new release with that change',
+      'The check at the start of a release tells the highest code',
     ],
   ),
   (

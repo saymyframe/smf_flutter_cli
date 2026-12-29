@@ -12,6 +12,7 @@ import 'dart:io';
 import 'google_play.dart';
 import 'release_tools.dart';
 
+/// The app bundle of the flavor `prod`, whose name is in the path twice.
 const _bundle = 'build/app/outputs/bundle/prodRelease/app-prod-release.aab';
 
 Future<void> main() => runScript(() async {
@@ -49,25 +50,38 @@ class _Release {
     while (true) {
       try {
         return await withRepeats(_attempt);
-      } on Refusal catch (refusal) {
-        if (!_asDraft && refusal.has(_onlyDrafts)) {
-          _asDraft = true;
-          say('Google Play takes only a draft from this app. Sending one.');
-        } else if (!_reviewByHand && refusal.has(_onlyByHand)) {
-          _reviewByHand = true;
-          say('Google Play wants a review by hand. Releasing again for it.');
-        } else {
-          rethrow;
+      } on Problem catch (problem) {
+        if (problem is Refusal && _takesItAnotherWay(problem)) continue;
+        if (_unanswered != null) {
+          throw Problem(
+            '${problem.text} The release with version code $_unanswered may '
+            'have worked all the same: look under Internal testing in Play '
+            'Console before you release again.',
+          );
         }
-      } on Fault catch (fault) {
-        if (_unanswered == null) rethrow;
-        throw Problem(
-          '${fault.text} The release with version code $_unanswered may have '
-          'worked all the same: look under Internal testing in Play Console '
-          'before you release again.',
-        );
+        if (problem is PassingFault) {
+          throw Problem(
+            '${problem.text} Nothing was released. Repeat only the upload '
+            'later, which sends the same app bundle again.',
+          );
+        }
+        rethrow;
       }
     }
+  }
+
+  /// Whether Google Play takes the release in another way than it was sent, as
+  /// [refusal] says. The next attempt then sends it so.
+  bool _takesItAnotherWay(Refusal refusal) {
+    if (!_asDraft && refusal.has(_onlyDrafts)) {
+      say('Google Play takes only a draft from this app. Sending one.');
+      return _asDraft = true;
+    }
+    if (!_reviewByHand && refusal.has(_onlyByHand)) {
+      say('Google Play wants a review by hand. Releasing again for it.');
+      return _reviewByHand = true;
+    }
+    return false;
   }
 
   static const _onlyDrafts =
@@ -119,8 +133,10 @@ class _Release {
   String outcome(int versionCode) {
     if (!_asDraft && !_reviewByHand) {
       return 'Version code $versionCode is on the internal track of Google '
-          'Play, and your testers get it within minutes. New testers join with '
-          'the link under Internal testing in Play Console.';
+          'Play. The testers whom you added there have it within minutes. For '
+          'the first release, add their email addresses under Internal testing '
+          'in Play Console, on the tab Testers, and send them the link from '
+          'there, which may take some hours to work.';
     }
     return [
       'Version code $versionCode is uploaded, not released: your testers do '
