@@ -41,7 +41,8 @@ sentry {
 /// projects of development and of the release, the environment, the debug
 /// builds and the line that keeps them out, what reaches Sentry, the native
 /// crashes next to another crash reporter, the quota, the three cases of
-/// symbols, and what the app sends for its privacy policy.
+/// symbols and what they need of a release from CI, and what the app sends for
+/// its privacy policy.
 final String readmeSection = '''
 The app reports its errors to [Sentry](https://sentry.io) with [sentry_flutter](https://pub.dev/packages/sentry_flutter). `$reporterFile` starts Sentry in `bootstrap()` with the DSN of `$_dsn` in `$_env`, and implements the crash reporter of the app on it. While `$_dsn` has no value in a build, or one that is no DSN of Sentry, the app starts without Sentry and reports nothing to it, and a debug build prints why without the value.
 
@@ -83,6 +84,8 @@ ${_indented(_gradleBlock, 3)}
      project: <project>
      dart_symbol_map_path: build/app/obfuscation.map.json
    ```
+
+For a release from CI, download the archive of that build while your host still has it and upload its dSYMs, and give `SENTRY_AUTH_TOKEN` to the step that builds the Android app: without the token, the Gradle plugin uploads no mapping, and the build shows no error.
 
 For the privacy policy of the app, which the App Store and Google Play ask for in the listing of the app and inside the app: Sentry gets crash and diagnostic data, the id of the user once the code sets one, and the IP address of the device, which Sentry may store unless "Prevent Storing of IP Addresses" is on in the settings of the project. The SDK of Sentry for iOS declares what it collects in its privacy manifest.
 ''';

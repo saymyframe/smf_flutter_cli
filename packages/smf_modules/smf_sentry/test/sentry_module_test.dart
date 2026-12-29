@@ -557,8 +557,8 @@ void main() {
           'tells of the DSN, the projects of development and of the release, '
           'the environment, the debug builds and the line that keeps them out, '
           'what reaches Sentry with the sessions, the native crashes next to '
-          'another crash reporter, the quota, the symbols and the privacy '
-          'policy', () {
+          'another crash reporter, the quota, the symbols, also those of a '
+          'release from CI, and the privacy policy', () {
         expect(
           readmeSection,
           allOf([
@@ -594,6 +594,10 @@ void main() {
             contains('--save-obfuscation-map=build/app/obfuscation.map.json'),
             contains('dart_symbol_map_path: build/app/obfuscation.map.json'),
             contains('dart run sentry_dart_plugin'),
+            contains('For a release from CI, download the archive of that '
+                'build while your host still has it and upload its dSYMs, and '
+                'give `SENTRY_AUTH_TOKEN` to the step that builds the Android '
+                'app'),
             contains('For the privacy policy of the app, which the App Store '
                 'and Google Play ask for'),
             contains('Prevent Storing of IP Addresses'),
