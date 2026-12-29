@@ -2605,13 +2605,12 @@ typedef MatrixTest = Future<(int, String)> Function(
   MatrixEnv? env,
 });
 
-/// Runs commands of CI in a clone of the app in a directory, as
-/// [runCiCommands] does; returns the exit code of the first command that fails
-/// and the output up to it, or 0 and the output of all.
+/// Runs commands of CI, each with its variables, in a clone of the app in a
+/// directory, as [runCiCommands] does; returns the exit code of the first
+/// command that fails and the output up to it, or 0 and the output of all.
 typedef MatrixCiRunner = Future<(int, String)> Function(
   String directory,
-  List<String> commands, {
-  Map<String, String> environment,
+  List<MatrixCiCommand> commands, {
   String? artifact,
 });
 
@@ -2656,8 +2655,8 @@ final class MatrixCiCommands {
   /// Creates the commands.
   const MatrixCiCommands({required this.checks, required this.build});
 
-  /// What runs on each push, in this order, each to run with `bash -c`.
-  final List<String> checks;
+  /// What runs on each push, in this order.
+  final List<MatrixCiCommand> checks;
 
   /// What builds the app on request.
   final MatrixCiBuild build;
@@ -2666,37 +2665,20 @@ final class MatrixCiCommands {
 /// What builds an app in its CI, for one environment; see [MatrixCiCommands].
 final class MatrixCiBuild {
   /// Creates the build.
-  const MatrixCiBuild({
-    required this.commands,
-    required this.keys,
-    required this.artifact,
-  });
+  const MatrixCiBuild({required this.commands, required this.artifact});
 
-  /// What runs, in this order, each to run with `bash -c`.
-  final List<String> commands;
-
-  /// The names of the variables of the process through which the [commands]
-  /// get the values of the environment.
-  final List<String> keys;
+  /// What runs, in this order.
+  final List<MatrixCiCommand> commands;
 
   /// The path in the app of the file that the [commands] write.
   final String artifact;
-
-  /// A value for each of [keys], for a real build: in turn a value that
-  /// `.env` holds as it is and one that it holds only in double quotes, so
-  /// that the `flutter` tool reads the two forms of a value there.
-  Map<String, String> get variables => {
-        for (final (index, key) in keys.indexed)
-          key: index.isEven ? 'ci_value' : 'a value # of CI',
-      };
 }
 
 /// Runs the commands of the CI of [app], which `smf create` generated in
 /// [directory] as that app of the matrix, such as an app with every module of
 /// the plan of a job of CI, in a clone of it ([runCiCommands]): those of each
-/// push, and with [build] then the build, with the values of
-/// [MatrixCiBuild.variables], in a clone of its own, since a build starts from
-/// a repository without `.env`, which the checks may have written.
+/// push, and with [build] then the build, in a clone of its own, since a build
+/// starts from a repository without `.env`, which the checks may have written.
 ///
 /// Returns 0 when each command succeeded and the build left its file, and 1
 /// otherwise, and for an app without CI, whose run would check nothing. The
@@ -2726,7 +2708,6 @@ Future<int> runCiOf(
   final (built, buildOutput) = await run(
     directory,
     ofApp.build.commands,
-    environment: ofApp.build.variables,
     artifact: ofApp.build.artifact,
   );
   say(buildOutput.trim());
