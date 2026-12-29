@@ -777,6 +777,34 @@ void main() {
         ),
       );
     });
+
+    test(
+        'tell in the README each name that the checks of a build for a store '
+        'have of prod', () {
+      // The code of the checks, without what they tell the developer: a name
+      // as a string, with the call that takes it.
+      List<String> namesIn(String checks) => [
+            for (final name in RegExp(r'(?:\w+\()?"([\w-]*[Pp]rod\w*)"\)?')
+                .allMatches(checks))
+              name[0]!.startsWith('"') ? name[1]! : name[0]!,
+          ];
+      final gradle = texts[appGradle]!;
+      final names = [
+        ...namesIn(gradle.substring(gradle.indexOf('gradle.startParameter'))),
+        ...namesIn(texts[AppEntryRole.iosStoreChecksFile]!),
+      ];
+
+      expect(
+        names,
+        containsAll([
+          AppEntryRole.androidStoreBuildTask,
+          AppEntryRole.iosStoreBuildConfiguration,
+        ]),
+      );
+      for (final name in names) {
+        expect(flavorProjectsSection, contains('`$name`'), reason: name);
+      }
+    });
   });
 }
 
