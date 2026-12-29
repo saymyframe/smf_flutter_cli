@@ -20,6 +20,8 @@ In Xcode, select the scheme of a flavor. It builds that flavor, whatever `ios/Fl
 
 Before generation, SMF checks what `flutterfire configure` needs: the Firebase CLI, a login that Google still accepts, flutterfire_cli 1.5.0 or a later 1.x, and on macOS the Ruby gem xcodeproj. In a terminal, it offers to set up what it can, asking first, and to log in again when the login has expired. After generation, it asks whether to configure the flavor `dev`, and prints the command to run later when the run cannot.
 
+On macOS, flutterfire adds build phases to the Xcode project that call it, so each Mac that builds the iOS app needs it. In an app with CI, the module names flutterfire_cli 1.5.0 to the CI role, and CI installs it before it builds the iOS app.
+
 For the modules that depend on it, the package has the check `FirebaseCliVersionCheck`. A module whose command exists only in newer versions of the Firebase CLI puts the check among its own checks of the machine, with the lowest version that has the command. The check reads `firebase --version` and tells how to update an older Firebase CLI. SMF does not update the Firebase CLI itself. On a machine without the Firebase CLI, the check of `firebase_core` runs first and offers the installation. The check of the version then reads the version that was installed.
 
 ## Use with the SMF CLI

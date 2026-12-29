@@ -5,6 +5,7 @@ import 'package:smf_contracts/smf_contracts.dart';
 import 'package:smf_firebase_core/smf_firebase_core.dart';
 import 'package:smf_firebase_core/src/agents.dart';
 import 'package:smf_firebase_core/src/configure.dart';
+import 'package:smf_firebase_core/src/preflight/flutterfire_cli.dart';
 import 'package:smf_firebase_core/src/readme.dart';
 import 'package:smf_firebase_core/src/store_checks.dart';
 import 'package:smf_flutter_core/smf_flutter_core.dart';
@@ -18,6 +19,52 @@ import 'support/flutterfire.dart';
 /// The modules of the tests: flutter_core, which creates the app, and this
 /// module.
 const List<SmfModule> _modules = [FlutterCoreModule(), FirebaseCoreModule()];
+
+/// A provider of the CI role for the tests, in a format of no host: each
+/// command, each environment and each file on a line of its own.
+final class _CiModule extends SmfModule {
+  const _CiModule();
+
+  static const id = ModuleId('ci_of_test');
+
+  @override
+  ModuleDescriptor get descriptor => const ModuleDescriptor(
+        id: id,
+        description: 'CI in a format of no host (test)',
+        kind: ModuleKinds.infrastructure,
+        providers: [_CiProvider()],
+      );
+}
+
+final class _CiProvider extends RoleProvider<CiData> {
+  const _CiProvider();
+
+  @override
+  Role<CiData> get role => ciRole;
+
+  @override
+  RoleOutput render(RoleHookInput<CiData> input) {
+    final CiPipeline(:checks, :build, :release) = ciRole.pipelineIn(input);
+    return RoleOutput(
+      files: {
+        'ci.txt': [
+          for (final command in [...checks, ...build.prepare]) command.command,
+          for (final environment in build.environments) ...[
+            environment,
+            build.command.of(environment),
+            build.artifact.of(environment),
+          ],
+          for (final CiStoreRelease(:check, :build, :publish, :artifact)
+              in release.stores) ...[
+            for (final command in [check, ...build, ...publish])
+              command.command,
+            artifact,
+          ],
+        ].join('\n'),
+      },
+    );
+  }
+}
 
 /// The path of the options of the Firebase apps of [flavor].
 String _optionsOf(AppFlavor flavor) =>
@@ -98,7 +145,8 @@ void main() {
   const module = FirebaseCoreModule();
 
   group('FirebaseCoreModule', () {
-    test('is infrastructure without roles or dependencies', () {
+    test('is infrastructure without dependencies, which only feeds the CI role',
+        () {
       final descriptor = module.descriptor;
 
       expect(descriptor.id, const ModuleId('firebase_core'));
@@ -107,11 +155,44 @@ void main() {
       expect(descriptor.dependsOn, isEmpty);
       expect(descriptor.requires, isEmpty);
       expect(descriptor.uses, isEmpty);
+      expect(descriptor.feeds, {ciRole});
       expect(descriptor.variants, isNull);
     });
 
     test('forms a valid registry with the app entry', () {
       expect(ModuleRegistry.problemsOf(_modules), isEmpty);
+    });
+
+    test(
+        'has the FlutterFire CLI of its check installed before the iOS build '
+        'of CI, whose phases call it, whichever module provides CI', () async {
+      Future<ContractResult> appOf(List<ModuleId> modules) =>
+          ContractHarness(ModuleRegistry([..._modules, const _CiModule()]))
+              .check(ContractCase(modules.join(', '), requested: modules));
+      List<String> buildIn(ContractResult result) => [
+            for (final command in ciRole
+                .pipelineIn(ciRole.hookInput(result.hook!))
+                .release
+                .stores
+                .singleWhere((store) => store.needsXcode)
+                .build)
+              command.command,
+          ];
+
+      final app = await appOf([FirebaseCoreModule.id, _CiModule.id]);
+      final withoutModule = await appOf([_CiModule.id]);
+
+      expect(app.errors.map((issue) => '$issue'), isEmpty);
+      final build = buildIn(app);
+      const install =
+          'dart pub global activate flutterfire_cli $flutterfireVersion';
+      expect(build, contains(install));
+      expect(
+        build.indexOf(install),
+        build.indexWhere((text) => text.startsWith('flutter build ipa ')) - 1,
+      );
+      expect([...build]..remove(install), buildIn(withoutModule));
+      expect(app.app!.files['ci.txt']!.text, contains('\n$install\n'));
     });
 
     test(
@@ -373,6 +454,11 @@ void main() {
           contains('`flutter build ios --config-only --flavor <flavor>`'),
           contains('Ignore it unless you ran `flutterfire configure` yourself'),
         ),
+      );
+      // The same text with CI and without it: the module does not see the role.
+      expect(
+        readme.text,
+        contains('that CI activates 1.5.0 itself before it builds the app'),
       );
       // flutterfire says that it left the file among the resources of the
       // app, whether it is there or not.
