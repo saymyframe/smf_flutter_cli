@@ -1199,7 +1199,8 @@ jobs:
     timeout-minutes: 75
     env: &macos_env
       FLUTTER_SHA256: ${{ inputs.macos_sha256 }}
-      # The Xcode of the image that builds the apps.
+      # The Xcode of the image macos-26 that builds the apps. The job
+      # ios-firebase has a newer one.
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
 
     steps:
@@ -1527,20 +1528,32 @@ jobs:
     name: iOS archive and Firebase (${{ matrix.app }})
     needs: [plan, firebase-key]
     if: inputs.macos_and_windows
-    runs-on: macos-26
-    # About 36 minutes: 14 for the first app and its archive; and for the
-    # second one its generation, its configuration, its sign-in methods, the
-    # simulator, the build, which takes up to 15 minutes on a busy runner,
-    # its install, which start_app.sh gives the simulator up to 8 minutes
-    # for, and its start, which the script gives 240 s once the simulator has
-    # the app. On a busy runner the steps of the second app before its start
-    # take up to 13 minutes, and the job leaves the start its own 24.
+    # The image of macOS with Xcode 27, whose label GitHub names after its
+    # Xcode: from April 2027, App Store Connect takes only apps built with an
+    # SDK of iOS 27, which Xcode 27 alone has, and no image macos-* has
+    # Xcode 27. The other jobs on macOS build with Xcode 26, so CI covers
+    # both. tools/workflow_apps_test.dart checks this.
+    runs-on: xcode-27
+    # About 36 minutes, measured with Xcode 26.6 on macos-26: 14 for the
+    # first app and its archive; and for the second one its generation, its
+    # configuration, its sign-in methods, the simulator, the build, which
+    # takes up to 15 minutes on a busy runner, its install, which
+    # start_app.sh gives the simulator up to 8 minutes for, and its start,
+    # which the script gives 240 s once the simulator has the app. On a busy
+    # runner the steps of the second app before its start take up to 13
+    # minutes, and the job leaves the start its own 24.
     timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
         app: ${{ fromJSON(needs.plan.outputs.entries) }}
-    env: *macos_env
+    env:
+      FLUTTER_SHA256: ${{ inputs.macos_sha256 }}
+      # A final version of Xcode, which the image keeps, while GitHub removes
+      # a beta or a release candidate again. Not the default Xcode of the
+      # image, 27.1: the runtime of iOS 27.1 has the iPhone Duo alone, while
+      # iOS 27.2 has a runtime with the other iPhones too.
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 
     steps:
       - uses: actions/checkout@v7
@@ -1557,6 +1570,10 @@ jobs:
 
       # The cache of Swift packages, as in the job ios, in a job that writes
       # no entry. The second app of the job builds with the same packages.
+      # The builds of the job ios, with Xcode 26, wrote the entries, and
+      # Xcode 27 can take them: the clones and the archives of the packages
+      # are the same for every Xcode, and Swift Package Manager keeps what it
+      # read from the manifest of a package under a key with its own version.
       - name: Find what the app builds with for iOS
         run: dart tools/native_build.dart ios "$RUNNER_TEMP/SMF apps застосунки é/archive" build/native_build/ios.txt
 

@@ -565,8 +565,8 @@ ios() {
   # For the architecture of the Mac only, which the simulator runs, as
   # flutter run and flutter test build an app for a simulator: Flutter
   # passes FLUTTER_XCODE_ARCHS to Xcode as ARCHS. (With Xcode 27, Flutter
-  # 3.44 fails to build for both: the lipo of Xcode 27 takes only one
-  # architecture after -verify_arch.)
+  # before 3.44.8 fails to build for both: the lipo of Xcode 27 takes only
+  # one architecture after -verify_arch.)
   build 'flutter build ios' env FLUTTER_XCODE_ARCHS="$(uname -m)" \
     flutter build ios --simulator --debug "${build_arguments[@]}"
   local app=build/ios/iphonesimulator/Runner.app launched

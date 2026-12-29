@@ -5117,6 +5117,39 @@ jobs:
   });
 
   test(
+      'CI archives an app with Xcode 27, whose SDK of iOS App Store Connect '
+      'asks for from April 2027, and builds one with Xcode 26, each with a '
+      'final version of the image of its job', () {
+    final jobs = _jobsOf(
+      loadYaml(
+        File('${repositoryRoot()}/.github/workflows/apps.yml')
+            .readAsStringSync(),
+      ) as YamlMap,
+    );
+
+    /// The runner of the job whose steps have [command], and the major
+    /// version of its Xcode, or `null` when its path is not that of a final
+    /// version, such as Xcode_27.3_Release_Candidate.app, which GitHub
+    /// removes from the image again.
+    (Object?, String?) xcodeOf(String command) {
+      final job = jobs.values.cast<YamlMap>().singleWhere(
+            (job) => _stepsOf(job).any(
+              (step) => '${step['run']}'.contains(command),
+            ),
+          );
+      final path = '${(job['env'] as YamlMap)['DEVELOPER_DIR']}';
+      return (
+        job['runs-on'],
+        RegExp(r'^/Applications/Xcode_(\d+)\.\d+\.app/Contents/Developer$')
+            .firstMatch(path)?[1],
+      );
+    }
+
+    expect(xcodeOf('test/crashlytics_archive_test.dart'), ('xcode-27', '27'));
+    expect(xcodeOf('flutter build ios --simulator'), ('macos-26', '26'));
+  });
+
+  test(
     'the plan pairs the apps that the jobs on macOS build with those that '
     'they start, and leaves out none when one list is longer',
     () {
