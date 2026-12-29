@@ -612,8 +612,8 @@ void main() {
         readmeSection,
         allOf(
           contains('flutterfire also changes the Gradle files and, on macOS, '
-              'the Xcode project, so commit every file that the run changed, '
-              'as `git status` shows them.'),
+              'the Xcode project, so commit every file that the run wrote or '
+              'changed: once the app is in git, `git status` shows them.'),
           isNot(contains('Commit them.')),
         ),
       );

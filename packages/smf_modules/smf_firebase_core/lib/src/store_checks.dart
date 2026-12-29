@@ -94,6 +94,6 @@ final String iosStoreCheck = '''
         s/.*PRODUCT_BUNDLE_IDENTIFIER = "\\{0,1\\}\\([^\$";]*\\)"\\{0,1\\};.*/\\1/p
       }' "\$SRCROOT/Runner.xcodeproj/project.pbxproj")
   if [ -n "\$firebase_app_id" ] && [ "\$firebase_app_id" != "\$firebase_id" ]; then
-    echo "error: ios/flavors/$_flavor/GoogleService-Info.plist is for the bundle id \\"\$firebase_id\\", which is not that of $_flavor in the Xcode project. Write the id of the Xcode project for $_flavor at the top of $configureScriptPath too, and run $_command on a Mac: see the section $readmeHeading of README.md."
+    echo "error: ios/flavors/$_flavor/GoogleService-Info.plist is for the bundle id \\"\$firebase_id\\", which is not that of $_flavor in the Xcode project. Write the id of the Xcode project for $_flavor at the top of $configureScriptPath too, run $_command on a Mac, and commit what changed: see the section $readmeHeading of README.md."
     exit 1
   fi''';

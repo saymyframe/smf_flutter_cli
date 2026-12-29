@@ -163,7 +163,8 @@ Future<int> _configure(Directory app, List<String> arguments) async {
   }
   stdout.writeln(
     'Configured the flavor $flavor for the Firebase project $project. Commit '
-    'every file that this run wrote or changed, as git status shows them.',
+    'every file that this run wrote or changed: once the app is in git, git '
+    'status shows them.',
   );
   if (ios != null && !Platform.isMacOS) {
     stdout.writeln(
