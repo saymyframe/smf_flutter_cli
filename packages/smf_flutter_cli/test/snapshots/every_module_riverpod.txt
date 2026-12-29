@@ -1523,6 +1523,8 @@ The release to a store has three jobs, each only after the one before it passed:
 
 `testflight_build` and `testflight_publish` run on a Mac. In a private repository, a minute there costs about ten times as much as on Linux, out of the same monthly allowance as your checks.
 
+GitHub does not always have a free Mac. A job that got none ends after about 15 minutes as cancelled, with the message "The job was not acquired by Runner of type hosted even after multiple attempts". None of its steps ran, so pick **Re-run failed jobs** on the page of the run to queue it again.
+
 When a job fails and the cause is outside the repository, such as a missing value or an account that the store does not let in yet, solve it and pick **Re-run failed jobs** on the page of the run. That goes on where the release stopped, and sends nothing to a store that has the app already. An upload sends the same file again, without a new build, for as long as GitHub keeps the file: 3 days. After that, or when a build that passed had the wrong upload key or a wrong value of `.env`, pick **Re-run all jobs** instead, within 30 days of the first run: GitHub then builds the app again and sends it to every store of the run, also to one that has the app already. To leave that one out, start a new release to the other store alone. A run that you repeat takes the commit of its first attempt: after you changed a file of the app, such as its id or this workflow, push the change and start a new release with **Run workflow** instead.
 
 The file of a build is an artifact of the run, so in a public repository everyone who is signed in to GitHub can download it.
