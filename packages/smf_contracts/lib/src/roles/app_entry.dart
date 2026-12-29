@@ -930,18 +930,21 @@ final class AppEntryRole extends Role<AppEntryData> {
   /// While the app is not ready to ship, it stops the build with
   /// `throw GradleException("<what to do>")`, a message that says what to
   /// change and where. Each contribution indents its statements by four
-  /// spaces, and the checks of one contribution follow those of another.
+  /// spaces, and the checks of one contribution follow those of another in
+  /// one block of Kotlin. So a check declares its variables in a block of its
+  /// own, such as `run { }`, since Kotlin takes no second variable with one
+  /// name in a block.
   ///
   /// Every provider of the role has the tag of the socket alone on a line of
   /// its Gradle file of the app, inside such a condition and before its own
   /// checks (see [uploadKeyFile]), so that a build names what a module lacks
-  /// also in an app without an upload key. It keeps the file free of warnings
-  /// without checks of modules, such as of a variable that no check reads. The
-  /// contract harness reports a provider without the tag, the
-  /// module rule `app_entry.tag_lines` a tag in another file or not alone
-  /// on its line, and the structural rule `app_entry.store_checks` a file
-  /// that does not name [androidStoreBuildTask]. Only a build shows that
-  /// the checks stop it.
+  /// also in an app without an upload key. The variables of its own checks are
+  /// in a block of their own too. It keeps the file free of warnings without
+  /// checks of modules, such as of a variable that no check reads. The
+  /// contract harness reports a provider without the tag, the module rule
+  /// `app_entry.tag_lines` a tag in another file or not alone on its line, and
+  /// the structural rule `app_entry.store_checks` a file that does not name
+  /// [androidStoreBuildTask]. Only a build shows that the checks stop it.
   static const androidStoreChecks = SocketRef<CodeSocket>.role(
     appEntryRole,
     'android_store_checks',

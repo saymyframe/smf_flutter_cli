@@ -237,6 +237,23 @@ void main() {
     });
 
     test(
+        'keeps the variables of its own checks from those of the modules, '
+        'which stand in the same block', () {
+      final block = blockOf(alone[gradle]!);
+
+      final variables = RegExp(r'\bval (\w+)').allMatches(block);
+      expect(variables, isNotEmpty);
+      for (final variable in variables) {
+        final before = block.substring(0, variable.start);
+        expect(
+          '{'.allMatches(before).length - '}'.allMatches(before).length,
+          greaterThan(0),
+          reason: 'Kotlin takes no second ${variable[1]} in one block.',
+        );
+      }
+    });
+
+    test(
         'names in each message of its own the section of the README that '
         'helps, and in none a password', () {
       final own = messagesOf(alone[gradle]!);

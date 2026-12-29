@@ -100,24 +100,28 @@ dependencies {
 // release APK.
 if (gradle.startParameter.taskNames.any { it.substringAfterLast(':') == "bundleProdRelease" }) {
 {{{smf_app_entry__android_store_checks}}}
-    // The id of the app: no store lets you change it after the first release.
-    val app = the<com.android.build.api.dsl.ApplicationExtension>()
-    val id = app.productFlavors.getByName("prod").applicationId ?: app.defaultConfig.applicationId
-    if (id.orEmpty().startsWith("com.example.")) {
-        throw GradleException("The id of the app is under com.example, and Google Play takes no such app. Give the app an id of your own, which you cannot change after its first release: see the section Signing of README.md.")
-    }
-    // The upload key, which Gradle itself reads only after it compiled the app.
-    // Android Studio signs with the key that you give its wizard instead.
-    if (!providers.gradleProperty("android.injected.signing.store.file").isPresent) {
-        if (uploadStore == null) {
-            throw GradleException("Google Play takes no app bundle that the debug key signed, and android/key.properties names no upload key of yours (storeFile). Make one: see the section Signing of README.md.")
+    // The checks of the app itself, in a block of their own, so that a check
+    // above may have a variable with a name of theirs.
+    run {
+        // The id of the app: no store lets you change it after the first release.
+        val app = the<com.android.build.api.dsl.ApplicationExtension>()
+        val id = app.productFlavors.getByName("prod").applicationId ?: app.defaultConfig.applicationId
+        if (id.orEmpty().startsWith("com.example.")) {
+            throw GradleException("The id of the app is under com.example, and Google Play takes no such app. Give the app an id of your own, which you cannot change after its first release: see the section Signing of README.md.")
         }
-        runCatching {
-            KeyStore.getInstance(uploadStore, uploadStorePassword.toCharArray())
-                .getKey(uploadKeyAlias, uploadKeyPassword.toCharArray())
-                ?: error("$uploadStore has no key with the alias \"$uploadKeyAlias\"")
-        }.onFailure {
-            throw GradleException("The upload key does not open: ${it.message}. Compare android/key.properties with the section Signing of README.md.")
+        // The upload key, which Gradle itself reads only after it compiled the app.
+        // Android Studio signs with the key that you give its wizard instead.
+        if (!providers.gradleProperty("android.injected.signing.store.file").isPresent) {
+            if (uploadStore == null) {
+                throw GradleException("Google Play takes no app bundle that the debug key signed, and android/key.properties names no upload key of yours (storeFile). Make one: see the section Signing of README.md.")
+            }
+            runCatching {
+                KeyStore.getInstance(uploadStore, uploadStorePassword.toCharArray())
+                    .getKey(uploadKeyAlias, uploadKeyPassword.toCharArray())
+                    ?: error("$uploadStore has no key with the alias \"$uploadKeyAlias\"")
+            }.onFailure {
+                throw GradleException("The upload key does not open: ${it.message}. Compare android/key.properties with the section Signing of README.md.")
+            }
         }
     }
 }
