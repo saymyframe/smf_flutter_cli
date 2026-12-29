@@ -65,10 +65,12 @@ Future<void> _lookAtReleases(
 ) async {
   try {
     final tracks = await play.tracks(edit);
-    final codes = tracks.values.expand((codes) => codes);
-    _compareWithClock(codes.fold(0, max), found);
+    _compareWithClock(tracks.values.expand((c) => c).fold(0, max), found);
 
-    for (final track in tracks.keys) {
+    // Google shows the releases of an app only some times an hour, for all of
+    // its tracks together. A track without one has nothing in review.
+    for (final MapEntry(key: track, value: codes) in tracks.entries) {
+      if (codes.isEmpty) continue;
       try {
         _judge(await play.releasesOn(track), track, found);
       } on Refusal catch (refusal) {

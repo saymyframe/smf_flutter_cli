@@ -241,9 +241,6 @@ void main() {
       const oneLook = [
         Call.openEdit,
         Call.readTracks,
-        // The internal track, production, beta and alpha.
-        Call.readReleases, Call.readReleases,
-        Call.readReleases, Call.readReleases,
         Call.deleteEdit,
       ];
 
@@ -791,8 +788,35 @@ void main() {
         expect(notesOf(await check()), isEmpty);
       });
 
+      test(
+          'asks for the releases of a track with a release alone, since Google '
+          'shows them only some times an hour', () async {
+        play.released.add(
+          (versionCode: 11, status: 'completed', sentForReview: true),
+        );
+        play.otherTracks['production'] = [
+          (name: '1.1.0', versionCode: 11, state: 'PUBLISHED'),
+          (name: '1.0.0', versionCode: 10, state: 'PUBLISHED'),
+        ];
+
+        expect((await check()).exitCode, 0);
+
+        // Neither beta nor alpha has one.
+        expect(play.calls, [
+          Call.signIn,
+          Call.openEdit,
+          Call.readTracks,
+          Call.readReleases,
+          Call.readReleases,
+          Call.deleteEdit,
+        ]);
+      });
+
       test('finds a review on a track after one that Google refuses to show',
           () async {
+        play.released.add(
+          (versionCode: 11, status: 'completed', sentForReview: true),
+        );
         play.otherTracks['alpha'] = [
           (name: '1.2.0', versionCode: 12, state: 'IN_REVIEW'),
         ];
@@ -813,8 +837,8 @@ void main() {
 
       for (final (call, name, trouble, reads) in [
         for (final (name, trouble, reads) in [
-          // Google may refuse one track alone, and shows the other three.
-          ('refuses', Answers.error(403, _noPermission), 4),
+          // Google may refuse one track alone, and shows the other.
+          ('refuses', Answers.error(403, _noPermission), 2),
           ('fails at', Answers.error(500, 'Internal error.'), 1),
           ('breaks off at', const Breaks(), 1),
         ]) ...[
@@ -825,6 +849,12 @@ void main() {
         test(
             'passes when Google $name ${call.name}, which no release needs, '
             'and says where to look', () async {
+          play.released.add(
+            (versionCode: 11, status: 'completed', sentForReview: true),
+          );
+          play.otherTracks['production'] = [
+            (name: '1.1.0', versionCode: 11, state: 'PUBLISHED'),
+          ];
           play.trouble[call] = [trouble];
 
           final result = await check();
