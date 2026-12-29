@@ -70,7 +70,7 @@ final String iosStoreCheck = '''
   # on a Mac alone. It has the bundle id of the Firebase app of $_flavor.
   firebase_plist="\$SRCROOT/flavors/$_flavor/GoogleService-Info.plist"
   if [ ! -f "\$firebase_plist" ]; then
-    echo "error: Firebase is not configured for $_flavor on iOS: ios/flavors/$_flavor/GoogleService-Info.plist is missing. Run $_command on a Mac, since no other system writes that file, and commit it: see the section $readmeHeading of README.md."
+    echo "error: Firebase is not configured for $_flavor on iOS: ios/flavors/$_flavor/GoogleService-Info.plist is missing. Run $_command on a Mac, since no other system writes that file, and commit what it writes: see the section $readmeHeading of README.md."
     exit 1
   fi
   # flutterfire writes the options last, in place of an error that says that

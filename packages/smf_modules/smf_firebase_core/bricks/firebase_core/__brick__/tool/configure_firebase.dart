@@ -163,7 +163,7 @@ Future<int> _configure(Directory app, List<String> arguments) async {
   }
   stdout.writeln(
     'Configured the flavor $flavor for the Firebase project $project. Commit '
-    'firebase.json and the files it names.',
+    'every file that this run wrote or changed, as git status shows them.',
   );
   if (ios != null && !Platform.isMacOS) {
     stdout.writeln(

@@ -315,7 +315,8 @@ void main() {
           result.stdout,
           contains(
             'Configured the flavor ${flavor.name} for the Firebase project '
-            'my-project.',
+            'my-project. Commit every file that this run wrote or changed, as '
+            'git status shows them.\n',
           ),
         );
       });

@@ -241,9 +241,13 @@ void main() {
         );
       }
 
-      /// That the file of the flavor for a release is missing.
-      Matcher missing() =>
-          contains('${outputOf('ios-out', _release)} is missing');
+      /// That the file of the flavor for a release is missing, and that the
+      /// commit needs all that the script writes: the build phase that copies
+      /// the file into the app is in the Xcode project.
+      Matcher missing() => allOf(
+            contains('${outputOf('ios-out', _release)} is missing'),
+            contains('and commit what it writes: '),
+          );
 
       test(
           'stops while the flavor for a release is not configured, also when '
