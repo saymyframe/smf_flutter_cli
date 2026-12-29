@@ -26,6 +26,9 @@
 // the test also fails when a run does not see the app that the run before it
 // registered, whichever way that shows: Firebase refuses the second app, and
 // the script fails (see registerRefusedHint), or the project has two.
+//
+// For iOS, the check of the module of an archive for the App Store then lets
+// the configured app pass.
 @TestOn('vm')
 library;
 
@@ -33,6 +36,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:smf_contracts/smf_contracts.dart';
+import 'package:smf_firebase_core/src/store_checks.dart';
 import 'package:test/test.dart';
 
 import 'support/app_pubspec.dart';
@@ -235,6 +239,18 @@ void main() {
         if (problems.isNotEmpty) {
           fail('The flavor ${flavor.name}:\n${problems.join('\n')}');
         }
+      }
+
+      // The check of the module of an archive for the App Store, on the file
+      // as Firebase gives it and on the Xcode project that flutterfire wrote.
+      if (platform == 'ios') {
+        await _run(
+          '/bin/sh',
+          ['-c', iosStoreCheck],
+          environment: {'SRCROOT': '$app/ios'},
+          hint: '\nThe app is configured, so an archive for the App Store has '
+              'to pass the check of the module.',
+        );
       }
     },
     skip: [app, project, serviceAccount, platform].contains(null)
