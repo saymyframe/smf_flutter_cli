@@ -295,7 +295,7 @@ Make the key once:
 keytool -genkeypair -v -keystore "$HOME/upload-keystore.jks" -alias upload -keyalg RSA -keysize 2048 -validity 10000
 ```
 
-The command writes the key to `upload-keystore.jks` in your home directory, outside the app, and works in PowerShell on Windows too. It makes no key when that file is there already, as when you made one for another app: then give the new file another name, in the command and in the lines below. It asks for a password: take only digits and the letters a to z, small or capital, since some versions of Java do not open a key whose password has others. Then it asks for your name and your organization, where Enter skips a question, and `yes` answers the last one.
+The command writes the key to `upload-keystore.jks` in your home directory, outside the app, and works in PowerShell on Windows too. When that file is there already, as when you made one for another app, give the new one another name, in the command and in the lines below. It asks for a password: take only digits and the letters a to z, small or capital, since some versions of Java do not open a key whose password has others. Then it asks for your name and your organization, where Enter skips a question, and `yes` answers the last one.
 
 When the terminal does not find `keytool`, or macOS is unable to locate a Java Runtime, take the one of Android Studio. In place of `keytool`, write `"/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/keytool"` on macOS, and `& "C:\Program Files\Android\Android Studio\jbr\bin\keytool"` in PowerShell, each with its quotes. When it is not there, `flutter doctor -v` shows the `java` that Flutter uses after "Java binary at", and `keytool` is in the same directory.
 
@@ -310,9 +310,9 @@ keyPassword=<your password>
 
 Write the whole path, with `/` on Windows too, such as `C:/Users/you/upload-keystore.jks`; the file knows no `~`. Git ignores the file. Keep the key and its password out of git, and keep a copy of both in a safe place, such as a password manager.
 
-From then on, the upload key signs each release build of `prod`, the app bundle and the APK. Every other build keeps the debug key. A device takes an update of an app only with the key of the installed one, so `flutter run --release`, which builds `dev`, still installs over your debug build. A service that knows an app by its key keeps knowing `dev` and `staging` by the debug key, and CI builds them without your upload key.
+From then on, the upload key signs each release build of `prod`, the app bundle and the APK. Every other build keeps the debug key. A device takes an update of an app only with the key of the installed one, so `flutter run --release`, which builds `dev`, still installs over your debug build. A service that knows an app by its key keeps knowing `dev` and `staging` by the debug key of your machine.
 
-A lost upload key does not cost you the app, nor does a forgotten password, since Google keeps the key that signs what users install. Make a new one, in a file with another name, and put it into `android/key.properties`. The owner of the account in the Play Console then asks Google there, under Play app signing, to reset the upload key.
+A lost upload key does not cost you the app, nor does a forgotten password, since Google keeps the key that signs what users install. Make a new one, in a file with another name, and put it into `android/key.properties`. The owner or an admin of the account in the Play Console then asks Google to reset the upload key, under Protected with Play > Play Store protection > Manage Play app signing. Google asks for the certificate of the new key as a PEM file, and [its help](https://support.google.com/googleplay/android-developer/answer/9842756) has the command that makes one.
 
 ### The id of the app
 

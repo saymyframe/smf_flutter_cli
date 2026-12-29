@@ -605,6 +605,21 @@ void main() {
     });
 
     test(
+        'tells in the README to commit all that a run of the script changes, '
+        'not only the files of the flavor: without the Gradle files, a build '
+        'from a clone has no Google services plugin', () {
+      expect(
+        readmeSection,
+        allOf(
+          contains('flutterfire also changes the Gradle files and, on macOS, '
+              'the Xcode project, so commit every file that the run wrote or '
+              'changed: once the app is in git, `git status` shows them.'),
+          isNot(contains('Commit them.')),
+        ),
+      );
+    });
+
+    test(
         'tells in the README what stops a build for a store until the flavor '
         'for a release is configured, and in the README and the guide that a '
         'new name of that flavor changes the checks', () {

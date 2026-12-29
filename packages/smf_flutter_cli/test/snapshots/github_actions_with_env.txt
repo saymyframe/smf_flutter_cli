@@ -576,7 +576,7 @@ Make the key once:
 keytool -genkeypair -v -keystore "$HOME/upload-keystore.jks" -alias upload -keyalg RSA -keysize 2048 -validity 10000
 ```
 
-The command writes the key to `upload-keystore.jks` in your home directory, outside the app, and works in PowerShell on Windows too. It makes no key when that file is there already, as when you made one for another app: then give the new file another name, in the command and in the lines below. It asks for a password: take only digits and the letters a to z, small or capital, since some versions of Java do not open a key whose password has others. Then it asks for your name and your organization, where Enter skips a question, and `yes` answers the last one.
+The command writes the key to `upload-keystore.jks` in your home directory, outside the app, and works in PowerShell on Windows too. When that file is there already, as when you made one for another app, give the new one another name, in the command and in the lines below. It asks for a password: take only digits and the letters a to z, small or capital, since some versions of Java do not open a key whose password has others. Then it asks for your name and your organization, where Enter skips a question, and `yes` answers the last one.
 
 When the terminal does not find `keytool`, or macOS is unable to locate a Java Runtime, take the one of Android Studio. In place of `keytool`, write `"/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/keytool"` on macOS, and `& "C:\Program Files\Android\Android Studio\jbr\bin\keytool"` in PowerShell, each with its quotes. When it is not there, `flutter doctor -v` shows the `java` that Flutter uses after "Java binary at", and `keytool` is in the same directory.
 
@@ -591,9 +591,9 @@ keyPassword=<your password>
 
 Write the whole path, with `/` on Windows too, such as `C:/Users/you/upload-keystore.jks`; the file knows no `~`. Git ignores the file. Keep the key and its password out of git, and keep a copy of both in a safe place, such as a password manager.
 
-From then on, the upload key signs each release build of `prod`, the app bundle and the APK. Every other build keeps the debug key. A device takes an update of an app only with the key of the installed one, so `flutter run --release`, which builds `dev`, still installs over your debug build. A service that knows an app by its key keeps knowing `dev` and `staging` by the debug key, and CI builds them without your upload key.
+From then on, the upload key signs each release build of `prod`, the app bundle and the APK. Every other build keeps the debug key. A device takes an update of an app only with the key of the installed one, so `flutter run --release`, which builds `dev`, still installs over your debug build. A service that knows an app by its key keeps knowing `dev` and `staging` by the debug key of your machine.
 
-A lost upload key does not cost you the app, nor does a forgotten password, since Google keeps the key that signs what users install. Make a new one, in a file with another name, and put it into `android/key.properties`. The owner of the account in the Play Console then asks Google there, under Play app signing, to reset the upload key.
+A lost upload key does not cost you the app, nor does a forgotten password, since Google keeps the key that signs what users install. Make a new one, in a file with another name, and put it into `android/key.properties`. The owner or an admin of the account in the Play Console then asks Google to reset the upload key, under Protected with Play > Play Store protection > Manage Play app signing. Google asks for the certificate of the new key as a PEM file, and [its help](https://support.google.com/googleplay/android-developer/answer/9842756) has the command that makes one.
 
 ### The id of the app
 
@@ -656,7 +656,7 @@ To build an APK, open **Actions**, then **CI**, then **Run workflow**, and pick 
 gh workflow run ci.yml -f environment=dev
 ```
 
-The file has to be on the default branch of the repository for that. The APK is an artifact of the run.
+The file has to be on the default branch of the repository for that. The APK is an artifact of the run. Each run gets a new machine, so the debug key of its APK is new too.
 
 The environments are the flavors of the app: a new or renamed flavor goes under `options` of the input `environment` in `.github/workflows/ci.yml`, and a renamed `dev` into its `default` too. `.github/workflows/release.yml` releases `prod` alone, so a renamed `prod` changes in every line there that has it, also inside the path of the file.
 
@@ -704,7 +704,7 @@ In a terminal of macOS or Linux, in the directory of the app, the GitHub CLI set
 - The text of a file, such as a JSON key or a `.p8` file: `gh secret set <NAME> --env prod < "$HOME/Downloads/key.json"`
 - A file in base64, such as a keystore: `base64 < "$HOME/upload-keystore.jks" | gh secret set <NAME> --env prod`
 
-Keep the file of a key out of the directory of the app, since git does not ignore a JSON key there, and delete it once GitHub has it. A value for the environment variables is no secret, and `gh variable set <NAME> --env prod` asks for it.
+Keep the file of a key out of the directory of the app, since git does not ignore a JSON key there, and delete it once GitHub has it. A value for the environment variables is no secret: `gh variable set <NAME> --env prod --body '<value>'`.
 
 GitHub documents the secrets and the branch rule of an environment on a private repository only for its paid plans, though a private repository on the Free plan has both too. If yours does not, add the values under **Secrets and variables**, **Actions** instead, where everyone who can push to the repository can read the secrets. Whoever can read a key can do all that its row in the table says. So where others can push, leave out a key that you would not give to each of them, such as the one for your whole Apple team, and release to the other store alone.
 
@@ -718,7 +718,7 @@ The release to a store has three jobs, each only after the one before it passed:
 
 `testflight_build` and `testflight_publish` run on a Mac. In a private repository, a minute there costs about ten times as much as on Linux, out of the same monthly allowance as your checks.
 
-When a check or an upload fails and the cause is outside the repository, such as a missing value or an account that the store does not let in yet, solve it and pick **Re-run failed jobs** on the page of the run. That goes on where the release stopped, and sends nothing to a store that has the app already. An upload sends the same file again, without a new build, for as long as GitHub keeps the file: 3 days. After that, or with **Re-run all jobs**, GitHub builds the app again. Both take the commit of the first run: after you changed a file of the app, such as its id or this workflow, push the change and start a new release with **Run workflow** instead.
+When a job fails and the cause is outside the repository, such as a missing value or an account that the store does not let in yet, solve it and pick **Re-run failed jobs** on the page of the run. That goes on where the release stopped, and sends nothing to a store that has the app already. An upload sends the same file again, without a new build, for as long as GitHub keeps the file: 3 days. After that, or when a build that passed had the wrong upload key or a wrong value of `.env`, pick **Re-run all jobs** instead, within 30 days of the first run: GitHub then builds the app again and sends it to every store of the run, also to one that has the app already. To leave that one out, start a new release to the other store alone. A run that you repeat takes the commit of its first attempt: after you changed a file of the app, such as its id or this workflow, push the change and start a new release with **Run workflow** instead.
 
 The file of a build is an artifact of the run, so in a public repository everyone who is signed in to GitHub can download it.
 
@@ -744,7 +744,7 @@ flutter pub get
 flutter build apk --release --flavor <environment> --dart-define-from-file=.env
 ```
 
-The APK is `build/app/outputs/flutter-apk/app-<environment>-release.apk`, and it is for testers. CI gives this build no upload key of yours, so the debug key signs it and no store takes it. CI builds the iOS app only for a release.
+The APK is `build/app/outputs/flutter-apk/app-<environment>-release.apk`, and it is for testers. CI gives this build no upload key of yours, so a debug key signs it and no store takes it. Where each run gets a new machine, that key is new each time: a tester removes the app before installing the next APK, and a service that knows the app by its key does not know this one. CI builds the iOS app only for a release.
 
 On request, it also releases the app of `prod` to the testers of Google Play:
 
@@ -757,7 +757,7 @@ flutter build appbundle --release --flavor prod --build-number $(date -u +%y%j%H
 dart tool/release/upload_to_google_play.dart
 ```
 
-Your upload key signs the app bundle, `build/app/outputs/bundle/prodRelease/app-prod-release.aab`, and the last command sends it to the internal track. Google may send changes that wait for review in Play Console along with the release, also those of another track or of the store listing, so look there under **Publishing overview** before you start one. Google Play refuses a build number that it has seen, even after a release that failed, and takes no lower one later: once you have released from CI, the app cannot go back to 1, 2 and 3.
+Your upload key signs the app bundle, `build/app/outputs/bundle/prodRelease/app-prod-release.aab`, and the last command sends it to the internal track. Google may send changes that nobody has sent for review yet along with the release, also those of another track or of the store listing, so look in Play Console, under **Publishing overview**, before you start one. Google Play takes each build number for one app bundle only, even when the release with it failed, and no lower one later: once you have released from CI, the app cannot go back to 1, 2 and 3.
 
 On request, it also releases the app of `prod` to the testers of TestFlight:
 
@@ -2075,8 +2075,10 @@ const accentInName =
     'team, or of its Account Holder, has a letter with an accent or another '
     'letter outside ASCII, also when you send the app from Xcode. What has '
     'helped: ask Apple Developer Support to write that name in ASCII letters, '
-    'and then delete the cloud-managed Apple Distribution certificate of your '
-    'team, so that Apple makes a new one for the next upload.';
+    'and then revoke the cloud-managed Apple Distribution certificate of your '
+    'team, so that Apple makes a new one for the next upload. Builds of any '
+    'app of the team that nobody has submitted for review yet may become '
+    'invalid by that.';
 
 /// What the developer does about a refusal of Apple in [words], after a space,
 /// or nothing for words that the scripts do not know.
@@ -2138,8 +2140,9 @@ class AppStoreConnect {
     if (appId == null) return null;
     final capabilities = await _ask(
       'the capabilities of the App ID',
+      // Apple refuses the `limit` that it documents for them, and gives all of
+      // them without one.
       'bundleIds/${appId.id}/bundleIdCapabilities',
-      {'limit': '200'},
     );
     return (
       capabilities: {
@@ -2191,9 +2194,9 @@ class AppStoreConnect {
   /// The items at [path] of the API. [what] names them in a problem.
   Future<List<_Item>> _ask(
     String what,
-    String path,
-    Map<String, String> query,
-  ) async {
+    String path, [
+    Map<String, String>? query,
+  ]) async {
     final failure = 'App Store Connect did not show $what';
     final (:status, :text) = await send(
       'GET',
@@ -2326,10 +2329,12 @@ Future<void> _lookAtReleases(
 ) async {
   try {
     final tracks = await play.tracks(edit);
-    final codes = tracks.values.expand((codes) => codes);
-    _compareWithClock(codes.fold(0, max), found);
+    _compareWithClock(tracks.values.expand((c) => c).fold(0, max), found);
 
-    for (final track in tracks.keys) {
+    // Google shows the releases of an app only some times an hour, for all of
+    // its tracks together. A track without one has nothing in review.
+    for (final MapEntry(key: track, value: codes) in tracks.entries) {
+      if (codes.isEmpty) continue;
       try {
         _judge(await play.releasesOn(track), track, found);
       } on Refusal catch (refusal) {
@@ -2364,8 +2369,8 @@ void _judge(
 /// [problem].
 void _sendToPlayConsole(Problem problem, _Findings found) => found.notes.add(
   '${problem.text} Look in Play Console, under Publishing overview. A review '
-  'that is in progress stops the upload, and Google may send what waits there '
-  'for review along with this release.',
+  'that is in progress stops the upload, and Google may send changes that '
+  'nobody has sent for review yet along with this release.',
 );
 
 /// Tells in [found] when the build gets a lower version code than [highest],
@@ -2822,7 +2827,11 @@ enum Request {
         'content. $_uploadAgain',
   }),
   readTrack('Google Play did not show the internal track'),
-  readReleases('Google Play did not show the releases of the app'),
+  readReleases('Google Play did not show the releases of the app', {
+    'quota exceeded':
+        'Google shows them only a few times an hour, for all tracks of the app '
+        'together. This refusal says nothing about your setup.',
+  }),
   deleteEdit('Google Play did not delete the edit');
 
   const Request(this.failure, [this.advice = const {}]);
@@ -2838,8 +2847,10 @@ const _disabledApi =
 
 const _otherUploadKey =
     'Google Play knows this app by another upload key, that of its first app '
-    'bundle. Give CI the keystore with that key. If it is lost, the owner of '
-    'the developer account can reset it: see the section Signing of README.md.';
+    'bundle. Give CI the keystore with that key, and start the release again '
+    'from the build, which signs a new app bundle. If the key is lost, the '
+    'owner or an admin of the developer account can have it reset: see the '
+    'section Signing of README.md. Then give CI the new one.';
 
 /// What stops a release while Google reviews the app.
 const reviewInProgress =
@@ -3543,9 +3554,9 @@ List<int> uploadKeystore() {
     setup: googlePlaySetup,
   );
   final wrong = Problem(
-    '$name is not a keystore in base64. Encode the file of the keystore again '
-    'with `base64 < "\$HOME/upload-keystore.jks"`, and copy everything that '
-    'the command prints. $googlePlaySetup',
+    '$name is not a keystore in base64. Encode the file of your keystore '
+    'again, such as with `base64 < "\$HOME/upload-keystore.jks"`, and copy '
+    'everything that the command prints. $googlePlaySetup',
   );
   final List<int> keystore;
   try {
@@ -3573,8 +3584,12 @@ String uploadKeystorePassword() {
       '$name has a line break or a character outside ASCII, such as a letter '
       'with an accent, and some versions of Java do not open a key with such a '
       'password. If your password has none, copy it again. Otherwise change it '
-      'with `keytool -storepasswd -keystore "\$HOME/upload-keystore.jks"`, and '
-      'give CI the new file and the new password. $googlePlaySetup',
+      'with `keytool -storepasswd -keystore "\$HOME/upload-keystore.jks"`, '
+      'where the path is that of your keystore. If keytool answers with a '
+      'warning about JKS or JCEKS, the key still has the old password: change '
+      'that too, with `keytool -keypasswd -alias upload -keystore '
+      '"\$HOME/upload-keystore.jks"`. Then give CI the new file and the new '
+      'password. $googlePlaySetup',
     );
   }
   return password;
@@ -3769,8 +3784,8 @@ Future<List<int>?> _sign(String text, String privateKey) async {
 //
 // The script does all of it in one edit of the app, which changes nothing until
 // its commit. So after a fault that may pass, it starts again with a new edit.
-// Google Play takes the same file again then, but no other file with the same
-// version code.
+// Google Play takes the same file again, also after its release, but no other
+// file with the same version code.
 import 'dart:io';
 
 import 'google_play.dart';
@@ -3856,7 +3871,7 @@ class _Release {
   /// Releases the app in an edit of its own.
   Future<int> _attempt() async {
     final play = GooglePlay(await GooglePlay.signIn(_account), _app);
-    // A second release after a commit that worked would fail.
+    // The commit may have worked, and then nothing is left to send.
     if (_unanswered case final versionCode?) {
       if (await play.lookIntoEdit((edit) => play.trackHas(edit, versionCode))) {
         return versionCode;
@@ -3866,7 +3881,7 @@ class _Release {
     final edit = await play.openEdit();
     final size = (_bundle.lengthSync() / 1000000).toStringAsFixed(1);
     say('Sending ${_bundle.path}, $size MB.');
-    final versionCode = await _sendBundle(play, edit);
+    final versionCode = await play.sendBundle(edit, _bundle);
     say('Google Play has the app bundle, with version code $versionCode.');
     await play.setTrack(edit, versionCode, asDraft: _asDraft);
     try {
@@ -3878,19 +3893,6 @@ class _Release {
       rethrow;
     }
     return versionCode;
-  }
-
-  Future<int> _sendBundle(GooglePlay play, String edit) async {
-    try {
-      return await play.sendBundle(edit, _bundle);
-    } on Refusal catch (refusal) {
-      // The commit without an answer may have worked only just now, so the next
-      // attempt looks at the track again.
-      if (_unanswered != null && refusal.has('already been used')) {
-        throw PassingFault(refusal.text);
-      }
-      rethrow;
-    }
   }
 
   /// What the developer reads about the release with [versionCode].

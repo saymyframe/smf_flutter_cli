@@ -163,7 +163,11 @@ enum Request {
         'content. $_uploadAgain',
   }),
   readTrack('Google Play did not show the internal track'),
-  readReleases('Google Play did not show the releases of the app'),
+  readReleases('Google Play did not show the releases of the app', {
+    'quota exceeded':
+        'Google shows them only a few times an hour, for all tracks of the app '
+        'together. This refusal says nothing about your setup.',
+  }),
   deleteEdit('Google Play did not delete the edit');
 
   const Request(this.failure, [this.advice = const {}]);
@@ -179,8 +183,10 @@ const _disabledApi =
 
 const _otherUploadKey =
     'Google Play knows this app by another upload key, that of its first app '
-    'bundle. Give CI the keystore with that key. If it is lost, the owner of '
-    'the developer account can reset it: see the section Signing of README.md.';
+    'bundle. Give CI the keystore with that key, and start the release again '
+    'from the build, which signs a new app bundle. If the key is lost, the '
+    'owner or an admin of the developer account can have it reset: see the '
+    'section Signing of README.md. Then give CI the new one.';
 
 /// What stops a release while Google reviews the app.
 const reviewInProgress =

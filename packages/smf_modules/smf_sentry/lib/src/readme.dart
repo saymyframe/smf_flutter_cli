@@ -23,9 +23,14 @@ final String _dsn = SentryModule.dsnKey.name;
 const String _env = EnvRole.dotEnvFile;
 
 /// The block of the Gradle plugin of Sentry with which a release build
-/// passes without a token, sends nothing and changes no bytecode.
+/// passes without a token, sends nothing and changes no bytecode outside the
+/// SDK of Sentry, and with a token uploads its mapping. The upload needs the
+/// project, which no token tells, and the organization, which only some tokens
+/// tell.
 const _gradleBlock = '''
 sentry {
+    org.set("<org>")
+    projectName.set("<project>")
     autoUploadProguardMapping.set(providers.environmentVariable("SENTRY_AUTH_TOKEN").isPresent)
     uploadNativeSymbols.set(false)
     telemetry.set(false)
@@ -37,7 +42,8 @@ sentry {
 /// projects of development and of the release, the environment, the debug
 /// builds and the line that keeps them out, what reaches Sentry, the native
 /// crashes next to another crash reporter, the quota, the three cases of
-/// symbols, and what the app sends for its privacy policy.
+/// symbols and what they need of a release from CI, and what the app sends for
+/// its privacy policy.
 final String readmeSection = '''
 The app reports its errors to [Sentry](https://sentry.io) with [sentry_flutter](https://pub.dev/packages/sentry_flutter). `$reporterFile` starts Sentry in `bootstrap()` with the DSN of `$_dsn` in `$_env`, and implements the crash reporter of the app on it. While `$_dsn` has no value in a build, or one that is no DSN of Sentry, the app starts without Sentry and reports nothing to it, and a debug build prints why without the value.
 
@@ -57,7 +63,7 @@ What each start of the app sends to Sentry:
 
 Next to another crash reporter, both record the native crashes that each of them catches: an uncaught exception of Java or Kotlin reaches both, and a signal of native code on Android may reach Sentry alone. On iOS, another crash reporter may warn in the log that another handler of exceptions is installed, which does no harm. The free plan of Sentry has a monthly quota of errors, which the [pricing](https://sentry.io/pricing/) of Sentry tells.
 
-Without `--split-debug-info`, which `--obfuscate` needs, the Dart frames of an event have their functions, files and lines, also in a release build. The other cases need files that a release build writes, uploaded with an auth token of Sentry that may upload debug files, in `SENTRY_AUTH_TOKEN`:
+Without `--split-debug-info`, which `--obfuscate` needs, the Dart frames of an event have their functions, files and lines, also in a release build. The other cases need files that a release build writes, uploaded with an auth token of Sentry that may upload debug files, in `SENTRY_AUTH_TOKEN`, and with the slugs of your organization and project, not their names, for `<org>` and `<project>`:
 
 1. The native frames of iOS need the dSYMs of the archive. After `flutter build ipa`, upload them with [sentry-cli](https://docs.sentry.io/cli/installation/):
 
@@ -79,6 +85,8 @@ ${_indented(_gradleBlock, 3)}
      project: <project>
      dart_symbol_map_path: build/app/obfuscation.map.json
    ```
+
+For a release from CI, first give `SENTRY_AUTH_TOKEN` to the step that builds the app bundle: without it, the build uploads no mapping and shows no error. After the release, download the archive of the iOS build while your CI still has it, unpack it until you have `Runner.xcarchive`, and give the command of item 1 the path `Runner.xcarchive/dSYMs`. With the flags of item 3, also run `dart run sentry_dart_plugin`, with the token, in the job that builds the app: only its machine has the symbols and the map.
 
 For the privacy policy of the app, which the App Store and Google Play ask for in the listing of the app and inside the app: Sentry gets crash and diagnostic data, the id of the user once the code sets one, and the IP address of the device, which Sentry may store unless "Prevent Storing of IP Addresses" is on in the settings of the project. The SDK of Sentry for iOS declares what it collects in its privacy manifest.
 ''';

@@ -5,8 +5,8 @@
 //
 // The script does all of it in one edit of the app, which changes nothing until
 // its commit. So after a fault that may pass, it starts again with a new edit.
-// Google Play takes the same file again then, but no other file with the same
-// version code.
+// Google Play takes the same file again, also after its release, but no other
+// file with the same version code.
 import 'dart:io';
 
 import 'google_play.dart';
@@ -92,7 +92,7 @@ class _Release {
   /// Releases the app in an edit of its own.
   Future<int> _attempt() async {
     final play = GooglePlay(await GooglePlay.signIn(_account), _app);
-    // A second release after a commit that worked would fail.
+    // The commit may have worked, and then nothing is left to send.
     if (_unanswered case final versionCode?) {
       if (await play.lookIntoEdit((edit) => play.trackHas(edit, versionCode))) {
         return versionCode;
@@ -102,7 +102,7 @@ class _Release {
     final edit = await play.openEdit();
     final size = (_bundle.lengthSync() / 1000000).toStringAsFixed(1);
     say('Sending ${_bundle.path}, $size MB.');
-    final versionCode = await _sendBundle(play, edit);
+    final versionCode = await play.sendBundle(edit, _bundle);
     say('Google Play has the app bundle, with version code $versionCode.');
     await play.setTrack(edit, versionCode, asDraft: _asDraft);
     try {
@@ -114,19 +114,6 @@ class _Release {
       rethrow;
     }
     return versionCode;
-  }
-
-  Future<int> _sendBundle(GooglePlay play, String edit) async {
-    try {
-      return await play.sendBundle(edit, _bundle);
-    } on Refusal catch (refusal) {
-      // The commit without an answer may have worked only just now, so the next
-      // attempt looks at the track again.
-      if (_unanswered != null && refusal.has('already been used')) {
-        throw PassingFault(refusal.text);
-      }
-      rethrow;
-    }
   }
 
   /// What the developer reads about the release with [versionCode].

@@ -65,10 +65,12 @@ Future<void> _lookAtReleases(
 ) async {
   try {
     final tracks = await play.tracks(edit);
-    final codes = tracks.values.expand((codes) => codes);
-    _compareWithClock(codes.fold(0, max), found);
+    _compareWithClock(tracks.values.expand((c) => c).fold(0, max), found);
 
-    for (final track in tracks.keys) {
+    // Google shows the releases of an app only some times an hour, for all of
+    // its tracks together. A track without one has nothing in review.
+    for (final MapEntry(key: track, value: codes) in tracks.entries) {
+      if (codes.isEmpty) continue;
       try {
         _judge(await play.releasesOn(track), track, found);
       } on Refusal catch (refusal) {
@@ -103,8 +105,8 @@ void _judge(
 /// [problem].
 void _sendToPlayConsole(Problem problem, _Findings found) => found.notes.add(
   '${problem.text} Look in Play Console, under Publishing overview. A review '
-  'that is in progress stops the upload, and Google may send what waits there '
-  'for review along with this release.',
+  'that is in progress stops the upload, and Google may send changes that '
+  'nobody has sent for review yet along with this release.',
 );
 
 /// Tells in [found] when the build gets a lower version code than [highest],

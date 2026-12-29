@@ -3959,11 +3959,18 @@ void main() {
         'signs each release build of `prod`, the app bundle and the APK',
         'Every other build keeps the debug key',
         '`flutter run --release`, which builds `dev`',
-        'keeps knowing `dev` and `staging` by the debug key',
+        // CI has a debug key of its own, which no such service knows.
+        'keeps knowing `dev` and `staging` by the debug key of your machine.',
         'A lost upload key does not cost you the app',
-        // keytool leaves a file that is there as it is.
-        'It makes no key when that file is there already',
+        // keytool adds the key to a file that is there, unless the file has
+        // one with that alias.
+        'for another app, give the new one another name, in the command and',
         'Make a new one, in a file with another name',
+        'The owner or an admin of the account in the Play Console',
+        // Google asks for the certificate of the new key, in this form.
+        'Protected with Play > Play Store protection > Manage Play app signing',
+        'the certificate of the new key as a PEM file',
+        'https://support.google.com/googleplay/android-developer/answer/9842756',
       ]) {
         expect(section, contains(text), reason: text);
       }

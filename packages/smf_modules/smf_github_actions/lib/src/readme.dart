@@ -37,7 +37,7 @@ To build an APK, open **Actions**, then **CI**, then **Run workflow**, and pick 
 gh workflow run ci.yml -f environment=$first
 ```
 
-The file has to be on the default branch of the repository for that. The APK is an artifact of the run.
+The file has to be on the default branch of the repository for that. The APK is an artifact of the run. Each run gets a new machine, so the debug key of its APK is new too.
 
 The environments are the flavors of the app: a new or renamed flavor goes under `options` of the input `environment` in `${GithubActionsModule.workflowFile}`, and a renamed `$first` into its `default` too. `${GithubActionsModule.releaseWorkflowFile}` releases `$release` alone, so a renamed `$release` changes in every line there that has it, also inside the path of the file.
 ''');
@@ -120,7 +120,7 @@ In a terminal of macOS or Linux, in the directory of the app, the GitHub CLI set
 - The text of a file, such as a JSON key or a `.p8` file: `gh secret set <NAME> --env $environment < "\$HOME/Downloads/key.json"`
 - A file in base64, such as a keystore: `base64 < "\$HOME/upload-keystore.jks" | gh secret set <NAME> --env $environment`
 
-Keep the file of a key out of the directory of the app, since git does not ignore a JSON key there, and delete it once GitHub has it. A value for the environment variables is no secret, and `gh variable set <NAME> --env $environment` asks for it.
+Keep the file of a key out of the directory of the app, since git does not ignore a JSON key there, and delete it once GitHub has it. A value for the environment variables is no secret: `gh variable set <NAME> --env $environment --body '<value>'`.
 
 GitHub documents the secrets and the branch rule of an environment on a private repository only for its paid plans, though a private repository on the Free plan has both too. If yours does not, add the values under **Secrets and variables**, **Actions** instead, where everyone who can push to the repository can read the secrets. Whoever can read a key can do all that its row in the table says. So where others can push, leave out a key that you would not give to each of them, such as the one for your whole Apple team, and release to the other store alone.
 ''');
@@ -134,13 +134,15 @@ $_copyFilledKeys $environment
 ```
 ''');
   }
+  final wrongValue =
+      hasEnv ? ' or a wrong value of `${EnvRole.dotEnvFile}`' : '';
   buffer.write('''
 
 The release to a store has three jobs, each only after the one before it passed: ${_jobNamesOf(jobs.map((job) => job.check))} look at your setup and list every problem that they find, ${_jobNamesOf(jobs.map((job) => job.build))} build the app, and ${_jobNamesOf(jobs.map((job) => job.publish))} send it to the store. A problem with one store does not stop the release to the other. The packages of the app run their code in the build and can read what that job gets, so give it no key of a store account.
 
 ${_jobNamesOf(macJobsOf(release))} run on a Mac. In a private repository, a minute there costs about ten times as much as on Linux, out of the same monthly allowance as your checks.
 
-When a check or an upload fails and the cause is outside the repository, such as a missing value or an account that the store does not let in yet, solve it and pick **Re-run failed jobs** on the page of the run. That goes on where the release stopped, and sends nothing to a store that has the app already. An upload sends the same file again, without a new build, for as long as GitHub keeps the file: $releaseFileDays days. After that, or with **Re-run all jobs**, GitHub builds the app again. Both take the commit of the first run: after you changed a file of the app, such as its id or this workflow, push the change and start a new release with **Run workflow** instead.
+When a job fails and the cause is outside the repository, such as a missing value or an account that the store does not let in yet, solve it and pick **Re-run failed jobs** on the page of the run. That goes on where the release stopped, and sends nothing to a store that has the app already. An upload sends the same file again, without a new build, for as long as GitHub keeps the file: $releaseFileDays days. After that, or when a build that passed had the wrong upload key$wrongValue, pick **Re-run all jobs** instead, within 30 days of the first run: GitHub then builds the app again and sends it to every store of the run, also to one that has the app already. To leave that one out, start a new release to the other store alone. A run that you repeat takes the commit of its first attempt: after you changed a file of the app, such as its id or this workflow, push the change and start a new release with **Run workflow** instead.
 
 The file of a build is an artifact of the run, so in a public repository everyone who is signed in to GitHub can download it.
 

@@ -241,9 +241,6 @@ void main() {
       const oneLook = [
         Call.openEdit,
         Call.readTracks,
-        // The internal track, production, beta and alpha.
-        Call.readReleases, Call.readReleases,
-        Call.readReleases, Call.readReleases,
         Call.deleteEdit,
       ];
 
@@ -490,7 +487,18 @@ void main() {
             allOf(
               startsWith('- $_keystorePassword has a line break or a character '
                   'outside ASCII'),
-              contains('`keytool -storepasswd -keystore $_keystorePath`'),
+              // The path is that of the README, and the developer may have
+              // another one.
+              contains('`keytool -storepasswd -keystore $_keystorePath`, '
+                  'where the path is that of your keystore.'),
+              // In a JKS keystore, the first command leaves the key its old
+              // password, which the build then does not have. The warning of
+              // keytool has other words since Java 26, but always the type.
+              contains(
+                'a warning about JKS or JCEKS, the key still has the old '
+                'password: change that too, with `keytool -keypasswd -alias '
+                '${AppEntryRole.uploadKeyAlias} -keystore $_keystorePath`',
+              ),
               endsWith(_toGuide),
             ),
           );
@@ -791,8 +799,35 @@ void main() {
         expect(notesOf(await check()), isEmpty);
       });
 
+      test(
+          'asks for the releases of a track with a release alone, since Google '
+          'shows them only some times an hour', () async {
+        play.released.add(
+          (versionCode: 11, status: 'completed', sentForReview: true),
+        );
+        play.otherTracks['production'] = [
+          (name: '1.1.0', versionCode: 11, state: 'PUBLISHED'),
+          (name: '1.0.0', versionCode: 10, state: 'PUBLISHED'),
+        ];
+
+        expect((await check()).exitCode, 0);
+
+        // Neither beta nor alpha has one.
+        expect(play.calls, [
+          Call.signIn,
+          Call.openEdit,
+          Call.readTracks,
+          Call.readReleases,
+          Call.readReleases,
+          Call.deleteEdit,
+        ]);
+      });
+
       test('finds a review on a track after one that Google refuses to show',
           () async {
+        play.released.add(
+          (versionCode: 11, status: 'completed', sentForReview: true),
+        );
         play.otherTracks['alpha'] = [
           (name: '1.2.0', versionCode: 12, state: 'IN_REVIEW'),
         ];
@@ -811,10 +846,65 @@ void main() {
         );
       });
 
+      test(
+          'does not blame the setup when Google has shown the releases too '
+          'often of late', () async {
+        play.released.add(
+          (versionCode: 11, status: 'completed', sentForReview: true),
+        );
+        play.trouble[Call.readReleases] = [
+          Answers.error(403, 'Listing releases quota exceeded.'),
+        ];
+
+        final result = await check();
+
+        expect(result.exitCode, 0, reason: result.errors);
+        expect(
+          notesOf(result).single,
+          stringContainsInOrder([
+            '"Listing releases quota exceeded." (403).',
+            'This refusal says nothing about your setup.',
+            // The check has not seen a review that would stop the upload.
+            'Look in Play Console, under Publishing overview.',
+          ]),
+        );
+      });
+
+      test(
+          'says of such a refusal only what it means, next to a problem of the '
+          'setup and after the answer for another track', () async {
+        secrets[_keystorePassword] = 'pässword-1';
+        play.released.add(
+          (versionCode: 11, status: 'completed', sentForReview: true),
+        );
+        play.otherTracks['production'] = [
+          (name: '1.1.0', versionCode: 11, state: 'PUBLISHED'),
+        ];
+        play.trouble[Call.readReleases] = [
+          null,
+          Answers.error(403, 'Listing releases quota exceeded.'),
+        ];
+
+        final result = await check();
+
+        expect(result.exitCode, 1);
+        expect(problemsOf(result).single, startsWith('- $_keystorePassword '));
+        // Neither an earlier release nor a setup without a problem.
+        expect(
+          notesOf(result).single,
+          startsWith(
+            '- Google Play did not show the releases of the app: "Listing '
+            'releases quota exceeded." (403). Google shows them only a few '
+            'times an hour, for all tracks of the app together. This refusal '
+            'says nothing about your setup. Look in Play Console',
+          ),
+        );
+      });
+
       for (final (call, name, trouble, reads) in [
         for (final (name, trouble, reads) in [
-          // Google may refuse one track alone, and shows the other three.
-          ('refuses', Answers.error(403, _noPermission), 4),
+          // Google may refuse one track alone, and shows the other.
+          ('refuses', Answers.error(403, _noPermission), 2),
           ('fails at', Answers.error(500, 'Internal error.'), 1),
           ('breaks off at', const Breaks(), 1),
         ]) ...[
@@ -825,6 +915,12 @@ void main() {
         test(
             'passes when Google $name ${call.name}, which no release needs, '
             'and says where to look', () async {
+          play.released.add(
+            (versionCode: 11, status: 'completed', sentForReview: true),
+          );
+          play.otherTracks['production'] = [
+            (name: '1.1.0', versionCode: 11, state: 'PUBLISHED'),
+          ];
           play.trouble[call] = [trouble];
 
           final result = await check();
@@ -834,7 +930,8 @@ void main() {
             notesOf(result).single,
             endsWith('Look in Play Console, under Publishing overview. A '
                 'review that is in progress stops the upload, and Google may '
-                'send what waits there for review along with this release.'),
+                'send changes that nobody has sent for review yet along with '
+                'this release.'),
           );
           expect(
             play.calls.where((c) => c == Call.readReleases),
@@ -1308,8 +1405,8 @@ exec "$path" "\$@"
       });
 
       test(
-          'looks again when the commit works only while it sends the file '
-          'again', () async {
+          'releases the same file once more when the track does not show the '
+          'release yet', () async {
         play
           ..trouble[Call.commit] = [const Breaks(done: true)]
           // The track does not show the release yet.
@@ -1319,8 +1416,27 @@ exec "$path" "\$@"
 
         expect(result.exitCode, 0, reason: result.errors);
         expect(play.released, hasLength(1));
-        expect(play.calls.where((c) => c == Call.readTrack), hasLength(2));
-        expect(play.calls.where((c) => c == Call.sendBundle), hasLength(2));
+        expect(play.calls, [
+          ...oneEdit,
+          Call.signIn,
+          Call.openEdit,
+          Call.readTrack,
+          Call.deleteEdit,
+          ...oneEdit.skip(1),
+        ]);
+      });
+
+      test('takes the same file again after its release', () async {
+        expect((await upload()).exitCode, 0);
+
+        final result = await upload();
+
+        expect(result.exitCode, 0, reason: result.errors);
+        expect(play.released, hasLength(1));
+        expect(
+          result.summary,
+          startsWith('Version code 4711 is on the internal track'),
+        );
       });
 
       test(
@@ -1361,11 +1477,8 @@ exec "$path" "\$@"
         });
       }
 
-      test('takes a used version code for what it is without a lost answer',
-          () async {
-        play.released.add(
-          (versionCode: 4711, status: 'completed', sentForReview: true),
-        );
+      test('says what to do when another file had the version code', () async {
+        play.codesOfOtherFiles.add(4711);
 
         final result = await upload();
 
@@ -1867,7 +1980,15 @@ final List<_Refusal> _refusalsOfRelease = [
       ],
     },
     'Google Play did not take the app bundle: "Your Android App Bundle is ',
-    ['by another upload key', 'can reset it', AppEntryRole.signingHeading],
+    [
+      'by another upload key',
+      // The app bundle that is there keeps its signature.
+      'start the release again from the build',
+      'the owner or an admin of the developer account',
+      AppEntryRole.signingHeading,
+      // That section puts the new key only on the machine of the developer.
+      'Then give CI the new one.',
+    ],
   ),
   (
     'an app bundle with another upload key, in the older words',

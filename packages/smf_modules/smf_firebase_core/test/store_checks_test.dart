@@ -241,9 +241,21 @@ void main() {
         );
       }
 
-      /// That the file of the flavor for a release is missing.
-      Matcher missing() =>
-          contains('${outputOf('ios-out', _release)} is missing');
+      /// That the file of the flavor for a release is missing, and that the
+      /// commit needs all that the script writes: the build phase that copies
+      /// the file into the app is in the Xcode project.
+      Matcher missing() => allOf(
+            contains('${outputOf('ios-out', _release)} is missing'),
+            contains('and commit what it writes: '),
+          );
+
+      /// That the file of the flavor for a release has [bundleId], which is
+      /// not that of the app, and that the commit needs the script too, which
+      /// the developer changes by hand.
+      Matcher isFor(String bundleId) => allOf(
+            contains('is for the bundle id "$bundleId", which is not that of'),
+            contains(' on a Mac, and commit what changed: '),
+          );
 
       test(
           'stops while the flavor for a release is not configured, also when '
@@ -312,11 +324,11 @@ void main() {
           ('the tests of the app', '$releaseId.RunnerTests'),
         ]) {
           configure(_release, bundleId);
-          expectStopped(await runChecks(), contains('"$bundleId"'), name);
+          expectStopped(await runChecks(), isFor(bundleId), name);
         }
 
         configure(_release, null);
-        expectStopped(await runChecks(), contains('""'), 'no bundle id');
+        expectStopped(await runChecks(), isFor(''), 'no bundle id');
 
         // The developer changed the id of the app in the Xcode project alone.
         configure(_release, releaseId);
@@ -325,7 +337,7 @@ void main() {
           texts[AppEntryRole.xcodeProjectFile]!
               .replaceAll(releaseId, 'com.acme.shop'),
         );
-        expectStopped(await runChecks(), contains('"$releaseId"'), 'a new id');
+        expectStopped(await runChecks(), isFor(releaseId), 'a new id');
         configure(_release, 'com.acme.shop');
         expectPassed(await runChecks(), 'the new id in both');
       });
@@ -340,7 +352,7 @@ void main() {
         );
         expect(project, contains(setting));
         configure(_release, 'com.acme.shop');
-        expectStopped(await runChecks(), contains('com.acme.shop'), 'as text');
+        expectStopped(await runChecks(), isFor('com.acme.shop'), 'as text');
 
         for (final (name, line) in [
           ('a build setting', r'"$(APP_ID)"'),
@@ -384,7 +396,7 @@ void main() {
 
         expectStopped(await restricted(), missing(), 'not configured');
         configure(_release, 'com.acme.shop');
-        expectStopped(await restricted(), contains('com.acme.shop'), 'other');
+        expectStopped(await restricted(), isFor('com.acme.shop'), 'other');
         configure(_release, releaseId);
         expectPassed(await restricted(), 'configured');
       });

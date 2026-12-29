@@ -53,7 +53,7 @@ ${_commandBlock([
         build.command.of(placeholder),
       ])}
 
-The APK is `${build.artifact.of(placeholder)}`, and it is for testers. CI gives this build no upload key of yours, so the debug key signs it and no store takes it. CI builds the iOS app only for a release.
+The APK is `${build.artifact.of(placeholder)}`, and it is for testers. CI gives this build no upload key of yours, so a debug key signs it and no store takes it. Where each run gets a new machine, that key is new each time: a tester removes the app before installing the next APK, and a service that knows the app by its key does not know this one. CI builds the iOS app only for a release.
 ''');
   final release = pipeline.release;
   for (final store in release.stores) {

@@ -50,7 +50,7 @@ The ways to sign in are enabled in the Firebase project, not in the code: Email/
 $enableSignInCommand
 ```
 
-The script reads the project from `firebase.json`, where `${FirebaseCoreModule.configureScript}` wrote it, and the mode from `authMode` in `${AuthRole.sessionFile}`, and says which project and which mode it enables them for. It enables the methods with `firebase deploy --only auth` of the [Firebase CLI](https://firebase.google.com/docs/cli) $firstFirebaseCliWithSignIn or later. It never disables a method, and it changes no file of the app${changesFiles ? ' but those that Google needs, as told below' : ''}. `--project <id>` names another project, and the other arguments go to the Firebase CLI as they are. The script runs the Firebase CLI in a temporary directory, where an account that `firebase login:use` chose for the directory of the app does not apply. To name the account:
+The script reads the project from `firebase.json`, where `${FirebaseCoreModule.configureScript}` wrote it, and the mode from `authMode` in `${AuthRole.sessionFile}`, and says which project and which mode it enables them for. It enables the methods with `firebase deploy --only auth` of the [Firebase CLI](https://firebase.google.com/docs/cli) $firstFirebaseCliWithSignIn or later. It never disables a method, and it changes no file of the app${changesFiles ? ' but those that Google needs, as told below: commit them after a run' : ''}. `--project <id>` names another project, and the other arguments go to the Firebase CLI as they are. The script runs the Firebase CLI in a temporary directory, where an account that `firebase login:use` chose for the directory of the app does not apply. To name the account:
 
 ```bash
 $enableSignInCommand --account <email>
@@ -116,7 +116,7 @@ After you configure a flavor, run the script again for its project, even when an
 ''';
   const release = '''
 
-A release of the Android app is signed with another key, whose SHA-1 and SHA-256 Google needs too: those of the upload key, and of the app signing key of Google Play, under Test and release > App integrity in the Play Console. Add each with the Firebase CLI, for the Android app of each flavor that such a key signs, with the id of that app and of its project from `firebase.json`:
+A release of the Android app is signed with other keys, and Google needs the SHA-1 of each of them: the upload key, and each app signing key of Google Play, of which a new app has several. In the Play Console, under Protected with Play > Play Store protection > Manage Play app signing, **Copy all certificate fingerprints** gives those of every app signing key, also of the ones under Previous app signing keys, which still sign the app for older devices. Add each with the Firebase CLI, for the Android app of each flavor that such a key signs, with the id of that app and of its project from `firebase.json`:
 
 ```bash
 firebase apps:android:sha:create <appId> <sha> --project=<id>

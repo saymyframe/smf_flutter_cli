@@ -313,6 +313,9 @@ final class FakeAppStoreConnect {
       return text.startsWith(query[filter] ?? '');
     }
 
+    // Apple documents a `limit` for them, up to 200, and refuses each one with
+    // PARAMETER_ERROR.ILLEGAL. Without it, the answer has all of them.
+    if (ask == Ask.capabilities) _check(query, <String, String>{});
     final limit = int.parse(query['limit'] ?? '50');
     _check(limit <= 200, true);
     final items = <(String, String, Map<String, Object?>)>[

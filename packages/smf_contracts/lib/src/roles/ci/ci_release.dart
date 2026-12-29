@@ -61,11 +61,12 @@ const _appleAccount = [
 /// and the minute of its start in UTC, such as `263631215` for 12:15 on
 /// 2026-12-29.
 ///
-/// A store refuses a number that it has seen, and Google Play does so also when
-/// the release with it failed, so a build that runs again needs another one.
-/// This number grows with the clock. It asks the developer for no setting and
-/// does not start again when the app moves to another host, as the number of a
-/// run does. It stays below 2100000000, the largest that Google Play takes.
+/// A store takes a number for one build of a version only, and Google Play for
+/// one app bundle of the app, also when the release with it failed. So a build
+/// that runs again needs another one. This number grows with the clock. It asks
+/// the developer for no setting and does not start again when the app moves to
+/// another host, as the number of a run does. It stays below 2100000000, the
+/// largest that Google Play takes.
 const _buildNumber = r'$(date -u +%y%j%H%M)';
 
 /// The command that builds [target] of the app of [environment] for a store,
@@ -130,12 +131,12 @@ CiStoreRelease _googlePlayRelease({
     ],
     readme: 'Your upload key signs the app bundle, `$artifact`, and the last '
         'command sends it to the internal track. Google may send changes that '
-        'wait for review in Play Console along with the release, also those of '
-        'another track or of the store listing, so look there under '
-        '**Publishing overview** before you start one. Google Play refuses a '
-        'build number that it has seen, even after a release that failed, and '
-        'takes no lower one later: once you have released from CI, the app '
-        'cannot go back to 1, 2 and 3.',
+        'nobody has sent for review yet along with the release, also those of '
+        'another track or of the store listing, so look in Play Console, under '
+        '**Publishing overview**, before you start one. Google Play takes each '
+        'build number for one app bundle only, even when the release with it '
+        'failed, and no lower one later: once you have released from CI, the '
+        'app cannot go back to 1, 2 and 3.',
   );
 }
 

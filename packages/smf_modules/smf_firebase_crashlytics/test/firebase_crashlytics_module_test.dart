@@ -470,8 +470,7 @@ void main() {
               'symbols, which then never reach Crashlytics, without an error'),
           contains('activate the flutterfire_cli of the section Firebase and '
               'run `dart ${FirebaseCoreModule.configureScript} <flavor> '
-              '--project=<id>` again on a Mac'),
-          contains('commit `${AppEntryRole.xcodeProjectFile}`'),
+              '--project=<id>` again on a Mac. One flavor is enough'),
           contains('The script warns as long as the phase is that of an older '
               'version.'),
         ),
@@ -487,7 +486,9 @@ void main() {
           contains('the upload itself runs in the background, and its errors '
               'are not in the output of the build'),
           contains('A machine of CI may stop it at the end of the job'),
-          contains('`Runner.xcarchive/dSYMs`'),
+          // A host keeps the archive packed.
+          contains('unpack it until you have `Runner.xcarchive`, make a zip '
+              'file of `Runner.xcarchive/dSYMs`'),
         ),
       );
     });
