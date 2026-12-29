@@ -357,13 +357,21 @@ void main() {
       );
     });
 
-    test('has no command with a value in it', () async {
+    test('has no command with a secret in it, only one with a variable',
+        () async {
       final part = _partsOf(await renderedApp(withKeys)).release;
 
-      expect('gh secret set'.allMatches(part), hasLength(3));
-      // For a value that is no secret. Without `--body`, it asks for one.
-      expect(part, contains('`gh variable set <NAME> --env prod`'));
-      expect(part, isNot(contains('--body')));
+      final secrets = RegExp('`[^`]*gh secret set[^`]*`').allMatches(part);
+      expect(secrets, hasLength(3));
+      for (final command in secrets) {
+        expect(command[0], isNot(contains('--body')));
+      }
+      // Without `--body`, it would ask for the value, and take the next line
+      // of several that a developer pastes at once.
+      expect(
+        part,
+        contains("`gh variable set <NAME> --env prod --body '<value>'`"),
+      );
     });
 
     test(
@@ -404,6 +412,16 @@ void main() {
       expect(again, startsWith('When a check or an upload fails'));
       expect(again, contains('a missing value'));
       expect(again, contains('nothing to a store that has the app already'));
+      // Only a new build has another signature or is there after that time.
+      expect(
+        again,
+        contains(
+          '$releaseFileDays days. After that, or when the build had the wrong '
+          'upload key, pick **Re-run all jobs** instead: GitHub then builds '
+          'the app again for every store of the run, also for one that has the '
+          'app already.',
+        ),
+      );
       // A run again has the files of the first run, also the workflow.
       expect(
         part,
@@ -460,6 +478,14 @@ void main() {
       expect(without, isNot(contains(EnvRole.dotEnvFile)));
       expect(without, isNot(contains('--env-file')));
       expect(withRole, contains('`${EnvRole.dotEnvFile}`'));
+      // A value is in the file of the build, so only a new build changes it.
+      expect(
+        withRole,
+        contains(
+          'or when the build had the wrong upload key or a wrong value of '
+          '`${EnvRole.dotEnvFile}`, pick **Re-run all jobs** instead',
+        ),
+      );
       expect(withRole, contains('--env-file'));
     });
 
