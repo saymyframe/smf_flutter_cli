@@ -27,12 +27,15 @@ const ciRole = CiRole._();
 /// - on each push, a job runs [CiPipeline.checks] in their order, in a fresh
 ///   copy of the repository, without any setup by the developer;
 /// - on request, the developer chooses one of [CiBuild.environments], the
-///   first by default. A job then runs [CiBuild.prepare] in their order, with
-///   a variable of the process for each of [CiBuild.keys] that has the value
-///   of that environment, runs [CiBuild.command] for the environment, and
-///   keeps the file [CiBuild.artifact] of the environment;
+///   first by default. A job then runs [CiBuild.prepare] in their order, runs
+///   [CiBuild.command] for the environment, and keeps the file
+///   [CiBuild.artifact] of the environment;
 /// - each command runs in a POSIX shell at the root of the repository, on a
 ///   machine with the Flutter SDK and a JDK, which the provider sets up;
+/// - a command gets a variable of the process for each of its
+///   [CiCommand.variables], with the value that the developer gave it on the
+///   host for the environment of the build, and no other command gets it. On a
+///   host that gives variables only to a whole job, no other job gets it;
 /// - a value reaches a command only as a variable of the process, and never
 ///   as a part of the text of a script, so that no value runs as code.
 ///
@@ -84,9 +87,12 @@ final class CiRole extends Role<NoDsl> {
   /// line, and leaves out each line that starts with `#` or `//`. So it does
   /// not know the format of a file, and a provider may have the commands in
   /// several files. It sees presence and not structure: a command in the wrong
-  /// job, a job that never runs, or the value of one key given to the variable
-  /// of another all pass it. Those are for the tests of the provider, which
-  /// parse its format, and for a real run on its host.
+  /// job, a job that never runs, or a command without the variables that it
+  /// reads all pass it. Those are for the tests of the provider, which parse
+  /// its format, and for a real run on its host.
+  ///
+  /// It looks for no variable of a command, since a host may give a job all the
+  /// variables of an environment, and then no file of the provider names one.
   @override
   List<StructuralRule<NoDsl>> get structuralRules => const [
         StructuralRule(
@@ -97,7 +103,8 @@ final class CiRole extends Role<NoDsl> {
               'the command of the build at the end of a line and the file '
               'that the build keeps, each with something that stands for the '
               'environment or once for every environment, and each '
-              'environment and each key as a whole word.',
+              'environment as a whole word. The rule looks for no variable '
+              'that a command reads.',
           check: _checkPipelineRendered,
         ),
       ];
@@ -110,7 +117,9 @@ final class CiRole extends Role<NoDsl> {
   /// them. With the env role, the checks start by
   /// copying [EnvRole.exampleFile] when [EnvRole.dotEnvFile] is missing: every
   /// value is empty in a fresh copy of the repository, and the command keeps
-  /// the values of a developer who runs it. A build starts from [writeEnvFile].
+  /// the values of a developer who runs it. A build starts from [writeEnvFile],
+  /// the one command that reads variables: one for each key of
+  /// [EnvRole.keysIn], with the name and the description of the key.
   ///
   /// The format check names `lib` and `test`, which every app has, since
   /// `flutter pub get` may write Dart files of tools below `build/`, which
@@ -144,14 +153,17 @@ final class CiRole extends Role<NoDsl> {
         environments: [for (final flavor in AppEntryRole.flavors) flavor.name],
         prepare: [
           if (hasEnv)
-            const CiCommand._(
+            CiCommand._(
               'Write ${EnvRole.dotEnvFile} from the variables of the '
                   'environment',
               'dart $writeEnvFile',
+              variables: [
+                for (final key in envRole.keysIn(input))
+                  CiVariable._(key.name, key.description),
+              ],
             ),
           packages,
         ],
-        keys: [for (final key in envRole.keysIn(input)) key.name],
         name: 'Build the Android app',
         command: CiPerEnvironment._(
           'flutter build apk --release --flavor ',

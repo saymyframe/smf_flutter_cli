@@ -94,8 +94,6 @@ List<SmfIssue> _checkPipelineRendered(StructuralRuleInput<NoDsl> input) {
     for (final environment in build.environments)
       if (!rendered.hasWord(environment))
         rendered.problem('no environment `$environment`'),
-    for (final key in build.keys)
-      if (!rendered.hasWord(key)) rendered.problem('no key `$key`'),
   ];
 }
 
@@ -115,8 +113,9 @@ final class _RenderedPipeline {
 
   SmfIssue problem(String what) => SmfIssue(
         '$_filesHave $what.',
-        hint: 'Write everything that CiRole.pipelineIn() gives into the files '
-            'of the provider, outside comments.',
+        hint: 'Write each command, the file of the build and each environment '
+            'that CiRole.pipelineIn() gives into the files of the provider, '
+            'outside comments.',
         origin: origin,
       );
 

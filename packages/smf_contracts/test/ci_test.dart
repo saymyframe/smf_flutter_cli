@@ -35,12 +35,24 @@ List<String> _commandsOf(List<CiCommand> commands) => [
       for (final command in commands) command.command,
     ];
 
+/// The variables of each of [commands] that reads any, each as its name and
+/// its description, by the text of the command.
+Map<String, List<(String, String)>> _variablesOf(List<CiCommand> commands) => {
+      for (final command in commands)
+        if (command.variables.isNotEmpty)
+          command.command: [
+            for (final CiVariable(:name, :description) in command.variables)
+              (name, description),
+          ],
+    };
+
 const _ciFile = 'pipelines/ci.txt';
 
 /// A provider with a format of its own: a step of a list for each command,
-/// each key once, the environments on one line, and a variable of its host in
-/// place of the name of the environment. Its file has the path of the artifact
-/// inside a list on one line, and quotes around a command.
+/// with a list of the variables that it reads, the environments on one line,
+/// and a variable of its host in place of the name of the environment. Its file
+/// has the path of the artifact inside a list on one line, and quotes around a
+/// command.
 String _listsOfCommands(CiPipeline pipeline) {
   final build = pipeline.build;
   return [
@@ -50,10 +62,12 @@ String _listsOfCommands(CiPipeline pipeline) {
     for (final check in pipeline.checks) '    - "${check.command}"',
     'on_request:',
     '  environments: [${build.environments.join(', ')}]',
-    '  variables:',
-    for (final key in build.keys) '    $key: { value: "" }',
     '  script:',
-    for (final command in build.prepare) '    - ${command.command}',
+    for (final command in build.prepare) ...[
+      '    - ${command.command}',
+      if (command.variables.isNotEmpty)
+        '      with: [${command.variables.map((v) => v.name).join(', ')}]',
+    ],
     '    - ${build.command.of(r'$ENVIRONMENT')}',
     '  keep: { paths: ["${build.artifact.of(r'$ENVIRONMENT')}"] }',
     '',
@@ -62,7 +76,8 @@ String _listsOfCommands(CiPipeline pipeline) {
 
 /// A provider with another format: a block for each environment, which has
 /// the name of its environment in its commands, and a comment of the other
-/// kind.
+/// kind. It names no variable, as a file of a host that gives a job all the
+/// variables of its environment.
 String _blocksOfEnvironments(CiPipeline pipeline) {
   final build = pipeline.build;
   return [
@@ -71,7 +86,6 @@ String _blocksOfEnvironments(CiPipeline pipeline) {
     for (final check in pipeline.checks) '  ${check.name} = ${check.command}',
     for (final environment in build.environments) ...[
       'request $environment',
-      for (final key in build.keys) '  variable $key',
       for (final command in build.prepare)
         '  ${command.name} = ${command.command}',
       '  ${build.name} = ${build.command.of(environment)}',
@@ -244,7 +258,6 @@ void main() {
         'dart tool/write_env.dart',
         'flutter pub get',
       ]);
-      expect(build.keys, ['SHOP_KEY', 'FEED_URL']);
       expect(
         build.command.of('staging'),
         'flutter build apk --release --flavor staging '
@@ -254,6 +267,20 @@ void main() {
         build.artifact.of('staging'),
         'build/app/outputs/flutter-apk/app-staging-release.apk',
       );
+    });
+
+    test(
+        'gives the script of a build, and no other command, a variable for '
+        'each key of the app, with what the developer gives as its value', () {
+      final pipeline = ciRole.pipelineIn(_withEnv());
+
+      expect(_variablesOf(pipeline.checks), isEmpty);
+      expect(_variablesOf(pipeline.build.prepare), {
+        'dart tool/write_env.dart': [
+          (_shopKey.name, _shopKey.description),
+          (_feedUrl.name, _feedUrl.description),
+        ],
+      });
     });
 
     test(
@@ -294,7 +321,7 @@ void main() {
       ]);
       final build = pipeline.build;
       expect(_commandsOf(build.prepare), ['flutter pub get']);
-      expect(build.keys, isEmpty);
+      expect(_variablesOf(build.prepare), isEmpty);
       expect(
         build.command.of('prod'),
         'flutter build apk --release --flavor prod',
@@ -336,7 +363,7 @@ void main() {
         'flutter build apk --release --flavor dev --dart-define-from-file '
         '.env',
       );
-      expect(pipeline.build.keys, isEmpty);
+      expect(_variablesOf(pipeline.build.prepare), isEmpty);
     });
 
     group('gives an argument with a character of the shell as one word:', () {
@@ -462,8 +489,11 @@ void main() {
 
   group('the rule ci.pipeline_rendered', () {
     for (final (name, write) in [
-      ('lists of commands', _listsOfCommands),
-      ('a block for each environment', _blocksOfEnvironments),
+      ('lists of commands and their variables', _listsOfCommands),
+      (
+        'a block for each environment, which names no variable',
+        _blocksOfEnvironments,
+      ),
     ]) {
       test('passes a provider with $name, whatever its format', () {
         expect(_problemsOf(write, _withEnv(), hasEnv: true), isEmpty);
@@ -698,35 +728,16 @@ void main() {
       );
     });
 
-    test('reports a key that the file lacks: its value is empty in every build',
-        () {
-      expect(
-        _problemsAfter(
-          (text) => text.replaceAll('    FEED_URL: { value: "" }\n', ''),
-        ),
-        ['$_prefix no key `FEED_URL`.'],
-      );
-    });
-
-    test('takes a key only as a whole word', () {
-      expect(
-        _problemsAfter(
-          (text) => text.replaceAll('FEED_URL:', 'MY_FEED_URL_2:'),
-        ),
-        ['$_prefix no key `FEED_URL`.'],
-      );
-    });
-
     test('reports every problem of a file', () {
       expect(
         _problemsAfter(
           (text) => text
               .replaceAll('    - "flutter analyze"\n', '')
-              .replaceAll('    FEED_URL: { value: "" }\n', ''),
+              .replaceAll('dev, staging, prod', 'dev, prod'),
         ),
         [
           _noLineWith('flutter analyze'),
-          '$_prefix no key `FEED_URL`.',
+          '$_prefix no environment `staging`.',
         ],
       );
     });

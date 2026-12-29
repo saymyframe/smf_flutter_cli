@@ -1765,10 +1765,12 @@ final class _FakeEnvProvider extends RoleProvider<EnvData> {
 
 /// A provider of the CI role in a format of its own, which no host reads: the
 /// file [file], with a block for each environment that has the name of the
-/// environment in its commands, and a line for each key.
+/// environment in its commands.
 ///
-/// It shows that the role needs no host. The template of the role does the
-/// rest, whichever module provides it: the script that writes `.env`, and the
+/// It shows that the role needs no host, and that a provider may name none of
+/// the variables that the commands read, since some hosts give a job every
+/// variable of its environment. The template of the role does the rest,
+/// whichever module provides it: the script that writes `.env`, and the
 /// section of the role in the README.
 final class FakeCiModule extends SmfModule {
   /// Creates the module.
@@ -1808,7 +1810,6 @@ final class _FakeCiProvider extends RoleProvider<NoDsl> {
           for (final check in pipeline.checks) _run(check),
           for (final environment in build.environments) ...[
             'on request $environment',
-            for (final key in build.keys) '  variable $key',
             for (final command in build.prepare) _run(command),
             '  run ${build.name} = ${build.command.of(environment)}',
             '  keep ${build.artifact.of(environment)}',
