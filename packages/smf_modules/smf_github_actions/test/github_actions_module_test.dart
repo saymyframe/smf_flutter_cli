@@ -397,6 +397,21 @@ void main() {
       expect(part, contains('git does not ignore a JSON key there'));
     });
 
+    test('tells what to do when GitHub had no Mac for a job', () async {
+      final part = _partsOf(await renderedApp(withoutEnv)).release;
+
+      // The words of the annotation that GitHub gives such a job, which has
+      // no log to look at.
+      expect(
+        part,
+        contains(
+          'ends after about 15 minutes as cancelled, with the message "The job '
+          'was not acquired by Runner of type hosted even after multiple '
+          'attempts". None of its steps ran, so pick **Re-run failed jobs**',
+        ),
+      );
+    });
+
     test('names the jobs of the workflow, and how long GitHub keeps the file',
         () async {
       final result = await renderedApp(withoutEnv);
@@ -410,8 +425,8 @@ void main() {
       // The first release often stops at a check, with the other store done.
       final again = part
           .split('\n\n')
-          .singleWhere((part) => part.contains('**Re-run failed jobs**'));
-      expect(again, startsWith('When a job fails'));
+          .singleWhere((part) => part.startsWith('When a job fails'));
+      expect(again, contains('**Re-run failed jobs**'));
       expect(again, contains('a missing value'));
       expect(again, contains('nothing to a store that has the app already'));
       // Only a new build has another signature or is there after that time.
