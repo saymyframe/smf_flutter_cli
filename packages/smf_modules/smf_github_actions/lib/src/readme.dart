@@ -37,7 +37,7 @@ To build an APK, open **Actions**, then **CI**, then **Run workflow**, and pick 
 gh workflow run ci.yml -f environment=$first
 ```
 
-The file has to be on the default branch of the repository for that. The APK is an artifact of the run.
+The file has to be on the default branch of the repository for that. The APK is an artifact of the run. Each run gets a new machine, so the debug key of its APK is new too.
 
 The environments are the flavors of the app: a new or renamed flavor goes under `options` of the input `environment` in `${GithubActionsModule.workflowFile}`, and a renamed `$first` into its `default` too. `${GithubActionsModule.releaseWorkflowFile}` releases `$release` alone, so a renamed `$release` changes in every line there that has it, also inside the path of the file.
 ''');
@@ -142,7 +142,7 @@ The release to a store has three jobs, each only after the one before it passed:
 
 ${_jobNamesOf(macJobsOf(release))} run on a Mac. In a private repository, a minute there costs about ten times as much as on Linux, out of the same monthly allowance as your checks.
 
-When a check or an upload fails and the cause is outside the repository, such as a missing value or an account that the store does not let in yet, solve it and pick **Re-run failed jobs** on the page of the run. That goes on where the release stopped, and sends nothing to a store that has the app already. An upload sends the same file again, without a new build, for as long as GitHub keeps the file: $releaseFileDays days. After that, or when the build had the wrong upload key$wrongValue, pick **Re-run all jobs** instead: GitHub then builds the app again for every store of the run, also for one that has the app already. Both take the commit of the first run: after you changed a file of the app, such as its id or this workflow, push the change and start a new release with **Run workflow** instead.
+When a job fails and the cause is outside the repository, such as a missing value or an account that the store does not let in yet, solve it and pick **Re-run failed jobs** on the page of the run. That goes on where the release stopped, and sends nothing to a store that has the app already. An upload sends the same file again, without a new build, for as long as GitHub keeps the file: $releaseFileDays days. After that, or when a build that passed had the wrong upload key$wrongValue, pick **Re-run all jobs** instead, within 30 days of the first run: GitHub then builds the app again and sends it to every store of the run, also to one that has the app already. To leave that one out, start a new release to the other store alone. A run that you repeat takes the commit of its first attempt: after you changed a file of the app, such as its id or this workflow, push the change and start a new release with **Run workflow** instead.
 
 The file of a build is an artifact of the run, so in a public repository everyone who is signed in to GitHub can download it.
 

@@ -154,6 +154,8 @@ void main() {
       expect(section, contains('**Run workflow**'));
       expect(section, contains('gh workflow run ci.yml -f environment=dev'));
       expect(section, contains('default branch'));
+      // The role cannot tell this of a host, and says what follows from it.
+      expect(section, contains('so the debug key of its APK is new too'));
     });
 
     test(
@@ -409,26 +411,29 @@ void main() {
       final again = part
           .split('\n\n')
           .singleWhere((part) => part.contains('**Re-run failed jobs**'));
-      expect(again, startsWith('When a check or an upload fails'));
+      expect(again, startsWith('When a job fails'));
       expect(again, contains('a missing value'));
       expect(again, contains('nothing to a store that has the app already'));
       // Only a new build has another signature or is there after that time.
       expect(
         again,
         contains(
-          '$releaseFileDays days. After that, or when the build had the wrong '
-          'upload key, pick **Re-run all jobs** instead: GitHub then builds '
-          'the app again for every store of the run, also for one that has the '
-          'app already.',
+          '$releaseFileDays days. After that, or when a build that passed had '
+          'the wrong upload key, pick **Re-run all jobs** instead, within 30 '
+          'days of the first run: GitHub then builds the app again and sends '
+          'it to every store of the run, also to one that has the app already. '
+          'To leave that one out, start a new release to the other store '
+          'alone.',
         ),
       );
       // A run again has the files of the first run, also the workflow.
       expect(
-        part,
+        again,
         contains(
-          'Both take the commit of the first run: after you changed a file of '
-          'the app, such as its id or this workflow, push the change and start '
-          'a new release with **Run workflow** instead.',
+          'A run that you repeat takes the commit of its first attempt: after '
+          'you changed a file of the app, such as its id or this workflow, '
+          'push the change and start a new release with **Run workflow** '
+          'instead.',
         ),
       );
       expect(part, contains('public repository'));
@@ -482,8 +487,8 @@ void main() {
       expect(
         withRole,
         contains(
-          'or when the build had the wrong upload key or a wrong value of '
-          '`${EnvRole.dotEnvFile}`, pick **Re-run all jobs** instead',
+          'or when a build that passed had the wrong upload key or a wrong '
+          'value of `${EnvRole.dotEnvFile}`, pick **Re-run all jobs** instead',
         ),
       );
       expect(withRole, contains('--env-file'));
