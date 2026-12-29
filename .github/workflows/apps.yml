@@ -399,9 +399,10 @@ jobs:
     # commands of the CI of the app add a minute, and the first job of the
     # matrix builds a release app three times more: once in the clone of its
     # CI, and twice in the check that a release build stops without the
-    # values of .env and carries those that .env has, and starts an app bundle
-    # that a check of a module stops while Gradle configures it, within a
-    # minute.
+    # values of .env and carries those that .env has. It also starts an app
+    # bundle once for each check of the Gradle file of the app, which stops it
+    # while Gradle configures the app: within a minute the first time, and
+    # within seconds after that.
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -584,8 +585,10 @@ jobs:
       # module: it reads the checks from the Gradle file, cuts the one that
       # stopped the build out and builds again, up to that of an app without
       # an upload key, and then gives the app a throwaway key with a wrong
-      # password. It puts the app back. Gradle stops within a minute the first
-      # time, and within seconds after that.
+      # password. Then Gradle only plans the build, with a key that opens and
+      # as Android Studio starts it, which no check may stop. The test puts
+      # the app back. Gradle stops within a minute the first time, and takes
+      # seconds after that.
       - name: Check that a build of the app with every module for Google Play stops at each check that the new app does not pass
         if: strategy.job-index == 0
         working-directory: packages/smf_contracts

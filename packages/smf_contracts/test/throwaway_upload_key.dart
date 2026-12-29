@@ -14,13 +14,15 @@ import 'package:smf_contracts/smf_contracts.dart';
 
 /// Makes an upload key with keytool in [directory], and names it in the
 /// [AppEntryRole.uploadKeyFile] of the app at [app], which has none yet. The
-/// file gets [password] in place of that of the key when it is given.
+/// file gets [password] in place of that of the key when it is given, and
+/// [keyPassword] in place of the password of the key alone.
 ///
 /// Returns the password of the key.
 Future<String> writeUploadKey(
   String app, {
   required Directory directory,
   String? password,
+  String? keyPassword,
 }) async {
   final file = File('$app/${AppEntryRole.uploadKeyFile}');
   if (file.existsSync()) {
@@ -59,7 +61,7 @@ Future<String> writeUploadKey(
     AppEntryRole.storeFileProperty: store,
     AppEntryRole.storePasswordProperty: password ?? ofKey,
     AppEntryRole.keyAliasProperty: 'upload',
-    AppEntryRole.keyPasswordProperty: password ?? ofKey,
+    AppEntryRole.keyPasswordProperty: keyPassword ?? password ?? ofKey,
   };
   file.writeAsStringSync(
     [

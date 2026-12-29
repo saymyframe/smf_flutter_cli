@@ -7,8 +7,13 @@
 // none of them. So the test builds the app until it saw each check: it cuts
 // the check that stopped the build out of the Gradle file and builds again, up
 // to that of an app without an upload key. Then it gives the app a throwaway
-// key with a wrong password, which stops the build with the last one. It puts
-// the app back when it ends.
+// key with a wrong password, which stops the build with the last one.
+//
+// No check may stop an app that is ready, or nobody could build it for Google
+// Play. So Gradle then configures the app with a key that opens and with the
+// property of a build that Android Studio signs, and only plans the tasks of
+// the build (--dry-run), which compiles nothing. It puts the app back when it
+// ends.
 //
 // It knows no module: it reads the messages of the checks from the Gradle file
 // of the app. It needs Flutter, the Android SDK and keytool, so it runs only
@@ -108,7 +113,8 @@ if (gradle.startParameter.taskNames.any { it == "bundleProdRelease" }) {
 
   test(
     'an app bundle of the flavor for a release stops with the message of each '
-    'check in turn, while Gradle configures the app',
+    'check in turn, while Gradle configures the app, and at none with a key '
+    'that opens or in Android Studio',
     () async {
       final gradle = File('$app/${AppEntryRole.gradleAppFile}');
       final keyFile = File('$app/${AppEntryRole.uploadKeyFile}');
@@ -223,6 +229,62 @@ if (gradle.startParameter.taskNames.any { it == "bundleProdRelease" }) {
         [for (final check in checks) check.message],
         reason: 'Each check stopped the build once, in the order of the file.',
       );
+
+      /// Lets Gradle configure the app for an app bundle with [arguments] and
+      /// plan its tasks, without running one, and returns whether it did so
+      /// and what it says of its failure.
+      Future<({bool planned, String problem})> plan([
+        List<String> arguments = const [],
+      ]) async {
+        final result = await Process.run(
+          '$app/android/gradlew',
+          [
+            ':app:${AppEntryRole.androidStoreBuildTask}',
+            '--dry-run',
+            ...arguments,
+          ],
+          workingDirectory: '$app/android',
+          stdoutEncoding: utf8,
+          stderrEncoding: utf8,
+        );
+        return (planned: result.exitCode == 0, problem: '${result.stderr}');
+      }
+
+      // The path has letters beyond ASCII, which the file has in UTF-8, and
+      // the empty password of the key counts as none, so that it is that of
+      // the keystore.
+      keyFile.deleteSync();
+      await writeUploadKey(
+        app,
+        directory: Directory('${directory.path}/ключ é')..createSync(),
+        keyPassword: '',
+      );
+      final withKey = await plan();
+      expect(withKey.planned, isTrue, reason: withKey.problem);
+
+      // A path of Windows as it is, whose \u starts an escape in the file.
+      keyFile.writeAsStringSync(
+        '${AppEntryRole.storeFileProperty}='
+        r'C:\Users\me\upload-keystore.jks',
+      );
+      final unreadable = await plan();
+      expect(unreadable.planned, isFalse);
+      expect(
+        unreadable.problem,
+        allOf(
+          contains(AppEntryRole.uploadKeyFile),
+          contains(' with / '),
+          contains(AppEntryRole.signingHeading),
+        ),
+      );
+
+      // Without a key, for which the build stopped above, but with the
+      // property that Android Studio gives Gradle for the key of its wizard.
+      keyFile.deleteSync();
+      final inAndroidStudio = await plan(
+        ['-Pandroid.injected.signing.store.file=/upload.jks'],
+      );
+      expect(inAndroidStudio.planned, isTrue, reason: inAndroidStudio.problem);
     },
     timeout: const Timeout(Duration(minutes: 10)),
     skip: app == null
