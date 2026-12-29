@@ -28,7 +28,8 @@ final class CiCommand {
 
   /// The variables of the process that the command reads, in the order in which
   /// a provider may list them; empty for a command that reads none. The
-  /// provider gives them to this command and to no other; see [CiRole].
+  /// provider gives the command these, and none that only other commands list;
+  /// see [CiRole].
   final List<CiVariable> variables;
 }
 

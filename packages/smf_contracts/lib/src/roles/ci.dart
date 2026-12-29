@@ -34,8 +34,10 @@ const ciRole = CiRole._();
 ///   machine with the Flutter SDK and a JDK, which the provider sets up;
 /// - a command gets a variable of the process for each of its
 ///   [CiCommand.variables], with the value that the developer gave it on the
-///   host for the environment of the build, and no other command gets it. On a
-///   host that gives variables only to a whole job, no other job gets it;
+///   host for the environment of the build, and none that only other commands
+///   list. On a host that gives variables only to a whole job, a job gets those
+///   that its commands list, and none that only the commands of other jobs
+///   list;
 /// - a value reaches a command only as a variable of the process, and never
 ///   as a part of the text of a script, so that no value runs as code.
 ///
