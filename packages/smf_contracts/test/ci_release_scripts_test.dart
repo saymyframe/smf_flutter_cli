@@ -923,36 +923,57 @@ void main() {
         expect(notesOf(await check()), isEmpty);
       });
 
-      for (final (call, reads) in [
-        (Call.readTracks, 0),
-        (Call.readReleases, 1),
+      test('finds a review on a track after one that Google refuses to show',
+          () async {
+        play.otherTracks['alpha'] = [
+          (name: '1.2.0', versionCode: 12, state: 'IN_REVIEW'),
+        ];
+        play.trouble[Call.readReleases] = [Answers.error(403, _noPermission)];
+
+        final result = await check();
+
+        expect(result.exitCode, 1);
+        expect(
+          problemsOf(result).single,
+          startsWith('- Google reviews changes of this app at the moment'),
+        );
+        expect(
+          notesOf(result).single,
+          allOf(contains(_noPermission), contains('Look in Play Console')),
+        );
+      });
+
+      for (final (call, name, trouble, reads) in [
+        for (final (name, trouble, reads) in [
+          // Google may refuse one track alone, and shows the other three.
+          ('refuses', Answers.error(403, _noPermission), 4),
+          ('fails at', Answers.error(500, 'Internal error.'), 1),
+          ('breaks off at', const Breaks(), 1),
+        ]) ...[
+          (Call.readTracks, name, trouble, 0),
+          (Call.readReleases, name, trouble, reads),
+        ],
       ]) {
-        for (final (name, trouble) in [
-          ('refuses', Answers.error(403, _noPermission)),
-          ('fails at', Answers.error(500, 'Internal error.')),
-          ('breaks off at', const Breaks()),
-        ]) {
-          test(
-              'passes when Google $name ${call.name}, which no release needs, '
-              'and says where to look', () async {
-            play.trouble[call] = [trouble];
+        test(
+            'passes when Google $name ${call.name}, which no release needs, '
+            'and says where to look', () async {
+          play.trouble[call] = [trouble];
 
-            final result = await check();
+          final result = await check();
 
-            expect(result.exitCode, 0, reason: result.errors);
-            expect(
-              notesOf(result).single,
-              endsWith('Look in Play Console, under Publishing overview. A '
-                  'review that is in progress stops the upload, and Google may '
-                  'send what waits there for review along with this release.'),
-            );
-            expect(
-              play.calls.where((c) => c == Call.readReleases),
-              hasLength(reads),
-            );
-            expect(play.calls.last, Call.deleteEdit);
-          });
-        }
+          expect(result.exitCode, 0, reason: result.errors);
+          expect(
+            notesOf(result).single,
+            endsWith('Look in Play Console, under Publishing overview. A '
+                'review that is in progress stops the upload, and Google may '
+                'send what waits there for review along with this release.'),
+          );
+          expect(
+            play.calls.where((c) => c == Call.readReleases),
+            hasLength(reads),
+          );
+          expect(play.calls.last, Call.deleteEdit);
+        });
       }
 
       test('gives no other server what a request has in it', () async {

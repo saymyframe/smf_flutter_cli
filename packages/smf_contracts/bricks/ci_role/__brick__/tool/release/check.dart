@@ -48,7 +48,8 @@ Future<void> _checkGooglePlay() async {
 /// stops it, and the rest is for the developer to judge.
 ///
 /// The release itself needs none of these answers. So one that Google does not
-/// give is no problem either, and nobody asks for it twice.
+/// give is no problem either, and nobody asks for it twice. A track that Google
+/// refuses to show hides no review on another.
 Future<void> _lookAtReleases(
   GooglePlay play,
   String edit,
@@ -60,26 +61,43 @@ Future<void> _lookAtReleases(
     _compareWithClock(codes.fold(0, max), found);
 
     for (final track in tracks.keys) {
-      for (final (:name, :state) in await play.releasesOn(track)) {
-        if (state == 'IN_REVIEW' || state == 'QUEUED') {
-          found.wrong.add('$reviewInProgress Then start the release again.');
-        } else if (state == 'NOT_SENT_FOR_REVIEW') {
-          found.notes.add(
-            'Nobody has sent the release "$name" on the track `$track` for '
-            'review yet. Google may send it along with this release: stop this '
-            'one if that has to wait.',
-          );
-        }
+      try {
+        _judge(await play.releasesOn(track), track, found);
+      } on Refusal catch (refusal) {
+        _sendToPlayConsole(refusal, found);
       }
     }
   } on Problem catch (problem) {
-    found.notes.add(
-      '${problem.text} Look in Play Console, under Publishing overview. A '
-      'review that is in progress stops the upload, and Google may send what '
-      'waits there for review along with this release.',
-    );
+    _sendToPlayConsole(problem, found);
   }
 }
+
+/// Adds to [found] what the review of [releases], those on [track], means.
+void _judge(
+  List<({String name, String state})> releases,
+  String track,
+  _Findings found,
+) {
+  for (final (:name, :state) in releases) {
+    if (state == 'IN_REVIEW' || state == 'QUEUED') {
+      found.wrong.add('$reviewInProgress Then start the release again.');
+    } else if (state == 'NOT_SENT_FOR_REVIEW') {
+      found.notes.add(
+        'Nobody has sent the release "$name" on the track `$track` for review '
+        'yet. Google may send it along with this release: stop this one if '
+        'that has to wait.',
+      );
+    }
+  }
+}
+
+/// Adds to [found] where to see the releases that Google did not show for
+/// [problem].
+void _sendToPlayConsole(Problem problem, _Findings found) => found.notes.add(
+  '${problem.text} Look in Play Console, under Publishing overview. A review '
+  'that is in progress stops the upload, and Google may send what waits there '
+  'for review along with this release.',
+);
 
 /// Tells in [found] when the build gets a lower version code than [highest],
 /// the highest of the app so far.
