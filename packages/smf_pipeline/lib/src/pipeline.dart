@@ -116,6 +116,7 @@ final class GeneratedApp {
     this.skippedSteps = const [],
     this.manualSteps = const [],
     this.setupLink,
+    this.hasExampleId = false,
   });
 
   /// The package name of the app, such as `my_app`.
@@ -140,6 +141,10 @@ final class GeneratedApp {
   /// the [CreatePipeline.setupLink] of the front end named for them, or
   /// `null` for an app without steps or a front end that names no page.
   final Uri? setupLink;
+
+  /// Whether the ids of the app are those of an example, as in a run without
+  /// an organization (see [AppIdentity.isExample]).
+  final bool hasExampleId;
 }
 
 /// The `create` command of SMF: generates a Flutter app from the modules of
@@ -295,6 +300,7 @@ final class CreatePipeline {
       skippedSteps: skipped,
       manualSteps: [for (final planned in plan.manualSteps) planned.step],
       setupLink: plan.setupLink,
+      hasExampleId: plan.context.appIdentity.isExample,
     );
   }
 }

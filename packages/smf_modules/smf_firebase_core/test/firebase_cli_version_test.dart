@@ -152,7 +152,7 @@ final class _Machine {
           '-m',
           modules.join(','),
           '--org',
-          'com.example',
+          'com.acme',
           ...options,
         ],
         modules: const [

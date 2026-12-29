@@ -194,7 +194,7 @@ Future<_Run> _create(
   final prompter = _Prompter(answers);
   final logger = _Logger();
   final code = await runSmf(
-    ['create', 'my_app', '--org', 'com.example', ...options],
+    ['create', 'my_app', '--org', 'com.acme', ...options],
     modules: smfModules,
     hostFor: ({required verbose}) => SmfHost(
       prompter: prompter,
