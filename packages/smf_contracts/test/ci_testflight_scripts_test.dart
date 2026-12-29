@@ -144,18 +144,6 @@ const _notExempt = '''
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<true/>''';
 
-/// What altool prints for an upload that works.
-const _uploaded = '''
-Running altool at path '/Applications/Xcode.app/Contents/SharedFrameworks/ContentDelivery.framework/Resources/altool'...
-
-2026-12-29 09:06:23.846 ERROR: [ContentDelivery.Uploader.772EC51480] Failed to create URL for 'CDUploaderStateInfoResumeFilePath'. The file doesn’t exist. (4) The file doesn’t exist.
-2026-12-29 09:06:41.060  INFO: [ContentDelivery.Uploader.772EC51480]
-==========================================
-UPLOAD SUCCEEDED with no errors, 1 warning
-Delivery UUID: 6f2b77d3-e4f5-469e-80b2-d8cbc12f72fc
-==========================================
-''';
-
 void main() {
   late Directory root;
   late ReleaseScripts scripts;
@@ -173,39 +161,21 @@ void main() {
     ..createSync(recursive: true)
     ..writeAsStringSync(text);
 
-  /// Makes a throwaway key with the [options] of `openssl genpkey`, in the form
-  /// of a .p8 file.
-  File newKey(String name, List<String> options) {
-    final file = File('${root.path}/$name');
-    final made = Process.runSync(
-      'openssl',
-      ['genpkey', ...options, '-out', file.path],
-    );
-    expect(made.exitCode, 0, reason: '${made.stderr}');
-    return file;
-  }
-
-  const ofApple = ['-algorithm', 'EC', '-pkeyopt', 'ec_paramgen_curve:P-256'];
-
   setUpAll(() async {
     root = Directory.systemTemp.createTempSync('ci_testflight_scripts');
     final template = await renderTemplate(ciRole);
     scripts = await ReleaseScripts.compile(template.files, root);
     tools = Directory('${root.path}/tools');
     privateKey = File('${root.path}/private.p8');
-    publicKey = '${root.path}/public.pem';
     if (Platform.isWindows) {
+      publicKey = '';
       return privateKey.writeAsStringSync(
         '-----BEGIN PRIVATE KEY-----\nMIGH\n-----END PRIVATE KEY-----\n',
       );
     }
     writeFakeXcode(tools);
-    newKey('private.p8', ofApple);
-    final public = Process.runSync(
-      'openssl',
-      ['pkey', '-in', privateKey.path, '-pubout', '-out', publicKey],
-    );
-    expect(public.exitCode, 0, reason: '${public.stderr}');
+    newKey(privateKey.path);
+    publicKey = publicPartOf(privateKey);
   });
 
   tearDownAll(() => root.deleteSync(recursive: true));
@@ -403,7 +373,10 @@ void main() {
 
       test('refuses a private key that openssl cannot sign with', () async {
         final whole = privateKey.readAsStringSync();
-        final rsa = newKey('rsa.p8', ['-algorithm', 'RSA']);
+        final rsa = newKey(
+          '${root.path}/rsa.p8',
+          options: const ['-algorithm', 'RSA'],
+        );
         for (final key in [
           whole.replaceRange(60, 100, ''),
           whole.replaceAll('\n', r'\n'),
@@ -746,7 +719,10 @@ void main() {
       }
 
       for (final (name, change) in [
-        ('another key', () => newKey('other.p8', ofApple).readAsStringSync()),
+        (
+          'another key',
+          () => newKey('${root.path}/other.p8').readAsStringSync()
+        ),
         ('the ID of another key', () => 'Z9Y8X7W6V5'),
         ('another issuer', () => '00000000-0000-4000-8000-000000000000'),
       ]) {
@@ -1102,11 +1078,12 @@ exit 1
   /// The environment of the upload: the tools of Xcode, which behave as
   /// [environment] says.
   Map<String, String> withTools(Map<String, String> environment) => {
-        'PATH': '${tools.path}:${Platform.environment['PATH']}',
-        'FAKE_LOG': '${root.path}/calls',
-        'FAKE_KEY': privateKey.path,
-        'FAKE_UPLOAD': textFile('uploaded', _uploaded),
-        'FAKE_UPLOAD_EXIT': '0',
+        ...environmentOf(
+          tools,
+          log: '${root.path}/calls',
+          key: privateKey.path,
+          upload: textFile('uploaded', uploadSucceeded),
+        ),
         ...environment,
       };
 
@@ -1579,8 +1556,8 @@ error: exportArchive Cloud signing permission error
             environment: {
               'FAKE_UPLOAD': textFile(
                 'refused',
-                '${_uploaded.split('\n')[2]}\n$output\nUPLOAD FAILED with 1 '
-                    'error\n',
+                '${uploadSucceeded.split('\n')[2]}\n$output\n'
+                    'UPLOAD FAILED with 1 error\n',
               ),
             },
           );

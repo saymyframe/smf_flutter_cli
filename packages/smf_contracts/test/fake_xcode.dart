@@ -92,6 +92,36 @@ exit "$FAKE_UPLOAD_EXIT"
 ''',
 };
 
+/// What altool prints for an upload that works.
+const uploadSucceeded = '''
+Running altool at path '/Applications/Xcode.app/Contents/SharedFrameworks/ContentDelivery.framework/Resources/altool'...
+
+2026-12-29 09:06:23.846 ERROR: [ContentDelivery.Uploader.772EC51480] Failed to create URL for 'CDUploaderStateInfoResumeFilePath'. The file doesn’t exist. (4) The file doesn’t exist.
+2026-12-29 09:06:41.060  INFO: [ContentDelivery.Uploader.772EC51480]
+==========================================
+UPLOAD SUCCEEDED with no errors, 1 warning
+Delivery UUID: 6f2b77d3-e4f5-469e-80b2-d8cbc12f72fc
+==========================================
+''';
+
+/// The environment of a script that finds [tools], a directory of
+/// [writeFakeXcode], before the tools of the machine. They write their calls to
+/// the file [log], take the key in the file [key] alone, and altool prints the
+/// text of the file [upload].
+Map<String, String> environmentOf(
+  Directory tools, {
+  required String log,
+  required String key,
+  required String upload,
+}) =>
+    {
+      'PATH': '${tools.path}:${Platform.environment['PATH']}',
+      'FAKE_LOG': log,
+      'FAKE_KEY': key,
+      'FAKE_UPLOAD': upload,
+      'FAKE_UPLOAD_EXIT': '0',
+    };
+
 /// Writes the tools with [names] into [directory].
 void writeFakeXcode(Directory directory, {Iterable<String>? names}) {
   directory.createSync();

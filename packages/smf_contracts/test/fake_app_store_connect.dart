@@ -7,6 +7,30 @@
 import 'dart:convert';
 import 'dart:io';
 
+/// The options of `openssl genpkey` for a key as Apple makes them.
+const optionsOfAppleKey = [
+  '-algorithm', 'EC', '-pkeyopt', 'ec_paramgen_curve:P-256', //
+];
+
+/// Makes a throwaway key at [path] with the [options] of `openssl genpkey`, in
+/// the form of a .p8 file.
+File newKey(String path, {List<String> options = optionsOfAppleKey}) {
+  _openssl(['genpkey', ...options, '-out', path]);
+  return File(path);
+}
+
+/// Writes the public part of [key] next to it, and returns its path.
+String publicPartOf(File key) {
+  final path = '${key.path}.public';
+  _openssl(['pkey', '-in', key.path, '-pubout', '-out', path]);
+  return path;
+}
+
+void _openssl(List<String> arguments) {
+  final result = Process.runSync('openssl', arguments);
+  if (result.exitCode != 0) throw StateError('${result.stderr}');
+}
+
 /// A request that the scripts send.
 enum Ask {
   apps('/v1/apps'),
