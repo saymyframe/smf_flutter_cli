@@ -72,9 +72,14 @@ Future<ContractResult> renderedApp(List<ModuleId> modules) async {
   return result;
 }
 
-/// The text of the workflow of the app of [result].
+/// The text of the workflow of the checks and of the build of the app of
+/// [result].
 String workflowTextOf(ContractResult result) =>
     result.app!.files[GithubActionsModule.workflowFile]!.text;
+
+/// The text of the workflow of the release of the app of [result].
+String releaseWorkflowTextOf(ContractResult result) =>
+    result.app!.files[GithubActionsModule.releaseWorkflowFile]!.text;
 
 /// What the role gives as the pipeline of the app of [result].
 CiPipeline pipelineOf(ContractResult result) =>

@@ -13,7 +13,8 @@ import 'package:smf_flutter_cli/matrix.dart';
 /// The commands of the CI of [app], from the CI role: those of each push, and
 /// those that build the app for the first environment of the role; `null` for
 /// an app without the role, and for one that the contract harness did not
-/// build, which has no data of its roles.
+/// build, which has no data of its roles. It leaves out those of a release,
+/// which read the keys of a store.
 ///
 /// The build is for x86_64 alone, as the release app that CI starts on an
 /// emulator, so that a job of CI downloads no engine of a release for another

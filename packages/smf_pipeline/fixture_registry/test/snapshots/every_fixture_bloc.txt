@@ -93,6 +93,12 @@ app.*.map.json
 # The logs of the fixture
 *.fixture.log
 
+# The keystore with your upload key, which stays out of git
+*.jks
+
+# The keystore with your upload key, which stays out of git
+*.keystore
+
 # The values of the app, which each developer fills in from .env.example
 .env
 
@@ -286,8 +292,10 @@ Format only `lib/` and `test/`: `dart format .` also formats what Flutter writes
 
 ## CI
 
-- CI runs the commands of the section "Continuous integration" of `README.md`, in a fresh copy of the repository. Keep them passing, and run them before you finish a change.
-- A generated file that the app needs stays in git, or comes from `flutter pub get`, since no other of these commands writes it.
+- On each push, CI runs the first commands of the section "Continuous integration" of `README.md`, the checks, in a fresh copy of the repository. Keep them passing, and run them before you finish a change. The other commands of that section are for a build and for a release.
+- A generated file that the app needs stays in git, or comes from `flutter pub get`, since no other check writes it.
+- The scripts of a release name the flavor `prod`: a renamed `prod` also changes in `tool/release/google_play.dart` and `tool/release/upload_to_google_play.dart`.
+- Only the developer starts a release, so never run `tool/release/upload_to_google_play.dart`, which sends the app to testers. The scripts of `tool/release/` run next to the key of the store account, so they import the libraries of Dart and each other, and no package.
 
 - `tool/write_env.dart` writes `.env` for a build of CI, from the keys of `.env.example` and the variables of the process. A new key also needs its variable where CI runs. The script stops when `.env` has a value, and never replaces one.
 - The first check copies `.env.example` only when `.env` is missing, so running it keeps the values on your machine.
@@ -409,9 +417,10 @@ Once any commands of the sections below have run, the setup still needs these st
 1. In Xcode, sign the iOS app with your paid Apple Developer team
 2. Declare the ads of the app in Play Console and App Store Connect
 3. Publish app-ads.txt on the website of the app
-4. Set up payments in App Store Connect and Google Play Console
-5. Create the products of your plans in App Store Connect and Google Play Console
-6. Copy the App Store ID of the app from App Store Connect into .env
+4. Before releasing to Google Play from CI, set up the release
+5. Set up payments in App Store Connect and Google Play Console
+6. Create the products of your plans in App Store Connect and Google Play Console
+7. Copy the App Store ID of the app from App Store Connect into .env
 
 Repeat a step for each flavor that needs it: a service knows each id as an app of its own.
 
@@ -597,11 +606,28 @@ flutter pub get
 flutter build apk --release --flavor <environment> --dart-define-from-file .env
 ```
 
-The APK is `build/app/outputs/flutter-apk/app-<environment>-release.apk`. The build signs it as the Android project of the app does, so it is for testers: uploading to a store, a signing key of your own and iOS are not part of it.
+The APK is `build/app/outputs/flutter-apk/app-<environment>-release.apk`, and it is for testers. CI gives this build no upload key of yours, so the debug key signs it and no store takes it. CI has no build for iOS.
 
-CI writes its own `.env`, since that file is not in git. The checks copy `.env.example` when `.env` is missing, so in a fresh copy every value is empty, and on your machine your values stay. A build takes the values of the chosen environment with `tool/write_env.dart`, and lists the keys it found no value for. A value with a double quote or a line break stops the build, and so does a `.env` that has a value already, which the script never replaces: delete the file to write it again. Every value ends up in the app, so never use one for a secret.
+On request, it also releases the app of `prod` to the testers of Google Play:
 
-The section of the module that provides CI tells how to start a build.
+```bash
+dart tool/release/check.dart google_play
+dart tool/write_env.dart
+flutter pub get
+dart tool/release/write_upload_key.dart
+flutter build appbundle --release --flavor prod --build-number $(date -u +%y%j%H%M) --dart-define-from-file .env
+dart tool/release/upload_to_google_play.dart
+```
+
+The first command looks at your setup before a build starts, and lists every problem that it finds. Your upload key signs the app bundle, `build/app/outputs/bundle/prodRelease/app-prod-release.aab`, and the last command sends it to the internal track. Google may send changes that wait for review in Play Console along with the release, also those of another track or of the store listing, so look there under **Publishing overview** before you start one.
+
+The scripts in `tool/release/` are part of the app. They run on macOS and Linux, need only Dart and `openssl`, and read the secrets of the release from variables of the process. A renamed `prod` also changes in `tool/release/google_play.dart`, which reads the id of the app, and in `tool/release/upload_to_google_play.dart`, which has the path of the app bundle.
+
+The build number is the time of the build in UTC: the year, the day of the year, the hour and the minute. It grows with every build, so a new one never has a number that Google Play has seen, which it refuses even after a release that failed. Google Play takes no lower number later either: once you have released from CI, the app cannot go back to 1, 2 and 3. The version that users see is still the part of `version` in `pubspec.yaml` before the `+`.
+
+CI writes its own `.env`, since that file is not in git. The checks copy `.env.example` when `.env` is missing, so in a fresh copy every value is empty, and on your machine your values stay. A build takes the values of the chosen environment with `tool/write_env.dart`, a release those of `prod`, and the script lists the keys it found no value for. A value with a double quote or a line break stops the build, and so does a `.env` that has a value already, which the script never replaces: delete the file to write it again. Every value ends up in the app, so never use one for a secret.
+
+The section of the module that provides CI tells how to start a build or a release, and where their values go.
 
 ## Values in .env
 
@@ -1054,6 +1080,17 @@ on request prod
   run Get the packages = flutter pub get
   run Build the Android app = flutter build apk --release --flavor prod --dart-define-from-file .env
   keep build/app/outputs/flutter-apk/app-prod-release.apk
+on release google_play, check for prod
+  run Check the setup for Google Play = dart tool/release/check.dart google_play
+on release google_play, build for prod
+  run Write .env from the variables of the environment = dart tool/write_env.dart
+  run Get the packages = flutter pub get
+  run Write the upload key = dart tool/release/write_upload_key.dart
+  run Build the app bundle = flutter build appbundle --release --flavor prod --build-number $(date -u +%y%j%H%M) --dart-define-from-file .env
+  keep build/app/outputs/bundle/prodRelease/app-prod-release.aab
+on release google_play, publish for prod
+  take build/app/outputs/bundle/prodRelease/app-prod-release.aab
+  run Send the app bundle to Google Play = dart tool/release/upload_to_google_play.dart
 === fixture/ship.txt (fake_sockets) ===
 ready
 === fonts/FixtureSans.ttf (fake_sockets) ===
@@ -13960,6 +13997,1191 @@ final class RestTestServer {
     await request.response.close();
   }
 }
+=== tool/release/check.dart (role:ci) ===
+// Checks what the developer has set up for a release, before a build starts,
+// and reports every problem at once:
+//
+//   dart tool/release/check.dart google_play
+//
+// It fails on a problem, and also when it could not check something that the
+// release needs. It changes nothing in the store.
+import 'dart:async';
+import 'dart:io';
+import 'dart:math';
+
+import 'google_play.dart';
+import 'release_tools.dart';
+
+Future<void> main(List<String> arguments) async {
+  if (arguments case ['google_play']) {
+    await runScript(_checkGooglePlay);
+  } else {
+    stderr.writeln('Usage: dart tool/release/check.dart google_play');
+    exitCode = 64;
+  }
+}
+
+Future<void> _checkGooglePlay() async {
+  final found = _Findings();
+  final app = await found.of(applicationId);
+  await found.of(uploadKeystore);
+  await found.of(uploadKeystorePassword);
+  final account = await found.of(serviceAccount);
+  if (account != null) {
+    final token = await found.of(
+      () => withRepeats(() => GooglePlay.signIn(account)),
+    );
+    if (token != null && app != null) {
+      // Whoever may open an edit has access to the app.
+      final play = GooglePlay(token, app);
+      await found.of(
+        () => withRepeats(
+          () => play.lookIntoEdit((edit) => _lookAtReleases(play, edit, found)),
+        ),
+      );
+    }
+  }
+  found.reportFor('Google Play', notSeen: _notSeenForGooglePlay);
+}
+
+/// Adds to [found] what the releases of the app mean for the next one: a review
+/// stops it, and the rest is for the developer to judge.
+///
+/// The release itself needs none of these answers. So one that Google does not
+/// give is no problem either, and nobody asks for it twice. A track that Google
+/// refuses to show hides no review on another.
+Future<void> _lookAtReleases(
+  GooglePlay play,
+  String edit,
+  _Findings found,
+) async {
+  try {
+    final tracks = await play.tracks(edit);
+    final codes = tracks.values.expand((codes) => codes);
+    _compareWithClock(codes.fold(0, max), found);
+
+    for (final track in tracks.keys) {
+      try {
+        _judge(await play.releasesOn(track), track, found);
+      } on Refusal catch (refusal) {
+        _sendToPlayConsole(refusal, found);
+      }
+    }
+  } on Problem catch (problem) {
+    _sendToPlayConsole(problem, found);
+  }
+}
+
+/// Adds to [found] what the review of [releases], those on [track], means.
+void _judge(
+  List<({String name, String state})> releases,
+  String track,
+  _Findings found,
+) {
+  for (final (:name, :state) in releases) {
+    if (state == 'IN_REVIEW' || state == 'QUEUED') {
+      found.wrong.add('$reviewInProgress Then start the release again.');
+    } else if (state == 'NOT_SENT_FOR_REVIEW') {
+      found.notes.add(
+        'Nobody has sent the release "$name" on the track `$track` for review '
+        'yet. Google may send it along with this release: stop this one if '
+        'that has to wait.',
+      );
+    }
+  }
+}
+
+/// Adds to [found] where to see the releases that Google did not show for
+/// [problem].
+void _sendToPlayConsole(Problem problem, _Findings found) => found.notes.add(
+  '${problem.text} Look in Play Console, under Publishing overview. A review '
+  'that is in progress stops the upload, and Google may send what waits there '
+  'for review along with this release.',
+);
+
+/// Tells in [found] when the build gets a lower version code than [highest],
+/// the highest of the app so far.
+///
+/// That is no problem, since the check cannot see the command of the build: it
+/// may add a number to the clock already, as it has to for such an app.
+void _compareWithClock(int highest, _Findings found) {
+  final date = Process.runSync('date', ['-u', '+%y%j%H%M']);
+  final clock = int.parse('${date.stdout}'.trim());
+  if (highest <= clock) return;
+  final extra = ((highest - clock) ~/ 1000000 + 1) * 1000000;
+  found.notes.add(
+    'The app has the version code $highest in Google Play, which takes no '
+    'lower one. The clock gives a build $clock now. Unless the command that '
+    'builds the app bundle adds a number to the clock already, stop this '
+    'release, write '
+    '`--build-number \$(( \$(date -u +%y%j%H%M) + $extra ))` there, and start a '
+    'new one with that change. 2100000000 is the highest code that Google Play '
+    'takes.',
+  );
+}
+
+const _notSeenForGooglePlay = [
+  'Whether the service account has the right "Release apps to testing tracks". '
+      'Google tells it only at the end of the upload.',
+  'Whether Google Play knows your upload key.',
+  'Declarations that Play Console still asks for, such as the one on the '
+      'advertising ID.',
+  'Changes in Play Console that are no release, such as those of the store '
+      'listing. Google may send them for review along with the release. If it '
+      'reviews some already, the upload stops, so that it does not cancel the '
+      'review.',
+  'Whether the password opens the keystore, whether the alias of the key is '
+      '`upload`, and what the packages of the app need for a store. The build '
+      'stops for each of them in its first minutes.',
+];
+
+/// What the checks of a store found, each once.
+class _Findings {
+  /// What would stop the release.
+  final wrong = <String>{};
+
+  /// What the developer has to know before the release, and may be right.
+  final notes = <String>{};
+
+  final _unchecked = <String>{};
+
+  /// The result of [check], or `null` when it found a problem.
+  Future<T?> of<T>(FutureOr<T> Function() check) async {
+    try {
+      return await check();
+    } on PassingFault catch (fault) {
+      _unchecked.add('${fault.text} Start the release again later.');
+    } on Fault catch (fault) {
+      _unchecked.add(fault.text);
+    } on Problem catch (problem) {
+      wrong.add(problem.text);
+    }
+    return null;
+  }
+
+  /// Reports what the checks of [store] found, and [notSeen], what no check can
+  /// see before the release.
+  void reportFor(String store, {required List<String> notSeen}) {
+    final failed = wrong.isNotEmpty || _unchecked.isNotEmpty;
+    report(
+      [
+        if (wrong.isNotEmpty) _list('A release to $store would fail:', wrong),
+        if (_unchecked.isNotEmpty)
+          _list(
+            'Could not check the setup for $store, which may be right all the '
+            'same:',
+            _unchecked,
+          ),
+        if (!failed) 'The check found no problem in the setup for $store.',
+        if (notes.isNotEmpty)
+          _list('Look at this before the release goes on:', notes),
+        _list('No check can see this before a release to $store:', notSeen),
+      ].join('\n\n'),
+      failed: failed,
+    );
+    if (failed) exitCode = 1;
+  }
+
+  String _list(String title, Iterable<String> items) =>
+      [title, '', for (final item in items) '- $item'].join('\n');
+}
+=== tool/release/google_play.dart (role:ci) ===
+// Google Play, as the scripts of a release use it.
+//
+// Its API changes an app in an edit: a script opens an edit, puts the changes
+// into it and commits it, and nothing changes before the commit. An account has
+// one open edit for an app. Google drops it once the account opens another, or
+// once somebody else changes the app, such as a person in Play Console.
+//
+// https://developers.google.com/android-publisher/edits
+import 'dart:convert';
+import 'dart:io';
+
+import 'release_tools.dart';
+
+/// The id of the app in Google Play, that of the flavor `prod`: the
+/// `applicationId` of the flavor or else of the app, and the suffix of the
+/// flavor. When you rename the flavor, change its name here too.
+String applicationId() {
+  const path = 'android/app/build.gradle.kts';
+  final file = File(path);
+  final code = _withoutComments(
+    file.existsSync() ? file.readAsStringSync() : '',
+  );
+  final flavors = _blockAfter(RegExp(r'\bproductFlavors\s*\{'), code);
+  final prod = _blockAfter(RegExp(r'\(\s*"prod"\s*\)\s*\{'), flavors ?? '');
+  if (flavors != null && prod == null) {
+    throw Problem(
+      'The script found no flavor `prod` in $path, and that is the one that a '
+      'release builds. If you renamed it, the section Continuous integration '
+      'of README.md names the scripts that need the new name too.',
+    );
+  }
+  final idOfApp = _textOf(
+    'applicationId',
+    code.replaceFirst(flavors ?? '', ''),
+  );
+  final id = _textOf('applicationId', prod ?? '') ?? idOfApp;
+  if (id == null) {
+    throw Problem(
+      'The script found no `applicationId = "<the id of the app>"` in $path, '
+      'so it does not know which app to release.',
+    );
+  }
+  if ('$id.'.startsWith('com.example.')) {
+    throw Problem(
+      'The id of the app, `$id`, is under `com.example`, and Google Play takes '
+      'no such app. Give the app an id of your own, which you cannot change '
+      'after its first release: see the section Signing of README.md.',
+    );
+  }
+  return '$id${_textOf('applicationIdSuffix', prod ?? '') ?? ''}';
+}
+
+/// [code] without its comments. Two slashes inside a string, as in an address,
+/// start none.
+String _withoutComments(String code) => code.replaceAllMapped(
+  RegExp(r'"(?:\\.|[^"\\])*"|/\*.*?\*/|//[^\n]*', dotAll: true),
+  (part) => part[0]!.startsWith('"') ? part[0]! : '',
+);
+
+/// What [code] has between the brace at the end of [start] and the brace that
+/// closes it, or `null` without a match.
+String? _blockAfter(RegExp start, String code) {
+  final open = start.firstMatch(code);
+  if (open == null) return null;
+  var depth = 1;
+  // A brace inside a string opens and closes nothing.
+  final stringsAndBraces = RegExp(r'"(?:\\.|[^"\\])*"|[{}]');
+  for (final part in stringsAndBraces.allMatches(code, open.end)) {
+    if (part[0] == '{') depth++;
+    if (part[0] == '}') depth--;
+    if (depth == 0) return code.substring(open.end, part.start);
+  }
+  return null;
+}
+
+/// The id, or a part of one, that [code] gives the property [name].
+String? _textOf(String name, String code) =>
+    RegExp('\\b$name\\s*=\\s*"([\\w.]+)"').firstMatch(code)?[1];
+
+/// The account that sends the app, from its JSON key.
+typedef ServiceAccount = ({String email, String privateKey});
+
+/// The service account of `GOOGLE_PLAY_SERVICE_ACCOUNT`.
+ServiceAccount serviceAccount() {
+  const name = 'GOOGLE_PLAY_SERVICE_ACCOUNT';
+  final key = _objectIn(secret(name, 'the JSON key of your service account'));
+  if (key case {
+    'type': 'service_account',
+    'client_email': final String email,
+    'private_key': final String privateKey,
+  }) {
+    hide(privateKey);
+    hide(email);
+    if (email.startsWith('firebase-adminsdk')) {
+      throw Problem(
+        '$name is the key of the Firebase Admin SDK, which can read and change '
+        'all data of your Firebase project. Make a service account that only '
+        'sends the app to Google Play. $googlePlaySetup',
+      );
+    }
+    return (email: email, privateKey: privateKey);
+  }
+  throw Problem(
+    '$name is not the JSON key of a service account. Copy the whole file that '
+    'Google Cloud gave you for the key. $googlePlaySetup',
+  );
+}
+
+/// The JSON object in [text], or an empty one.
+Map<String, Object?> _objectIn(String text) {
+  try {
+    // Some editors put a byte order mark at the start, which trim removes.
+    if (jsonDecode(text.trim()) case final Map<String, Object?> json) {
+      return json;
+    }
+  } on FormatException {
+    // The error has the text in it, so nothing passes it on.
+  }
+  return const {};
+}
+
+/// The requests of a release, each with what the developer reads when Google
+/// refuses it, and with what to do about it.
+///
+/// Google has no code for most refusals: a version code that is used and a
+/// right that is missing are both `403 PERMISSION_DENIED`. So [advice] goes by
+/// a part of the words of Google, or by a code where there is one, and the
+/// first that fits counts. The empty text fits every refusal.
+enum Request {
+  signIn('Google did not sign the service account in', {
+    'reasonable timeframe':
+        'The clock of this machine is wrong: set it, and try again.',
+    '':
+        'Somebody may have deleted the key or the account. Make a new JSON key '
+        'in Google Cloud, and give it to CI. $googlePlaySetup',
+  }),
+  openEdit('Google Play did not open the app', {
+    'Package not found':
+        'There are two causes. Either Play Console has no app with this '
+        'package name: create the app there, in the developer account that '
+        'invited the service account. Or the app is older than April 2026, when '
+        'the form for a new app did not ask for the package name: then upload '
+        'its first app bundle by hand, under Internal testing in Play Console. '
+        '$googlePlaySetup',
+    'does not have permission':
+        'The service account has no access to the app. Invite its email '
+        'address in Play Console, under Users and permissions, with the right '
+        '"Release apps to testing tracks" for this app. After you did, Google '
+        'may take up to two days to let the account in. $googlePlaySetup',
+    'SERVICE_DISABLED': _disabledApi,
+    'has not been used in project': _disabledApi,
+    'already in use by another Developer account':
+        'Make a Google Cloud project for this developer account alone, with a '
+        'service account of its own. $googlePlaySetup',
+  }),
+  sendBundle('Google Play did not take the app bundle', {
+    'already been used':
+        'Google Play takes a version code for one app bundle only, also when '
+        'the release with that bundle failed. Look under Internal testing in '
+        'Play Console whether an earlier run released it. If not, start the '
+        'release again from the build, which gets a new version code from the '
+        'clock.',
+    'debug mode':
+        'The debug key signed the app bundle, and not your upload key: see the '
+        'section Signing of README.md.',
+    'wrong key': _otherUploadKey,
+    'upload certificate': _otherUploadKey,
+  }),
+  setTrack('Google Play did not put the app bundle on the internal track'),
+  commit('Google Play did not release the app bundle', {
+    'does not have permission':
+        'The service account may not release the app. Give it the right '
+        '"Release apps to testing tracks" for this app in Play Console, under '
+        'Users and permissions. After you did, or after you invited the '
+        'account, Google may take up to two days to know of it. $_uploadAgain '
+        '$googlePlaySetup',
+    'CHANGES_ALREADY_IN_REVIEW': '$reviewInProgress $_uploadAgain',
+    'existing users to upgrade':
+        'If a later run has released a newer build already, nothing is left to '
+        'do. Otherwise the app has a higher version code from before. The '
+        r'build takes its code from the clock: `--build-number $(date -u '
+        r'+%y%j%H%M)`. Add a fixed number to it in the command that builds the '
+        'app bundle, and start a new release with that change. The check at '
+        'the start of a release tells the highest code of the app and a number '
+        'that is large enough. 2100000000 is the highest code that Google Play '
+        'takes.',
+    'advertising ID':
+        'Play Console asks whether the app uses the advertising ID, and the '
+        'answer has to fit the app, where ads and analytics may use it. '
+        'Correct the answer there, under App content. $_uploadAgain',
+    '':
+        'If Google asks for a declaration, make it in Play Console, under App '
+        'content. $_uploadAgain',
+  }),
+  readTrack('Google Play did not show the internal track'),
+  readReleases('Google Play did not show the releases of the app'),
+  deleteEdit('Google Play did not delete the edit');
+
+  const Request(this.failure, [this.advice = const {}]);
+
+  final String failure;
+  final Map<String, String> advice;
+}
+
+const _disabledApi =
+    'Enable the Google Play Android Developer API in the Google Cloud project '
+    'of the service account, and try again after some minutes. '
+    '$googlePlaySetup';
+
+const _otherUploadKey =
+    'Google Play knows this app by another upload key, that of its first app '
+    'bundle. Give CI the keystore with that key. If it is lost, the owner of '
+    'the developer account can reset it: see the section Signing of README.md.';
+
+/// What stops a release while Google reviews the app.
+const reviewInProgress =
+    'Google reviews changes of this app at the moment, and a release would '
+    'cancel that review. Wait until the review ends, or cancel it yourself in '
+    'Play Console, under Publishing overview.';
+
+const _uploadAgain =
+    'Then repeat only the upload, which sends the same app bundle again.';
+
+/// An answer with which Google refuses a request.
+class Refusal extends Problem {
+  Refusal(this.request, this.status, this.words, this.reasons) : super('');
+
+  final Request request;
+  final int status;
+
+  /// What Google says, in English.
+  final String words;
+
+  /// The codes that Google gives as the reasons.
+  final Set<String> reasons;
+
+  /// Whether Google says [sign], or gives it as a reason.
+  bool has(String sign) => words.contains(sign) || reasons.contains(sign);
+
+  @override
+  String get text {
+    final sign = request.advice.keys.where(has).firstOrNull;
+    final failure = _failure(request, status, words);
+    return sign == null ? failure : '$failure ${request.advice[sign]}';
+  }
+}
+
+String _failure(Request request, int status, String words) =>
+    '${request.failure}${words.isEmpty ? '' : ': "$words"'} ($status).';
+
+/// Google dropped the edit, since the app changed at the same time. The changes
+/// of the edit are lost, and a new edit may work.
+class LostEdit extends PassingFault {
+  LostEdit(super.text);
+}
+
+/// The API of Google Play, for one app.
+class GooglePlay {
+  GooglePlay(this._token, String app) : _app = 'v3/applications/$app';
+
+  final String _token;
+  final String _app;
+
+  /// How Google says that the edit is gone. It has no code for it.
+  static final _lostEdit = RegExp(
+    'edit has (been deleted|expired)|outside of this edit',
+    caseSensitive: false,
+  );
+
+  static final _tokens = Uri.https('oauth2.googleapis.com', '/token');
+
+  /// The token with which [account] may use the API for an hour. Google gives
+  /// it for a text that the private key of the account signed, a JSON Web
+  /// Token.
+  static Future<String> signIn(ServiceAccount account) async {
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final unsigned = [
+      {'alg': 'RS256', 'typ': 'JWT'},
+      {
+        'iss': account.email,
+        'scope': 'https://www.googleapis.com/auth/androidpublisher',
+        'aud': '$_tokens',
+        'iat': now,
+        'exp': now + 3600,
+      },
+    ].map((part) => _base64Url(utf8.encode(jsonEncode(part)))).join('.');
+    final signature = await sign(unsigned, account.privateKey);
+    if (signature == null) {
+      throw Problem(
+        'openssl cannot read the private key in GOOGLE_PLAY_SERVICE_ACCOUNT. '
+        'Copy the whole file that Google Cloud gave you for the key. '
+        '$googlePlaySetup',
+      );
+    }
+    final signed = '$unsigned.${_base64Url(signature)}';
+    hide(signed);
+    final body = utf8.encode(
+      'grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer'
+      '&assertion=$signed',
+    );
+    final json = _read(
+      Request.signIn,
+      await send(
+        'POST',
+        _tokens,
+        headers: {'content-type': 'application/x-www-form-urlencoded'},
+        body: Stream.value(body),
+        length: body.length,
+      ),
+    );
+    final token = _valueOf<String>('access_token', json, Request.signIn);
+    hide(token);
+    return token;
+  }
+
+  static String _base64Url(List<int> bytes) =>
+      base64Url.encode(bytes).replaceAll('=', '');
+
+  /// Opens an edit, and returns its id.
+  Future<String> openEdit() async {
+    final json = await _call(Request.openEdit, 'POST', 'edits');
+    return _valueOf<String>('id', json, Request.openEdit);
+  }
+
+  /// Opens an edit for [look], which changes nothing in it, and deletes it.
+  Future<T> lookIntoEdit<T>(Future<T> Function(String edit) look) async {
+    final edit = await openEdit();
+    final found = await look(edit);
+    try {
+      await _call(Request.deleteEdit, 'DELETE', 'edits/$edit');
+    } on Problem {
+      // An edit that stays open changes nothing, and Google drops it later.
+    }
+    return found;
+  }
+
+  /// Sends [bundle] into [edit], and returns the version code that Google Play
+  /// read in it.
+  Future<int> sendBundle(String edit, File bundle) async {
+    final json = await _call(
+      Request.sendBundle,
+      'POST',
+      'edits/$edit/bundles',
+      upload: true,
+      query: {'uploadType': 'media'},
+      type: 'application/octet-stream',
+      body: bundle.openRead(),
+      length: bundle.lengthSync(),
+      limit: const Duration(minutes: 10),
+    );
+    return _valueOf<int>('versionCode', json, Request.sendBundle);
+  }
+
+  /// Puts [versionCode] on the internal track in [edit], as a release for the
+  /// testers or, with [asDraft], as a draft of one.
+  Future<void> setTrack(
+    String edit,
+    int versionCode, {
+    required bool asDraft,
+  }) async {
+    final body = utf8.encode(
+      jsonEncode({
+        'track': 'internal',
+        'releases': [
+          {
+            'versionCodes': ['$versionCode'],
+            'status': asDraft ? 'draft' : 'completed',
+          },
+        ],
+      }),
+    );
+    await _call(
+      Request.setTrack,
+      'PUT',
+      'edits/$edit/tracks/internal',
+      type: 'application/json; charset=utf-8',
+      body: Stream.value(body),
+      length: body.length,
+    );
+  }
+
+  /// Whether the internal track has a release with [versionCode], as [edit]
+  /// shows it.
+  Future<bool> trackHas(String edit, int versionCode) async {
+    final track = await _call(
+      Request.readTrack,
+      'GET',
+      'edits/$edit/tracks/internal',
+    );
+    return _versionCodesOn(track).contains(versionCode);
+  }
+
+  /// The tracks of the app by their names, each with the version codes of its
+  /// releases, as [edit] shows them.
+  Future<Map<String, Set<int>>> tracks(String edit) async {
+    final json = await _call(Request.readReleases, 'GET', 'edits/$edit/tracks');
+    return {
+      if (json['tracks'] case final List<Object?> tracks)
+        for (final track in tracks)
+          if (track case {'track': final String name})
+            name: _versionCodesOn(track),
+    };
+  }
+
+  /// The version codes of the releases on [track], as Google gives a track.
+  static Set<int> _versionCodesOn(Object? track) => {
+    if (track case {'releases': final List<Object?> releases})
+      for (final release in releases)
+        // A release that somebody prepares may have no code yet.
+        if (release case {'versionCodes': final List<Object?> codes})
+          for (final code in codes) ?int.tryParse('$code'),
+  };
+
+  /// The releases on [track], each with how far it is in the review of Google,
+  /// such as `IN_REVIEW`. An edit does not show that.
+  ///
+  /// https://developers.google.com/android-publisher/api-ref/rest/v3/applications.tracks.releases
+  Future<List<({String name, String state})>> releasesOn(String track) async {
+    final json = await _call(
+      Request.readReleases,
+      'GET',
+      'tracks/$track/releases',
+    );
+    return [
+      if (json['releases'] case final List<Object?> releases)
+        for (final release in releases)
+          if (release case final Map<String, Object?> json)
+            (
+              name: '${json['releaseName'] ?? ''}',
+              state: '${json['releaseLifecycleState']}'.replaceFirst(
+                'RELEASE_LIFECYCLE_STATE_',
+                '',
+              ),
+            ),
+    ];
+  }
+
+  /// Commits [edit], which releases the app.
+  ///
+  /// Without the first parameter, Google cancels a review that is in progress,
+  /// also one of another track, and starts it again with the changes of the
+  /// edit. The second keeps the changes back until somebody sends them for
+  /// review in Play Console. Google refuses it for an app that does not need
+  /// it.
+  Future<void> commit(String edit, {required bool reviewByHand}) => _call(
+    Request.commit,
+    'POST',
+    'edits/$edit:commit',
+    query: {
+      'changesInReviewBehavior': 'ERROR_IF_IN_REVIEW',
+      if (reviewByHand) 'changesNotSentForReview': 'true',
+    },
+  );
+
+  Future<Map<String, Object?>> _call(
+    Request request,
+    String method,
+    String path, {
+    bool upload = false,
+    Map<String, String>? query,
+    String? type,
+    Stream<List<int>> body = const Stream.empty(),
+    int length = 0,
+    Duration limit = const Duration(minutes: 2),
+  }) async {
+    final url = Uri.https(
+      'androidpublisher.googleapis.com',
+      '${upload ? '/upload' : ''}/androidpublisher/$_app/$path',
+      query,
+    );
+    final headers = {'authorization': 'Bearer $_token', 'content-type': ?type};
+    final answer = await send(
+      method,
+      url,
+      headers: headers,
+      body: body,
+      length: length,
+      limit: limit,
+    );
+    return _read(request, answer);
+  }
+
+  /// The value [name] of [json], the answer to [request].
+  static T _valueOf<T>(
+    String name,
+    Map<String, Object?> json,
+    Request request,
+  ) => switch (json[name]) {
+    final T value => value,
+    // As from a proxy between this machine and Google.
+    _ => throw PassingFault('${request.failure}: the answer has no $name.'),
+  };
+
+  /// The JSON of [answer], the answer to [request], unless Google refused the
+  /// request or could not answer it.
+  static Map<String, Object?> _read(Request request, Answer answer) {
+    final (:status, :text) = answer;
+    final json = _objectIn(text);
+    if (status >= 200 && status < 300) return json;
+
+    // {error: {message, details: [{reason}]}}, or for a token
+    // {error, error_description}.
+    final error = switch (json['error']) {
+      final Map<String, Object?> error => error,
+      final code => {'message': json['error_description'] ?? code},
+    };
+    final words = '${error['message'] ?? ''}';
+    if (status == 408 || status == 429 || status >= 500) {
+      throw PassingFault(_failure(request, status, words));
+    }
+    if (_lostEdit.hasMatch(words)) {
+      throw LostEdit(
+        'Another release, or a person in Play Console, changed the app at the '
+        'same time: "$words" ($status).',
+      );
+    }
+    final details = error['details'];
+    throw Refusal(request, status, words, {
+      if (details is List<Object?>)
+        for (final detail in details)
+          if (detail case {'reason': final String reason}) reason,
+    });
+  }
+}
+=== tool/release/release_tools.dart (role:ci) ===
+// What the scripts of a release share: the secrets that the developer gave CI,
+// what the scripts print, requests to a store, and signatures.
+//
+// The scripts run where the key of a store is, so they need only Dart and
+// openssl, on macOS or Linux. No package gets near the key.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+/// The sentence of a problem that the setup for Google Play solves.
+const googlePlaySetup =
+    'See the step '
+    '"Before releasing to Google Play from CI, set up the release" '
+    'in the section "Finish the setup" of README.md.';
+
+/// Something that stops a release, in words for the developer: what is wrong
+/// and what to do about it.
+class Problem implements Exception {
+  Problem(this.text);
+
+  final String text;
+
+  @override
+  String toString() => text;
+}
+
+/// A problem of the network or of the machine. It does not tell whether the
+/// setup of the release is right.
+class Fault extends Problem {
+  Fault(super.text);
+}
+
+/// A fault that may pass, such as a connection that broke.
+class PassingFault extends Fault {
+  PassingFault(super.text);
+}
+
+/// Runs [script], and fails the command on a [Problem], whose text the
+/// developer gets.
+///
+/// The text of any other error may have a value in it, so the developer gets
+/// only its type and the lines of code that it comes from.
+Future<void> runScript(Future<void> Function() script) async {
+  try {
+    await script();
+  } on Problem catch (problem) {
+    report(problem.text, failed: true);
+    exitCode = 1;
+  } on Object catch (error, stackTrace) {
+    report('The script stopped on a ${error.runtimeType}.', failed: true);
+    stderr.writeln(stackTrace);
+    exitCode = 1;
+  }
+}
+
+/// Runs [attempt] again after a [PassingFault], with a longer pause each time.
+Future<T> withRepeats<T>(Future<T> Function() attempt) async {
+  for (final seconds in const [5, 15, 45]) {
+    try {
+      return await attempt();
+    } on PassingFault catch (fault) {
+      say('${fault.text} Trying again in $seconds seconds.');
+    }
+    await Future<void>.delayed(Duration(seconds: seconds));
+  }
+  return attempt();
+}
+
+// What the scripts print.
+
+final _hidden = <String>{};
+
+/// Keeps [value] out of everything that the scripts print, and each of its
+/// lines too, also when a store repeats one in its answer.
+void hide(String value) {
+  if (value.trim().isEmpty) return;
+  _hidden.add(value.trim());
+  for (final line in LineSplitter.split(value)) {
+    // A line such as a single brace is no secret, and is in many texts.
+    if (line.trim().length >= 8) _hidden.add(line.trim());
+  }
+}
+
+String _withoutHidden(String text) {
+  // The longest first, since a value has its lines in it.
+  final values = _hidden.toList()..sort((a, b) => b.length.compareTo(a.length));
+  return values.fold(text, (rest, value) => rest.replaceAll(value, '***'));
+}
+
+/// Prints [text].
+void say(String text) => stdout.writeln(_withoutHidden(text));
+
+/// Prints [text], which is Markdown, and adds it to the summary of the run: a
+/// host that shows one names the file for it in `RELEASE_SUMMARY`.
+void report(String text, {bool failed = false}) {
+  final shown = _withoutHidden(text);
+  (failed ? stderr : stdout).writeln(shown);
+  final summary = Platform.environment['RELEASE_SUMMARY'] ?? '';
+  if (summary.isEmpty) return;
+  try {
+    File(summary).writeAsStringSync('$shown\n\n', mode: FileMode.append);
+  } on FileSystemException {
+    // A release does not fail for its summary.
+    say('Could not add this to the summary of the run.');
+  }
+}
+
+// The secrets.
+
+/// The value of the variable [name], a secret of CI. [content] says what the
+/// developer gives as its value.
+String secret(String name, String content) {
+  final value = Platform.environment[name] ?? '';
+  // A host gives a command an empty value for a secret that is not set.
+  if (value.trim().isEmpty) {
+    throw Problem(
+      '$name has no value. Add it to CI as a secret: $content. '
+      '$googlePlaySetup',
+    );
+  }
+  hide(value);
+  return value;
+}
+
+/// The keystore with the upload key.
+///
+/// Some tools write base64 in lines, or between a BEGIN and an END line, and a
+/// developer may paste it with them, so neither counts.
+List<int> uploadKeystore() {
+  const name = 'ANDROID_UPLOAD_KEYSTORE';
+  final text = secret(name, 'your upload keystore in base64');
+  final wrong = Problem(
+    '$name is not a keystore in base64. Encode the file of the keystore again '
+    'with `base64 < "\$HOME/upload-keystore.jks"`, and copy everything that '
+    'the command prints. $googlePlaySetup',
+  );
+  final List<int> keystore;
+  try {
+    keystore = base64.decode(
+      base64.normalize(text.replaceAll(RegExp(r'-----[A-Z0-9 ]+-----|\s'), '')),
+    );
+  } on FormatException {
+    throw wrong;
+  }
+  // The first byte of a keystore of the types PKCS12, JKS and JCEKS.
+  if (!const {0x30, 0xFE, 0xCE}.contains(keystore.firstOrNull)) throw wrong;
+  return keystore;
+}
+
+/// The password of [uploadKeystore], which opens the key in it too.
+String uploadKeystorePassword() {
+  const name = 'ANDROID_UPLOAD_KEYSTORE_PASSWORD';
+  final password = secret(name, 'the password of your upload keystore');
+  if (password.contains(RegExp(r'[^\x20-\x7E]'))) {
+    throw Problem(
+      '$name has a line break or a character outside ASCII, such as a letter '
+      'with an accent, and some versions of Java do not open a key with such a '
+      'password. If your password has none, copy it again. Otherwise change it '
+      'with `keytool -storepasswd -keystore "\$HOME/upload-keystore.jks"`, and '
+      'give CI the new file and the new password. $googlePlaySetup',
+    );
+  }
+  return password;
+}
+
+// Requests and signatures.
+
+/// The answer of a server.
+typedef Answer = ({int status, String text});
+
+/// Sends a request with [length] bytes of [body], and waits for the answer no
+/// longer than [limit].
+Future<Answer> send(
+  String method,
+  Uri url, {
+  Map<String, String> headers = const {},
+  Stream<List<int>> body = const Stream.empty(),
+  int length = 0,
+  Duration limit = const Duration(minutes: 2),
+}) async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 30);
+  Future<Answer> exchange() async {
+    final request = await client.openUrl(method, url);
+    headers.forEach(request.headers.set);
+    request
+      ..followRedirects = false
+      ..contentLength = length;
+    await request.addStream(body);
+    final response = await request.close();
+    const decoder = Utf8Decoder(allowMalformed: true);
+    return (
+      status: response.statusCode,
+      text: await decoder.bind(response).join(),
+    );
+  }
+
+  try {
+    return await exchange().timeout(limit);
+  } on TimeoutException {
+    throw PassingFault(
+      '${url.host} did not answer within ${limit.inMinutes} minutes.',
+    );
+  } on IOException catch (error) {
+    throw PassingFault('The connection to ${url.host} failed: $error.');
+  } finally {
+    client.close(force: true);
+  }
+}
+
+/// The signature of [text] with SHA-256 and [privateKey], a key in PEM, or
+/// `null` when openssl cannot read the key.
+///
+/// Dart cannot sign with such a key itself. openssl gets the key through its
+/// stdin, so the key is neither in a file nor in the arguments of a process,
+/// which others on the machine could read. [text] is no secret.
+Future<List<int>?> sign(String text, String privateKey) async {
+  if (Platform.isWindows) {
+    throw Fault('The scripts of a release run on macOS and Linux only.');
+  }
+  final directory = Directory.systemTemp.createTempSync('release_');
+  try {
+    final file = File('${directory.path}/text')..writeAsStringSync(text);
+    final openssl = await Process.start('openssl', [
+      'dgst', '-sha256', '-sign', '/dev/stdin', file.path, //
+    ]);
+    // Nothing prints what openssl says of a key. It may also end before it has
+    // read the whole key, which breaks the pipe: its exit code tells enough.
+    openssl.stderr.drain<void>().ignore();
+    openssl.stdin.write(privateKey);
+    openssl.stdin.close().ignore();
+    final signature = await openssl.stdout.expand((bytes) => bytes).toList();
+    return await openssl.exitCode == 0 ? signature : null;
+  } on ProcessException {
+    throw Fault('openssl did not start. Install it on the machine of CI.');
+  } finally {
+    directory.deleteSync(recursive: true);
+  }
+}
+=== tool/release/upload_to_google_play.dart (role:ci) ===
+// Sends the app bundle of prod to the internal track of Google Play, where your
+// testers get it, with the service account of GOOGLE_PLAY_SERVICE_ACCOUNT:
+//
+//   dart tool/release/upload_to_google_play.dart
+//
+// The script does all of it in one edit of the app, which changes nothing until
+// its commit. So after a fault that may pass, it starts again with a new edit.
+// Google Play takes the same file again then, but no other file with the same
+// version code.
+import 'dart:io';
+
+import 'google_play.dart';
+import 'release_tools.dart';
+
+/// The app bundle of the flavor `prod`, whose name is in the path twice.
+const _bundle = 'build/app/outputs/bundle/prodRelease/app-prod-release.aab';
+
+Future<void> main() => runScript(() async {
+  final bundle = File(_bundle);
+  if (!bundle.existsSync()) {
+    throw Problem(
+      'There is no $_bundle. Build the app bundle first: the section '
+      'Continuous integration of README.md has the command.',
+    );
+  }
+  final release = _Release(bundle, applicationId(), serviceAccount());
+  final versionCode = await release.run();
+  report(release.outcome(versionCode));
+});
+
+class _Release {
+  _Release(this._bundle, this._app, this._account);
+
+  final File _bundle;
+  final String _app;
+  final ServiceAccount _account;
+
+  /// Whether Google Play takes only a draft of a release from this app.
+  bool _asDraft = false;
+
+  /// Whether Google Play wants a person to send the changes for review.
+  bool _reviewByHand = false;
+
+  /// The version code of a commit that got no answer: it may have worked.
+  int? _unanswered;
+
+  /// Releases the app, in the way that Google Play asks for, and returns its
+  /// version code.
+  Future<int> run() async {
+    while (true) {
+      try {
+        return await withRepeats(_attempt);
+      } on Problem catch (problem) {
+        if (problem is Refusal && _takesItAnotherWay(problem)) continue;
+        if (_unanswered != null) {
+          throw Problem(
+            '${problem.text} The release with version code $_unanswered may '
+            'have worked all the same: look under Internal testing in Play '
+            'Console before you release again.',
+          );
+        }
+        if (problem is PassingFault) {
+          throw Problem(
+            '${problem.text} Nothing was released. Repeat only the upload '
+            'later, which sends the same app bundle again.',
+          );
+        }
+        rethrow;
+      }
+    }
+  }
+
+  /// Whether Google Play takes the release in another way than it was sent, as
+  /// [refusal] says. The next attempt then sends it so.
+  bool _takesItAnotherWay(Refusal refusal) {
+    if (!_asDraft && refusal.has(_onlyDrafts)) {
+      say('Google Play takes only a draft from this app. Sending one.');
+      return _asDraft = true;
+    }
+    if (!_reviewByHand && refusal.has(_onlyByHand)) {
+      say('Google Play wants a review by hand. Releasing again for it.');
+      return _reviewByHand = true;
+    }
+    return false;
+  }
+
+  static const _onlyDrafts =
+      'Only releases with status draft may be created on draft app.';
+  static const _onlyByHand =
+      'Please set the query parameter changesNotSentForReview to true.';
+
+  /// Releases the app in an edit of its own.
+  Future<int> _attempt() async {
+    final play = GooglePlay(await GooglePlay.signIn(_account), _app);
+    // A second release after a commit that worked would fail.
+    if (_unanswered case final versionCode?) {
+      if (await play.lookIntoEdit((edit) => play.trackHas(edit, versionCode))) {
+        return versionCode;
+      }
+    }
+
+    final edit = await play.openEdit();
+    final size = (_bundle.lengthSync() / 1000000).toStringAsFixed(1);
+    say('Sending ${_bundle.path}, $size MB.');
+    final versionCode = await _sendBundle(play, edit);
+    say('Google Play has the app bundle, with version code $versionCode.');
+    await play.setTrack(edit, versionCode, asDraft: _asDraft);
+    try {
+      await play.commit(edit, reviewByHand: _reviewByHand);
+    } on LostEdit {
+      rethrow;
+    } on PassingFault {
+      _unanswered = versionCode;
+      rethrow;
+    }
+    return versionCode;
+  }
+
+  Future<int> _sendBundle(GooglePlay play, String edit) async {
+    try {
+      return await play.sendBundle(edit, _bundle);
+    } on Refusal catch (refusal) {
+      // The commit without an answer may have worked only just now, so the next
+      // attempt looks at the track again.
+      if (_unanswered != null && refusal.has('already been used')) {
+        throw PassingFault(refusal.text);
+      }
+      rethrow;
+    }
+  }
+
+  /// What the developer reads about the release with [versionCode].
+  String outcome(int versionCode) {
+    if (!_asDraft && !_reviewByHand) {
+      return 'Version code $versionCode is on the internal track of Google '
+          'Play. The testers whom you added there have it within minutes. For '
+          'the first release, add their email addresses under Internal testing '
+          'in Play Console, on the tab Testers, and send them the link from '
+          'there, which may take some hours to work.';
+    }
+    return [
+      'Version code $versionCode is uploaded, not released: your testers do '
+          'not get it yet.',
+      if (_asDraft)
+        'Google Play takes only a draft from an app that is still a draft '
+            'itself. Open the release under Internal testing in Play Console, '
+            'and roll it out there.',
+      if (_reviewByHand)
+        'Google Play wants a person to send the changes of this app for '
+            'review. Do it in Play Console, under Publishing overview.',
+    ].join(' ');
+  }
+}
+=== tool/release/write_upload_key.dart (role:ci) ===
+// Writes your upload key for a build in CI, from the secrets
+// ANDROID_UPLOAD_KEYSTORE and ANDROID_UPLOAD_KEYSTORE_PASSWORD:
+//
+//   dart tool/release/write_upload_key.dart
+//
+// The Gradle file of the app reads android/key.properties, there and on your
+// machine alike. Git ignores that file and the keystore. The script never
+// replaces either of them: they may be the only copy of a key.
+import 'dart:convert';
+import 'dart:io';
+
+import 'release_tools.dart';
+
+const _properties = 'android/key.properties';
+const _keystore = 'android/upload-keystore.jks';
+
+/// The alias of the key in the keystore, the same for every app, so that CI
+/// needs no value for it.
+const _alias = 'upload';
+
+Future<void> main() => runScript(() async {
+  for (final path in [_properties, _keystore]) {
+    if (File(path).existsSync()) {
+      throw Problem(
+        '$path is there already, and this script never replaces an upload key. '
+        'It is for a fresh copy of the repository, as CI has it.',
+      );
+    }
+  }
+  final bytes = uploadKeystore();
+  final password = uploadKeystorePassword();
+
+  _writeForOwnerAlone(_keystore, bytes);
+  final values = {
+    'storeFile': File(_keystore).absolute.path,
+    'storePassword': password,
+    'keyAlias': _alias,
+    'keyPassword': password,
+  };
+  _writeForOwnerAlone(
+    _properties,
+    utf8.encode(
+      [
+        for (final MapEntry(key: name, :value) in values.entries)
+          '$name=${_escaped(value)}\n',
+      ].join(),
+    ),
+  );
+  report(
+    'Wrote $_properties. CI expects the upload key under the alias `$_alias`, '
+    'and one password for the keystore and the key. $googlePlaySetup',
+  );
+});
+
+/// Writes [bytes] into a new file at [path] that no other user of the machine
+/// can read, since the file has the key or its password and stays after the
+/// build. So it has its rights before it has the bytes. On Windows, a file has
+/// the rights of its directory.
+void _writeForOwnerAlone(String path, List<int> bytes) {
+  final file = File(path)..createSync();
+  if (!Platform.isWindows &&
+      Process.runSync('chmod', ['600', path]).exitCode != 0) {
+    file.deleteSync();
+    throw Fault(
+      'Could not write $path, since `chmod 600` failed for it, and others on '
+      'this machine could read the file.',
+    );
+  }
+  file.writeAsBytesSync(bytes);
+}
+
+/// [value] as a properties file of Java reads it back, where a backslash, a
+/// space at the start and a letter outside ASCII would read as something else.
+String _escaped(String value) =>
+    value.replaceAllMapped(RegExp('[^A-Za-z0-9/._-]'), (character) {
+      final code = character[0]!.codeUnitAt(0).toRadixString(16);
+      return '\\u${code.padLeft(4, '0')}';
+    });
 === tool/write_env.dart (role:ci) ===
 // Writes `.env` for a job of CI, from `.env.example` and the variables of the
 // process. No value in the file is a secret: every value ends up in the app.
@@ -13970,6 +15192,10 @@ final class RestTestServer {
 // quote, a control character or a line separator fits neither form, and could
 // add a line of its own, so the script stops and writes nothing. It never prints
 // a value.
+//
+// A key without a value does not stop the script. It names such keys, also in
+// the summary of the run on a host that shows one, which names the file for it
+// in `RELEASE_SUMMARY`.
 //
 // It never replaces a value. When `.env` has one, the script stops and leaves
 // the file as it is, and a developer who wants it written again deletes it. A
@@ -14032,7 +15258,21 @@ void main() {
   }
   env.writeAsStringSync('${lines.join('\n')}\n');
   stdout.writeln('Wrote .env.');
-  if (empty.isNotEmpty) {
-    stdout.writeln('No value for: ${empty.join(', ')}.');
+  if (empty.isNotEmpty) _report('No value for: ${empty.join(', ')}. $_advice');
+}
+
+const _advice =
+    'A build in CI takes each value from the variables that you set there, and '
+    'not from the .env on your machine: README.md tells how to set them.';
+
+/// Prints [text], and adds it to the summary of the run.
+void _report(String text) {
+  stdout.writeln(text);
+  final summary = Platform.environment['RELEASE_SUMMARY'] ?? '';
+  if (summary.isEmpty) return;
+  try {
+    File(summary).writeAsStringSync('$text\n\n', mode: FileMode.append);
+  } on FileSystemException {
+    stdout.writeln('Could not add this to the summary of the run.');
   }
 }

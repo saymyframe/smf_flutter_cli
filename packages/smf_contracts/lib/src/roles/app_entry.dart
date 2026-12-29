@@ -384,6 +384,12 @@ final class AppEntryRole extends Role<AppEntryData> {
     keyPasswordProperty,
   ];
 
+  /// The alias of the upload key that the command of the section
+  /// [signingHeading] makes. A developer may name another in [uploadKeyFile].
+  /// Code that writes the file without the developer, such as a release from
+  /// CI, takes this one, so that it asks for no alias.
+  static const uploadKeyAlias = 'upload';
+
   /// What the message of a build for Google Play starts with whose upload key
   /// does not open, as with a wrong password (see [uploadKeyFile]).
   static const uploadKeyDoesNotOpen = 'The upload key does not open: ';

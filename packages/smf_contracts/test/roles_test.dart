@@ -336,6 +336,8 @@ void main() {
     // A resource of the iOS app that the template of a role writes, such as
     // the String Catalog of the texts of Info.plist.
     final iosResource = RegExp(r'^ios/Runner/[A-Za-z][A-Za-z0-9_]*\.[a-z]+$');
+    // A script that the developer or a machine runs, and the app does not.
+    final scriptFile = RegExp(r'^tool/[a-z0-9_/]+\.dart$');
     // An image that a provider generates and the app does not bundle.
     final sourceImage = RegExp(r'^assets/branding/[a-z_]+\.png$');
     for (final role in _roles) {
@@ -346,7 +348,7 @@ void main() {
       for (final file in interface.files) {
         expect(
           file,
-          anyOf(
+          anyOf([
             matches(dartFile),
             matches(testFile),
             matches(testSupportFile),
@@ -354,7 +356,8 @@ void main() {
             matches(androidResource),
             matches(iosResource),
             matches(valuesFile),
-          ),
+            matches(scriptFile),
+          ]),
           reason: file,
         );
       }
@@ -633,6 +636,8 @@ void main() {
         'asked_at_key',
         'asked_version_key',
         'google_play_id',
+        'google_play_step',
+        'setup_heading',
         'guard_flows',
       };
       for (final role in withTemplates) {

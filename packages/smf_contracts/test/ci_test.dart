@@ -3,6 +3,7 @@ library;
 
 import 'dart:io';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:smf_contracts/bundles/ci_role_env_bundle.dart';
 import 'package:smf_contracts/smf_contracts.dart';
 import 'package:test/test.dart';
@@ -46,15 +47,55 @@ Map<String, List<(String, String)>> _variablesOf(List<CiCommand> commands) => {
           ],
     };
 
+/// The commands of [store], in the order in which a release runs them.
+List<CiCommand> _releaseOf(CiStoreRelease store) =>
+    [store.check, ...store.build, ...store.publish];
+
+/// The commands of [pipeline] that tell which variables they read: all but the
+/// command that builds the app for an environment, which reads none.
+List<CiCommand> _everyCommandOf(CiPipeline pipeline) => [
+      ...pipeline.checks,
+      ...pipeline.build.prepare,
+      for (final store in pipeline.release.stores) ..._releaseOf(store),
+    ];
+
+/// The text of every command of [pipeline].
+List<String> _everyTextOf(CiPipeline pipeline) => [
+      ..._commandsOf(_everyCommandOf(pipeline)),
+      for (final environment in pipeline.build.environments)
+        pipeline.build.command.of(environment),
+    ];
+
+/// The names of the variables that [commands] read.
+Set<String> _namesIn(List<CiCommand> commands) => {
+      for (final command in commands)
+        for (final variable in command.variables) variable.name,
+    };
+
+/// The names of the secrets that [commands] read.
+Set<String> _secretsIn(List<CiCommand> commands) => {
+      for (final command in commands)
+        for (final variable in command.variables)
+          if (variable.secret) variable.name,
+    };
+
 const _ciFile = 'pipelines/ci.txt';
 
 /// A provider with a format of its own: a step of a list for each command,
 /// with a list of the variables that it reads, the environments on one line,
 /// and a variable of its host in place of the name of the environment. Its file
 /// has the path of the artifact inside a list on one line, and quotes around a
-/// command.
+/// command. A release has three jobs for each store, and the last takes the
+/// file of the second.
 String _listsOfCommands(CiPipeline pipeline) {
-  final build = pipeline.build;
+  final CiPipeline(:build, :release) = pipeline;
+  List<String> stepsOf(List<CiCommand> commands) => [
+        for (final command in commands) ...[
+          '    - ${command.command}',
+          if (command.variables.isNotEmpty)
+            '      with: [${command.variables.map((v) => v.name).join(', ')}]',
+        ],
+      ];
   return [
     '# The CI of the app.',
     'on_push:',
@@ -63,13 +104,24 @@ String _listsOfCommands(CiPipeline pipeline) {
     'on_request:',
     '  environments: [${build.environments.join(', ')}]',
     '  script:',
-    for (final command in build.prepare) ...[
-      '    - ${command.command}',
-      if (command.variables.isNotEmpty)
-        '      with: [${command.variables.map((v) => v.name).join(', ')}]',
-    ],
+    ...stepsOf(build.prepare),
     '    - ${build.command.of(r'$ENVIRONMENT')}',
     '  keep: { paths: ["${build.artifact.of(r'$ENVIRONMENT')}"] }',
+    for (final store in release.stores) ...[
+      'check_${store.id}:',
+      '  script:',
+      ...stepsOf([store.check]),
+      'build_${store.id}:',
+      '  after: check_${store.id}',
+      '  script:',
+      ...stepsOf(store.build),
+      '  keep: { paths: ["${store.artifact}"] }',
+      'publish_${store.id}:',
+      '  after: build_${store.id}',
+      '  take: { paths: ["${store.artifact}"] }',
+      '  script:',
+      ...stepsOf(store.publish),
+    ],
     '',
   ].join('\n');
 }
@@ -77,9 +129,9 @@ String _listsOfCommands(CiPipeline pipeline) {
 /// A provider with another format: a block for each environment, which has
 /// the name of its environment in its commands, and a comment of the other
 /// kind. It names no variable, as a file of a host that gives a job all the
-/// variables of its environment.
+/// variables of its environment, and runs a release on one machine.
 String _blocksOfEnvironments(CiPipeline pipeline) {
-  final build = pipeline.build;
+  final CiPipeline(:build, :release) = pipeline;
   return [
     '// The CI of the app.',
     'push',
@@ -90,6 +142,12 @@ String _blocksOfEnvironments(CiPipeline pipeline) {
         '  ${command.name} = ${command.command}',
       '  ${build.name} = ${build.command.of(environment)}',
       '  keep ${build.artifact.of(environment)}',
+    ],
+    for (final store in release.stores) ...[
+      'release ${store.title}',
+      for (final command in _releaseOf(store))
+        '  ${command.name} = ${command.command}',
+      '  keep ${store.artifact}',
     ],
     '',
   ].join('\n');
@@ -176,6 +234,16 @@ String _onlyFor(String what, String written, String left) =>
 const _noArtifact = '$_prefix no line with the file of the build, '
     '`build/app/outputs/flutter-apk/app-<environment>-release.apk`.';
 
+/// The command that builds the app bundle of a release, without the tool
+/// arguments of the env role.
+const _buildBundle = 'flutter build appbundle --release --flavor prod '
+    r'--build-number $(date -u +%y%j%H%M)';
+
+/// What the rule says of the files of a provider without the file that the
+/// build of a release hands to the upload.
+const _noBundle = '$_prefix no line with the file of the release to Google '
+    'Play, `build/app/outputs/bundle/prodRelease/app-prod-release.aab`.';
+
 /// The problems of what [edit] leaves of the file of [_listsOfCommands], in an
 /// app with the env role, whose text has to change for the test to mean
 /// anything.
@@ -189,6 +257,23 @@ List<String> _problemsAfter(String Function(String text) edit) => _problemsOf(
       _withEnv(),
       hasEnv: true,
     );
+
+/// Whether [directory] is a brick of the template of the role, by its name.
+bool _isBrickOfRole(Directory directory) =>
+    directory.uri.pathSegments.lastWhere((s) => s.isNotEmpty).startsWith(
+          'ci_role',
+        );
+
+/// The number of a build that starts at [time], which is in UTC: the year, the
+/// day of the year, the hour and the minute.
+int _numberAt(DateTime time) {
+  final day = time.difference(DateTime.utc(time.year)).inDays + 1;
+  String digits(int value, int width) => '$value'.padLeft(width, '0');
+  return int.parse(
+    '${digits(time.year % 100, 2)}${digits(day, 3)}'
+    '${digits(time.hour, 2)}${digits(time.minute, 2)}',
+  );
+}
 
 void main() {
   group('the CI role', () {
@@ -208,24 +293,35 @@ void main() {
       expect(ciRole.moduleRules, isEmpty);
       expect(CiRole.readmeHeading, 'Continuous integration');
       expect(CiRole.writeEnvFile, 'tool/write_env.dart');
+      expect(CiRole.releaseSummaryVariable, 'RELEASE_SUMMARY');
     });
 
-    test('names no file and no symbol that a provider has to generate', () {
-      expect(ciRole.interface.files, isEmpty);
+    test(
+        'has the scripts of a release in its interface, and names no file and '
+        'no symbol that a provider has to generate', () {
+      expect(ciRole.interface.files, [
+        CiRole.checkReleaseFile,
+        CiRole.writeUploadKeyFile,
+        CiRole.uploadToGooglePlayFile,
+        'tool/release/google_play.dart',
+        'tool/release/release_tools.dart',
+      ]);
+      expect(ciRole.interface.providerFiles, isEmpty);
       expect(ciRole.interface.symbols, isEmpty);
     });
 
-    test('names no host, in its code and in the script of its template', () {
+    test('names no host, in its code and in the scripts of its template', () {
       final host = RegExp(
-        r'github|gitlab|workflow|actions/|yaml|\.yml',
+        r'github|gitlab|codemagic|bitrise|\bgh\b|workflow|actions/|'
+        r'(?<!pubspec\.)yaml|\.yml',
         caseSensitive: false,
       );
       final files = [
         File('lib/src/roles/ci.dart'),
         ...Directory('lib/src/roles/ci').listSync().whereType<File>(),
-        ...Directory('bricks/ci_role_env')
-            .listSync(recursive: true)
-            .whereType<File>(),
+        for (final brick in Directory('bricks').listSync())
+          if (brick is Directory && _isBrickOfRole(brick))
+            ...brick.listSync(recursive: true).whereType<File>(),
       ];
       expect(files, hasLength(greaterThan(4)));
       for (final file in files) {
@@ -484,6 +580,257 @@ void main() {
         ],
       );
       expect(pipeline.build.name, 'Build the Android app');
+      expect(
+        [
+          for (final command in _releaseOf(pipeline.release.stores.single))
+            command.name,
+        ],
+        [
+          'Check the setup for Google Play',
+          'Write .env from the variables of the environment',
+          'Get the packages',
+          'Write the upload key',
+          'Build the app bundle',
+          'Send the app bundle to Google Play',
+        ],
+      );
+    });
+  });
+
+  group('the release of CiRole.pipelineIn', () {
+    test(
+        'gives Google Play the app bundle of prod: a check, a build that '
+        'starts as every build does, and an upload', () {
+      final release = ciRole.pipelineIn(_withEnv()).release;
+
+      expect(release.environment, AppEntryRole.releaseFlavor.name);
+      final store = release.stores.single;
+      expect(store.id, 'google_play');
+      expect(store.title, 'Google Play');
+      expect(store.check.command, 'dart tool/release/check.dart google_play');
+      expect(_commandsOf(store.build), [
+        'dart tool/write_env.dart',
+        'flutter pub get',
+        'dart tool/release/write_upload_key.dart',
+        '$_buildBundle --dart-define-from-file=.env',
+      ]);
+      expect(
+        store.artifact,
+        'build/app/outputs/bundle/prodRelease/app-prod-release.aab',
+      );
+      expect(
+        _commandsOf(store.publish),
+        ['dart tool/release/upload_to_google_play.dart'],
+      );
+    });
+
+    test('has nothing of .env in an app without the env role', () {
+      final store = ciRole.pipelineIn(inputOf(ciRole)).release.stores.single;
+
+      expect(_commandsOf(store.build), [
+        'flutter pub get',
+        'dart tool/release/write_upload_key.dart',
+        _buildBundle,
+      ]);
+    });
+
+    test('gives each command the values that it reads, and tells the secrets',
+        () {
+      final store = ciRole.pipelineIn(_withEnv()).release.stores.single;
+      Map<String, Map<String, bool>> secretsOf(List<CiCommand> commands) => {
+            for (final command in commands)
+              if (command.variables.isNotEmpty)
+                command.command: {
+                  for (final variable in command.variables)
+                    variable.name: variable.secret,
+                },
+          };
+
+      expect(secretsOf([store.check]), {
+        'dart tool/release/check.dart google_play': {
+          'ANDROID_UPLOAD_KEYSTORE': true,
+          'ANDROID_UPLOAD_KEYSTORE_PASSWORD': true,
+          'GOOGLE_PLAY_SERVICE_ACCOUNT': true,
+        },
+      });
+      expect(secretsOf(store.build), {
+        'dart tool/write_env.dart': {'SHOP_KEY': false, 'FEED_URL': false},
+        'dart tool/release/write_upload_key.dart': {
+          'ANDROID_UPLOAD_KEYSTORE': true,
+          'ANDROID_UPLOAD_KEYSTORE_PASSWORD': true,
+        },
+      });
+      expect(secretsOf(store.publish), {
+        'dart tool/release/upload_to_google_play.dart': {
+          'GOOGLE_PLAY_SERVICE_ACCOUNT': true,
+        },
+      });
+    });
+
+    test(
+        'tells the alias of the upload key where the keystore goes, since no '
+        'variable asks for it', () {
+      final store = ciRole.pipelineIn(inputOf(ciRole)).release.stores.single;
+      final keystore = store.check.variables
+          .singleWhere((variable) => variable.name.endsWith('_KEYSTORE'));
+
+      expect(
+        keystore.description,
+        allOf(
+          contains('the alias ${AppEntryRole.uploadKeyAlias},'),
+          endsWith('in base64'),
+        ),
+      );
+    });
+
+    test(
+      'numbers a build by the clock in UTC, in digits that Google Play takes',
+      () {
+        final store = ciRole.pipelineIn(_withEnv()).release.stores.single;
+        final before = DateTime.now().toUtc();
+
+        final result = Process.runSync(
+          'sh',
+          [
+            '-c',
+            'flutter() { printf "%s\\n" "\$@"; }; ${store.build.last.command}',
+          ],
+          environment: const {'TZ': 'Pacific/Kiritimati'},
+        );
+
+        final after = DateTime.now().toUtc();
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+        final words = (result.stdout as String).trimRight().split('\n');
+        expect(words, hasLength(8));
+        expect(words[5], '--build-number');
+        expect(
+          int.parse(words[6]),
+          inInclusiveRange(_numberAt(before), _numberAt(after)),
+        );
+        expect(_numberAt(DateTime.utc(2026, 12, 29, 12, 15)), 263631215);
+        expect(
+          _numberAt(DateTime.utc(2099, 12, 31, 23, 59)),
+          lessThanOrEqualTo(2100000000),
+        );
+      },
+      testOn: '!windows',
+    );
+  });
+
+  group('every command of the role', () {
+    final pipelines = {
+      'with the env role': ciRole.pipelineIn(_withEnv()),
+      'without the env role': ciRole.pipelineIn(inputOf(ciRole)),
+    };
+
+    for (final MapEntry(key: app, value: pipeline) in pipelines.entries) {
+      group('in an app $app', () {
+        test('fits into the format of any host as it is', () {
+          // `||` is no pipe.
+          final pipe = RegExp(r'(?<!\|)\|(?!\|)');
+          final stateOfShell = RegExp(
+            r'(?:^|[;&|(]\s*)(?:cd|export|set|source|\.)\s|^\w+=',
+          );
+          for (final text in _everyTextOf(pipeline)) {
+            expect(text, isNot(anyOf(contains('\n'), contains('\r'))));
+            expect(text, isNot(contains(pipe)));
+            expect(text, isNot(contains('"')));
+            expect(text, isNot(contains(stateOfShell)));
+          }
+        });
+
+        test('has no value in its text, which a host may print', () {
+          final names = _namesIn(_everyCommandOf(pipeline));
+          for (final text in _everyTextOf(pipeline)) {
+            // What stands behind a `$` is a command, such as the clock.
+            expect(text, isNot(contains(RegExp(r'\$(?!\()'))));
+            for (final name in names) {
+              expect(text, isNot(contains(name)));
+            }
+          }
+        });
+
+        test('that reads a value of another command describes it alike', () {
+          final described = <String, (String, bool)>{};
+          var shared = 0;
+          for (final command in _everyCommandOf(pipeline)) {
+            for (final CiVariable(:name, :description, :secret)
+                in command.variables) {
+              final first = described[name];
+              if (first != null) shared++;
+              described[name] ??= (description, secret);
+              expect(
+                (description, secret),
+                described[name],
+                reason: '${command.command} lists $name in another way, so a '
+                    'provider cannot tell the developer of it once.',
+              );
+              expect(description, isNot(contains('\n')));
+              expect(description, description.trim());
+            }
+          }
+          expect(shared, greaterThan(0));
+        });
+
+        test(
+            'of the build of a release reads no secret of the account of the '
+            'store, since the packages of the app run there', () {
+          for (final store in pipeline.release.stores) {
+            final ofAccount = _secretsIn(store.publish);
+            expect(ofAccount, isNotEmpty);
+            expect(_namesIn(store.build).intersection(ofAccount), isEmpty);
+          }
+        });
+
+        test(
+            'of a release reads no value that the check of its store does not '
+            'see before the build, but for the keys of .env', () {
+          for (final store in pipeline.release.stores) {
+            final keys = _namesIn(pipeline.build.prepare);
+            expect(
+              _namesIn([...store.build, ...store.publish]).difference(keys),
+              _namesIn([store.check]),
+            );
+          }
+        });
+
+        test('of the checks and of a build for testers reads no secret', () {
+          expect(
+            _secretsIn([...pipeline.checks, ...pipeline.build.prepare]),
+            isEmpty,
+          );
+        });
+      });
+    }
+
+    test('reads values under names that no host sets itself', () {
+      // What the hosts and the tools of their own fill in, so that a command
+      // would read a value that nobody gave the app.
+      final ofHost = RegExp(
+        '^(?:CI|GITHUB|RUNNER|ACTIONS|GITLAB|CM|FCI|BITRISE|BITRISEIO|'
+        r'APP_STORE_CONNECT|SUPPLY|FASTLANE)(?:_|$)'
+        r'|^(?:BUILD|PROJECT_BUILD|RUN)_NUMBER$'
+        r'|^GOOGLE_APPLICATION_CREDENTIALS$',
+      );
+      final names = {
+        ..._namesIn(_everyCommandOf(pipelines['without the env role']!)),
+        CiRole.releaseSummaryVariable,
+      };
+
+      expect(names, hasLength(greaterThan(1)));
+      for (final name in names) {
+        expect(name, matches(RegExp(r'^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$')));
+        expect(name, isNot(matches(ofHost)));
+      }
+    });
+
+    test('lists no variable for the summary, which the host gives', () {
+      for (final pipeline in pipelines.values) {
+        expect(
+          _namesIn(_everyCommandOf(pipeline)),
+          isNot(contains(CiRole.releaseSummaryVariable)),
+        );
+      }
     });
   });
 
@@ -628,6 +975,110 @@ void main() {
           reason: path,
         );
       }
+    });
+
+    group('for the release to a store', () {
+      const bundle = 'build/app/outputs/bundle/prodRelease/app-prod-release';
+
+      test('reports a provider that has none', () {
+        expect(
+          _problemsOf(
+            (pipeline) =>
+                _listsOfCommands(pipeline).split('check_google_play:').first,
+            _withEnv(),
+            hasEnv: true,
+          ),
+          [
+            _noLineWith('dart tool/release/check.dart google_play'),
+            _noLineWith('dart tool/release/write_upload_key.dart'),
+            _noLineWith('$_buildBundle --dart-define-from-file=.env'),
+            _noLineWith('dart tool/release/upload_to_google_play.dart'),
+            _noBundle,
+          ],
+        );
+      });
+
+      for (final (name, command) in [
+        (
+          'the check: a build starts that cannot reach the store',
+          'dart tool/release/check.dart google_play',
+        ),
+        (
+          'the upload key: a build for Google Play stops without one',
+          'dart tool/release/write_upload_key.dart',
+        ),
+        (
+          'the upload, as a provider that leaves it to its host',
+          'dart tool/release/upload_to_google_play.dart',
+        ),
+      ]) {
+        test('reports a provider without $name', () {
+          expect(
+            _problemsAfter((text) => text.replaceAll('    - $command\n', '')),
+            [_noLineWith(command)],
+          );
+          expect(
+            _problemsAfter(
+              (text) => text.replaceAll('    - $command', '    # - $command'),
+            ),
+            [_noLineWith(command)],
+            reason: 'in a comment only',
+          );
+        });
+      }
+
+      test(
+          'reports a bundle with a number of the host: a build that runs again '
+          'has the number that the store has seen', () {
+        expect(
+          _problemsAfter(
+            (text) => text.replaceAll(r'$(date -u +%y%j%H%M)', r'$RUN'),
+          ),
+          [
+            _noLineWith('$_buildBundle --dart-define-from-file=.env'),
+          ],
+        );
+      });
+
+      test('reports another file than the bundle: the upload finds none', () {
+        for (final path in [
+          'build/app/outputs/bundle/release/app-release.aab',
+          '$bundle.aab.sha1',
+          '/tmp/$bundle.aab',
+        ]) {
+          expect(
+            _problemsAfter((text) => text.replaceAll('$bundle.aab', path)),
+            [_noBundle],
+            reason: path,
+          );
+        }
+      });
+
+      test('takes a command behind a variable of the host, as the summary', () {
+        expect(
+          _problemsAfter(
+            (text) => text.replaceAll(
+              '- dart tool/release/',
+              '- ${CiRole.releaseSummaryVariable}="\$SUMMARY" '
+                  'dart tool/release/',
+            ),
+          ),
+          isEmpty,
+        );
+      });
+    });
+
+    test(
+        'reports a command that several jobs lack once: the text is one, and '
+        'the rule knows no job', () {
+      expect(
+        _problemsAfter(
+          (text) => text
+              .replaceAll('    - "flutter pub get"\n', '')
+              .replaceAll('    - flutter pub get\n', ''),
+        ),
+        [_noLineWith('flutter pub get')],
+      );
     });
 
     group('reports a build written for some of the environments:', () {
@@ -828,14 +1279,80 @@ void main() {
 
   group('the template of the role', () {
     test(
-        'generates the script of a build only in an app with the env role, '
-        'and contributes no file of a host', () async {
+        'generates the scripts of a release in every app, the script of a '
+        'build only in one with the env role, and no file of a host', () async {
       final withEnv = await renderTemplate(ciRole, present: {envRole});
-      expect(withEnv.files.keys, [CiRole.writeEnvFile]);
-      expect(withEnv.files.values.single, contains("File('.env.example')"));
+      expect(
+        withEnv.files.keys,
+        unorderedEquals([...ciRole.interface.files, CiRole.writeEnvFile]),
+      );
 
       final withoutEnv = await renderTemplate(ciRole);
-      expect(withoutEnv.files, isEmpty);
+      expect(withoutEnv.files.keys, unorderedEquals(ciRole.interface.files));
+    });
+
+    test('generates scripts that parse, with no variable left in them',
+        () async {
+      final rendered = await renderTemplate(ciRole, present: {envRole});
+      for (final MapEntry(key: path, value: text) in rendered.files.entries) {
+        expect(parseString(content: text, path: path).errors, isEmpty);
+        expect(text, isNot(contains('{{')), reason: path);
+      }
+    });
+
+    test(
+        'lists the step by hand of a release in every app, by the title that '
+        'the scripts of the release send the developer to', () async {
+      for (final present in [
+        <Role>{},
+        {envRole},
+      ]) {
+        final rendered = await renderTemplate(ciRole, present: present);
+        final steps = rendered.contributions.whereType<ManualStep>();
+        expect(
+          [for (final step in steps) (step.id.wire, step.title)],
+          [
+            (
+              'ci.google_play_release',
+              'Before releasing to Google Play from CI, set up the release',
+            ),
+          ],
+        );
+        expect(
+          steps.single.title.length,
+          lessThanOrEqualTo(ManualStep.maxTitleLength),
+        );
+
+        final named = {
+          for (final text in rendered.files.values)
+            for (final match in RegExp('"(Before [^"]*)"').allMatches(text))
+              match[1],
+        };
+        expect(named, {steps.single.title});
+      }
+    });
+
+    test(
+        'keeps a keystore out of git wherever in the app it lies, with or '
+        'without the env role', () async {
+      for (final present in [
+        <Role>{},
+        {envRole},
+      ]) {
+        final rendered = await renderTemplate(ciRole, present: present);
+        final patterns = {
+          for (final pattern in rendered.contributions
+              .whereType<SocketContribution>()
+              .where((c) => c.socket == AppEntryRole.gitignore))
+            pattern.entryKey: pattern.entryValue,
+        };
+
+        expect(patterns, {
+          for (final pattern in ['*.jks', '*.keystore'])
+            pattern: 'The keystore with your upload key, which stays out of '
+                'git',
+        });
+      }
     });
 
     test(
@@ -846,7 +1363,7 @@ void main() {
       expect(section.socket, AppEntryRole.readmeSections);
       expect(section.entryKey, CiRole.readmeHeading);
       expect(AppEntryRole.readmeSections.problemsWith(section), isEmpty);
-      expect(section.entryValue, '''
+      expect(section.entryValue, r'''
 On each push, CI of this app runs these commands in a fresh copy of the repository:
 
 ```bash
@@ -865,12 +1382,53 @@ flutter pub get
 flutter build apk --release --flavor <environment> --dart-define-from-file=.env
 ```
 
-The APK is `build/app/outputs/flutter-apk/app-<environment>-release.apk`. The build signs it as the Android project of the app does, so it is for testers: uploading to a store, a signing key of your own and iOS are not part of it.
+The APK is `build/app/outputs/flutter-apk/app-<environment>-release.apk`, and it is for testers. CI gives this build no upload key of yours, so the debug key signs it and no store takes it. CI has no build for iOS.
 
-CI writes its own `.env`, since that file is not in git. The checks copy `.env.example` when `.env` is missing, so in a fresh copy every value is empty, and on your machine your values stay. A build takes the values of the chosen environment with `tool/write_env.dart`, and lists the keys it found no value for. A value with a double quote or a line break stops the build, and so does a `.env` that has a value already, which the script never replaces: delete the file to write it again. Every value ends up in the app, so never use one for a secret.
+On request, it also releases the app of `prod` to the testers of Google Play:
 
-The section of the module that provides CI tells how to start a build.
+```bash
+dart tool/release/check.dart google_play
+dart tool/write_env.dart
+flutter pub get
+dart tool/release/write_upload_key.dart
+flutter build appbundle --release --flavor prod --build-number $(date -u +%y%j%H%M) --dart-define-from-file=.env
+dart tool/release/upload_to_google_play.dart
+```
+
+The first command looks at your setup before a build starts, and lists every problem that it finds. Your upload key signs the app bundle, `build/app/outputs/bundle/prodRelease/app-prod-release.aab`, and the last command sends it to the internal track. Google may send changes that wait for review in Play Console along with the release, also those of another track or of the store listing, so look there under **Publishing overview** before you start one.
+
+The scripts in `tool/release/` are part of the app. They run on macOS and Linux, need only Dart and `openssl`, and read the secrets of the release from variables of the process. A renamed `prod` also changes in `tool/release/google_play.dart`, which reads the id of the app, and in `tool/release/upload_to_google_play.dart`, which has the path of the app bundle.
+
+The build number is the time of the build in UTC: the year, the day of the year, the hour and the minute. It grows with every build, so a new one never has a number that Google Play has seen, which it refuses even after a release that failed. Google Play takes no lower number later either: once you have released from CI, the app cannot go back to 1, 2 and 3. The version that users see is still the part of `version` in `pubspec.yaml` before the `+`.
+
+CI writes its own `.env`, since that file is not in git. The checks copy `.env.example` when `.env` is missing, so in a fresh copy every value is empty, and on your machine your values stay. A build takes the values of the chosen environment with `tool/write_env.dart`, a release those of `prod`, and the script lists the keys it found no value for. A value with a double quote or a line break stops the build, and so does a `.env` that has a value already, which the script never replaces: delete the file to write it again. Every value ends up in the app, so never use one for a secret.
+
+The section of the module that provides CI tells how to start a build or a release, and where their values go.
 ''');
+    });
+
+    test('names every command of CI in the README, in the order of its run',
+        () {
+      for (final input in [inputOf(ciRole), _withEnv()]) {
+        final section = ciRole.template.render(input).fragments.single;
+        final lines = '${section.entryValue}'.split('\n');
+        final pipeline = ciRole.pipelineIn(input);
+
+        for (final commands in [
+          _commandsOf(pipeline.checks),
+          [
+            ..._commandsOf(pipeline.build.prepare),
+            pipeline.build.command.of('<environment>'),
+          ],
+          for (final store in pipeline.release.stores)
+            _commandsOf(_releaseOf(store)),
+        ]) {
+          expect(
+            lines.join('\n'),
+            contains('```bash\n${commands.join('\n')}\n```'),
+          );
+        }
+      }
     });
 
     test('tells nothing of the values in an app without the env role', () {
@@ -881,33 +1439,73 @@ The section of the module that provides CI tells how to start a build.
           .entryValue! as String;
 
       expect(section, contains('flutter pub get\nflutter build apk'));
+      expect(section, contains('google_play\nflutter pub get\n'));
       expect(section, isNot(contains('.env')));
       expect(section, isNot(contains('write_env')));
       expect(
         section,
         endsWith(
-          'are not part of it.\n'
+          'before the `+`.\n'
           '\n'
           'The section of the module that provides CI tells how to start a '
-          'build.\n',
+          'build or a release, and where their values go.\n',
         ),
       );
     });
 
     test(
-        'says in the guide that CI runs the commands of the README, in every '
-        'app with the role', () {
+        'tells an agent to run the checks of the README before it finishes a '
+        'change, and never a release, in every app with the role', () {
       final note = agentNoteOf(ciRole);
 
       expect(note.isOfRole, isTrue);
+      // The section has the commands of a release too, and the last of them
+      // sends the app to a store.
+      expect(
+        note.text,
+        startsWith(
+          '- On each push, CI runs the first commands of the section '
+          '"${CiRole.readmeHeading}" of `README.md`, the checks, in a fresh '
+          'copy of the repository. Keep them passing, and run them before you '
+          'finish a change. The other commands of that section are for a build '
+          'and for a release.\n',
+        ),
+      );
       expect(
         note.text,
         allOf(
-          contains('"${CiRole.readmeHeading}" of `README.md`, in a fresh'),
-          contains('`flutter pub get`, since no other of these commands'),
+          contains('Only the developer starts a release'),
+          contains('never run `${CiRole.uploadToGooglePlayFile}`'),
+          contains('`flutter pub get`, since no other check writes it'),
         ),
       );
       expect(note.text, isNot(contains('.env')));
+    });
+
+    test(
+        'names each file of the template that names the flavor of a release, '
+        'in the README and in the note, for a flavor that is renamed',
+        () async {
+      final rendered = await renderTemplate(ciRole, present: {envRole});
+      final flavor = AppEntryRole.releaseFlavor.name;
+      final files = [
+        for (final MapEntry(key: path, value: text) in rendered.files.entries)
+          // As a word of its own, or as the start of `prodRelease`.
+          if (RegExp('\\b$flavor(?![a-z])').hasMatch(text)) path,
+      ];
+      expect(files, isNotEmpty);
+
+      for (final text in [
+        '${ciRole.template.render(_withEnv()).fragments.single.entryValue}',
+        agentNoteOf(ciRole).text,
+      ]) {
+        final part = text
+            .split('\n')
+            .singleWhere((line) => line.contains('renamed `$flavor`'));
+        for (final file in files) {
+          expect(part, contains('`$file`'));
+        }
+      }
     });
 
     test(
@@ -1038,6 +1636,53 @@ The section of the module that provides CI tells how to start a build.
         '$key=\nFEED_URL=\nOTHER_KEY=x\n',
       );
       expect(result.stdout, contains('No value for: $key, FEED_URL.'));
+    });
+
+    test(
+        'adds the keys without a value to the summary of the run, with where a '
+        'build takes them from, and never a value', () {
+      final directory = appWith('$key=\nFEED_URL=\nOTHER_KEY=\n');
+      final summary = File('${directory.path}/summary.md')
+        ..writeAsStringSync('Before.\n\n');
+
+      final result = run(directory, {
+        'OTHER_KEY': 'the value',
+        CiRole.releaseSummaryVariable: summary.path,
+      });
+
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      const text = 'No value for: $key, FEED_URL. A build in CI takes each '
+          'value from the variables that you set there, and not from the .env '
+          'on your machine: ${AppEntryRole.readmeFile} tells how to set them.';
+      expect(summary.readAsStringSync(), 'Before.\n\n$text\n\n');
+      expect(result.stdout, 'Wrote .env.\n$text\n');
+    });
+
+    test('adds nothing to the summary when every key has a value', () {
+      final directory = appWith('$key=\n');
+      final summary = File('${directory.path}/summary.md');
+
+      run(directory, {
+        key: 'x',
+        CiRole.releaseSummaryVariable: summary.path,
+      });
+
+      expect(summary.existsSync(), isFalse);
+    });
+
+    test('writes .env also when it cannot write the summary', () {
+      final directory = appWith('$key=\n');
+
+      final result = run(directory, {
+        CiRole.releaseSummaryVariable: directory.path,
+      });
+
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(envOf(directory).readAsStringSync(), '$key=\n');
+      expect(
+        result.stdout,
+        endsWith('Could not add this to the summary of the run.\n'),
+      );
     });
 
     test('says nothing of a missing value when every key has one', () {

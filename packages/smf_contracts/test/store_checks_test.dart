@@ -31,6 +31,7 @@ import 'dart:io';
 import 'package:smf_contracts/smf_contracts.dart';
 import 'package:test/test.dart';
 
+import 'store_checks.dart';
 import 'throwaway_upload_key.dart';
 
 /// The arguments in [given], one on each line, without the empty lines.
@@ -38,43 +39,6 @@ List<String> _argumentsOf(String? given) => [
       for (final line in const LineSplitter().convert(given ?? ''))
         if (line.isNotEmpty) line,
     ];
-
-/// What stops a build in a check: a `throw GradleException` with a string
-/// literal of Kotlin. Its first group has the text of the literal up to its
-/// first template, such as `${it.message}`, which has no string of its own.
-final _stop = RegExp(
-  r'throw GradleException\("((?:[^"\\$]|\\.)*)(?:[^"\\]|\\.)*"\)',
-);
-
-/// A check of a build for Google Play: the `statement` of the Gradle file
-/// that stops the build, and its `message`, unescaped, up to what only the
-/// build knows of it.
-typedef _Check = ({String statement, String message});
-
-/// The checks of a build for Google Play in [gradle], the text of the Gradle
-/// file of an app, in their order: each [_stop] after the name of
-/// [AppEntryRole.androidStoreBuildTask].
-List<_Check> _checksOf(String gradle) {
-  final at = gradle.indexOf('"${AppEntryRole.androidStoreBuildTask}"');
-  if (at < 0) return const [];
-  return [
-    for (final stop in _stop.allMatches(gradle, at))
-      (
-        statement: stop[0]!,
-        message: stop[1]!.replaceAllMapped(
-          RegExp(r'\\(.)'),
-          (escape) => escape[1]!,
-        ),
-      ),
-  ];
-}
-
-/// [gradle], the text of the Gradle file of an app, whose [check] stops no
-/// build: `Unit` is a statement of Kotlin that does nothing.
-String _without(_Check check, String gradle) {
-  final at = gradle.indexOf('"${AppEntryRole.androidStoreBuildTask}"');
-  return gradle.replaceFirst(check.statement, 'Unit', at);
-}
 
 void main() {
   test('reads the checks from the block of the task, and cuts one out', () {
@@ -92,19 +56,19 @@ if (gradle.startParameter.taskNames.any { it == "bundleProdRelease" }) {
 }
 ''';
 
-    final checks = _checksOf(gradle);
+    final checks = checksOf(gradle);
     expect(
       [for (final check in checks) check.message],
       ['a.txt says "no": remove it.', 'No b.txt', 'No key: '],
     );
-    expect(_checksOf('android {\n}\n'), isEmpty);
+    expect(checksOf('android {\n}\n'), isEmpty);
 
     expect(
-      _without(checks[1], gradle),
+      without(checks[1], gradle),
       gradle.replaceFirst('throw GradleException("No b.txt")', 'Unit'),
     );
     expect(
-      _checksOf(_without(checks.first, gradle)),
+      checksOf(without(checks.first, gradle)),
       checks.skip(1),
     );
   });
@@ -130,8 +94,8 @@ if (gradle.startParameter.taskNames.any { it == "bundleProdRelease" }) {
       /// Builds the app, which has to stop with one of [checks] where Gradle
       /// evaluates the Gradle file, before any task runs, and returns that
       /// check. The output has none of [secrets].
-      Future<_Check> stopOf(
-        List<_Check> checks, {
+      Future<StoreCheck> stopOf(
+        List<StoreCheck> checks, {
         List<String> secrets = const [],
       }) async {
         final result = await Process.run(
@@ -186,7 +150,7 @@ if (gradle.startParameter.taskNames.any { it == "bundleProdRelease" }) {
         return stopped.single;
       }
 
-      final checks = _checksOf(original);
+      final checks = checksOf(original);
       expect(
         checks,
         hasLength(greaterThanOrEqualTo(3)),
@@ -200,13 +164,13 @@ if (gradle.startParameter.taskNames.any { it == "bundleProdRelease" }) {
         startsWith(AppEntryRole.uploadKeyDoesNotOpen),
       );
 
-      final seen = <_Check>[];
+      final seen = <StoreCheck>[];
       while (!seen.contains(noKey)) {
-        final stopped = await stopOf(_checksOf(gradle.readAsStringSync()));
+        final stopped = await stopOf(checksOf(gradle.readAsStringSync()));
         seen.add(stopped);
         if (stopped != noKey) {
           gradle.writeAsStringSync(
-            _without(stopped, gradle.readAsStringSync()),
+            without(stopped, gradle.readAsStringSync()),
           );
         }
       }
@@ -219,7 +183,7 @@ if (gradle.startParameter.taskNames.any { it == "bundleProdRelease" }) {
       );
       seen.add(
         await stopOf(
-          _checksOf(gradle.readAsStringSync()),
+          checksOf(gradle.readAsStringSync()),
           secrets: [password, wrong],
         ),
       );

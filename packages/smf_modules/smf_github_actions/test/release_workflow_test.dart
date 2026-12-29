@@ -1,0 +1,486 @@
+// The workflow of the release, as YAML reads it: for what the rule
+// `ci.pipeline_rendered` of the role cannot see, such as which job gets the key
+// of a store account.
+@TestOn('vm')
+library;
+
+import 'dart:io';
+
+import 'package:smf_contracts/smf_contracts.dart';
+import 'package:smf_github_actions/src/release_workflow.dart';
+import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
+
+import 'support/apps.dart';
+import 'support/workflows.dart';
+
+/// What stands in front of each command of a release: the file of the summary
+/// of its step.
+const _summary = r'RELEASE_SUMMARY="$GITHUB_STEP_SUMMARY" ';
+
+/// [commands] of a release, each as its name and the command as its step runs
+/// it.
+List<(String, String)> _commandsOf(List<CiCommand> commands) => [
+      for (final command in commands)
+        (command.name, '$_summary${command.command}'),
+    ];
+
+/// The names of the secrets that a command of [commands] reads.
+Set<String> _secretsOf(List<CiCommand> commands) => {
+      for (final command in commands)
+        for (final CiVariable(:name, :secret) in command.variables)
+          if (secret) name,
+    };
+
+/// The names of the secrets of GitHub that [node], a part of a workflow, reads
+/// anywhere.
+Set<String> _secretsIn(YamlMap node) => {
+      for (final match in RegExp(r'secrets\s*\.\s*(\w+)').allMatches('$node'))
+        match[1]!,
+    };
+
+void main() {
+  final apps = {
+    'without the env role': withoutEnv,
+    'with the env role and no keys': withEnv,
+    'with the env role and keys': withKeys,
+  };
+
+  for (final MapEntry(key: name, value: modules) in apps.entries) {
+    group('the workflow of the release of an app $name', () {
+      late String text;
+      late YamlMap workflow;
+      late CiRelease release;
+
+      setUpAll(() async {
+        final result = await renderedApp(modules);
+        text = releaseWorkflowTextOf(result);
+        workflow = parsedWorkflow(text);
+        release = pipelineOf(result).release;
+      });
+
+      test('starts only when a developer runs it, and asks for nothing', () {
+        expect(workflow['name'], 'Release');
+        expect(workflow['on'], {'workflow_dispatch': null});
+      });
+
+      test(
+          'has a check, a build and an upload for each store, each after the '
+          'one before it passed', () {
+        expect((workflow['jobs'] as YamlMap).keys, [
+          for (final store in release.stores)
+            for (final job in ['check', 'build', 'publish']) '${store.id}_$job',
+        ]);
+        for (final store in release.stores) {
+          final jobs = releaseJobsOf(store);
+          expect(jobOf(workflow, jobs.check).containsKey('needs'), isFalse);
+          expect(jobOf(workflow, jobs.build)['needs'], jobs.check);
+          expect(jobOf(workflow, jobs.publish)['needs'], jobs.build);
+        }
+      });
+
+      test('stops at the first command that fails', () {
+        for (final id in (workflow['jobs'] as YamlMap).keys) {
+          final job = jobOf(workflow, '$id');
+          for (final part in [job, ...stepsOf(workflow, '$id')]) {
+            expect(part.containsKey('if'), isFalse, reason: '$id: $part');
+            expect(
+              part.containsKey('continue-on-error'),
+              isFalse,
+              reason: '$id: $part',
+            );
+          }
+        }
+      });
+
+      test(
+          'runs the commands of the role in their order, each with the file '
+          'of the summary of its step', () {
+        for (final store in release.stores) {
+          final jobs = releaseJobsOf(store);
+          expect(
+            runsOf(stepsOf(workflow, jobs.check)),
+            _commandsOf([store.check]),
+          );
+          expect(
+            runsOf(stepsOf(workflow, jobs.build)),
+            _commandsOf(store.build),
+          );
+          expect(
+            runsOf(stepsOf(workflow, jobs.publish)),
+            _commandsOf(store.publish),
+          );
+        }
+      });
+
+      test(
+          'gives the step of each command exactly the values that it reads, '
+          'a secret from the secrets of GitHub and any other from the '
+          'variables, and no job any', () {
+        for (final store in release.stores) {
+          final jobs = releaseJobsOf(store);
+          expect(
+            envsOf(stepsOf(workflow, jobs.check)),
+            envsFor([store.check]),
+          );
+          expect(envsOf(stepsOf(workflow, jobs.build)), envsFor(store.build));
+          expect(
+            envsOf(stepsOf(workflow, jobs.publish)),
+            envsFor(store.publish),
+          );
+        }
+        expect(workflow.containsKey('env'), isFalse);
+        for (final job in (workflow['jobs'] as YamlMap).values) {
+          expect((job as YamlMap).containsKey('env'), isFalse);
+        }
+      });
+
+      // GitHub hands a job the secrets that the text of the job names, so a
+      // name anywhere in the job of the build would be enough.
+      test('names no secret of a store account in a job that builds', () {
+        for (final store in release.stores) {
+          final jobs = releaseJobsOf(store);
+          final ofAccount = _secretsOf(store.publish);
+
+          expect(ofAccount, isNotEmpty);
+          expect(_secretsIn(jobOf(workflow, jobs.publish)), ofAccount);
+          final build = jobOf(workflow, jobs.build);
+          expect(_secretsIn(build), _secretsOf(store.build));
+          expect(_secretsIn(build).intersection(ofAccount), isEmpty);
+          for (final secret in ofAccount) {
+            expect('$build', isNot(contains(secret)));
+          }
+          // Not all at once either, as with `toJSON(secrets)` or
+          // `secrets: inherit`.
+          expect(
+            RegExp(r'\bsecrets\b(?!\s*\.\s*\w)').hasMatch('$build'),
+            isFalse,
+          );
+        }
+      });
+
+      test('has no expression and no name of a secret in a command', () {
+        for (final store in release.stores) {
+          final secrets = _secretsOf([
+            store.check,
+            ...store.build,
+            ...store.publish,
+          ]);
+          final jobs = releaseJobsOf(store);
+          for (final job in [jobs.check, jobs.build, jobs.publish]) {
+            for (final (name, command) in runsOf(stepsOf(workflow, job))) {
+              expect(command, isNot(contains(r'${{')), reason: name);
+              for (final secret in secrets) {
+                expect(command, isNot(contains(secret)), reason: name);
+              }
+            }
+          }
+        }
+      });
+
+      test(
+          'uses only actions of GitHub and of the Dart team in a job with the '
+          'key of a store account, and no Flutter and no packages there', () {
+        for (final store in release.stores) {
+          final jobs = releaseJobsOf(store);
+          final check = stepsOf(workflow, jobs.check);
+          final publish = stepsOf(workflow, jobs.publish);
+
+          expect(actionsOf(check), [
+            'actions/checkout',
+            'dart-lang/setup-dart',
+          ]);
+          expect(actionsOf(publish), [
+            'actions/checkout',
+            'dart-lang/setup-dart',
+            'actions/download-artifact',
+          ]);
+          for (final (name, command) in runsOf([...check, ...publish])) {
+            expect(command, isNot(contains('flutter')), reason: name);
+            expect(command, isNot(contains('pub ')), reason: name);
+          }
+        }
+      });
+
+      test('pins each action to a full commit, with its tag in a comment', () {
+        final lines = usesLinesOf(text);
+
+        expect(lines, hasLength(9));
+        for (final line in lines) {
+          expect(line, matches(pinnedAction));
+        }
+      });
+
+      test(
+          'uses no cache in any job, since a build could leave a Dart of its '
+          'own there for the job that has the key of the store', () {
+        for (final id in (workflow['jobs'] as YamlMap).keys) {
+          for (final step in stepsOf(workflow, '$id')) {
+            final uses = '${step['uses']}';
+            final options = step['with'] as YamlMap? ?? YamlMap();
+            expect(uses, isNot(startsWith('actions/cache')));
+            if (uses.startsWith('dart-lang/setup-dart@') ||
+                uses.startsWith('subosito/flutter-action@')) {
+              // Written out: `setup-dart` caches unless it is told not to.
+              expect(options['cache'], isFalse, reason: '$id: $uses');
+            } else {
+              expect(
+                options.keys.where((key) => '$key'.contains('cache')),
+                isEmpty,
+                reason: '$id: $uses',
+              );
+            }
+          }
+        }
+      });
+
+      test('sets up the stable Dart for the scripts of a release', () {
+        for (final store in release.stores) {
+          final jobs = releaseJobsOf(store);
+          for (final job in [jobs.check, jobs.publish]) {
+            final steps = stepsOf(workflow, job);
+            // An older Dart may not parse the scripts.
+            expect(stepOfAction(steps, 'dart-lang/setup-dart')['with'], {
+              'sdk': 'stable',
+              'cache': false,
+            });
+          }
+        }
+      });
+
+      test('sets up the JDK and Flutter for a build as the other builds do',
+          () {
+        for (final store in release.stores) {
+          final steps = stepsOf(workflow, releaseJobsOf(store).build);
+
+          expect(actionsOf(steps), [
+            'actions/checkout',
+            'actions/setup-java',
+            'subosito/flutter-action',
+            'actions/upload-artifact',
+          ]);
+          expect(steps.indexWhere((step) => step.containsKey('run')), 3);
+          expect(stepOfAction(steps, 'actions/setup-java')['with'], {
+            'distribution': 'temurin',
+            'java-version': '17',
+          });
+          expect(stepOfAction(steps, 'subosito/flutter-action')['with'], {
+            'channel': 'stable',
+            'cache': false,
+          });
+        }
+      });
+
+      test(
+          'checks out the repository first in each job, and leaves no token '
+          'of the run in it', () {
+        for (final id in (workflow['jobs'] as YamlMap).keys) {
+          final steps = stepsOf(workflow, '$id');
+          final checkout = stepOfAction(steps, 'actions/checkout');
+
+          expect(steps.first, checkout);
+          expect(checkout['with'], {'persist-credentials': false});
+        }
+      });
+
+      test(
+          'keeps the file of the build for the days of a repeated upload, and '
+          'fails when there is none', () {
+        for (final store in release.stores) {
+          final steps = stepsOf(workflow, releaseJobsOf(store).build);
+          final upload = stepOfAction(steps, 'actions/upload-artifact');
+
+          expect(steps.last, upload);
+          expect(upload['with'], {
+            // No number of the attempt, which would hide the file of the first
+            // attempt from an upload that runs again.
+            'name': store.id,
+            'path': store.artifact,
+            'if-no-files-found': 'error',
+            'retention-days': releaseFileDays,
+          });
+        }
+      });
+
+      test(
+          'puts that file at the path of the role in the fresh copy of the '
+          'upload, after the checkout and out of reach of the scripts', () {
+        for (final store in release.stores) {
+          final jobs = releaseJobsOf(store);
+          final steps = stepsOf(workflow, jobs.publish);
+          final download = stepOfAction(steps, 'actions/download-artifact');
+          final options = download['with'] as YamlMap;
+          final upload = stepOfAction(
+            stepsOf(workflow, jobs.build),
+            'actions/upload-artifact',
+          );
+
+          // The checkout deletes what is there before it.
+          expect(
+            steps.indexOf(download),
+            greaterThan(steps.indexOf(stepOfAction(steps, 'actions/checkout'))),
+          );
+          expect(
+            steps.indexOf(download),
+            lessThan(steps.indexWhere((step) => step.containsKey('run'))),
+          );
+          expect(options.keys, ['name', 'path']);
+          expect(options['name'], (upload['with'] as YamlMap)['name']);
+          // An artifact of one file has it without its directory.
+          expect(
+            '${options['path']}/${store.artifact.split('/').last}',
+            store.artifact,
+          );
+          expect(options['path'], startsWith('build/'));
+        }
+      });
+
+      test('can do nothing but read the repository', () {
+        expect(workflow['permissions'], {'contents': 'read'});
+        for (final job in (workflow['jobs'] as YamlMap).values) {
+          expect((job as YamlMap).containsKey('permissions'), isFalse);
+        }
+      });
+
+      test(
+          'takes its values from the environment of the release, and calls '
+          'only the upload a deployment', () {
+        for (final store in release.stores) {
+          final jobs = releaseJobsOf(store);
+          for (final job in [jobs.check, jobs.build]) {
+            expect(jobOf(workflow, job)['environment'], {
+              'name': release.environment,
+              'deployment': false,
+            });
+          }
+          expect(
+            jobOf(workflow, jobs.publish)['environment'],
+            {'name': release.environment},
+          );
+        }
+      });
+
+      test(
+          'runs one release at a time, for all stores, and cancels none that '
+          'runs', () {
+        // One fixed group for the workflow: with an expression in it, or on a
+        // job, two releases could run at once.
+        expect(workflow['concurrency'], {'group': 'release'});
+        for (final job in (workflow['jobs'] as YamlMap).values) {
+          expect((job as YamlMap).containsKey('concurrency'), isFalse);
+        }
+      });
+
+      test('ends a job that hangs, on a machine with a POSIX shell', () {
+        for (final store in release.stores) {
+          final jobs = releaseJobsOf(store);
+          expect(
+            [
+              for (final job in [jobs.check, jobs.build, jobs.publish])
+                jobOf(workflow, job)['timeout-minutes'],
+            ],
+            [10, 45, 45],
+          );
+          for (final job in [jobs.check, jobs.build, jobs.publish]) {
+            expect(jobOf(workflow, job)['runs-on'], 'ubuntu-latest');
+          }
+        }
+      });
+    });
+  }
+
+  test(
+      'gives the build the keys of the modules and the upload key, and the '
+      'upload the key of the account', () async {
+    final result = await renderedApp(withKeys);
+    final workflow = parsedWorkflow(releaseWorkflowTextOf(result));
+
+    expect(envsOf(stepsOf(workflow, 'google_play_build')), {
+      'Write .env from the variables of the environment': {
+        'SHOP_APPLE_KEY': r'${{ vars.SHOP_APPLE_KEY }}',
+        'SHOP_TERMS_URL': r'${{ vars.SHOP_TERMS_URL }}',
+      },
+      'Write the upload key': {
+        'ANDROID_UPLOAD_KEYSTORE': r'${{ secrets.ANDROID_UPLOAD_KEYSTORE }}',
+        'ANDROID_UPLOAD_KEYSTORE_PASSWORD':
+            r'${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}',
+      },
+    });
+    expect(envsOf(stepsOf(workflow, 'google_play_publish')), {
+      'Send the app bundle to Google Play': {
+        'GOOGLE_PLAY_SERVICE_ACCOUNT':
+            r'${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT }}',
+      },
+    });
+  });
+
+  for (final (what, arguments) in const [
+    ('a word with a colon and a space', ['--note=a: b']),
+    ('a word with a space and a hash', ['--note=a #b']),
+    ('two words and a quote', ['--dart-define-from-file', ".env's"]),
+  ]) {
+    test('runs a build with $what among the tool arguments as it is', () {
+      final release = pipelineWith(arguments).release;
+      final workflow = parsedWorkflow(releaseWorkflowOf(release));
+
+      for (final store in release.stores) {
+        expect(
+          runsOf(stepsOf(workflow, releaseJobsOf(store).build)),
+          _commandsOf(store.build),
+        );
+      }
+    });
+  }
+
+  test(
+    'gives each command the summary of its own step, in the shell that GitHub '
+    'runs it with',
+    skip: Platform.isWindows ? 'Needs bash, as the runner of the file.' : null,
+    () async {
+      final directory = await Directory.systemTemp.createTemp('smf_release');
+      addTearDown(() => directory.delete(recursive: true));
+      // Stand-ins for the tools, which tell the variable and the arguments.
+      for (final tool in ['dart', 'flutter']) {
+        final file = File('${directory.path}/$tool');
+        await file.writeAsString(
+          '#!/bin/sh\necho "\$RELEASE_SUMMARY|$tool \$*"\n',
+        );
+        await Process.run('chmod', ['+x', file.path]);
+      }
+      final release = pipelineOf(await renderedApp(withKeys)).release;
+      final workflow = parsedWorkflow(releaseWorkflowOf(release));
+
+      final told = <String>[];
+      for (final id in (workflow['jobs'] as YamlMap).keys) {
+        for (final (index, (_, command))
+            in runsOf(stepsOf(workflow, '$id')).indexed) {
+          final script = File('${directory.path}/step.sh');
+          await script.writeAsString(command);
+          final result = await Process.run(
+            'bash',
+            ['-e', script.path],
+            environment: {
+              'PATH': '${directory.path}:${Platform.environment['PATH']}',
+              'GITHUB_STEP_SUMMARY': '/a path/$id $index',
+            },
+          );
+          expect(result.exitCode, 0, reason: '${result.stderr}');
+          told.add('${result.stdout}'.trim());
+        }
+      }
+
+      expect(told, [
+        '/a path/google_play_check 0|dart tool/release/check.dart google_play',
+        '/a path/google_play_build 0|dart tool/write_env.dart',
+        '/a path/google_play_build 1|flutter pub get',
+        '/a path/google_play_build 2|dart tool/release/write_upload_key.dart',
+        matches(
+          r'^/a path/google_play_build 3\|flutter build appbundle --release '
+          r'--flavor prod --build-number \d{9} '
+          r'--dart-define-from-file=\.env$',
+        ),
+        startsWith('/a path/google_play_publish 0|dart tool/release/upload_'),
+      ]);
+    },
+  );
+}

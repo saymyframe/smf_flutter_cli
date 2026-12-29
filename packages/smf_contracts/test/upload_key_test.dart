@@ -4,8 +4,9 @@
 // one of the Android debug key. Only the APK shows it, since Gradle decides
 // between the signing configs of a build type, of a flavor and of the default
 // config. It builds nothing: a job of CI gives the app a throwaway key with
-// throwaway_upload_key.dart before it builds and starts the app as a release
-// app, and runs this test after it. So it runs only with that app in
+// throwaway_upload_key.dart, through the script of the app that writes the
+// upload key in CI, before it builds and starts the app as a release app, and
+// runs this test after it. So it runs only with that app in
 // SMF_SIGNED_APP, as CI gives it with .github/scripts/each_app.sh --env
 // SMF_SIGNED_APP, and needs the Android SDK, whose apksigner reads the APK, and
 // keytool.
@@ -33,14 +34,6 @@ Set<({String name, String sha256})> _signersIn(String output) {
       (name: name[1]!.trim(), sha256: digests[index][1]!),
   };
 }
-
-/// The SHA-256 of the certificate in [output] of `keytool -list -v`, in the
-/// form of apksigner.
-String? _sha256In(String output) =>
-    RegExp(r'SHA256:\s*((?:[0-9A-F]{2}:){31}[0-9A-F]{2})')
-        .firstMatch(output)?[1]
-        ?.replaceAll(':', '')
-        .toLowerCase();
 
 /// The newest apksigner of the Android SDK at [sdk].
 String _apksignerOf(String sdk) {
@@ -79,8 +72,23 @@ void main() {
     expect(_signersIn('$signer$signer'), {
       (name: 'CN=Android Debug, O=Android', sha256: digest),
     });
-    expect(_sha256In('\t SHA1: 7E:1A\n\t SHA256: $colons\n'), digest);
-    expect(_sha256In('keystore password was incorrect'), isNull);
+    expect(certificatesIn('\t SHA1: 7E:1A\n\t SHA256: $colons\n'), {digest});
+    expect(certificatesIn('keystore password was incorrect'), isEmpty);
+  });
+
+  test('reads the file of the upload key as Java does', () {
+    final app = Directory.systemTemp.createTempSync('smf_upload_key_');
+    addTearDown(() => app.deleteSync(recursive: true));
+    File('${app.path}/${AppEntryRole.uploadKeyFile}')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        'storeFile=/SMF\\u0020apps/upload.jks\nstorePassword=a\\u003db=c\n',
+      );
+
+    expect(uploadKeyOf(app.path), {
+      'storeFile': '/SMF apps/upload.jks',
+      'storePassword': 'a=b=c',
+    });
   });
 
   final app = Platform.environment['SMF_SIGNED_APP'];
@@ -92,26 +100,7 @@ void main() {
       final sdk = Platform.environment['ANDROID_HOME'] ??
           Platform.environment['ANDROID_SDK_ROOT'];
       expect(sdk, isNotNull, reason: 'The Android SDK has apksigner.');
-      // The file of a throwaway key, which has no escape.
-      final key = {
-        for (final line
-            in File('$app/${AppEntryRole.uploadKeyFile}').readAsLinesSync())
-          line.substring(0, line.indexOf('=')):
-              line.substring(line.indexOf('=') + 1),
-      };
-      final listed = await runKeytool(
-        [
-          '-list',
-          '-v',
-          '-keystore',
-          key[AppEntryRole.storeFileProperty]!,
-          '-alias',
-          key[AppEntryRole.keyAliasProperty]!,
-        ],
-        password: key[AppEntryRole.storePasswordProperty]!,
-      );
-      final upload = _sha256In('${listed.stdout}');
-      expect(upload, isNotNull, reason: '${listed.stdout}${listed.stderr}');
+      final upload = await certificateOfUploadKey(app!);
 
       final apksigner = _apksignerOf(sdk!);
       final signers = <String, Set<({String name, String sha256})>>{};

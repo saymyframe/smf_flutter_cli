@@ -1,15 +1,19 @@
 @TestOn('vm')
 library;
 
+import 'dart:io';
+
 import 'package:smf_contracts/smf_contracts.dart';
 import 'package:smf_github_actions/smf_github_actions.dart';
 import 'package:smf_github_actions/src/agents.dart';
+import 'package:smf_github_actions/src/release_workflow.dart';
 import 'package:smf_pipeline/smf_pipeline.dart';
 import 'package:smf_pipeline/testing.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
 import 'support/apps.dart';
+import 'support/workflows.dart';
 
 /// The section of the module in the README of the app of [result].
 String _readmeSectionOf(ContractResult result) {
@@ -18,6 +22,14 @@ String _readmeSectionOf(ContractResult result) {
   expect(start, isNot(-1));
   final end = readme.indexOf('\n## ', start);
   return readme.substring(start, end == -1 ? readme.length : end);
+}
+
+/// The part of the section of the module in the README of the app of [result]
+/// that tells of the release, and the section before it.
+({String build, String release}) _partsOf(ContractResult result) {
+  final parts = _readmeSectionOf(result).split('\n### Release\n');
+  expect(parts, hasLength(2));
+  return (build: parts.first, release: parts.last);
 }
 
 /// The notes of the module in the guide for coding agents of the app of
@@ -98,7 +110,7 @@ void main() {
   });
 
   group('the app of the module', () {
-    test('has the workflow as a file of the module, and no other file',
+    test('has the two workflows as files of the module, and no other file',
         () async {
       for (final modules in [withoutEnv, withEnv, withKeys]) {
         final result = await renderedApp(modules);
@@ -109,7 +121,7 @@ void main() {
               if (file.owner == const ModuleOrigin(GithubActionsModule.id))
                 file.path,
           ],
-          ['.github/workflows/ci.yml'],
+          ['.github/workflows/ci.yml', '.github/workflows/release.yml'],
           reason: '$modules',
         );
       }
@@ -150,20 +162,28 @@ void main() {
         'workflow', () async {
       final result = await renderedApp(withoutEnv);
       final section = _readmeSectionOf(result);
-      final workflow = parsedWorkflow(workflowTextOf(result));
 
       expect(section, contains('`flutter analyze`'));
       expect(section, contains('format check'));
       expect(section, contains('`flutter-version: <version>`'));
       expect(section, contains('`channel: stable`'));
-      for (final job in (workflow['jobs'] as YamlMap).values) {
-        final steps = (job as YamlMap)['steps'] as YamlList;
-        final flutter = steps.cast<YamlMap>().singleWhere(
-              (step) =>
-                  '${step['uses']}'.startsWith('subosito/flutter-action@'),
-            );
-        expect((flutter['with'] as YamlMap)['channel'], 'stable');
+      for (final text in [
+        workflowTextOf(result),
+        releaseWorkflowTextOf(result),
+      ]) {
+        // Under each one is where the developer adds the version.
+        final channels = [
+          for (final line in text.split('\n'))
+            if (line.trim() == 'channel: stable') line,
+        ];
+        final flutters = [
+          for (final line in usesLinesOf(text))
+            if (line.contains('subosito/flutter-action@')) line,
+        ];
+        expect(channels, isNotEmpty);
+        expect(channels, hasLength(flutters.length));
       }
+      expect(section, contains('in both workflows'));
     });
 
     test('says nothing of values in an app without the env role', () async {
@@ -199,7 +219,7 @@ void main() {
     test(
         'tells where values go in an app with the env role and no keys, and '
         'lists none', () async {
-      final section = _readmeSectionOf(await renderedApp(withEnv));
+      final section = _partsOf(await renderedApp(withEnv)).build;
 
       expect(
         section,
@@ -212,6 +232,194 @@ void main() {
         contains(r'`MY_SERVICE_KEY: ${{ vars.MY_SERVICE_KEY }}`'),
       );
     });
+  });
+
+  group('the part of the section that tells of the release', () {
+    test('tells how to start it from the page of the repository or a terminal',
+        () async {
+      final result = await renderedApp(withoutEnv);
+      final part = _partsOf(result).release;
+      final workflow = parsedWorkflow(releaseWorkflowTextOf(result));
+
+      expect(part, contains('`${GithubActionsModule.releaseWorkflowFile}`'));
+      expect(part, contains('**${workflow['name']}**'));
+      expect(part, contains('**Run workflow**'));
+      expect(part, contains('\ngh workflow run release.yml\n'));
+      expect(part, contains('default branch'));
+    });
+
+    test(
+        'lists each value of the release once, and whether it goes to the '
+        'secrets or to the variables of the environment', () async {
+      for (final modules in [withoutEnv, withEnv, withKeys]) {
+        final result = await renderedApp(modules);
+        final part = _partsOf(result).release;
+        final rows = [
+          for (final line in part.split('\n'))
+            if (line.startsWith('| `'))
+              if (line.split('|')
+                  case [_, final name, final where, final what, _])
+                (name.trim(), where.trim(), what.trim()),
+        ];
+
+        expect(rows, [
+          for (final store in pipelineOf(result).release.stores)
+            for (final CiVariable(:name, :secret, :description)
+                in store.check.variables)
+              (
+                '`$name`',
+                secret ? 'Environment secrets' : 'Environment variables',
+                description,
+              ),
+        ]);
+        expect(rows, hasLength(3));
+      }
+    });
+
+    test(
+        'has the rule for the branches before the secrets, which anyone who '
+        'can push could read without it', () async {
+      final part = _partsOf(await renderedApp(withoutEnv)).release;
+      final rule = part.indexOf('**Selected branches and tags**');
+
+      expect(part, contains('**Environments**, create `prod`'));
+      expect(rule, isNot(-1));
+      expect(rule, lessThan(part.indexOf('| `')));
+      expect(rule, lessThan(part.indexOf('gh secret set')));
+      // It holds for the other workflow too, which builds for `prod` as well.
+      expect(part, contains('`${GithubActionsModule.workflowFile}` too'));
+      // Whoever can push to the default branch can change the workflow there.
+      expect(part, contains('protect that branch where others can push'));
+    });
+
+    test('has no command with a value in it', () async {
+      final part = _partsOf(await renderedApp(withKeys)).release;
+
+      expect('gh secret set'.allMatches(part), hasLength(3));
+      expect(part, isNot(contains('--body')));
+    });
+
+    test(
+        'takes each file with a secret from outside the app, where git cannot '
+        'get it, and the keystore from where the README had it made', () async {
+      final result = await renderedApp(withKeys);
+      final part = _partsOf(result).release;
+      final readme = result.app!.files[AppEntryRole.readmeFile]!.text;
+      final paths = [
+        // The path after a `<` that is no placeholder.
+        for (final match in RegExp('< ([^|`]+)').allMatches(part))
+          match[1]!.trim(),
+      ];
+
+      expect(paths, hasLength(2));
+      expect(paths, everyElement(startsWith(r'"$HOME/')));
+      final made = RegExp('keytool -genkeypair .*-keystore ("[^"]+")')
+          .firstMatch(readme)![1];
+      expect(paths, contains(made));
+      expect(part, contains('in the directory of the app'));
+      expect(part, contains('git does not ignore it there'));
+    });
+
+    test('names the jobs of the workflow, and how long GitHub keeps the file',
+        () async {
+      final result = await renderedApp(withoutEnv);
+      final part = _partsOf(result).release;
+      final workflow = parsedWorkflow(releaseWorkflowTextOf(result));
+
+      for (final job in (workflow['jobs'] as YamlMap).keys) {
+        expect(part, contains('`$job`'));
+      }
+      expect(part, contains('$releaseFileDays days'));
+      expect(part, contains('**Re-run failed jobs**'));
+      // A run again has the files of the first run, also the workflow.
+      expect(
+        part,
+        contains(
+          'Both take the commit of the first run: after you changed a file of '
+          'the app, such as its id or this workflow, push the change and start '
+          'a new release with **Run workflow** instead.',
+        ),
+      );
+      expect(part, contains('public repository'));
+      expect(part, contains('keeps only the newest'));
+    });
+
+    test('tells of the values of .env only in an app with the env role',
+        () async {
+      final without = _partsOf(await renderedApp(withoutEnv)).release;
+      final withRole = _partsOf(await renderedApp(withEnv)).release;
+
+      expect(without, isNot(contains(EnvRole.dotEnvFile)));
+      expect(without, isNot(contains('gh variable set')));
+      expect(withRole, contains('`${EnvRole.dotEnvFile}`'));
+      expect(withRole, contains('gh variable set'));
+    });
+
+    test(
+      'has a command that copies the keys of .env that have a value to prod, '
+      'as they are',
+      skip: Platform.isWindows ? 'The command is for a POSIX shell.' : null,
+      () async {
+        final part = _partsOf(await renderedApp(withKeys)).release;
+        final command = part
+            .split('\n')
+            .singleWhere((line) => line.contains('gh variable set'));
+        final directory = await Directory.systemTemp.createTemp('smf_copy');
+        addTearDown(() => directory.delete(recursive: true));
+        // A stand-in for the GitHub CLI, which keeps what it gets.
+        final gh = File('${directory.path}/gh');
+        await gh.writeAsString(
+          '#!/bin/sh\necho "\$*" > arguments\ncat > values\n',
+        );
+        await Process.run('chmod', ['+x', gh.path]);
+        await File('${directory.path}/${EnvRole.dotEnvFile}').writeAsString(
+          r'''
+# The key of a shop
+PLAIN=appl_123
+
+EMPTY=
+SPACES=  
+QUOTES=""
+COMMENT= # nothing yet
+QUOTES_AND_COMMENT=""  # nothing yet
+PADDED=YWJjZA==
+LINK="https://example.com/terms?a=#refunds"
+PRICE="From $5 a month"
+LAST=1
+''',
+        );
+
+        final result = await Process.run(
+          'sh',
+          ['-c', command],
+          workingDirectory: directory.path,
+          environment: {
+            'PATH': '${directory.path}:${Platform.environment['PATH']}',
+          },
+        );
+
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+        expect(
+          File('${directory.path}/arguments').readAsStringSync().trim(),
+          'variable set --env-file - --env prod',
+        );
+        // The CLI skips comments and empty lines, and reads `\$` as `$`.
+        expect(
+          [
+            for (final line
+                in File('${directory.path}/values').readAsLinesSync())
+              if (line.isNotEmpty && !line.startsWith('#')) line,
+          ],
+          [
+            'PLAIN=appl_123',
+            'PADDED=YWJjZA==',
+            'LINK="https://example.com/terms?a=#refunds"',
+            r'PRICE="From \$5 a month"',
+            'LAST=1',
+          ],
+        );
+      },
+    );
   });
 
   group('a new or renamed flavor', () {
@@ -236,6 +444,28 @@ void main() {
         expect(part, contains('`default`'));
       }
     });
+
+    test(
+        'tells in the README and in the note that a renamed prod changes in '
+        'the workflow of the release too', () async {
+      final result = await renderedApp(withoutEnv);
+      final release = pipelineOf(result).release;
+      final workflow = parsedWorkflow(releaseWorkflowTextOf(result));
+
+      expect(release.environment, AppEntryRole.releaseFlavor.name);
+      for (final job in (workflow['jobs'] as YamlMap).keys) {
+        final environment = jobOf(workflow, '$job')['environment'] as YamlMap;
+        expect(environment['name'], release.environment);
+      }
+      for (final text in [_readmeSectionOf(result), agentNote]) {
+        final part = _newFlavorPartOf(text);
+        expect(part, contains('renamed `${release.environment}`'));
+        expect(
+          part,
+          contains('`${GithubActionsModule.releaseWorkflowFile}`'),
+        );
+      }
+    });
   });
 
   group('the note of the module in the guide for coding agents', () {
@@ -243,14 +473,39 @@ void main() {
       expect(agentNote, startsWith('With `GitHub Actions`:\n'));
     });
 
-    test('names the jobs that the workflow has', () async {
+    test('names the jobs that the workflows have', () async {
       final result = await renderedApp(withoutEnv);
-      final jobs = parsedWorkflow(workflowTextOf(result))['jobs'] as YamlMap;
 
-      for (final job in jobs.keys) {
-        expect(agentNote, contains('`$job`'));
+      for (final (file, text) in [
+        (GithubActionsModule.workflowFile, workflowTextOf(result)),
+        (
+          GithubActionsModule.releaseWorkflowFile,
+          releaseWorkflowTextOf(result),
+        ),
+      ]) {
+        expect(agentNote, contains('`$file`'));
+        for (final job in (parsedWorkflow(text)['jobs'] as YamlMap).keys) {
+          expect(agentNote, contains('`$job`'));
+        }
       }
-      expect(agentNote, contains('`${GithubActionsModule.workflowFile}`'));
+    });
+
+    test(
+        'keeps an agent from a release, and the key of the account from the '
+        'build', () async {
+      final result = await renderedApp(withoutEnv);
+      final secrets = [
+        for (final store in pipelineOf(result).release.stores)
+          for (final command in store.publish)
+            for (final CiVariable(:name, :secret) in command.variables)
+              if (secret) name,
+      ];
+
+      expect(agentNote, contains('never run it yourself'));
+      expect(secrets, isNotEmpty);
+      for (final secret in secrets) {
+        expect(agentNote, contains('`$secret`'));
+      }
     });
 
     test('tells of keys only in an app with the env role', () async {
@@ -260,6 +515,11 @@ void main() {
         [AgentNote(agentNote), AgentNote(envAgentNote)],
       );
       expect(envAgentNote, contains('`${CiRole.writeEnvFile}`'));
+      expect(envAgentNote, contains('`${GithubActionsModule.workflowFile}`'));
+      expect(
+        envAgentNote,
+        contains('`${GithubActionsModule.releaseWorkflowFile}`'),
+      );
       expect(envAgentNote, contains('`${EnvRole.dotEnvFile}`'));
     });
   });

@@ -39,7 +39,7 @@ ${example}Google Play takes an app bundle of `$release` only when your upload ke
 Make the key once:
 
 ```bash
-keytool -genkeypair -v -keystore "\$HOME/upload-keystore.jks" -alias $_uploadKeyAlias -keyalg RSA -keysize 2048 -validity 10000
+keytool -genkeypair -v -keystore "\$HOME/upload-keystore.jks" -alias ${AppEntryRole.uploadKeyAlias} -keyalg RSA -keysize 2048 -validity 10000
 ```
 
 The command writes the key to `upload-keystore.jks` in your home directory, outside the app, and works in PowerShell on Windows too. It makes no key when that file is there already, as when you made one for another app: then give the new file another name, in the command and in the lines below. It asks for a password: take only digits and the letters a to z, small or capital, since some versions of Java do not open a key whose password has others. Then it asks for your name and your organization, where Enter skips a question, and `yes` answers the last one.
@@ -51,7 +51,7 @@ Then write these four lines into `${AppEntryRole.uploadKeyFile}`, with the path 
 ```properties
 ${AppEntryRole.storeFileProperty}=/Users/you/upload-keystore.jks
 ${AppEntryRole.storePasswordProperty}=<your password>
-${AppEntryRole.keyAliasProperty}=$_uploadKeyAlias
+${AppEntryRole.keyAliasProperty}=${AppEntryRole.uploadKeyAlias}
 ${AppEntryRole.keyPasswordProperty}=<your password>
 ```
 
@@ -76,9 +76,6 @@ To change the id by hand, change it in every place:
 
 /// The heading of the part of the section on the id of the app.
 const _idHeading = 'The id of the app';
-
-/// The alias of the upload key in the command of the README.
-const _uploadKeyAlias = 'upload';
 
 /// The problem of the Gradle file of the app of [input] that does not read
 /// the upload key of the app: one that does not name
