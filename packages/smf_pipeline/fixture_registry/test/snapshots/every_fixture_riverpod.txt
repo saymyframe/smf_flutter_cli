@@ -99,6 +99,9 @@ app.*.map.json
 # The keystore with your upload key, which stays out of git
 *.keystore
 
+# A private key of your Apple Developer account, which stays out of git
+*.p8
+
 # The values of the app, which each developer fills in from .env.example
 .env
 
@@ -287,8 +290,8 @@ Format only `lib/` and `test/`: `dart format .` also formats what Flutter writes
 
 - On each push, CI runs the first commands of the section "Continuous integration" of `README.md`, the checks, in a fresh copy of the repository. Keep them passing, and run them before you finish a change. The other commands of that section are for a build and for a release.
 - A generated file that the app needs stays in git, or comes from `flutter pub get`, since no other check writes it.
-- The scripts of a release name the flavor `prod`: a renamed `prod` also changes in `tool/release/google_play.dart` and `tool/release/upload_to_google_play.dart`.
-- Only the developer starts a release, so never run `tool/release/upload_to_google_play.dart`, which sends the app to testers. The scripts of `tool/release/` run next to the key of the store account, so they import the libraries of Dart and each other, and no package.
+- The scripts of a release name the flavor `prod`: a renamed `prod` also changes in `tool/release/google_play.dart`, `tool/release/upload_to_google_play.dart` and `tool/release/ios_app.dart`.
+- Only the developer starts a release, so never run a script of `tool/release/` whose name starts with `upload_to_`: it sends the app to testers. The scripts there run next to the key of a store account, so they import the libraries of Dart and each other, and no package.
 
 - `tool/write_env.dart` writes `.env` for a build of CI, from the keys of `.env.example` and the variables of the process. A new key also needs its variable where CI runs. The script stops when `.env` has a value, and never replaces one.
 - The first check copies `.env.example` only when `.env` is missing, so running it keeps the values on your machine.
@@ -411,9 +414,10 @@ Once any commands of the sections below have run, the setup still needs these st
 2. Declare the ads of the app in Play Console and App Store Connect
 3. Publish app-ads.txt on the website of the app
 4. Before releasing to Google Play from CI, set up the release
-5. Set up payments in App Store Connect and Google Play Console
-6. Create the products of your plans in App Store Connect and Google Play Console
-7. Copy the App Store ID of the app from App Store Connect into .env
+5. Before releasing to TestFlight from CI, set up the release
+6. Set up payments in App Store Connect and Google Play Console
+7. Create the products of your plans in App Store Connect and Google Play Console
+8. Copy the App Store ID of the app from App Store Connect into .env
 
 Repeat a step for each flavor that needs it: a service knows each id as an app of its own.
 
@@ -599,7 +603,7 @@ flutter pub get
 flutter build apk --release --flavor <environment> --dart-define-from-file .env
 ```
 
-The APK is `build/app/outputs/flutter-apk/app-<environment>-release.apk`, and it is for testers. CI gives this build no upload key of yours, so the debug key signs it and no store takes it. CI has no build for iOS.
+The APK is `build/app/outputs/flutter-apk/app-<environment>-release.apk`, and it is for testers. CI gives this build no upload key of yours, so the debug key signs it and no store takes it. CI builds the iOS app only for a release.
 
 On request, it also releases the app of `prod` to the testers of Google Play:
 
@@ -612,11 +616,26 @@ flutter build appbundle --release --flavor prod --build-number $(date -u +%y%j%H
 dart tool/release/upload_to_google_play.dart
 ```
 
-The first command looks at your setup before a build starts, and lists every problem that it finds. Your upload key signs the app bundle, `build/app/outputs/bundle/prodRelease/app-prod-release.aab`, and the last command sends it to the internal track. Google may send changes that wait for review in Play Console along with the release, also those of another track or of the store listing, so look there under **Publishing overview** before you start one.
+Your upload key signs the app bundle, `build/app/outputs/bundle/prodRelease/app-prod-release.aab`, and the last command sends it to the internal track. Google may send changes that wait for review in Play Console along with the release, also those of another track or of the store listing, so look there under **Publishing overview** before you start one. Google Play refuses a build number that it has seen, even after a release that failed, and takes no lower one later: once you have released from CI, the app cannot go back to 1, 2 and 3.
 
-The scripts in `tool/release/` are part of the app. They run on macOS and Linux, need only Dart and `openssl`, and read the secrets of the release from variables of the process. A renamed `prod` also changes in `tool/release/google_play.dart`, which reads the id of the app, and in `tool/release/upload_to_google_play.dart`, which has the path of the app bundle.
+On request, it also releases the app of `prod` to the testers of TestFlight:
 
-The build number is the time of the build in UTC: the year, the day of the year, the hour and the minute. It grows with every build, so a new one never has a number that Google Play has seen, which it refuses even after a release that failed. Google Play takes no lower number later either: once you have released from CI, the app cannot go back to 1, 2 and 3. The version that users see is still the part of `version` in `pubspec.yaml` before the `+`.
+```bash
+dart tool/release/check.dart testflight
+dart tool/write_env.dart
+flutter pub get
+flutter build ipa --release --no-codesign --flavor prod --build-number $(date -u +%y%j%H%M) --dart-define-from-file .env
+tar -C build/ios/archive -cf build/ios/archive.tar .
+dart tool/release/upload_to_testflight.dart
+```
+
+The build signs nothing. The last command signs the app in `build/ios/archive.tar` with your key of App Store Connect, so you make no certificate and no provisioning profile, and sends it to TestFlight. Say in `ios/Runner/Info.plist`, with the key `ITSAppUsesNonExemptEncryption`, whether the app uses encryption that is not exempt, which is a legal statement of yours. Without it, App Store Connect asks you for each build, and no tester gets the build before you answer. Once Apple has approved a version for the App Store, raise `version` in `pubspec.yaml` before the next release, since Apple takes no more builds of that version.
+
+The first command of a release looks at your setup before a build starts, and lists every problem that it finds.
+
+The scripts in `tool/release/` are part of the app. They run on macOS and Linux with only Dart and `openssl`, but the upload to TestFlight needs a Mac with Xcode, as its build does. They read the values and the secrets of the release from variables of the process. A renamed `prod` also changes in `tool/release/google_play.dart`, which reads the id of the Android app, in `tool/release/upload_to_google_play.dart`, which has the path of the app bundle, and in `tool/release/ios_app.dart`, which reads the id of the iOS app.
+
+The build number is the time of the build in UTC: the year, the day of the year, the hour and the minute. It grows with every build, so a new one never has a number that a store has seen. The version that users see is still the part of `version` in `pubspec.yaml` before the `+`.
 
 CI writes its own `.env`, since that file is not in git. The checks copy `.env.example` when `.env` is missing, so in a fresh copy every value is empty, and on your machine your values stay. A build takes the values of the chosen environment with `tool/write_env.dart`, a release those of `prod`, and the script lists the keys it found no value for. A value with a double quote or a line break stops the build, and so does a `.env` that has a value already, which the script never replaces: delete the file to write it again. Every value ends up in the app, so never use one for a secret.
 
@@ -1084,6 +1103,19 @@ on release google_play, build for prod
 on release google_play, publish for prod
   take build/app/outputs/bundle/prodRelease/app-prod-release.aab
   run Send the app bundle to Google Play = dart tool/release/upload_to_google_play.dart
+on release testflight, check for prod
+  run Check the setup for TestFlight = dart tool/release/check.dart testflight
+on release testflight, build for prod
+  needs Xcode
+  run Write .env from the variables of the environment = dart tool/write_env.dart
+  run Get the packages = flutter pub get
+  run Archive the iOS app = flutter build ipa --release --no-codesign --flavor prod --build-number $(date -u +%y%j%H%M) --dart-define-from-file .env
+  run Pack the archive into one file = tar -C build/ios/archive -cf build/ios/archive.tar .
+  keep build/ios/archive.tar
+on release testflight, publish for prod
+  needs Xcode
+  take build/ios/archive.tar
+  run Sign the app and send it to TestFlight = dart tool/release/upload_to_testflight.dart
 === fixture/ship.txt (fake_sockets) ===
 ready
 === fonts/FixtureSans.ttf (fake_sockets) ===
@@ -13002,11 +13034,339 @@ final class RestTestServer {
     await request.response.close();
   }
 }
+=== tool/release/app_store_connect.dart (role:ci) ===
+// App Store Connect, as the scripts of a release use it: the key that opens it,
+// the questions to its API, and what to do about a refusal of Apple.
+//
+// https://developer.apple.com/documentation/appstoreconnectapi
+import 'ios_app.dart';
+import 'release_tools.dart';
+
+/// A key for App Store Connect: the text of its .p8 file, and the ids that tell
+/// Apple which key it is.
+typedef AppleKey = ({String text, String id, String issuer});
+
+/// The text of `APPLE_API_KEY`.
+String appleKeyText() {
+  const name = 'APPLE_API_KEY';
+  final text = secret(
+    name,
+    'the text of the .p8 file of your key for App Store Connect',
+    setup: testFlightSetup,
+  ).trim();
+  if (!text.startsWith('-----BEGIN PRIVATE KEY-----') ||
+      !text.endsWith('-----END PRIVATE KEY-----')) {
+    throw Problem(_unreadableKey);
+  }
+  return '$text\n';
+}
+
+const _unreadableKey =
+    'APPLE_API_KEY is not the text of a .p8 file. Copy all of the file, also '
+    'the lines with BEGIN and END. $testFlightSetup';
+
+/// The value of `APPLE_API_KEY_ID`.
+String appleKeyId() => setting(
+  'APPLE_API_KEY_ID',
+  'the key ID of your key for App Store Connect, ten letters and digits, which '
+      'the name of its .p8 file has too',
+  form: _tenCharacters,
+  setup: testFlightSetup,
+);
+
+/// The value of `APPLE_API_ISSUER_ID`.
+String appleIssuerId() => setting(
+  'APPLE_API_ISSUER_ID',
+  'the issuer ID that App Store Connect shows above your team keys, 36 '
+      'characters with four hyphens',
+  form: RegExp(r'^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'),
+  setup: testFlightSetup,
+);
+
+/// The value of `APPLE_TEAM_ID`.
+String appleTeamId() => setting(
+  'APPLE_TEAM_ID',
+  'the Team ID in the membership details of your Apple Developer account, ten '
+      'letters and digits',
+  form: _tenCharacters,
+  setup: testFlightSetup,
+);
+
+final _tenCharacters = RegExp(r'^[0-9A-Z]{10}$');
+
+/// The capability of an App ID that each of these entitlements of an app needs:
+/// its name in the API, and the one that the developer sees.
+const capabilities = {
+  'aps-environment': (type: 'PUSH_NOTIFICATIONS', name: 'Push Notifications'),
+  'com.apple.developer.applesignin': (
+    type: 'APPLE_ID_AUTH',
+    name: 'Sign In with Apple',
+  ),
+  'com.apple.developer.associated-domains': (
+    type: 'ASSOCIATED_DOMAINS',
+    name: 'Associated Domains',
+  ),
+};
+
+/// What the developer does about a refusal, by a part of the words or by the
+/// code with which Apple says it: in its API, in Xcode when it signs the app,
+/// or at the upload. The first that fits counts.
+const _advice = {
+  'Authentication credentials are missing or invalid':
+      'Either the key, its key ID and the issuer ID do not belong together, or '
+      'somebody revoked the key. It has to be a team key for App Store '
+      'Connect: an individual key has no issuer ID, and a key for push '
+      'messages does not open App Store Connect. $testFlightSetup',
+  _noAgreement:
+      'Apple has a new agreement. The Account Holder of your team has to accept '
+      'it, at developer.apple.com/account or in App Store Connect, under '
+      'Business. Every key of the team waits for that.',
+  _notAllowed: _roleOfKey,
+  'Cloud signing permission error': _roleOfKey,
+  'access to cloud-managed distribution certificates': _roleOfKey,
+  'cannot register bundle identifier':
+      'Your team has no App ID for the app yet. Register it, with the '
+      'capabilities of the app. $testFlightSetup',
+  'cannot update bundle identifier':
+      'The App ID lacks a capability that the app needs. Turn it on at '
+      'developer.apple.com/account, under Identifiers. $testFlightSetup',
+  'App Store Connect access for':
+      'Look whether APPLE_TEAM_ID is the Team ID of the team that the key is '
+      'of. $testFlightSetup',
+  'is closed for new build submissions': _closedVersion,
+  'than that of the previously approved version': _closedVersion,
+  'already been used':
+      'App Store Connect takes each build number of a version once, and no '
+      'lower one later. Look under TestFlight there whether an earlier run has '
+      'sent this build: then nothing is left to do. Otherwise the version has a '
+      'higher build number from before: raise `version` in pubspec.yaml, with '
+      'which the numbers start again, and start a new release.',
+  'ITSEncryptionExportComplianceCode': noEncryptionCode,
+  '90592': noEncryptionCode,
+  '90035': accentInName,
+};
+
+const _noAgreement = 'agreement is missing or has expired';
+
+const _notAllowed = 'does not allow this request';
+
+const _roleOfKey =
+    'The key needs the role Admin, since Apple signs an app for no other key. '
+    'Nobody can change the role of a key, so make a new one for the release. '
+    'Revoke the old one only when nothing else uses it: Apple cannot bring it '
+    'back. If the key has that role, Apple may have a fault: try again later. '
+    '$testFlightSetup';
+
+const _closedVersion =
+    'Apple takes no more builds of a version that it has approved for the App '
+    'Store, or of a lower one. Raise `version` in pubspec.yaml, and start a new '
+    'release.';
+
+/// What the developer does about an app that says it uses encryption that is
+/// not exempt, and has no code for it.
+const noEncryptionCode =
+    'With `ITSAppUsesNonExemptEncryption` set to `true`, $infoPlist also needs '
+    'the code that Apple gives you for the documents about your encryption, '
+    'under `ITSEncryptionExportComplianceCode`. If the app uses only encryption '
+    'that is exempt, the value is `false`: that is a legal statement of yours.';
+
+/// What Apple does with an app of a team whose name has such a letter, and the
+/// way out that developers report. A certificate of their own is none: Xcode
+/// writes the letter in another form into the signature than it has there.
+const accentInName =
+    'Apple refuses the signature that it makes itself when the name of your '
+    'team, or of its Account Holder, has a letter with an accent or another '
+    'letter outside ASCII, also when you send the app from Xcode. What has '
+    'helped: ask Apple Developer Support to write that name in ASCII letters, '
+    'and then delete the cloud-managed Apple Distribution certificate of your '
+    'team, so that Apple makes a new one for the next upload.';
+
+/// What the developer does about a refusal of Apple in [words], after a space,
+/// or nothing for words that the scripts do not know.
+String adviceFor(String words) {
+  final sign = _advice.keys.where(words.contains).firstOrNull;
+  return sign == null ? '' : ' ${_advice[sign]}';
+}
+
+/// A refusal that a release cannot pass, whatever the question was: the role of
+/// the key is too low. Apple may still answer another question.
+class KeyProblem extends Problem {
+  KeyProblem(super.text);
+}
+
+/// A problem of the key itself or of the whole team, such as an agreement that
+/// nobody has accepted. Apple answers no question before it is solved.
+class AccountProblem extends KeyProblem {
+  AccountProblem(super.text);
+}
+
+/// An App ID of the team: the types of its capabilities, and what stands before
+/// it, which is the Team ID unless the App ID is an old one.
+typedef AppId = ({Set<String> capabilities, String? prefix});
+
+/// The API of App Store Connect, which the scripts only ask. Nothing here
+/// changes anything there.
+class AppStoreConnect {
+  AppStoreConnect(this._key);
+
+  final AppleKey _key;
+
+  /// Asks something that needs no app, to see whether Apple takes the key.
+  Future<void> tryKey() => _ask('your apps', 'apps', {'limit': '1'});
+
+  /// The number of the app [bundleId] in App Store Connect, which it calls the
+  /// Apple ID of the app.
+  Future<String> numberOf(String bundleId) async {
+    final apps = await _ask(
+      'your apps',
+      'apps',
+      _startingWith('bundleId', bundleId),
+    );
+    final app = _exactly(bundleId, 'bundleId', apps);
+    if (app != null) return app.id;
+    throw Problem(
+      'App Store Connect has no app with the id `$bundleId`. Create it there, '
+      'under Apps, since the API cannot do it. $testFlightSetup',
+    );
+  }
+
+  /// The App ID [bundleId], or `null` when the team has no such one.
+  Future<AppId?> appId(String bundleId) async {
+    final appIds = await _ask(
+      'the App IDs of your team',
+      'bundleIds',
+      _startingWith('identifier', bundleId),
+    );
+    final appId = _exactly(bundleId, 'identifier', appIds);
+    if (appId == null) return null;
+    final capabilities = await _ask(
+      'the capabilities of the App ID',
+      'bundleIds/${appId.id}/bundleIdCapabilities',
+      {'limit': '200'},
+    );
+    return (
+      capabilities: {
+        for (final (id: _, :attributes) in capabilities)
+          '${attributes['capabilityType']}',
+      },
+      prefix: switch (appId.attributes['seedId']) {
+        final String prefix => prefix,
+        _ => null,
+      },
+    );
+  }
+
+  /// The versions of the app with [number] that Apple has approved for the App
+  /// Store: it takes no more builds of them.
+  Future<List<String>> approvedVersions(String number) async {
+    final versions = await _ask(
+      'the versions of the app',
+      'apps/$number/appStoreVersions',
+      {'filter[platform]': 'IOS', 'limit': '200'},
+    );
+    return [
+      for (final (id: _, :attributes) in versions)
+        if (_afterApproval.contains(attributes['appVersionState']))
+          '${attributes['versionString']}',
+    ];
+  }
+
+  /// https://developer.apple.com/documentation/appstoreconnectapi/appversionstate
+  static const _afterApproval = {
+    'PENDING_DEVELOPER_RELEASE',
+    'PENDING_APPLE_RELEASE',
+    'PROCESSING_FOR_DISTRIBUTION',
+    'READY_FOR_DISTRIBUTION',
+    'REPLACED_WITH_NEW_VERSION',
+  };
+
+  /// The parameters that ask for each item whose [attribute] starts with
+  /// [text]. Apple has no filter for an exact text, and `com.acme.shop.dev`
+  /// starts with `com.acme.shop`: see [_exactly].
+  static Map<String, String> _startingWith(String attribute, String text) => {
+    'filter[$attribute]': text,
+    'limit': '200',
+  };
+
+  static _Item? _exactly(String text, String attribute, List<_Item> items) =>
+      items.where((item) => item.attributes[attribute] == text).firstOrNull;
+
+  /// The items at [path] of the API. [what] names them in a problem.
+  Future<List<_Item>> _ask(
+    String what,
+    String path,
+    Map<String, String> query,
+  ) async {
+    final failure = 'App Store Connect did not show $what';
+    final (:status, :text) = await send(
+      'GET',
+      Uri.https('api.appstoreconnect.apple.com', '/v1/$path', query),
+      headers: {'authorization': 'Bearer ${await _token()}'},
+    );
+    final json = objectIn(text);
+    if (status >= 200 && status < 300) {
+      if (json['data'] case final List<Object?> items) {
+        return [
+          for (final item in items)
+            if (item case {
+              'id': final String id,
+              'attributes': final Map<String, Object?> attributes,
+            })
+              (id: id, attributes: attributes),
+        ];
+      }
+      // As from a proxy between this machine and Apple.
+      throw PassingFault('$failure: the answer has no data.');
+    }
+
+    // {errors: [{code, title, detail}]}
+    final errors = [
+      if (json['errors'] case final List<Object?> errors)
+        for (final error in errors)
+          if (error case final Map<String, Object?> error) error,
+    ];
+    final words = {
+      for (final error in errors)
+        '${error['title'] ?? ''} ${error['detail'] ?? ''}'.trim(),
+    }.join(' ');
+    final problem =
+        '$failure${words.isEmpty ? '' : ': "$words"'} ($status).'
+        '${adviceFor(words)}';
+    if (mayPass(status)) throw PassingFault(problem);
+    if (status == 401 || words.contains(_noAgreement)) {
+      throw AccountProblem(problem);
+    }
+    if (words.contains(_notAllowed)) throw KeyProblem(problem);
+    throw Problem(problem);
+  }
+
+  /// A token for the next questions, which the key signed. Apple takes one that
+  /// lasts 20 minutes at most.
+  Future<String> _token() async {
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final token = await webToken(
+      {'alg': 'ES256', 'kid': _key.id, 'typ': 'JWT'},
+      {
+        'iss': _key.issuer,
+        'iat': now,
+        'exp': now + 600,
+        'aud': 'appstoreconnect-v1',
+      },
+      _key.text,
+    );
+    if (token == null) throw AccountProblem(_unreadableKey);
+    return token;
+  }
+}
+
+/// An app, an App ID or another item of the API.
+typedef _Item = ({String id, Map<String, Object?> attributes});
 === tool/release/check.dart (role:ci) ===
 // Checks what the developer has set up for a release, before a build starts,
 // and reports every problem at once:
 //
 //   dart tool/release/check.dart google_play
+//   dart tool/release/check.dart testflight
 //
 // It fails on a problem, and also when it could not check something that the
 // release needs. It changes nothing in the store.
@@ -13014,15 +13374,22 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
+import 'app_store_connect.dart';
 import 'google_play.dart';
+import 'ios_app.dart';
 import 'release_tools.dart';
 
 Future<void> main(List<String> arguments) async {
-  if (arguments case ['google_play']) {
-    await runScript(_checkGooglePlay);
-  } else {
-    stderr.writeln('Usage: dart tool/release/check.dart google_play');
-    exitCode = 64;
+  switch (arguments) {
+    case ['google_play']:
+      await runScript(_checkGooglePlay);
+    case ['testflight']:
+      await runScript(_checkTestFlight);
+    case _:
+      stderr.writeln(
+        'Usage: dart tool/release/check.dart <google_play or testflight>',
+      );
+      exitCode = 64;
   }
 }
 
@@ -13140,6 +13507,181 @@ const _notSeenForGooglePlay = [
       'stops for each of them in its first minutes.',
 ];
 
+Future<void> _checkTestFlight() async {
+  final found = _Findings();
+  final app = await found.of(bundleId);
+  final text = await found.of(appleKeyText);
+  final id = await found.of(appleKeyId);
+  final issuer = await found.of(appleIssuerId);
+  final team = await found.of(appleTeamId);
+  final entitlements = await found.of(entitlementsFile);
+  await found.of(entitlementsOfApp);
+  if (hasExtension()) found.wrong.add(extensionProblem);
+  if (text != null && id != null && issuer != null) {
+    final store = AppStoreConnect((text: text, id: id, issuer: issuer));
+    await found.of(
+      () => app == null
+          ? withRepeats(store.tryKey)
+          : _askAppStoreConnect(store, app, team, entitlements, found),
+    );
+  }
+  _lookAtEncryption(found);
+  found.wrong.addAll(await found.of(storeProblems) ?? const []);
+  found.reportFor('TestFlight', notSeen: _notSeenForTestFlight);
+}
+
+/// Asks [store] everything that it knows of a release of [app] by [team]. The
+/// file [entitlements] has what the app asks for. Either is `null` when the
+/// check does not know it.
+///
+/// The release needs the first answer: the number of the app. It goes on
+/// without the others, so one that Apple does not give is no problem, and
+/// nobody asks for it twice. Only a [KeyProblem] is one in any answer.
+Future<void> _askAppStoreConnect(
+  AppStoreConnect store,
+  String app,
+  String? team,
+  String? entitlements,
+  _Findings found,
+) async {
+  String? number;
+  Problem? noNumber;
+  try {
+    number = await withRepeats(() => store.numberOf(app));
+  } on Problem catch (problem) {
+    if (problem is Fault || problem is AccountProblem) rethrow;
+    noNumber = problem;
+  }
+
+  try {
+    _judgeAppId(await store.appId(app), app, team, entitlements, found);
+  } on Problem catch (problem) {
+    found.addRefusal(
+      problem,
+      'Look at developer.apple.com/account, under Identifiers, whether the App '
+      'ID `$app` has the capabilities that ${entitlements ?? 'the app'} asks '
+      'for. Apple does not sign the app without them.',
+    );
+  } finally {
+    // App Store Connect offers only an App ID of the team for a new app, so
+    // the developer reads of a missing App ID first.
+    if (noNumber != null) found.addProblem(noNumber);
+  }
+
+  if (number == null) return;
+  try {
+    _compareVersions(await store.approvedVersions(number), found);
+  } on Problem catch (problem) {
+    found.addRefusal(
+      problem,
+      'Look there, under Distribution, whether Apple has approved version '
+      '${version()} of the app already: then it takes no more builds of it, '
+      'and `version` in pubspec.yaml has to be higher.',
+    );
+  }
+}
+
+/// Adds to [found] what [appId], the App ID of [app], lacks for the file
+/// [entitlements], or that there is none, and whether it is of another team
+/// than [team].
+void _judgeAppId(
+  AppId? appId,
+  String app,
+  String? team,
+  String? entitlements,
+  _Findings found,
+) {
+  final asked = entitlements == null
+      ? const <String>{}
+      : keysOf(propertyList(entitlements));
+  final needed = [
+    for (final MapEntry(key: entitlement, value: capability)
+        in capabilities.entries)
+      if (asked.contains(entitlement)) capability,
+  ];
+  if (appId == null) {
+    final names = needed.map((capability) => capability.name).join(', ');
+    found.wrong.add(
+      'Your team has no App ID `$app`. Register it at '
+      'developer.apple.com/account, under Identifiers'
+      '${names.isEmpty ? '' : ', with the capabilities $names'}. '
+      '$testFlightSetup',
+    );
+    return;
+  }
+  for (final (:type, :name) in needed) {
+    if (appId.capabilities.contains(type)) continue;
+    found.wrong.add(
+      'The App ID `$app` lacks the capability $name, which $entitlements asks '
+      'for, and Apple does not sign the app without it. Turn it on at '
+      'developer.apple.com/account, under Identifiers. $testFlightSetup',
+    );
+  }
+  for (final other in asked.difference(capabilities.keys.toSet())) {
+    found.notes.add(
+      'The check does not know which capability of an App ID the entitlement '
+      '`$other` of $entitlements needs. Look at developer.apple.com/account, '
+      'under Identifiers, whether `$app` has it.',
+    );
+  }
+  if (team == null || appId.prefix == null) return;
+  found.seen.add(_teamOfKey);
+  if (appId.prefix == team) return;
+  found.notes.add(
+    'The App ID `$app` has another prefix than the value of APPLE_TEAM_ID. '
+    'Only an old App ID may have one that is not the Team ID. So look in the '
+    'membership details whether the value is the Team ID of the team that your '
+    'key is of: Apple does not sign the app for another one.',
+  );
+}
+
+/// Tells in [found] when Apple takes no more builds of the version of the app,
+/// since it is no higher than one of the [approved].
+void _compareVersions(List<String> approved, _Findings found) {
+  if (approved.isEmpty) return;
+  final highest = approved.reduce((a, b) => isHigher(a, b) ? a : b);
+  final next = version();
+  if (isHigher(next, highest)) return;
+  found.wrong.add(
+    'Apple has approved version $highest of the app for the App Store, and '
+    'takes no more builds of it or of a lower one. The next build has version '
+    '$next: raise `version` in pubspec.yaml.',
+  );
+}
+
+/// Tells in [found] what the answer of the app about encryption means for a
+/// build.
+void _lookAtEncryption(_Findings found) {
+  final plist = propertyList(infoPlist);
+  final own = usesOwnEncryption(plist);
+  if (own == null) {
+    found.notes.add(
+      'The app does not say whether it uses encryption that is not exempt. So '
+      'App Store Connect asks you for each build, and testers do not get the '
+      'build before you answer. To answer once for all builds, set '
+      '`ITSAppUsesNonExemptEncryption` in $infoPlist: it is a legal statement '
+      'of yours. $testFlightSetup',
+    );
+  } else if (own && !hasEncryptionCode(plist)) {
+    found.wrong.add(noEncryptionCode);
+  }
+}
+
+const _roleOfKey =
+    'Whether your key has the role Admin. Apple signs the app for no other '
+    'key, and tells it only at the upload.';
+
+const _teamOfKey =
+    'Whether the Team ID is that of the team that your key is of.';
+
+const _notSeenForTestFlight = [
+  _roleOfKey,
+  _teamOfKey,
+  accentInName,
+  'What Apple finds in the app after the upload, such as a missing text for a '
+      'permission. It writes you a mail about it.',
+];
+
 /// What the checks of a store found, each once.
 class _Findings {
   /// What would stop the release.
@@ -13147,6 +13689,9 @@ class _Findings {
 
   /// What the developer has to know before the release, and may be right.
   final notes = <String>{};
+
+  /// What the checks could see this time, of what they often cannot.
+  final seen = <String>{};
 
   final _unchecked = <String>{};
 
@@ -13159,13 +13704,34 @@ class _Findings {
     } on Fault catch (fault) {
       _unchecked.add(fault.text);
     } on Problem catch (problem) {
-      wrong.add(problem.text);
+      addProblem(problem);
     }
     return null;
   }
 
+  /// Adds [problem], which would stop the release. A refusal for the role of
+  /// the key shows that role, which the check otherwise cannot see.
+  void addProblem(Problem problem) {
+    wrong.add(problem.text);
+    if (problem is KeyProblem && problem is! AccountProblem) {
+      seen.add(_roleOfKey);
+    }
+  }
+
+  /// Adds [problem], with which a store refused a question that the release
+  /// itself does not need. It is something to know, with where to [look], but
+  /// for a [KeyProblem], and an [AccountProblem] ends the questions.
+  void addRefusal(Problem problem, String look) {
+    if (problem is AccountProblem) throw problem;
+    if (problem is KeyProblem) {
+      addProblem(problem);
+    } else {
+      notes.add('${problem.text} $look');
+    }
+  }
+
   /// Reports what the checks of [store] found, and [notSeen], what no check can
-  /// see before the release.
+  /// see before the release, without what these have [seen].
   void reportFor(String store, {required List<String> notSeen}) {
     final failed = wrong.isNotEmpty || _unchecked.isNotEmpty;
     report(
@@ -13180,7 +13746,10 @@ class _Findings {
         if (!failed) 'The check found no problem in the setup for $store.',
         if (notes.isNotEmpty)
           _list('Look at this before the release goes on:', notes),
-        _list('No check can see this before a release to $store:', notSeen),
+        _list(
+          'No check can see this before a release to $store:',
+          notSeen.where((item) => !seen.contains(item)),
+        ),
       ].join('\n\n'),
       failed: failed,
     );
@@ -13210,11 +13779,11 @@ import 'release_tools.dart';
 String applicationId() {
   const path = 'android/app/build.gradle.kts';
   final file = File(path);
-  final code = _withoutComments(
+  final code = withoutComments(
     file.existsSync() ? file.readAsStringSync() : '',
   );
-  final flavors = _blockAfter(RegExp(r'\bproductFlavors\s*\{'), code);
-  final prod = _blockAfter(RegExp(r'\(\s*"prod"\s*\)\s*\{'), flavors ?? '');
+  final flavors = blockAfter(RegExp(r'\bproductFlavors\s*\{'), code);
+  final prod = blockAfter(RegExp(r'\(\s*"prod"\s*\)\s*\{'), flavors ?? '');
   if (flavors != null && prod == null) {
     throw Problem(
       'The script found no flavor `prod` in $path, and that is the one that a '
@@ -13243,29 +13812,6 @@ String applicationId() {
   return '$id${_textOf('applicationIdSuffix', prod ?? '') ?? ''}';
 }
 
-/// [code] without its comments. Two slashes inside a string, as in an address,
-/// start none.
-String _withoutComments(String code) => code.replaceAllMapped(
-  RegExp(r'"(?:\\.|[^"\\])*"|/\*.*?\*/|//[^\n]*', dotAll: true),
-  (part) => part[0]!.startsWith('"') ? part[0]! : '',
-);
-
-/// What [code] has between the brace at the end of [start] and the brace that
-/// closes it, or `null` without a match.
-String? _blockAfter(RegExp start, String code) {
-  final open = start.firstMatch(code);
-  if (open == null) return null;
-  var depth = 1;
-  // A brace inside a string opens and closes nothing.
-  final stringsAndBraces = RegExp(r'"(?:\\.|[^"\\])*"|[{}]');
-  for (final part in stringsAndBraces.allMatches(code, open.end)) {
-    if (part[0] == '{') depth++;
-    if (part[0] == '}') depth--;
-    if (depth == 0) return code.substring(open.end, part.start);
-  }
-  return null;
-}
-
 /// The id, or a part of one, that [code] gives the property [name].
 String? _textOf(String name, String code) =>
     RegExp('\\b$name\\s*=\\s*"([\\w.]+)"').firstMatch(code)?[1];
@@ -13276,7 +13822,13 @@ typedef ServiceAccount = ({String email, String privateKey});
 /// The service account of `GOOGLE_PLAY_SERVICE_ACCOUNT`.
 ServiceAccount serviceAccount() {
   const name = 'GOOGLE_PLAY_SERVICE_ACCOUNT';
-  final key = _objectIn(secret(name, 'the JSON key of your service account'));
+  final key = objectIn(
+    secret(
+      name,
+      'the JSON key of your service account',
+      setup: googlePlaySetup,
+    ),
+  );
   if (key case {
     'type': 'service_account',
     'client_email': final String email,
@@ -13297,19 +13849,6 @@ ServiceAccount serviceAccount() {
     '$name is not the JSON key of a service account. Copy the whole file that '
     'Google Cloud gave you for the key. $googlePlaySetup',
   );
-}
-
-/// The JSON object in [text], or an empty one.
-Map<String, Object?> _objectIn(String text) {
-  try {
-    // Some editors put a byte order mark at the start, which trim removes.
-    if (jsonDecode(text.trim()) case final Map<String, Object?> json) {
-      return json;
-    }
-  } on FormatException {
-    // The error has the text in it, so nothing passes it on.
-  }
-  return const {};
 }
 
 /// The requests of a release, each with what the developer reads when Google
@@ -13467,7 +14006,7 @@ class GooglePlay {
   /// Token.
   static Future<String> signIn(ServiceAccount account) async {
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    final unsigned = [
+    final signed = await webToken(
       {'alg': 'RS256', 'typ': 'JWT'},
       {
         'iss': account.email,
@@ -13476,17 +14015,15 @@ class GooglePlay {
         'iat': now,
         'exp': now + 3600,
       },
-    ].map((part) => _base64Url(utf8.encode(jsonEncode(part)))).join('.');
-    final signature = await sign(unsigned, account.privateKey);
-    if (signature == null) {
+      account.privateKey,
+    );
+    if (signed == null) {
       throw Problem(
         'openssl cannot read the private key in GOOGLE_PLAY_SERVICE_ACCOUNT. '
         'Copy the whole file that Google Cloud gave you for the key. '
         '$googlePlaySetup',
       );
     }
-    final signed = '$unsigned.${_base64Url(signature)}';
-    hide(signed);
     final body = utf8.encode(
       'grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer'
       '&assertion=$signed',
@@ -13505,9 +14042,6 @@ class GooglePlay {
     hide(token);
     return token;
   }
-
-  static String _base64Url(List<int> bytes) =>
-      base64Url.encode(bytes).replaceAll('=', '');
 
   /// Opens an edit, and returns its id.
   Future<String> openEdit() async {
@@ -13688,7 +14222,7 @@ class GooglePlay {
   /// request or could not answer it.
   static Map<String, Object?> _read(Request request, Answer answer) {
     final (:status, :text) = answer;
-    final json = _objectIn(text);
+    final json = objectIn(text);
     if (status >= 200 && status < 300) return json;
 
     // {error: {message, details: [{reason}]}}, or for a token
@@ -13698,7 +14232,7 @@ class GooglePlay {
       final code => {'message': json['error_description'] ?? code},
     };
     final words = '${error['message'] ?? ''}';
-    if (status == 408 || status == 429 || status >= 500) {
+    if (mayPass(status)) {
       throw PassingFault(_failure(request, status, words));
     }
     if (_lostEdit.hasMatch(words)) {
@@ -13715,8 +14249,237 @@ class GooglePlay {
     });
   }
 }
+=== tool/release/ios_app.dart (role:ci) ===
+// The iOS app, as the scripts of a release read it from the files of the app.
+// They read them as text, so that the check of a release needs no Mac.
+import 'dart:convert';
+import 'dart:io';
+
+import 'release_tools.dart';
+
+/// The build configuration of Xcode that a release builds, that of the flavor
+/// `prod`. When you rename the flavor, change its name here too.
+const _configuration = 'Release-prod';
+
+const _project = 'ios/Runner.xcodeproj/project.pbxproj';
+
+/// What the app tells about itself to Apple.
+const infoPlist = 'ios/Runner/Info.plist';
+
+const _storeChecks = 'ios/Runner/store_checks.sh';
+
+/// The id of the app at Apple, that of the flavor `prod`.
+String bundleId() {
+  final id = _settingOf('PRODUCT_BUNDLE_IDENTIFIER', _settingsOfApp()) ?? '';
+  if (id.isEmpty || id.contains(r'$')) {
+    throw Problem(
+      'The script found no `PRODUCT_BUNDLE_IDENTIFIER = <the id of the app>;` '
+      'in the build configuration `$_configuration` in $_project, so it does '
+      'not know which app to release.',
+    );
+  }
+  if ('$id.'.startsWith('com.example.')) {
+    throw Problem(
+      'The id of the app, `$id`, is under `com.example`, which Apple gives to '
+      'nobody. Give the app an id of your own, which you cannot change after '
+      'its first release: see the section Signing of README.md.',
+    );
+  }
+  return id;
+}
+
+/// The file with what the app asks Apple to allow, such as push messages: the
+/// one with which Xcode signs a release, since each flavor may have its own.
+String entitlementsFile() {
+  final path = _settingOf('CODE_SIGN_ENTITLEMENTS', _settingsOfApp()) ?? '';
+  if (path.isEmpty || !File('ios/$path').existsSync()) {
+    throw Problem(
+      'The build configuration `$_configuration` of the app in $_project names '
+      'no file of the app with `CODE_SIGN_ENTITLEMENTS = <a path in ios>;`, so '
+      'the script does not know what the app asks Apple for, such as push '
+      'messages. For an app that asks for nothing, name a property list '
+      'without entries there.',
+    );
+  }
+  return 'ios/$path';
+}
+
+/// What the developer does about an app with an app extension. The check finds
+/// one in the project, and the upload in the app itself.
+const extensionProblem =
+    'The app has an app extension, such as a widget, which needs an App ID and '
+    'a signature with entitlements of its own, and the scripts sign only the '
+    'app. Teach tool/release/upload_to_testflight.dart to sign the extension '
+    'before the app, and then take `extensionProblem` out of it and out of '
+    'tool/release/check.dart.';
+
+/// Whether the project has a target for an app extension.
+bool hasExtension() => RegExp(
+  r'\bproductType\s*=\s*"?com\.apple\.product-type\.(app|extensionkit)-extension',
+).hasMatch(_projectText());
+
+String _projectText() {
+  final file = File(_project);
+  return withoutComments(file.existsSync() ? file.readAsStringSync() : '');
+}
+
+/// The build settings of the app for a release. The project and its tests have
+/// a build configuration of the same name, but only that of the app has
+/// [infoPlist].
+String _settingsOfApp() {
+  final project = _projectText();
+  final start = RegExp(r'\{(?=\s*isa\s*=\s*"?XCBuildConfiguration\b)');
+  for (final object in start.allMatches(project)) {
+    final configuration = blockAfter(start, project.substring(object.start));
+    if (configuration == null) continue;
+    final settings =
+        blockAfter(RegExp(r'\bbuildSettings\s*=\s*\{'), configuration) ?? '';
+    final name = _settingOf('name', configuration.replaceFirst(settings, ''));
+    final plist = _settingOf('INFOPLIST_FILE', settings) ?? '';
+    if (name == _configuration && 'ios/$plist' == infoPlist) return settings;
+  }
+  throw Problem(
+    'The script found no build configuration `$_configuration` of the app in '
+    '$_project, and that is the one that a release builds. If you renamed '
+    'the flavor, the section Continuous integration of README.md names the '
+    'scripts that need the new name too.',
+  );
+}
+
+/// The value that [settings] of an Xcode project give [name]. Xcode puts a name
+/// or a value into quotes when it has an unusual character.
+String? _settingOf(String name, String settings) => RegExp(
+  '(?:^|[\\s;])"?$name"?\\s*=\\s*"?([^";]*)"?\\s*;',
+).firstMatch(settings)?[1]?.trim();
+
+/// The version of the next build: that in [infoPlist], or for a variable there,
+/// as in a new app, what Flutter gives to Xcode. That is the part of `version`
+/// in pubspec.yaml before the `+`, in at least three numbers.
+String version() {
+  final fixed = valueOf('CFBundleShortVersionString', propertyList(infoPlist));
+  if (fixed != null && !fixed.contains(r'$')) return fixed;
+  final version = RegExp(
+    r'''^version:\s*["']?([^\s"'+]+)''',
+    multiLine: true,
+  ).firstMatch(File('pubspec.yaml').readAsStringSync())?[1];
+  final numbers = (version ?? '1.0.0')
+      .replaceAll(RegExp(r'[^\d.]'), '')
+      .split('.')
+      .where((number) => number.isNotEmpty)
+      .toList();
+  while (numbers.length < 3) {
+    numbers.add('0');
+  }
+  return numbers.join('.');
+}
+
+/// Whether the version [a] is higher than [b], number by number.
+bool isHigher(String a, String b) {
+  final numbers = [
+    for (final version in [a, b])
+      [for (final number in version.split('.')) int.tryParse(number) ?? 0],
+  ];
+  final [ofA, ofB] = numbers;
+  for (var i = 0; i < ofA.length || i < ofB.length; i++) {
+    final difference = (ofA.elementAtOrNull(i) ?? 0).compareTo(
+      ofB.elementAtOrNull(i) ?? 0,
+    );
+    if (difference != 0) return difference > 0;
+  }
+  return false;
+}
+
+/// The property list at [path], a file of the app, without its comments. A file
+/// that is missing has nothing in it.
+String propertyList(String path) {
+  final file = File(path);
+  return (file.existsSync() ? file.readAsStringSync() : '').replaceAll(
+    RegExp('<!--.*?-->', dotAll: true),
+    '',
+  );
+}
+
+/// What the app asks Apple for, by the keys of the [entitlementsFile].
+Set<String> entitlementsOfApp() {
+  final file = entitlementsFile();
+  final plist = propertyList(file);
+  if (plist.contains(RegExp(r'\$[({]'))) {
+    throw Problem(
+      '$file has a variable of Xcode, `\$(...)` or `\${...}`, which nothing '
+      'gives a value when a script signs the app. Write the value itself '
+      r'there, with your Team ID and a dot in place of '
+      r'`$(AppIdentifierPrefix)`.',
+    );
+  }
+  return keysOf(plist);
+}
+
+/// The keys of [plist], a property list.
+Set<String> keysOf(String plist) => {
+  for (final key in RegExp('<key>([^<]*)</key>').allMatches(plist))
+    key[1]!.trim(),
+};
+
+/// The text that [plist] has for [key], or `true` or `false`.
+String? valueOf(String key, String plist) {
+  final value = RegExp(
+    '<key>\\s*${RegExp.escape(key)}\\s*</key>'
+    r'\s*(?:<(true|false)\s*/>|<string>([^<]*)</string>)',
+  ).firstMatch(plist);
+  return value?[1] ?? value?[2]?.trim();
+}
+
+/// What the app says about encryption that is not exempt: `false`, `true`, or
+/// `null` when [plist], its Info.plist, does not say it.
+bool? usesOwnEncryption(String plist) =>
+    switch (valueOf('ITSAppUsesNonExemptEncryption', plist)?.toLowerCase()) {
+      null => null,
+      'true' || 'yes' => true,
+      _ => false,
+    };
+
+/// Whether [plist] has the code that Apple gives for such encryption.
+bool hasEncryptionCode(String plist) =>
+    (valueOf('ITSEncryptionExportComplianceCode', plist) ?? '').isNotEmpty;
+
+/// What the checks that the app has for a build for the App Store find, such as
+/// a missing id of a service. Xcode runs them in each build that it signs, but
+/// the build of a release signs nothing.
+Future<List<String>> storeProblems() async {
+  if (!File(_storeChecks).existsSync()) return const [];
+  if (Platform.isWindows) throw Fault(notOnWindows);
+  final checks = await Process.run(
+    '/bin/sh',
+    [_storeChecks],
+    environment: {
+      'PATH': Platform.environment['PATH'] ?? '',
+      'CONFIGURATION': _configuration,
+      'ACTION': 'install',
+      'CODE_SIGNING_ALLOWED': 'YES',
+      'SRCROOT': '${Directory.current.path}/ios',
+    },
+    // So the checks do not get the key.
+    includeParentEnvironment: false,
+  );
+  if (checks.exitCode == 0) return const [];
+  final errors = [
+    for (final line in LineSplitter.split('${checks.stdout}\n${checks.stderr}'))
+      if (line.startsWith('error: ')) line.substring('error: '.length),
+  ];
+  if (errors.isEmpty) {
+    throw Fault(
+      '$_storeChecks ended with exit code ${checks.exitCode} and did not say '
+      'why. The command at its top runs it alone.',
+    );
+  }
+  return [
+    for (final error in errors)
+      '$error This comes from $_storeChecks, which stops at its first problem, '
+          'so another one may follow.',
+  ];
+}
 === tool/release/release_tools.dart (role:ci) ===
-// What the scripts of a release share: the secrets that the developer gave CI,
+// What the scripts of a release share: the values that the developer gave CI,
 // what the scripts print, requests to a store, and signatures.
 //
 // The scripts run where the key of a store is, so they need only Dart and
@@ -13730,6 +14493,15 @@ const googlePlaySetup =
     'See the step '
     '"Before releasing to Google Play from CI, set up the release" '
     'in the section "Finish the setup" of README.md.';
+
+/// The sentence of a problem that the setup for TestFlight solves.
+const testFlightSetup =
+    'See the step '
+    '"Before releasing to TestFlight from CI, set up the release" '
+    'in the section "Finish the setup" of README.md.';
+
+/// The text of a fault on Windows, which lacks what the scripts need.
+const notOnWindows = 'The scripts of a release run on macOS and Linux only.';
 
 /// Something that stops a release, in words for the developer: what is wrong
 /// and what to do about it.
@@ -13823,20 +14595,42 @@ void report(String text, {bool failed = false}) {
   }
 }
 
-// The secrets.
+// The values that the developer gave CI.
 
 /// The value of the variable [name], a secret of CI. [content] says what the
-/// developer gives as its value.
-String secret(String name, String content) {
+/// developer gives as its value, and [setup] where to read about it.
+String secret(String name, String content, {required String setup}) {
+  final value = _valueOf(name, 'a secret', content, setup);
+  hide(value);
+  return value;
+}
+
+/// The value of the variable [name], which is no secret but has to have [form].
+/// [content] and [setup] are as for a [secret].
+String setting(
+  String name,
+  String content, {
+  required RegExp form,
+  required String setup,
+}) {
+  final value = _valueOf(name, 'a variable', content, setup).trim();
+  if (!form.hasMatch(value)) {
+    // The value may be a secret that got the wrong name, so nothing prints it.
+    throw Problem('The value of $name is not $content. $setup');
+  }
+  // The log of a run may be public, and nobody needs the value there.
+  hide(value);
+  return value;
+}
+
+String _valueOf(String name, String kind, String content, String setup) {
   final value = Platform.environment[name] ?? '';
-  // A host gives a command an empty value for a secret that is not set.
+  // A host gives a command an empty value for a variable that is not set.
   if (value.trim().isEmpty) {
     throw Problem(
-      '$name has no value. Add it to CI as a secret: $content. '
-      '$googlePlaySetup',
+      '$name has no value. Add it to CI as $kind: $content. $setup',
     );
   }
-  hide(value);
   return value;
 }
 
@@ -13846,7 +14640,11 @@ String secret(String name, String content) {
 /// developer may paste it with them, so neither counts.
 List<int> uploadKeystore() {
   const name = 'ANDROID_UPLOAD_KEYSTORE';
-  final text = secret(name, 'your upload keystore in base64');
+  final text = secret(
+    name,
+    'your upload keystore in base64',
+    setup: googlePlaySetup,
+  );
   final wrong = Problem(
     '$name is not a keystore in base64. Encode the file of the keystore again '
     'with `base64 < "\$HOME/upload-keystore.jks"`, and copy everything that '
@@ -13868,7 +14666,11 @@ List<int> uploadKeystore() {
 /// The password of [uploadKeystore], which opens the key in it too.
 String uploadKeystorePassword() {
   const name = 'ANDROID_UPLOAD_KEYSTORE_PASSWORD';
-  final password = secret(name, 'the password of your upload keystore');
+  final password = secret(
+    name,
+    'the password of your upload keystore',
+    setup: googlePlaySetup,
+  );
   if (password.contains(RegExp(r'[^\x20-\x7E]'))) {
     throw Problem(
       '$name has a line break or a character outside ASCII, such as a letter '
@@ -13881,10 +14683,67 @@ String uploadKeystorePassword() {
   return password;
 }
 
+/// Writes [bytes] into a new file at [path] that no other user of the machine
+/// can read, for a key or its password. So the file has its rights before it
+/// has the bytes. On Windows, a file has the rights of its directory.
+void writeForOwnerAlone(String path, List<int> bytes) {
+  final file = File(path)..createSync();
+  if (!Platform.isWindows &&
+      Process.runSync('chmod', ['600', path]).exitCode != 0) {
+    file.deleteSync();
+    throw Fault(
+      'Could not write $path, since `chmod 600` failed for it, and others on '
+      'this machine could read the file.',
+    );
+  }
+  file.writeAsBytesSync(bytes);
+}
+
+// The files of the app.
+
+/// [code] of Gradle or of an Xcode project without its comments. Two slashes
+/// inside a string, as in an address, start none.
+String withoutComments(String code) => code.replaceAllMapped(
+  RegExp(r'"(?:\\.|[^"\\])*"|/\*.*?\*/|//[^\n]*', dotAll: true),
+  (part) => part[0]!.startsWith('"') ? part[0]! : '',
+);
+
+/// What [code] has between the brace at the end of the first [start] and the
+/// brace that closes it, or `null` without a match.
+String? blockAfter(RegExp start, String code) {
+  final open = start.firstMatch(code);
+  if (open == null) return null;
+  var depth = 1;
+  // A brace inside a string opens and closes nothing.
+  final stringsAndBraces = RegExp(r'"(?:\\.|[^"\\])*"|[{}]');
+  for (final part in stringsAndBraces.allMatches(code, open.end)) {
+    if (part[0] == '{') depth++;
+    if (part[0] == '}') depth--;
+    if (depth == 0) return code.substring(open.end, part.start);
+  }
+  return null;
+}
+
 // Requests and signatures.
 
 /// The answer of a server.
 typedef Answer = ({int status, String text});
+
+/// Whether a request that got [status] may get another answer later.
+bool mayPass(int status) => status == 408 || status == 429 || status >= 500;
+
+/// The JSON object in [text], or an empty one.
+Map<String, Object?> objectIn(String text) {
+  try {
+    // Some editors put a byte order mark at the start, which trim removes.
+    if (jsonDecode(text.trim()) case final Map<String, Object?> json) {
+      return json;
+    }
+  } on FormatException {
+    // The error has the text in it, so nothing passes it on.
+  }
+  return const {};
+}
 
 /// Sends a request with [length] bytes of [body], and waits for the answer no
 /// longer than [limit].
@@ -13925,16 +14784,67 @@ Future<Answer> send(
   }
 }
 
+/// A JSON Web Token with [claims], signed with [privateKey], a key in PEM, as
+/// `alg` of [header] says: with RS256 or ES256. With it, a store knows that the
+/// script has the key. It is `null` when openssl cannot sign with the key.
+Future<String?> webToken(
+  Map<String, String> header,
+  Map<String, Object> claims,
+  String privateKey,
+) async {
+  final unsigned = [
+    for (final part in [header, claims])
+      _base64Url(utf8.encode(jsonEncode(part))),
+  ].join('.');
+  var signature = await _sign(unsigned, privateKey);
+  if (header['alg'] == 'ES256') signature = _rawSignature(signature);
+  if (signature == null) return null;
+  final token = '$unsigned.${_base64Url(signature)}';
+  hide(token);
+  return token;
+}
+
+String _base64Url(List<int> bytes) =>
+    base64Url.encode(bytes).replaceAll('=', '');
+
+/// The two numbers of [signature], one of openssl with a key of the curve
+/// P-256, in the form that a token has: 32 bytes for each, one after the other.
+/// It is `null` for the signature of a key of another kind.
+///
+/// openssl writes them in DER, a list (0x30) of two integers (0x02), each after
+/// its length. There, a number has no zeros at its start, so it may be shorter
+/// than 32 bytes, but it has one before a first byte from 0x80 on.
+List<int>? _rawSignature(List<int>? signature) {
+  if (signature case [
+    0x30,
+    _,
+    0x02,
+    final length,
+    ...final rest,
+  ] when rest.length > length + 2) {
+    final numbers = [
+      for (final number in [rest.sublist(0, length), rest.sublist(length + 2)])
+        number.skipWhile((byte) => byte == 0).toList(),
+    ];
+    if (numbers.any((number) => number.length > 32)) return null;
+    return [
+      for (final number in numbers) ...[
+        ...List.filled(32 - number.length, 0),
+        ...number,
+      ],
+    ];
+  }
+  return null;
+}
+
 /// The signature of [text] with SHA-256 and [privateKey], a key in PEM, or
-/// `null` when openssl cannot read the key.
+/// `null` when openssl cannot sign with the key.
 ///
 /// Dart cannot sign with such a key itself. openssl gets the key through its
 /// stdin, so the key is neither in a file nor in the arguments of a process,
 /// which others on the machine could read. [text] is no secret.
-Future<List<int>?> sign(String text, String privateKey) async {
-  if (Platform.isWindows) {
-    throw Fault('The scripts of a release run on macOS and Linux only.');
-  }
+Future<List<int>?> _sign(String text, String privateKey) async {
+  if (Platform.isWindows) throw Fault(notOnWindows);
   final directory = Directory.systemTemp.createTempSync('release_');
   try {
     final file = File('${directory.path}/text')..writeAsStringSync(text);
@@ -14108,6 +15018,431 @@ class _Release {
     ].join(' ');
   }
 }
+=== tool/release/upload_to_testflight.dart (role:ci) ===
+// Signs the app in build/ios/archive.tar and sends it to TestFlight, with the
+// key for App Store Connect of APPLE_API_KEY:
+//
+//   dart tool/release/upload_to_testflight.dart
+//
+// It needs a Mac with Xcode, but no certificate and no provisioning profile:
+// Xcode asks Apple with the key to sign the app. The script then looks into the
+// signed app, since Xcode may leave out what the app asks for and say nothing.
+import 'dart:convert';
+import 'dart:io';
+
+import 'app_store_connect.dart';
+import 'ios_app.dart';
+import 'release_tools.dart';
+
+/// What the build made: the archive of Xcode, packed into one file.
+const _packed = 'build/ios/archive.tar';
+
+/// Where the script puts its files. Each run starts with an empty one.
+const _work = 'build/ios/testflight';
+
+/// Where the script unpacks [_packed]. The code of every package of the app ran
+/// in the build, so nothing else is in there: a link of the archive must not
+/// stand where the script writes a file of its own.
+const _unpacked = '$_work/archive';
+
+Future<void> main() => runScript(() async {
+  if (!File(_packed).existsSync()) {
+    throw Problem(
+      'There is no $_packed. Archive the app first: the section Continuous '
+      'integration of README.md has the commands.',
+    );
+  }
+  final key = (text: appleKeyText(), id: appleKeyId(), issuer: appleIssuerId());
+  final team = appleTeamId();
+
+  final id = bundleId();
+  final archive = await _unpack();
+  final plist = await _infoPlistOf(archive.app);
+  // The key opens every app of the team, and the build made the archive. So
+  // this repository says which app gets the upload, and not the archive.
+  for (final built in {
+    archive.bundleId,
+    valueOf('CFBundleIdentifier', plist),
+  }) {
+    if (built == id) continue;
+    throw Problem(
+      'The build made an app with the id `$built`, and the app of this '
+      'repository has the id `$id`, so nothing was sent. Look for what changes '
+      'the id in the build: the code of a package can do it too.',
+    );
+  }
+  final answered = usesOwnEncryption(plist) != null;
+  // The upload needs the number, and a key that Apple does not take shows here,
+  // before Xcode starts.
+  final number = await _numberOf(id, key);
+  final asked = await _signForExport(archive.app);
+  await _withKeyFile(key, (keyFile) async {
+    final package = await _export(archive.path, team, key, keyFile);
+    await _checkSignature(package, asked);
+    await _upload(package, archive, id, number, key, keyFile);
+  });
+
+  report(
+    'Build ${archive.build} of version ${archive.version} is in App Store '
+    'Connect. Apple looks at it now, which takes some minutes or longer, and '
+    'writes you a mail when it finds a problem. After that, your testers get '
+    'it in the app TestFlight. For the first release, make a group for '
+    'internal testing in App Store Connect, under TestFlight, and add them to '
+    'it.',
+  );
+  if (!answered) {
+    report(
+      'Testers do not get this build until you answer the encryption question '
+      'in App Store Connect.',
+    );
+  }
+});
+
+/// The archive of Xcode at [path], its one app, and what it tells of the app.
+typedef _Archive = ({
+  String path,
+  String app,
+  String bundleId,
+  String version,
+  String build,
+});
+
+/// Unpacks the archive of the build.
+Future<_Archive> _unpack() async {
+  final work = Directory(_work);
+  if (work.existsSync()) work.deleteSync(recursive: true);
+  Directory(_unpacked).createSync(recursive: true);
+  await _tool('Could not unpack $_packed', 'tar', [
+    '-xf', _packed, '-C', _unpacked, //
+  ]);
+
+  final path = _onlyOne('.xcarchive', _unpacked, _packed);
+  final app = _onlyOne('.app', '$path/Products/Applications', _packed);
+  for (final name in const ['PlugIns', 'Extensions']) {
+    final extensions = Directory('$app/$name');
+    if (extensions.existsSync() && extensions.listSync().isNotEmpty) {
+      throw Problem(extensionProblem);
+    }
+  }
+  final plist = propertyList('$path/Info.plist');
+  return (
+    path: path,
+    app: app,
+    bundleId: valueOf('CFBundleIdentifier', plist) ?? '',
+    version: valueOf('CFBundleShortVersionString', plist) ?? '',
+    build: valueOf('CFBundleVersion', plist) ?? '',
+  );
+}
+
+/// The one entry of [directory] whose name ends with [ending], which is there
+/// because of [source].
+String _onlyOne(String ending, String directory, String source) {
+  final found = [
+    if (Directory(directory).existsSync())
+      for (final entry in Directory(directory).listSync())
+        if (entry.path.endsWith(ending)) entry.path,
+  ];
+  if (found.length == 1) return found.single;
+  throw Problem(
+    '$source gave ${found.length} files with the ending `$ending`, and the '
+    'script sends an app only when there is exactly one.',
+  );
+}
+
+/// The number of the app [bundleId] in App Store Connect. Without it, the
+/// upload would look for the app itself, and could take another one of the team
+/// whose id starts the same.
+Future<String> _numberOf(String bundleId, AppleKey key) async {
+  try {
+    return await withRepeats(() => AppStoreConnect(key).numberOf(bundleId));
+  } on Problem catch (problem) {
+    throw Problem('${problem.text} $_onlyAgain');
+  }
+}
+
+/// The end of a problem before the upload that a new build would not solve.
+const _onlyAgain =
+    'Nothing was sent. Once this is solved, repeat only the upload: it takes '
+    'the same archive again.';
+
+/// Signs [app] for the export, which reads in the signature of the archived app
+/// what the app asks Apple for, and returns the keys of that.
+///
+/// The build signed nothing, and the export of such an app would leave out push
+/// messages and Sign in with Apple without a word. This signature has no
+/// certificate behind it, and the export replaces it. It covers the libraries
+/// of the app, so they get theirs first, and they ask Apple for nothing.
+Future<Set<String>> _signForExport(String app) async {
+  Future<void> sign(String path, {List<String> options = const []}) => _tool(
+    'Could not sign ${path.split('/').last} for the export',
+    'codesign',
+    ['--force', '--sign', '-', ...options, path],
+  );
+
+  final asked = entitlementsOfApp();
+  final libraries = Directory('$app/Frameworks');
+  if (libraries.existsSync()) {
+    for (final library in libraries.listSync()) {
+      await sign(library.path);
+    }
+  }
+  await sign(
+    app,
+    options: asked.isEmpty ? const [] : ['--entitlements', entitlementsFile()],
+  );
+  return asked;
+}
+
+/// Has Xcode sign the app in [archive] for the App Store, for [team], and
+/// returns the file for the upload.
+Future<String> _export(
+  String archive,
+  String team,
+  AppleKey key,
+  String keyFile,
+) async {
+  // Without the last option, Xcode may change the build number.
+  File('$_work/options.plist').writeAsStringSync('''
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>method</key>
+	<string>app-store-connect</string>
+	<key>teamID</key>
+	<string>$team</string>
+	<key>signingStyle</key>
+	<string>automatic</string>
+	<key>manageAppVersionAndBuildNumber</key>
+	<false/>
+</dict>
+</plist>
+''');
+  say('Xcode asks Apple to sign the app, which may take some minutes.');
+  final export = await _run('xcodebuild', [
+    '-exportArchive', '-archivePath', archive, //
+    '-exportPath', '$_work/export',
+    '-exportOptionsPlist', '$_work/options.plist',
+    '-allowProvisioningUpdates',
+    '-authenticationKeyPath', keyFile,
+    '-authenticationKeyID', key.id,
+    '-authenticationKeyIssuerID', key.issuer,
+  ], show: true);
+  if (export.exitCode != 0) {
+    final words = _wordsAfter(
+      RegExp('error: (exportArchive:? )?'),
+      export.text,
+    );
+    throw Problem(
+      'Xcode did not sign the app$words (exit code ${export.exitCode}). The log '
+      'has all that it said.${adviceFor(export.text)} $_onlyAgain',
+    );
+  }
+  return _onlyOne('.ipa', '$_work/export', 'The export');
+}
+
+/// Checks that the app in [package] has a signature that Apple takes, and
+/// everything that the app [asked] for.
+Future<void> _checkSignature(String package, Set<String> asked) async {
+  const unpacked = '$_work/package';
+  await _tool('Could not unpack the signed app', 'unzip', [
+    '-q',
+    package,
+    '-d',
+    unpacked,
+  ]);
+  final app = _onlyOne('.app', '$unpacked/Payload', 'The export');
+  await _tool(
+    'The signature of the app is not right, and nothing was sent',
+    'codesign',
+    ['--verify', '--strict', '--verbose=2', app],
+    advice: accentInName,
+  );
+  final signed = await _tool(
+    'Could not read what the signed app asks Apple for',
+    'codesign',
+    ['--display', '--entitlements', '-', '--xml', app],
+  );
+  final lost = asked.difference(keysOf(signed));
+  if (lost.isNotEmpty) {
+    throw Problem(
+      'The signed app lacks ${lost.map((key) => '`$key`').join(' and ')} of '
+      '${entitlementsFile()}, so a part of the app would not work, and nothing was '
+      'sent. Look at developer.apple.com/account, under Identifiers, whether '
+      'the App ID has the capability for it. $testFlightSetup',
+    );
+  }
+  const push = 'aps-environment';
+  if (asked.contains(push) && valueOf(push, signed) != 'production') {
+    throw Problem(
+      'The signed app has `${valueOf(push, signed)}` as its `$push` and not '
+      '`production`, so no push message would reach a tester, and nothing was '
+      'sent.',
+    );
+  }
+}
+
+/// Sends [package], the app of [archive] with the id [bundleId], to the app
+/// [number] of App Store Connect.
+///
+/// The line `UPLOAD SUCCEEDED` alone tells whether App Store Connect has the
+/// app. altool prints lines with ERROR also when it does, has ended with 0
+/// after a refusal, and has crashed after an upload that worked.
+Future<void> _upload(
+  String package,
+  _Archive archive,
+  String bundleId,
+  String number,
+  AppleKey key,
+  String keyFile,
+) async {
+  say('Sending the app to App Store Connect.');
+  final upload = await _run(
+    'xcrun',
+    [
+      'altool', '--upload-package', package, //
+      '--platform', 'ios',
+      '--apple-id', number,
+      '--bundle-id', bundleId,
+      '--bundle-version', archive.build,
+      '--bundle-short-version-string', archive.version,
+      '--api-key', key.id,
+      '--api-issuer', key.issuer,
+    ],
+    // There altool looks for the file AuthKey_<key ID>.p8.
+    environment: {'API_PRIVATE_KEYS_DIR': File(keyFile).parent.path},
+    show: true,
+  );
+  if (upload.text.contains('UPLOAD SUCCEEDED')) {
+    if (upload.exitCode != 0) {
+      say(
+        'altool ended with exit code ${upload.exitCode} after that. The upload '
+        'counts all the same: App Store Connect would not take the build again.',
+      );
+    }
+    return;
+  }
+  final words = _wordsAfter(
+    RegExp(r'ERROR: (\[[^\]]*\] )?(?!.*CDUploaderStateInfoResumeFilePath)'),
+    upload.text,
+  );
+  throw Problem(
+    'App Store Connect did not take the app$words (exit code '
+    '${upload.exitCode} of altool). The log has all that altool said.'
+    '${adviceFor(upload.text)}',
+  );
+}
+
+/// The Info.plist of [app], which Xcode writes in a binary form.
+Future<String> _infoPlistOf(String app) => _tool(
+  'Could not read the Info.plist of the app',
+  'plutil',
+  ['-convert', 'xml1', '-o', '-', '$app/Info.plist'],
+);
+
+/// What stands after [start] on the lines of [text], each once and in quotes,
+/// after a colon, or nothing without such a line.
+String _wordsAfter(RegExp start, String text) {
+  final words = {
+    for (final line in LineSplitter.split(text))
+      if (start.firstMatch(line) case final match?)
+        '"${line.substring(match.end).trim()}"',
+  };
+  return words.isEmpty ? '' : ': ${words.join(', ')}';
+}
+
+/// The output of a tool and its errors, line by line, and its exit code.
+typedef _Outcome = ({int exitCode, String text});
+
+/// The tool that runs at the moment.
+Process? _running;
+
+/// Runs [tool] with [arguments], and with [environment] on top of that of the
+/// script. With [show], the log gets its lines as they come.
+Future<_Outcome> _run(
+  String tool,
+  List<String> arguments, {
+  Map<String, String> environment = const {},
+  bool show = false,
+}) async {
+  final Process process;
+  try {
+    process = await Process.start(tool, arguments, environment: environment);
+  } on ProcessException {
+    throw Fault(
+      '$tool did not start. The upload to TestFlight needs a Mac with Xcode.',
+    );
+  }
+  _running = process;
+  process.stdin.close().ignore();
+  final text = StringBuffer();
+  await Future.wait([
+    for (final output in [process.stdout, process.stderr])
+      output
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .transform(const LineSplitter())
+          .forEach((line) {
+            text.writeln(line);
+            if (show) say(line);
+          }),
+  ]);
+  _running = null;
+  return (exitCode: await process.exitCode, text: '$text');
+}
+
+/// Runs [tool] with [arguments] and returns what it prints. When it fails, the
+/// developer reads [failure], what the tool said, and [advice].
+Future<String> _tool(
+  String failure,
+  String tool,
+  List<String> arguments, {
+  String advice = '',
+}) async {
+  final (:exitCode, :text) = await _run(tool, arguments);
+  if (exitCode == 0) return text;
+  throw Problem(
+    '$failure: "${text.trim()}" (exit code $exitCode).'
+    '${advice.isEmpty ? '' : ' $advice'}',
+  );
+}
+
+/// Runs [work] with the path of a file that has the text of [key], which Xcode
+/// and altool read, and that no other user of the machine can read.
+///
+/// The file goes away at the end, also when [work] fails, and when somebody
+/// stops the script, as Ctrl-C does or a host that cancels the run.
+Future<void> _withKeyFile(
+  AppleKey key,
+  Future<void> Function(String keyFile) work,
+) async {
+  final directory = Directory.systemTemp.createTempSync('release_');
+  final stops = [
+    for (final signal in const [
+      ProcessSignal.sigint,
+      ProcessSignal.sigterm,
+      ProcessSignal.sighup,
+    ])
+      signal.watch().listen((_) {
+        directory.deleteSync(recursive: true);
+        _running?.kill();
+        say(
+          'The script was stopped. If it was sending the app already, look '
+          'under TestFlight in App Store Connect whether the build is there.',
+        );
+        exit(1);
+      }),
+  ];
+  try {
+    final keyFile = '${directory.path}/AuthKey_${key.id}.p8';
+    writeForOwnerAlone(keyFile, utf8.encode(key.text));
+    await work(keyFile);
+  } finally {
+    for (final stop in stops) {
+      stop.cancel().ignore();
+    }
+    directory.deleteSync(recursive: true);
+  }
+}
 === tool/release/write_upload_key.dart (role:ci) ===
 // Writes your upload key for a build in CI, from the secrets
 // ANDROID_UPLOAD_KEYSTORE and ANDROID_UPLOAD_KEYSTORE_PASSWORD:
@@ -14141,14 +15476,15 @@ Future<void> main() => runScript(() async {
   final bytes = uploadKeystore();
   final password = uploadKeystorePassword();
 
-  _writeForOwnerAlone(_keystore, bytes);
+  // Both files stay after the build, and the machine may have other users.
+  writeForOwnerAlone(_keystore, bytes);
   final values = {
     'storeFile': File(_keystore).absolute.path,
     'storePassword': password,
     'keyAlias': _alias,
     'keyPassword': password,
   };
-  _writeForOwnerAlone(
+  writeForOwnerAlone(
     _properties,
     utf8.encode(
       [
@@ -14162,23 +15498,6 @@ Future<void> main() => runScript(() async {
     'and one password for the keystore and the key. $googlePlaySetup',
   );
 });
-
-/// Writes [bytes] into a new file at [path] that no other user of the machine
-/// can read, since the file has the key or its password and stays after the
-/// build. So it has its rights before it has the bytes. On Windows, a file has
-/// the rights of its directory.
-void _writeForOwnerAlone(String path, List<int> bytes) {
-  final file = File(path)..createSync();
-  if (!Platform.isWindows &&
-      Process.runSync('chmod', ['600', path]).exitCode != 0) {
-    file.deleteSync();
-    throw Fault(
-      'Could not write $path, since `chmod 600` failed for it, and others on '
-      'this machine could read the file.',
-    );
-  }
-  file.writeAsBytesSync(bytes);
-}
 
 /// [value] as a properties file of Java reads it back, where a backslash, a
 /// space at the start and a letter outside ASCII would read as something else.
