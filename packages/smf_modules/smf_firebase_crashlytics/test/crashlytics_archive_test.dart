@@ -59,7 +59,9 @@ typedef _Call = ({
 /// CLI says and blame a missing Development Team instead.
 ///
 /// The CLI and the upload script that it runs get no network, so the symbols of
-/// a test never leave the machine.
+/// a test never leave the machine. The CLI succeeds all the same: its exit code
+/// covers only what the script validates, before it starts the upload in the
+/// background and throws the output of it away.
 String _flutterfire({
   required String cli,
   required String log,
