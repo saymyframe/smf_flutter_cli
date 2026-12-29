@@ -85,7 +85,7 @@ void main() {
         '!= "ready") {\n'
         '        throw GradleException("$message")\n'
         '    }\n'
-        '    // The id of the app',
+        '    // The checks of the app itself',
       ),
     );
   });
