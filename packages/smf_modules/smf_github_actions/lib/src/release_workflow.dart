@@ -106,7 +106,9 @@ String releaseWorkflowOf(CiRelease release) => '''
 #
 # ${CiRole.releaseSummaryVariable} is the path of the file whose text GitHub shows on the page of
 # the run. It stands in front of each command, since GitHub does not fill in a
-# variable of the shell under `env:`.
+# variable of the shell under `env:`. `exec` puts the command in the place of the
+# shell, since GitHub tells only the shell when you cancel a run: so an upload
+# still deletes the file with its key, and stops.
 name: Release
 
 on:
@@ -237,8 +239,14 @@ const _dartStep = '''
 /// The step of [command], which gets the file of the summary of its step in
 /// [CiRole.releaseSummaryVariable], through an assignment in front of it: under
 /// `env:`, `\$GITHUB_STEP_SUMMARY` would stay as it is written.
+///
+/// `exec` runs the command in the process of the shell. GitHub sends the signal
+/// of a cancelled run or of a timeout to that process alone, and a shell does
+/// not pass it on, so the script of an upload would not delete the file with
+/// the key. Nothing after such a command runs, so [command] has to be a single
+/// one, without `&&`.
 String _stepOf(CiCommand command) => stepOf(
       command,
-      text: '${CiRole.releaseSummaryVariable}="\$GITHUB_STEP_SUMMARY" '
+      text: '${CiRole.releaseSummaryVariable}="\$GITHUB_STEP_SUMMARY" exec '
           '${command.command}',
     );

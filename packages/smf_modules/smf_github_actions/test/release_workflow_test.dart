@@ -15,8 +15,8 @@ import 'support/apps.dart';
 import 'support/workflows.dart';
 
 /// What stands in front of each command of a release: the file of the summary
-/// of its step.
-const _summary = r'RELEASE_SUMMARY="$GITHUB_STEP_SUMMARY" ';
+/// of its step, and `exec`, with which it takes the place of the shell.
+const _summary = r'RELEASE_SUMMARY="$GITHUB_STEP_SUMMARY" exec ';
 
 /// [commands] of a release, each as its name and the command as its step runs
 /// it.
@@ -573,17 +573,34 @@ void main() {
   }
 
   test(
-    'gives each command the summary of its own step, in the shell that GitHub '
-    'runs it with',
+      'has only commands that the shell can run in its own place, since '
+      'nothing after such a command would run', () async {
+    final release = pipelineOf(await renderedApp(withKeys)).release;
+
+    for (final store in release.stores) {
+      for (final CiCommand(:command) in [
+        store.check,
+        ...store.build,
+        ...store.publish,
+      ]) {
+        expect(command, matches(r'^[a-z]+ [^;&|<>]*$'));
+      }
+    }
+  });
+
+  test(
+    'gives each command the summary of its own step, and the signal with which '
+    'GitHub stops a run, in the shell that GitHub runs it with',
     skip: Platform.isWindows ? 'Needs bash, as the runner of the file.' : null,
     () async {
       final directory = await Directory.systemTemp.createTemp('smf_release');
       addTearDown(() => directory.delete(recursive: true));
-      // Stand-ins for the tools, which tell the variable and the arguments.
+      // Stand-ins for the tools, which tell the process, the variable and the
+      // arguments. GitHub sends a signal to the process of the shell alone.
       for (final tool in ['dart', 'flutter', 'tar']) {
         final file = File('${directory.path}/$tool');
         await file.writeAsString(
-          '#!/bin/sh\necho "\$RELEASE_SUMMARY|$tool \$*"\n',
+          '#!/bin/sh\necho "\$\$ \$RELEASE_SUMMARY|$tool \$*"\n',
         );
         await Process.run('chmod', ['+x', file.path]);
       }
@@ -596,7 +613,7 @@ void main() {
             in runsOf(stepsOf(workflow, '$id')).indexed) {
           final script = File('${directory.path}/step.sh');
           await script.writeAsString(command);
-          final result = await Process.run(
+          final shell = await Process.start(
             'bash',
             ['-e', script.path],
             environment: {
@@ -604,8 +621,13 @@ void main() {
               'GITHUB_STEP_SUMMARY': '/a path/$id $index',
             },
           );
-          expect(result.exitCode, 0, reason: '${result.stderr}');
-          told.add('${result.stdout}'.trim());
+          final [output, errors] = await Future.wait([
+            for (final stream in [shell.stdout, shell.stderr])
+              stream.transform(systemEncoding.decoder).join(),
+          ]);
+          expect(await shell.exitCode, 0, reason: errors);
+          expect(output, startsWith('${shell.pid} '), reason: command);
+          told.add(output.trim().split(' ').skip(1).join(' '));
         }
       }
 
