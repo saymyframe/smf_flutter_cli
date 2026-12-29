@@ -57,9 +57,9 @@ ${AppEntryRole.keyPasswordProperty}=<your password>
 
 Write the whole path, with `/` on Windows too, such as `C:/Users/you/upload-keystore.jks`; the file knows no `~`. Git ignores the file. Keep the key and its password out of git, and keep a copy of both in a safe place, such as a password manager.
 
-From then on, the upload key signs each release build of `$release`, the app bundle and the APK. Every other build keeps the debug key. A device takes an update of an app only with the key of the installed one, so `flutter run --release`, which builds `${defaultFlavor.name}`, still installs over your debug build. A service that knows an app by its key keeps knowing $others by the debug key, and CI builds them without your upload key.
+From then on, the upload key signs each release build of `$release`, the app bundle and the APK. Every other build keeps the debug key. A device takes an update of an app only with the key of the installed one, so `flutter run --release`, which builds `${defaultFlavor.name}`, still installs over your debug build. A service that knows an app by its key keeps knowing $others by the debug key of your machine.
 
-A lost upload key does not cost you the app, nor does a forgotten password, since Google keeps the key that signs what users install. Make a new one, in a file with another name, and put it into `${AppEntryRole.uploadKeyFile}`. The owner or an admin of the account in the Play Console then asks Google there, under Play app signing, to reset the upload key.
+A lost upload key does not cost you the app, nor does a forgotten password, since Google keeps the key that signs what users install. Make a new one, in a file with another name, and put it into `${AppEntryRole.uploadKeyFile}`. The owner or an admin of the account in the Play Console then asks Google to reset the upload key, under Protected with Play > Play Store protection > Manage Play app signing. Google asks for the certificate of the new key as a PEM file, and [its help](https://support.google.com/googleplay/android-developer/answer/9842756) has the command that makes one.
 
 ### $_idHeading
 
