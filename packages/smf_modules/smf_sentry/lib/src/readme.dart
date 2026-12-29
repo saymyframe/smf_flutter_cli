@@ -85,7 +85,7 @@ ${_indented(_gradleBlock, 3)}
      dart_symbol_map_path: build/app/obfuscation.map.json
    ```
 
-For a release from CI, download the archive of that build while your host still has it and upload its dSYMs, and give `SENTRY_AUTH_TOKEN` to the step that builds the Android app: without the token, the Gradle plugin uploads no mapping, and the build shows no error.
+For a release from CI, first give `SENTRY_AUTH_TOKEN` to the step that builds the app bundle: without it, the build uploads no mapping and shows no error. After the release, download the archive of the iOS build while your CI still has it, unpack it until you have `Runner.xcarchive`, and give the command of item 1 the path `Runner.xcarchive/dSYMs`. With the flags of item 3, also run `dart run sentry_dart_plugin`, with the token, in the job that builds the app: only its machine has the symbols and the map.
 
 For the privacy policy of the app, which the App Store and Google Play ask for in the listing of the app and inside the app: Sentry gets crash and diagnostic data, the id of the user once the code sets one, and the IP address of the device, which Sentry may store unless "Prevent Storing of IP Addresses" is on in the settings of the project. The SDK of Sentry for iOS declares what it collects in its privacy manifest.
 ''';

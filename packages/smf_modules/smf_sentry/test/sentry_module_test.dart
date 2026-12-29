@@ -557,8 +557,8 @@ void main() {
           'tells of the DSN, the projects of development and of the release, '
           'the environment, the debug builds and the line that keeps them out, '
           'what reaches Sentry with the sessions, the native crashes next to '
-          'another crash reporter, the quota, the symbols, also those of a '
-          'release from CI, and the privacy policy', () {
+          'another crash reporter, the quota, the symbols and the privacy '
+          'policy', () {
         expect(
           readmeSection,
           allOf([
@@ -594,10 +594,6 @@ void main() {
             contains('--save-obfuscation-map=build/app/obfuscation.map.json'),
             contains('dart_symbol_map_path: build/app/obfuscation.map.json'),
             contains('dart run sentry_dart_plugin'),
-            contains('For a release from CI, download the archive of that '
-                'build while your host still has it and upload its dSYMs, and '
-                'give `SENTRY_AUTH_TOKEN` to the step that builds the Android '
-                'app'),
             contains('For the privacy policy of the app, which the App Store '
                 'and Google Play ask for'),
             contains('Prevent Storing of IP Addresses'),
@@ -618,6 +614,29 @@ void main() {
         );
         // It names no other crash reporter, which only its own module knows.
         expect(readmeSection.toLowerCase(), isNot(contains('crashlytics')));
+      });
+
+      test(
+          'tells what each case of symbols needs of a release from CI, the '
+          'token of the mapping before what comes after the release', () {
+        expect(
+          readmeSection,
+          // The build of the app bundle uploads the mapping, and nothing does
+          // it later. CI keeps the archive packed, and sentry-cli finds nothing
+          // in the packed file and still ends without an error.
+          contains('For a release from CI, first give `SENTRY_AUTH_TOKEN` to '
+              'the step that builds the app bundle: without it, the build '
+              'uploads no mapping and shows no error. After the release, '
+              'download the archive of the iOS build while your CI still has '
+              'it, unpack it until you have `Runner.xcarchive`, and give the '
+              'command of item 1 the path `Runner.xcarchive/dSYMs`.'),
+        );
+        expect(
+          readmeSection,
+          contains('With the flags of item 3, also run `dart run '
+              'sentry_dart_plugin`, with the token, in the job that builds the '
+              'app: only its machine has the symbols and the map.'),
+        );
       });
     });
 
