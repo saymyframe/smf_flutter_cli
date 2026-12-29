@@ -2915,8 +2915,13 @@ void main() {
               'If you change a `GoogleService-Info.plist` some other way, run '
               'it yourself:\n\n```bash\n$urlSchemesCommand\n```\n'),
           isNot(contains('flutterfire')),
-          contains('under Test and release > App integrity in the Play '
-              'Console.'),
+          // Google makes several app signing keys for a new app.
+          contains('\n\nA release of the Android app is signed with other '
+              'keys, and Google needs the SHA-1 and SHA-256 of all of them: '
+              'the upload key, and each app signing key of Google Play, of '
+              'which a new app has several. The Play Console shows them under '
+              'Protected with Play > Play Store protection > Manage Play app '
+              'signing.'),
           contains('```bash\nfirebase apps:android:sha:create <appId> <sha> '
               '--project=<id>\n```\n\nThe section '
               '${AppEntryRole.setupHeading} lists this among the steps that '

@@ -116,7 +116,7 @@ After you configure a flavor, run the script again for its project, even when an
 ''';
   const release = '''
 
-A release of the Android app is signed with another key, whose SHA-1 and SHA-256 Google needs too: those of the upload key, and of the app signing key of Google Play, under Test and release > App integrity in the Play Console. Add each with the Firebase CLI, for the Android app of each flavor that such a key signs, with the id of that app and of its project from `firebase.json`:
+A release of the Android app is signed with other keys, and Google needs the SHA-1 and SHA-256 of all of them: the upload key, and each app signing key of Google Play, of which a new app has several. The Play Console shows them under Protected with Play > Play Store protection > Manage Play app signing. Add each with the Firebase CLI, for the Android app of each flavor that such a key signs, with the id of that app and of its project from `firebase.json`:
 
 ```bash
 firebase apps:android:sha:create <appId> <sha> --project=<id>
