@@ -102,7 +102,10 @@ final class CiRole extends Role<NoDsl> {
   /// value of each from the variable of the process of the same name.
   /// It stops and writes nothing when [EnvRole.dotEnvFile] has a value, so it
   /// never replaces what a developer filled in, and a job that runs it starts
-  /// from a copy of the repository, which has no such file.
+  /// from a copy of the repository, which has no such file. A key without a
+  /// value never stops it. It prints the names of such keys and adds them to
+  /// the summary of [releaseSummaryVariable], since a build has only the values
+  /// that its host gives, and none that the developer has on a machine.
   static const writeEnvFile = 'tool/write_env.dart';
 
   /// The path of the script that checks what the developer has set up for a

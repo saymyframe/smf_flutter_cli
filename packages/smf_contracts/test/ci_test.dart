@@ -1481,6 +1481,53 @@ The section of the module that provides CI tells how to start a build.
       expect(result.stdout, contains('No value for: $key, FEED_URL.'));
     });
 
+    test(
+        'adds the keys without a value to the summary of the run, with where a '
+        'build takes them from, and never a value', () {
+      final directory = appWith('$key=\nFEED_URL=\nOTHER_KEY=\n');
+      final summary = File('${directory.path}/summary.md')
+        ..writeAsStringSync('Before.\n\n');
+
+      final result = run(directory, {
+        'OTHER_KEY': 'the value',
+        CiRole.releaseSummaryVariable: summary.path,
+      });
+
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      const text = 'No value for: $key, FEED_URL. A build in CI takes each '
+          'value from the variables that you set there, and not from the .env '
+          'on your machine: ${AppEntryRole.readmeFile} tells how to set them.';
+      expect(summary.readAsStringSync(), 'Before.\n\n$text\n\n');
+      expect(result.stdout, 'Wrote .env.\n$text\n');
+    });
+
+    test('adds nothing to the summary when every key has a value', () {
+      final directory = appWith('$key=\n');
+      final summary = File('${directory.path}/summary.md');
+
+      run(directory, {
+        key: 'x',
+        CiRole.releaseSummaryVariable: summary.path,
+      });
+
+      expect(summary.existsSync(), isFalse);
+    });
+
+    test('writes .env also when it cannot write the summary', () {
+      final directory = appWith('$key=\n');
+
+      final result = run(directory, {
+        CiRole.releaseSummaryVariable: directory.path,
+      });
+
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(envOf(directory).readAsStringSync(), '$key=\n');
+      expect(
+        result.stdout,
+        endsWith('Could not add this to the summary of the run.\n'),
+      );
+    });
+
     test('says nothing of a missing value when every key has one', () {
       final directory = appWith('$key=\n');
 
