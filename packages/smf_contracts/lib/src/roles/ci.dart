@@ -123,10 +123,12 @@ final class CiRole extends Role<NoDsl> {
   /// argument, and reports every problem that it sees at once, with what to do
   /// about each, and what no check can see before the release. It fails when
   /// there is a problem, also one that passes, such as a review of the app that
-  /// is in progress. It also fails when it could not check something, such as
-  /// without a connection to the store, but then it does not call the setup
-  /// wrong. What may be right, such as a release that waits to be sent for
-  /// review, it only tells.
+  /// is in progress. It also fails when it could not check something that the
+  /// release needs, such as the access to the app without a connection to the
+  /// store, but then it does not call the setup wrong. It only tells what may
+  /// be right, such as a release that waits to be sent for review, and what it
+  /// could not see but the release does not need, such as the tracks of the
+  /// app.
   static const checkReleaseFile = 'tool/release/check.dart';
 
   /// The path of the script that writes [AppEntryRole.uploadKeyFile], and the

@@ -3,8 +3,8 @@
 //
 //   dart tool/release/check.dart google_play
 //
-// It fails on a problem, and also when it could not check something, since the
-// release would need the same. It changes nothing in the store.
+// It fails on a problem, and also when it could not check something that the
+// release needs. It changes nothing in the store.
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
