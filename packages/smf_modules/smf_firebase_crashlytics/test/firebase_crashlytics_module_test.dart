@@ -472,6 +472,8 @@ void main() {
               'run `dart ${FirebaseCoreModule.configureScript} <flavor> '
               '--project=<id>` again on a Mac'),
           contains('commit `${AppEntryRole.xcodeProjectFile}`'),
+          contains('The script warns as long as the phase is that of an older '
+              'version.'),
         ),
       );
     });

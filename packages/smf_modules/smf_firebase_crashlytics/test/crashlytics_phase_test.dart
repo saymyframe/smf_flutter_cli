@@ -33,6 +33,14 @@ void main() {
       '${AppEntryRole.xcodeProjectFile}\n';
   const nothing = 'Nothing to fix in ${AppEntryRole.xcodeProjectFile}\n';
 
+  /// What the script warns of when an older flutterfire_cli added the phase.
+  const warning = 'Warning: an older flutterfire_cli added the Crashlytics '
+      'phase in ${AppEntryRole.xcodeProjectFile}. Xcode may run it before the '
+      'debug symbols of the app are written, and they then never reach '
+      'Crashlytics. Activate the flutterfire_cli of the section Firebase of '
+      'README.md, then run dart ${FirebaseCoreModule.configureScript} '
+      '<flavor> --project=<id> again.\n';
+
   setUpAll(() async {
     const modules = [
       FlutterCoreModule(),
@@ -147,9 +155,29 @@ void main() {
         }
       });
 
-      test('does nothing in an app without the Xcode project', () {
-        expect(fix().stdout, nothing);
+      test(
+          'warns in each run while the project has the phase of an older '
+          'flutterfire_cli, which may lose the debug symbols, and not of the '
+          'phase of 1.5.0', () {
+        for (final version in ['1.4.0', '1.4.1']) {
+          write(utf8.encode(withCrashlyticsPhase(project, version)));
 
+          expect(fix().stderr, warning, reason: version);
+          expect(fix().stderr, warning, reason: '$version, the second time');
+        }
+        for (final text in [project, withCrashlyticsPhase(project, '1.5.0')]) {
+          write(utf8.encode(text));
+
+          expect(fix().stderr, isEmpty);
+          expect(fix().stderr, isEmpty);
+        }
+      });
+
+      test('does nothing in an app without the Xcode project', () {
+        final result = fix();
+
+        expect(result.stdout, nothing);
+        expect(result.stderr, isEmpty);
         expect(file.existsSync(), isFalse);
       });
 

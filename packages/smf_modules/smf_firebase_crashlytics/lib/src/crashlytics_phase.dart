@@ -37,7 +37,9 @@ const crashlyticsScriptInApp = r'$SRCROOT/../build/ios/SourcePackages/'
 /// [crashlyticsScriptInBuildDirectory] with it, and changes nothing else. An
 /// app with a phase of another version of flutterfire that has no such path
 /// stays as it is, and so does an app that the script fixed already; its
-/// output says so.
+/// output says so. It warns of a phase without the debug symbols among its
+/// input files, which flutterfire_cli before 1.5.0 adds: Xcode may run it
+/// before they are written.
 ///
 /// flutterfire writes the phase again in each of its runs, so a fix once after
 /// generation would break `flutter build ipa` with the next flavor that the
