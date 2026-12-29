@@ -1439,11 +1439,11 @@ void main() {
         );
 
     test('names the versions that it accepts', () {
-      expect(check.description, 'FlutterFire CLI 1.4.1 or a later 1.x');
+      expect(check.description, 'FlutterFire CLI 1.5.0 or a later 1.x');
     });
 
-    test('passes with flutterfire_cli 1.4.1 or a later 1.x active', () async {
-      for (final version in ['1.4.1', '1.5.0', '1.9.12', '1.4.2-dev.1']) {
+    test('passes with flutterfire_cli 1.5.0 or a later 1.x active', () async {
+      for (final version in ['1.5.0', '1.5.1', '1.9.12', '1.5.1-dev.1']) {
         final machine = machineWith(
           _result(
             0,
@@ -1461,14 +1461,14 @@ void main() {
         await check.check(machineWith(_result(0, stdout: 'melos 7.5.1\n'))),
         _missing(
           instructions: 'Activate it with "dart pub global activate '
-              'flutterfire_cli 1.4.1".',
+              'flutterfire_cli 1.5.0".',
           installable: true,
         ),
       );
     });
 
     test('offers to activate it in place of an older version', () async {
-      for (final version in ['1.4.0', '1.4.1-dev.1', '1.3.2', '0.3.0-dev.1']) {
+      for (final version in ['1.4.1', '1.5.0-dev.1', '1.3.2', '0.3.0-dev.1']) {
         expect(
           await check.check(
             machineWith(
@@ -1477,8 +1477,8 @@ void main() {
           ),
           _missing(
             found: 'flutterfire_cli $version is active',
-            instructions: 'Activate 1.4.1 in its place with "dart pub global '
-                'activate flutterfire_cli 1.4.1".',
+            instructions: 'Activate 1.5.0 in its place with "dart pub global '
+                'activate flutterfire_cli 1.5.0".',
             installable: true,
           ),
           reason: version,
@@ -1487,13 +1487,14 @@ void main() {
     });
 
     test(
-        'activates 1.4.1 in place of 1.4.0, whose build phases fail with '
-        'Swift Package Manager, and passes then', () async {
-      var active = '1.4.0';
+        'activates 1.5.0 in place of 1.4.1, whose build phases may run before '
+        'Xcode wrote the debug symbols that they read, and passes then',
+        () async {
+      var active = '1.4.1';
       final machine = FakeMachine(
         executables: {'dart': _dart},
         reply: (call) {
-          if (call.arguments.contains('activate')) active = '1.4.1';
+          if (call.arguments.contains('activate')) active = '1.5.0';
           return _result(0, stdout: 'flutterfire_cli $active\n');
         },
       );
@@ -1501,8 +1502,8 @@ void main() {
       expect(
         await check.check(machine),
         _missing(
-          found: 'flutterfire_cli 1.4.0 is active',
-          instructions: startsWith('Activate 1.4.1 in its place'),
+          found: 'flutterfire_cli 1.4.1 is active',
+          instructions: startsWith('Activate 1.5.0 in its place'),
           installable: true,
         ),
       );
@@ -1510,7 +1511,7 @@ void main() {
       expect(await check.check(machine), isA<PreflightPassed>());
       expect(machine.calls.map((call) => call.line), [
         '$_dart pub global list',
-        '$_dart pub global activate flutterfire_cli 1.4.1',
+        '$_dart pub global activate flutterfire_cli 1.5.0',
         '$_dart pub global list',
       ]);
     });
@@ -1525,8 +1526,8 @@ void main() {
           _missing(
             found: 'flutterfire_cli $version is active',
             instructions: 'SMF does not replace a newer major version, which '
-                'other apps may need. To use 1.4.1, activate it with "dart pub '
-                'global activate flutterfire_cli 1.4.1".',
+                'other apps may need. To use 1.5.0, activate it with "dart pub '
+                'global activate flutterfire_cli 1.5.0".',
             installable: false,
           ),
           reason: active,
@@ -1575,19 +1576,19 @@ void main() {
 
       expect(
         machine.calls.single.line,
-        '$_dart pub global activate flutterfire_cli 1.4.1',
+        '$_dart pub global activate flutterfire_cli 1.5.0',
       );
       expect(installed.tool, same(flutterfireTool));
       expect(machine.reports, [
         'progress: Activating the FlutterFire CLI',
-        'complete: Activated the FlutterFire CLI 1.4.1',
+        'complete: Activated the FlutterFire CLI 1.5.0',
       ]);
 
       code = 69;
       await expectLater(
         check.install(machine),
         _setupFailure(
-          '"dart pub global activate flutterfire_cli 1.4.1" exited with code '
+          '"dart pub global activate flutterfire_cli 1.5.0" exited with code '
           '69:\nCould not resolve',
         ),
       );
@@ -1619,23 +1620,23 @@ void main() {
       }
     });
 
-    test('accepts 1.4.1 and every later 1.x version', () {
-      expect(minimumFlutterfireVersion, '1.4.1');
+    test('accepts 1.5.0 and every later 1.x version', () {
+      expect(minimumFlutterfireVersion, '1.5.0');
       for (final version in [
-        '1.4.1',
-        '1.4.1+2',
-        '1.4.2',
-        '1.4.2-dev.1',
         '1.5.0',
+        '1.5.0+2',
+        '1.5.1',
+        '1.5.1-dev.1',
+        '1.6.0',
         '1.10.3',
       ]) {
         expect(isSupportedFlutterfireVersion(version), isTrue, reason: version);
       }
       for (final version in [
-        '1.4.0',
-        '1.4.0+2',
-        '1.4.1-dev.1',
-        '1.4.1-dev.1+2',
+        '1.4.1',
+        '1.4.1+2',
+        '1.5.0-dev.1',
+        '1.5.0-dev.1+2',
         '1.3.9',
         '0.9.0',
         '2.0.0',

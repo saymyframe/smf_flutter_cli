@@ -22,6 +22,7 @@ import 'package:smf_firebase_crashlytics/src/crashlytics_phase.dart';
 import 'package:test/test.dart';
 
 import 'support/app_pubspec.dart';
+import 'support/crashlytics_phases.dart';
 import 'support/ruby.dart';
 
 /// A `flutterfire` that stands in for the two commands that the phases run,
@@ -145,12 +146,20 @@ void main() {
       File('$app/ios/flavors/${flavor.name}/GoogleService-Info.plist')
         ..createSync(recursive: true)
         ..writeAsStringSync(plist);
-      // flutterfire configure adds the phases with the gem xcodeproj on macOS.
+      // flutterfire configure adds the phases with the gem xcodeproj on macOS,
+      // those of the version that the README has the developer activate. The
+      // one for Crashlytics waits for the debug symbols of the app and is the
+      // last one, so the archive also shows that Xcode finds no cycle.
+      final readme = File('$app/README.md').readAsStringSync();
+      final version = flutterfireVersionsOf(readme).activated;
       final ruby = rubyOnPath()!;
       addBundleServiceFilePhase(ruby, app);
-      addCrashlyticsPhase(ruby, app, '1.4.1');
+      addCrashlyticsPhase(ruby, app, version);
+      final phase = crashlyticsPhaseIn(ruby, app);
+      expect(phase.inputs, isNotEmpty, reason: 'flutterfire_cli $version');
+      expect(phase.after, isEmpty);
       expect(
-        File('$app/README.md').readAsStringSync(),
+        readme,
         contains('```bash\n$crashlyticsPhaseFixCommand\n```'),
       );
 

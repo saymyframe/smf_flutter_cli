@@ -6,21 +6,20 @@ import 'package:smf_firebase_core/src/preflight/commands.dart';
 /// The tests of the module repeat the edits that this version makes to the
 /// Gradle files of the app, and CI activates it too, as
 /// `tool/flutterfire_version.dart` prints it. It is exact, rather than a
-/// range such as `^1.4.1`: `cmd.exe`, which runs `dart.bat` on Windows,
+/// range such as `^1.5.0`: `cmd.exe`, which runs `dart.bat` on Windows,
 /// would read `^`, `<` and `>` in the argument as its own.
-const flutterfireVersion = '1.4.1';
+const flutterfireVersion = '1.5.0';
 
 /// The lowest version of flutterfire_cli that the check accepts.
 ///
-/// It fills the placeholders of the options of each flavor in place, as 1.4.0
-/// does. For some Firebase packages, flutterfire adds a build phase to
-/// the Xcode project that runs a script of the package from the Swift
-/// packages of the app. With Swift Package Manager, Flutter puts them in
-/// `build/ios/SourcePackages`, where the phases of 1.4.0 do not look, so the
-/// iOS build fails. Those of 1.4.1 look in `SourcePackages` of the build
-/// directory of Xcode, which `flutter run` and `flutter build ios` set to
-/// `build/ios`.
-const minimumFlutterfireVersion = '1.4.1';
+/// For some Firebase packages, flutterfire adds a build phase to the Xcode
+/// project that runs a script of the package, which uploads the debug symbols
+/// of the app. The phase of 1.4.1 has no input files, so Xcode may run it
+/// while it still writes the symbols, and they then never arrive, without an
+/// error. 1.5.0 gives the phase the files that it reads as its inputs and
+/// keeps it as the last phase of the app, so Xcode runs it once they are
+/// written. A run of 1.5.0 updates the phase that an older version added.
+const minimumFlutterfireVersion = '1.5.0';
 
 /// How the module runs the FlutterFire CLI: through the Dart of the Flutter
 /// SDK, which finds a globally activated package without
@@ -35,7 +34,7 @@ const flutterfireTool = ToolRef(
 /// [minimumFlutterfireVersion] and the next major one.
 ///
 /// `dart pub global list` tells. The tests of the module repeat the changes
-/// that flutterfire_cli 1.4.1 makes to the app; a later 1.x version that is
+/// that flutterfire_cli 1.5.0 makes to the app; a later 1.x version that is
 /// active already is used as it is. The check can activate
 /// [flutterfireVersion] in place of an older version, but never in place of
 /// a newer major one, which other apps of the user may need: the build
@@ -157,7 +156,7 @@ bool isSupportedFlutterfireVersion(String version) {
   for (var i = 1; i < numbers.length; i++) {
     if (numbers[i] != minimum[i]) return numbers[i] > minimum[i];
   }
-  // A pre-release of the lowest version, such as 1.4.1-dev.1, comes before
+  // A pre-release of the lowest version, such as 1.5.0-dev.1, comes before
   // it, and may lack what it fixed.
   return !RegExp(r'^\d+\.\d+\.\d+-').hasMatch(version);
 }

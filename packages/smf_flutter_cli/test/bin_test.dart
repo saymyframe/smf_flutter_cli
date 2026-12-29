@@ -735,10 +735,10 @@ void main() {
                 '"firebase login --no-localhost".\n',
               ),
               contains(
-                '  ✗ FlutterFire CLI 1.4.1 or a later 1.x (for firebase_core): '
+                '  ✗ FlutterFire CLI 1.5.0 or a later 1.x (for firebase_core): '
                 'missing\n'
                 '    Activate it with "dart pub global activate '
-                'flutterfire_cli 1.4.1".\n'
+                'flutterfire_cli 1.5.0".\n'
                 '    An interactive run offers to set it up.\n',
               ),
               // Its PATH has no Ruby; elsewhere, the Xcode project is left

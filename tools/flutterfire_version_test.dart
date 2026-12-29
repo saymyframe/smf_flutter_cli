@@ -5,7 +5,7 @@
 // firebase_core activates one version of flutterfire_cli on the machine of
 // a user, and its check of the machine accepts that version or a later one
 // of the same major version, as the name of the check says, such as
-// `FlutterFire CLI 1.4.1 or a later 1.x`. CI activates the version of the
+// `FlutterFire CLI 1.5.0 or a later 1.x`. CI activates the version of the
 // module for the apps that it configures with Firebase, and finds the check
 // in what `smf create --explain` says. A workflow that wrote the version,
 // or the name of the check with it, would go on testing that version once
@@ -15,7 +15,7 @@
 // the check fails when a workflow or a script activates flutterfire_cli
 // with a version that it writes or with none, or writes the name of the
 // check with a version, also in a regular expression, such as
-// `FlutterFire CLI 1\.4\.1`.
+// `FlutterFire CLI 1\.5\.0`.
 import 'dart:io';
 
 import 'package:test/test.dart';

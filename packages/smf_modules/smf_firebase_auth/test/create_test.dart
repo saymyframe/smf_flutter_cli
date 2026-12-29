@@ -105,7 +105,7 @@ List<String> _bothLeft(String reason) {
 /// The path of the install script of the Firebase CLI in a command.
 final _script = RegExp(r'/[^ ]*/install_firebase_\w+\.sh$');
 
-/// A Mac with a Flutter SDK, flutterfire_cli 1.4.1 and Ruby with the gem
+/// A Mac with a Flutter SDK, flutterfire_cli 1.5.0 and Ruby with the gem
 /// xcodeproj, on which `smf create` runs, in a terminal unless
 /// [hasTerminal] is false; the app goes to `/work/my_app`.
 ///
@@ -163,7 +163,7 @@ final class _Machine {
         ),
       '$_dart pub global list' => const SmfProcessResult(
           exitCode: 0,
-          stdout: 'flutterfire_cli 1.4.1\n',
+          stdout: 'flutterfire_cli 1.5.0\n',
         ),
       _enable => SmfProcessResult(
           exitCode: enableCode,

@@ -240,7 +240,7 @@ const _shell = '#!/bin/sh\n'
 const _androidApp = '1:1234567890:android:0a1b2c3d4e5f6789';
 const _iosApp = '1:1234567890:ios:0a1b2c3d4e5f6789';
 
-/// `firebase.json` as `flutterfire configure` of flutterfire_cli 1.4.1
+/// `firebase.json` as `flutterfire configure` of flutterfire_cli 1.5.0
 /// writes it for an app for Android and iOS in [project]: on one line, the
 /// id of the project for each platform and for the options of Dart
 /// (`writeToFirebaseJson` in `lib/src/common/utils.dart` there, with the
@@ -337,7 +337,7 @@ String _androidAppOf(String flavor) => '1:1234567890:android:$flavor';
 String _iosAppOf(String flavor) => '1:1234567890:ios:$flavor';
 
 /// `firebase.json` as `tool/configure_firebase.dart` leaves it, with
-/// flutterfire_cli 1.4.1, in an app whose flavors are configured for the
+/// flutterfire_cli 1.5.0, in an app whose flavors are configured for the
 /// projects of [projects], by the name of each flavor: an iOS app that three
 /// build configurations name, and an Android app under a key that depends on
 /// the machine, `src/<flavor>`, `android/app/src/<flavor>` for an app in a

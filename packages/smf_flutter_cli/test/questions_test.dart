@@ -1599,7 +1599,7 @@ void main() {
       equals(
         'One step is left for later. Run it in the app:\n'
         '  Configuring Firebase with flutterfire (the run skips external '
-        'setup, and Firebase CLI, Firebase login, FlutterFire CLI 1.4.1 or a '
+        'setup, and Firebase CLI, Firebase login, FlutterFire CLI 1.5.0 or a '
         'later 1.x and Xcode project tools of flutterfire are missing):\n'
         '    dart tool/configure_firebase.dart dev',
       ),

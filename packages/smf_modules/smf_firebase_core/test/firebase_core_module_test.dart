@@ -333,13 +333,13 @@ void main() {
         allOf(
           contains(
             '```bash\n'
-            'dart pub global activate flutterfire_cli 1.4.1\n'
+            'dart pub global activate flutterfire_cli 1.5.0\n'
             'firebase login\n'
             'dart tool/configure_firebase.dart staging --project=<id>\n'
             '```\n',
           ),
           contains('`smf create` offers to configure `dev`'),
-          contains('flutterfire_cli 1.4.1 or a later 1.x'),
+          contains('flutterfire_cli 1.5.0 or a later 1.x'),
           contains('`lib/firebase_options_of_flavor.dart`'),
           // The screen of the app entry role, which shows the error with
           // the command in a debug build.
@@ -358,7 +358,14 @@ void main() {
           // A run from Xcode, whose flavor the file of Flutter tells.
           contains('`ios/Flutter/Generated.xcconfig`'),
           contains('`flutter build ios --config-only --flavor <flavor>`'),
+          contains('Ignore it unless you ran `flutterfire configure` yourself'),
         ),
+      );
+      // flutterfire says that it left the file among the resources of the
+      // app, whether it is there or not.
+      expect(
+        withFirebase.files[AppEntryRole.xcodeProjectFile]!.text,
+        isNot(contains('GoogleService-Info.plist')),
       );
       expect(
         AppEntryRole.flavors.map((flavor) => flavor.name),
@@ -386,7 +393,7 @@ void main() {
       const named = {
         'firebase_cli': '[Firebase CLI](https://firebase.google.com/docs/cli)',
         'firebase_login': '\nfirebase login\n',
-        'flutterfire_cli': 'dart pub global activate flutterfire_cli 1.4.1',
+        'flutterfire_cli': 'dart pub global activate flutterfire_cli 1.5.0',
         'xcode_project_tools': 'On macOS it also needs Ruby and its gem '
             'xcodeproj 1.23.0 or newer, with which it changes the Xcode '
             'project, and the script checks them before it runs flutterfire: '

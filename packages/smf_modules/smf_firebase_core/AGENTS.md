@@ -8,7 +8,7 @@ It provides, requires and uses no role.
 
 | Package | Module (`-m`) | What it is |
 | --- | --- | --- |
-| `smf_firebase_core` | `firebase_core` | Infrastructure without a role that sets up Firebase for each flavor of the app: `firebaseOptionsOfFlavor` takes the options of the flavor of the build, and the script `tool/configure_firebase.dart` of the app configures one flavor. It refuses, in `validate`, an app whose ids flutterfire_cli 1.4.1 would refuse with `--android-package-name` or `--ios-bundle-id`, such as an app of the org `my-company`, whose Android id has an underscore in its first part. The script checks the same patterns (`androidIdPattern`, `iosIdPattern`), which the module gives its brick. A run in a terminal offers it among the modules of its kind. |
+| `smf_firebase_core` | `firebase_core` | Infrastructure without a role that sets up Firebase for each flavor of the app: `firebaseOptionsOfFlavor` takes the options of the flavor of the build, and the script `tool/configure_firebase.dart` of the app configures one flavor. It refuses, in `validate`, an app whose ids flutterfire_cli 1.5.0 would refuse with `--android-package-name` or `--ios-bundle-id`, such as an app of the org `my-company`, whose Android id has an underscore in its first part. The script checks the same patterns (`androidIdPattern`, `iosIdPattern`), which the module gives its brick. A run in a terminal offers it among the modules of its kind. |
 
 ## Its files and steps
 
