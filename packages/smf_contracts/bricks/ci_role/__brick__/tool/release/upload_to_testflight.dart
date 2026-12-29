@@ -19,6 +19,11 @@ const _packed = 'build/ios/archive.tar';
 /// Where the script puts its files. Each run starts with an empty one.
 const _work = 'build/ios/testflight';
 
+/// Where the script unpacks [_packed]. The code of every package of the app ran
+/// in the build, so nothing else is in there: a link of the archive must not
+/// stand where the script writes a file of its own.
+const _unpacked = '$_work/archive';
+
 Future<void> main() => runScript(() async {
   if (!File(_packed).existsSync()) {
     throw Problem(
@@ -29,16 +34,31 @@ Future<void> main() => runScript(() async {
   final key = (text: appleKeyText(), id: appleKeyId(), issuer: appleIssuerId());
   final team = appleTeamId();
 
+  final id = bundleId();
   final archive = await _unpack();
-  final answered = usesOwnEncryption(await _infoPlistOf(archive.app)) != null;
+  final plist = await _infoPlistOf(archive.app);
+  // The key opens every app of the team, and the build made the archive. So
+  // this repository says which app gets the upload, and not the archive.
+  for (final built in {
+    archive.bundleId,
+    valueOf('CFBundleIdentifier', plist),
+  }) {
+    if (built == id) continue;
+    throw Problem(
+      'The build made an app with the id `$built`, and the app of this '
+      'repository has the id `$id`, so nothing was sent. Look for what changes '
+      'the id in the build: the code of a package can do it too.',
+    );
+  }
+  final answered = usesOwnEncryption(plist) != null;
   // The upload needs the number, and a key that Apple does not take shows here,
   // before Xcode starts.
-  final number = await _numberOf(archive.bundleId, key);
+  final number = await _numberOf(id, key);
   final asked = await _signForExport(archive.app);
   await _withKeyFile(key, (keyFile) async {
     final package = await _export(archive.path, team, key, keyFile);
     await _checkSignature(package, asked);
-    await _upload(package, archive, number, key, keyFile);
+    await _upload(package, archive, id, number, key, keyFile);
   });
 
   report(
@@ -70,12 +90,12 @@ typedef _Archive = ({
 Future<_Archive> _unpack() async {
   final work = Directory(_work);
   if (work.existsSync()) work.deleteSync(recursive: true);
-  work.createSync(recursive: true);
+  Directory(_unpacked).createSync(recursive: true);
   await _tool('Could not unpack $_packed', 'tar', [
-    '-xf', _packed, '-C', _work, //
+    '-xf', _packed, '-C', _unpacked, //
   ]);
 
-  final path = _onlyOne('.xcarchive', _work, _packed);
+  final path = _onlyOne('.xcarchive', _unpacked, _packed);
   final app = _onlyOne('.app', '$path/Products/Applications', _packed);
   final extensions = Directory('$app/PlugIns');
   if (extensions.existsSync() && extensions.listSync().isNotEmpty) {
@@ -243,8 +263,8 @@ Future<void> _checkSignature(String package, Set<String> asked) async {
   }
 }
 
-/// Sends [package], the app of [archive], to the app [number] of App Store
-/// Connect.
+/// Sends [package], the app of [archive] with the id [bundleId], to the app
+/// [number] of App Store Connect.
 ///
 /// The line `UPLOAD SUCCEEDED` alone tells whether App Store Connect has the
 /// app. altool prints lines with ERROR also when it does, has ended with 0
@@ -252,6 +272,7 @@ Future<void> _checkSignature(String package, Set<String> asked) async {
 Future<void> _upload(
   String package,
   _Archive archive,
+  String bundleId,
   String number,
   AppleKey key,
   String keyFile,
@@ -263,7 +284,7 @@ Future<void> _upload(
       'altool', '--upload-package', package, //
       '--platform', 'ios',
       '--apple-id', number,
-      '--bundle-id', archive.bundleId,
+      '--bundle-id', bundleId,
       '--bundle-version', archive.build,
       '--bundle-short-version-string', archive.version,
       '--api-key', key.id,

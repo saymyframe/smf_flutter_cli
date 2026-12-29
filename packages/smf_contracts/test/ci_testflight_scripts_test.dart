@@ -1024,7 +1024,7 @@ exit 1
     skip: needsOpenssl,
   );
 
-  const archived = 'build/ios/testflight/Runner.xcarchive';
+  const archived = 'build/ios/testflight/archive/Runner.xcarchive';
   const appInArchive = '$archived/Products/Applications/Runner.app';
 
   /// The calls of the tools of Xcode, in their order, and the rights of the
@@ -1040,11 +1040,15 @@ exit 1
       ];
 
   /// Puts the archive that the build makes into the app, and packs it with the
-  /// command of the role. [files] has more files of the archived app.
+  /// command of the role. The archive has [bundleId] as the id of its app, and
+  /// the app itself [idInApp]. [files] has more files of the archived app, and
+  /// [links] the target of each link next to the archive.
   void archive({
     String bundleId = _app,
+    String idInApp = _app,
     String plist = _exempt,
     Map<String, String> files = const {},
+    Map<String, String> links = const {},
   }) {
     const archive = 'build/ios/archive/Runner.xcarchive';
     write(
@@ -1063,10 +1067,19 @@ exit 1
 	</dict>'''),
     );
     const inArchive = '$archive/Products/Applications/Runner.app';
-    write('$inArchive/Info.plist', _plist(plist));
+    write(
+      '$inArchive/Info.plist',
+      _plist(
+        '<key>CFBundleIdentifier</key>\n<string>$idInApp</string>\n$plist',
+      ),
+    );
     write('$inArchive/Runner', 'The app');
     for (final MapEntry(key: path, value: text) in files.entries) {
       write('$inArchive/$path', text);
+    }
+    for (final MapEntry(key: path, value: target) in links.entries) {
+      Link('${app.path}/build/ios/archive/$path')
+          .createSync(target, recursive: true);
     }
     final packed = Process.runSync(
       '/bin/sh',
@@ -1251,6 +1264,27 @@ exit 1
         expect((await upload()).exitCode, 0);
       });
 
+      // The code of every package runs in the build, which makes the archive.
+      test('writes through no link that the build put next to the archive',
+          () async {
+        final outside = Directory('${root.path}/outside')..createSync();
+        final notes = File('${outside.path}/notes.txt')
+          ..writeAsStringSync('Buy milk');
+        archive(
+          links: {
+            'options.plist': notes.path,
+            'export': outside.path,
+            'package/Payload/Runner.app': outside.path,
+          },
+        );
+
+        final result = await upload();
+
+        expect(notes.readAsStringSync(), 'Buy milk');
+        expect(outside.listSync(), hasLength(1));
+        expect(result.exitCode, 0, reason: result.errors);
+      });
+
       group('stops before it asks Apple anything', () {
         Future<void> expectStop(Object text) async {
           final result = await upload();
@@ -1284,6 +1318,24 @@ exit 1
 
           await expectStop(startsWith('Could not unpack build/ios/'));
         });
+
+        for (final (where, bundleId, idInApp) in [
+          ('the archive', 'com.acme.bank', _app),
+          ('the app in it', _app, 'com.acme.bank'),
+        ]) {
+          test('when $where has the id of another app of the team', () async {
+            store.apps['6479013355'] = 'com.acme.bank';
+            archive(bundleId: bundleId, idInApp: idInApp);
+
+            await expectStop(
+              allOf(
+                contains('`com.acme.bank`'),
+                contains('`$_app`'),
+                contains('nothing was sent'),
+              ),
+            );
+          });
+        }
 
         test('with more than one app, or none', () async {
           archive();
@@ -1754,9 +1806,7 @@ error: exportArchive Cloud signing permission error
 	<string>com.acme.framework</string>''';
       const ofApp = '''
 	<key>CFBundleExecutable</key>
-	<string>Runner</string>
-	<key>CFBundleIdentifier</key>
-	<string>$_app</string>''';
+	<string>Runner</string>''';
       archive(
         plist: ofApp,
         files: {'Frameworks/Shop.framework/Info.plist': _plist(framework)},

@@ -102,9 +102,18 @@ echo "error: The id \"$id\" is of another shop."
       late FakeAppStoreConnect store;
       late Map<String, String> values;
 
-      /// The output of [tool], which has to succeed.
-      String outputOf(String tool, List<String> arguments) {
-        final result = Process.runSync(tool, arguments, workingDirectory: app);
+      /// The output of [tool] in [directory], by default the app, which has to
+      /// succeed.
+      String outputOf(
+        String tool,
+        List<String> arguments, {
+        String? directory,
+      }) {
+        final result = Process.runSync(
+          tool,
+          arguments,
+          workingDirectory: directory ?? app,
+        );
         expect(result.exitCode, 0, reason: '$tool: ${result.stderr}');
         return result.stdout as String;
       }
@@ -134,6 +143,17 @@ echo "error: The id \"$id\" is of another shop."
               '$archive/Info.plist',
             ]),
           );
+
+      /// Puts an id of its own in place of the id of an example, which the
+      /// scripts refuse. As the matrix tool generates it, the app has such one.
+      String withOwnId(String text) =>
+          text.replaceAll('${AppIdentity.exampleOrg}.', 'com.acme.');
+
+      /// Gives the app in [copy] an id of its own.
+      void giveOwnId(Directory copy) {
+        final project = File('${copy.path}/${AppEntryRole.xcodeProjectFile}');
+        project.writeAsStringSync(withOwnId(project.readAsStringSync()));
+      }
 
       /// A copy of the app with the files that git takes, as a job gets it.
       Directory freshCopy(String name) {
@@ -219,10 +239,8 @@ echo "error: The id \"$id\" is of another shop."
         final errors = _errorsIn(checks.readAsStringSync());
         expect(errors, isNotEmpty);
 
-        // As the matrix tool generates it, the app has an id of an example.
-        final original = project.readAsStringSync();
         const example = '${AppIdentity.exampleOrg}.';
-        final isExample = original.contains(example);
+        final isExample = project.readAsStringSync().contains(example);
         final first = await run(_testFlight.check, copy);
 
         expect(first.exitCode, 1);
@@ -234,10 +252,10 @@ echo "error: The id \"$id\" is of another shop."
           reason: first.errors,
         );
 
-        project.writeAsStringSync(original.replaceAll(example, 'com.acme.'));
+        giveOwnId(copy);
         checks.deleteSync();
-        final id = propertiesOf(onlyArchive())['CFBundleIdentifier']!
-            .replaceFirst(example, 'com.acme.');
+        final id =
+            withOwnId(propertiesOf(onlyArchive())['CFBundleIdentifier']!);
         store
           ..apps.addAll({'6479013341': '$id.dev', _number: id})
           ..appIds.add(
@@ -270,20 +288,34 @@ echo "error: The id \"$id\" is of another shop."
         final archive = onlyArchive();
         final properties = propertiesOf(archive);
         final name = archive.split('/').last;
-        final id = properties['CFBundleIdentifier']!;
+        final id = withOwnId(properties['CFBundleIdentifier']!);
         final pack = _testFlight.build.last.command;
         expect(
           File('$app/${AppEntryRole.readmeFile}').readAsLinesSync(),
           contains(pack),
         );
-        final packed = File('$app/${_testFlight.artifact}');
-        addTearDown(() {
-          if (packed.existsSync()) packed.deleteSync();
-        });
-        outputOf('/bin/sh', ['-c', pack]);
+        // The upload takes only an app with the id of the repository, so the
+        // archive gets that id where Xcode wrote the other one, in a copy.
+        final built = Directory('${root.path}/built/build/ios/archive')
+          ..parent.createSync(recursive: true);
+        outputOf('cp', ['-pR', '$app/build/ios/archive', built.path]);
+        for (final (key, plist) in [
+          ('ApplicationProperties.CFBundleIdentifier', 'Info.plist'),
+          (
+            'CFBundleIdentifier',
+            'Products/${properties['ApplicationPath']}/Info.plist',
+          ),
+        ]) {
+          outputOf('plutil', [
+            '-replace', key, '-string', id, '${built.path}/$name/$plist', //
+          ]);
+        }
+        outputOf('/bin/sh', ['-c', pack], directory: '${root.path}/built');
 
         // As a host brings the file of the build into the next job.
+        final packed = File('${root.path}/built/${_testFlight.artifact}');
         final copy = freshCopy('publish');
+        giveOwnId(copy);
         final there = File('${copy.path}/${_testFlight.artifact}');
         there.parent.createSync(recursive: true);
         packed.copySync(there.path);
@@ -325,7 +357,7 @@ echo "error: The id \"$id\" is of another shop."
         expect(asked, isNotEmpty, reason: 'An export would lose nothing.');
         final work = '${copy.path}/build/ios/testflight';
         for (final (signed, expected) in [
-          ('$work/$name/Products/Applications', asked),
+          ('$work/archive/$name/Products/Applications', asked),
           (
             '$work/package/Payload',
             {...asked, if (asked.containsKey(_push)) _push: 'production'},
