@@ -32,8 +32,9 @@ const _flutterStep = '''
 /// A job for the checks runs on each push, on any branch whichever default a
 /// repository has, and on no tag. A job for the build runs when a developer
 /// asks for it. The `env:` of the step of a command gives it each of its
-/// [CiCommand.variables] from the variable of that name on GitHub, and no other
-/// step gets one. No `run:` has an expression, so that no value runs as code.
+/// [CiCommand.variables] from the variable of that name on GitHub, and no step
+/// gets one that its command does not list. No `run:` has an expression, so
+/// that no value runs as code.
 ///
 /// A new push cancels the run of an older push of its branch. The group of a
 /// build has its environment, since GitHub keeps one run waiting in a group and
