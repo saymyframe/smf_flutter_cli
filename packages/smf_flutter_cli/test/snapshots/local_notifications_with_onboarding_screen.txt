@@ -60,6 +60,7 @@ The app is plain Flutter code that nothing regenerates. Change it by hand, unles
 - The root of the app asks the system for the icons of the status bar that suit the theme, around every screen, with `StatusBarIcons` of `lib/core/app/status_bar_icons.dart`: dark icons on a light theme, light ones on a dark theme. A screen without an app bar needs no `AnnotatedRegion` for them. Add one only to a screen whose top has another brightness than the theme, such as a picture behind the status bar.
 - Before code moves something, such as a page that slides, it asks `MediaQuery.disableAnimationsOf(context)` and goes to the end at once when that is true. The root of the app makes it true for "Remove animations" of Android and for Reduce Motion of iOS, with `ReducedMotion` of `lib/core/app/reduced_motion.dart` around it, and it follows the setting while the app runs. Do not ask `AccessibilityFeatures` instead, nor `MediaQuery.reduceMotionOf`: Flutter before 3.50, which the app allows, does not have it, and it is false for "Remove animations" of Android. A sheet does not ask itself, so on iOS it slides in unless the code that opens it asks and gives `sheetAnimationStyle` of `showModalBottomSheet` the value `AnimationStyle.noAnimation`. An `Image` with frames, such as a GIF, stands still while the user asks for less motion, on its first frame when it opens then: use one whose first frame makes sense on its own, and never as the only sign of progress. Give no widget a `MediaQuery` with new data of the view: change that of the context with `copyWith`.
 - The app has the flavors `dev`, `staging` and `prod`. A `flutter` command without `--flavor` builds `dev`, in release mode too, so a build for a store takes `--flavor prod`. Code reads the flavor from `appFlavor` of `package:flutter/services.dart`. The app has one entry: add no `main_<flavor>.dart`. A new, renamed or removed flavor changes the native projects and each file that a section of this guide names for a new or renamed flavor, and `default-flavor` in `pubspec.yaml` names a flavor that stays.
+- Only the developer of the app makes its upload key, which signs an app bundle of `prod` for Google Play. When a build stops because the key is missing or does not open, point the developer to the section "Signing" of the README. Make no key yourself, and write no password into a file of the app.
 
 After a change, run:
 
@@ -76,7 +77,7 @@ Format only `lib/` and `test/`: `dart format .` also formats what Flutter writes
 - Tests mirror `lib/`: the test of `lib/<path>.dart` is `test/<path>_test.dart`.
 - The app has only an Android and an iOS project, in `android/` and `ios/`.
 - The entitlements of the iOS app, such as Push Notifications or Sign in with Apple, are in `ios/Runner/Runner.entitlements`. Every build configuration of the Runner target signs with this file, even while it is empty. The Signing & Capabilities tab of Xcode edits the same file.
-- A build for a store of `prod`, an app bundle or an archive that Xcode signs, first runs the checks that modules add to the block at the end of `android/app/build.gradle.kts` and to `ios/Runner/store_checks.sh`, which the first build phase of the Runner target runs. A check stops the build while the app is not ready to ship and says what to change: change that, and keep the check.
+- A build for a store of `prod`, an app bundle or an archive that Xcode signs, first runs the checks in the block at the end of `android/app/build.gradle.kts` and in `ios/Runner/store_checks.sh`, which the first build phase of the Runner target runs, and which you can run by hand with the command at its top. A check stops the build while the app is not ready to ship and says what to change: change that, and keep the check.
 - In the native projects, each flavor is in `productFlavors` of `android/app/build.gradle.kts`, and on iOS in `ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme` and in the build configurations `Debug-<flavor>`, `Profile-<flavor>` and `Release-<flavor>` of `ios/Runner.xcodeproj/project.pbxproj`. Change both places together. A new setting of the Runner target goes into each of its twelve build configurations.
 
 ## Router
@@ -193,11 +194,54 @@ In the native projects, each flavor is in two places, so change both when you re
 - Android: `productFlavors` in `android/app/build.gradle.kts`, with its id suffix and its name on the device.
 - iOS: `ios/Runner.xcodeproj/xcshareddata/xcschemes/<flavor>.xcscheme`, and the build configurations `Debug-<flavor>`, `Profile-<flavor>` and `Release-<flavor>` in each configuration list of `ios/Runner.xcodeproj/project.pbxproj`. The name of a flavor has no hyphen, since Flutter splits the name of a configuration on it.
 
-A build for a store of `prod` first runs the checks that modules add, which stop it while the app is not ready to ship, and so names `prod` in two more places: `bundleProdRelease`, the app bundle for Google Play, at the end of `android/app/build.gradle.kts`, and `Release-prod`, the configuration of an archive for the App Store, in `ios/Runner/store_checks.sh`. A release APK and an archive that Xcode does not sign run no check.
+A build for a store of `prod` first runs checks, which stop it while the app is not ready to ship, and so names `prod` in three more places. Two are in the block at the end of `android/app/build.gradle.kts`: `bundleProdRelease`, the app bundle for Google Play, and `getByName("prod")`, the flavor whose id it checks. The third is `Release-prod`, the configuration of an archive for the App Store, in `ios/Runner/store_checks.sh`. A release APK and an archive that Xcode does not sign run no check.
+
+`productFlavors` also gives `prod` alone the upload key, which signs what goes to Google Play. Every other flavor, and `prod` until you have such a key, takes the debug key from `defaultConfig`. The section "Signing" tells more.
 
 In Xcode, select the scheme of a flavor, not `Runner`. The scheme of a flavor builds that flavor, with its id, its name and its `appFlavor`. `Runner` builds the id and the name of `prod`, and takes `appFlavor` from `ios/Flutter/Generated.xcconfig`, which has one only after a `flutter` command that builds or runs the iOS app with a flavor. `flutter build ios --config-only --flavor <flavor>` gives that file a flavor.
 
-On Android, a release build is signed with the debug key until `android/app/build.gradle.kts` has a signing config of yours, and a store refuses such a build. [Sign the app](https://docs.flutter.dev/deployment/android#sign-the-app) tells how.
+## Signing
+
+Give the app an id of your own before you make the key. The id of this app is under `com.example`, which is for examples: Google Play takes no such app, so an app bundle of `prod` stops for the id before it asks for the key. The part "The id of the app" below tells how to change it.
+
+Google Play takes an app bundle of `prod` only when your upload key signed it. A new app has none, so the debug key of your machine signs every build, and `flutter build appbundle --flavor prod` stops until you made one.
+
+Make the key once:
+
+```bash
+keytool -genkeypair -v -keystore "$HOME/upload-keystore.jks" -alias upload -keyalg RSA -keysize 2048 -validity 10000
+```
+
+The command writes the key to `upload-keystore.jks` in your home directory, outside the app, and works in PowerShell on Windows too. It makes no key when that file is there already, as when you made one for another app: then give the new file another name, in the command and in the lines below. It asks for a password: take only digits and the letters a to z, small or capital, since some versions of Java do not open a key whose password has others. Then it asks for your name and your organization, where Enter skips a question, and `yes` answers the last one.
+
+When the terminal does not find `keytool`, or macOS is unable to locate a Java Runtime, take the one of Android Studio. In place of `keytool`, write `"/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/keytool"` on macOS, and `& "C:\Program Files\Android\Android Studio\jbr\bin\keytool"` in PowerShell, each with its quotes. When it is not there, `flutter doctor -v` shows the `java` that Flutter uses after "Java binary at", and `keytool` is in the same directory.
+
+Then write these four lines into `android/key.properties`, with the path of the key on your machine and your password, twice:
+
+```properties
+storeFile=/Users/you/upload-keystore.jks
+storePassword=<your password>
+keyAlias=upload
+keyPassword=<your password>
+```
+
+Write the whole path, with `/` on Windows too, such as `C:/Users/you/upload-keystore.jks`; the file knows no `~`. Git ignores the file. Keep the key and its password out of git, and keep a copy of both in a safe place, such as a password manager.
+
+From then on, the upload key signs each release build of `prod`, the app bundle and the APK. Every other build keeps the debug key. A device takes an update of an app only with the key of the installed one, so `flutter run --release`, which builds `dev`, still installs over your debug build. A service that knows an app by its key keeps knowing `dev` and `staging` by the debug key, and CI builds them without your upload key.
+
+A lost upload key does not cost you the app, nor does a forgotten password, since Google keeps the key that signs what users install. Make a new one, in a file with another name, and put it into `android/key.properties`. The owner of the account in the Play Console then asks Google there, under Play app signing, to reset the upload key.
+
+### The id of the app
+
+No store lets you change the id of an app after its first release.
+
+While the app is new, generate it again with `--org`, which sets the id everywhere: run `smf create my_app --org com.yourcompany`, with the same modules, in the directory above that of the app, and choose to replace it. This deletes the old directory with all that it has: your changes, its git history and the files that git ignores, such as `android/key.properties`.
+
+To change the id by hand, change it in every place:
+
+- Android: `applicationId` in `android/app/build.gradle.kts`. Leave the `namespace` next to it and the `package` line of `MainActivity.kt` as they are: they name the Kotlin code, not the app, and the app crashes at its start when only one of them changes.
+- iOS: every `PRODUCT_BUNDLE_IDENTIFIER` in `ios/Runner.xcodeproj/project.pbxproj`. Keep what follows the id there, such as `.dev`.
+- The rest: search the app for `com.example.my_app` and `com.example.my-app`. Every other file that has it, such as the setup of a service, needs the new id too. Then repeat the setup of each service that knows the app by its id.
 
 ## When the start-up fails
 
@@ -229,11 +273,30 @@ The app needs the permission of the user to show notifications. `appNotification
 
 On Android a notification shows `android/app/src/main/res/drawable/ic_notification.xml` as its small icon. Replace the bell there with the icon of the app, a shape on a transparent background, and keep the name of the file: `android/app/src/main/res/raw/notifications_keep.xml` keeps the icon in a release build. In the settings of the system, the channel of the notifications has the name of the app.
 === android/app/build.gradle.kts (flutter_core) ===
+import java.security.KeyStore
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Your upload key, which android/key.properties names: the section Signing of
+// README.md tells how to make one. It signs each release build of the flavor
+// prod, the app bundle and the APK. The debug key signs every other build, and
+// every build of an app without that file.
+val keyProperties = Properties()
+rootProject.file("key.properties").takeIf { it.isFile }?.let { source ->
+    runCatching { source.reader().use { keyProperties.load(it) } }.onFailure {
+        throw GradleException("android/key.properties does not load: ${it.message} Write each path in it with / in place of a backslash, also on Windows: see the section Signing of README.md.")
+    }
+}
+fun uploadKey(name: String): String? = keyProperties.getProperty(name)?.ifEmpty { null }
+val uploadStore = uploadKey("storeFile")?.let { file(it) }
+val uploadStorePassword = uploadKey("storePassword").orEmpty()
+val uploadKeyAlias = uploadKey("keyAlias").orEmpty()
+val uploadKeyPassword = uploadKey("keyPassword") ?: uploadStorePassword
 
 android {
     namespace = "com.example.my_app"
@@ -255,6 +318,19 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // The key of a flavor without one of its own.
+        signingConfig = signingConfigs.getByName("debug")
+    }
+
+    signingConfigs {
+        if (uploadStore != null) {
+            create("upload") {
+                storeFile = uploadStore
+                storePassword = uploadStorePassword
+                keyAlias = uploadKeyAlias
+                keyPassword = uploadKeyPassword
+            }
+        }
     }
 
     flavorDimensions += "default"
@@ -272,14 +348,7 @@ android {
         create("prod") {
             dimension = "default"
             manifestPlaceholders["appName"] = "My App"
-        }
-    }
-
-    buildTypes {
-        release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("upload")
         }
     }
 }
@@ -303,6 +372,30 @@ dependencies {
 // compiles, and says what to change. They run on no other build, such as a
 // release APK.
 if (gradle.startParameter.taskNames.any { it.substringAfterLast(':') == "bundleProdRelease" }) {
+    // The checks of the app itself, in a block of their own, so that a check
+    // above may have a variable with a name of theirs.
+    run {
+        // The id of the app: no store lets you change it after the first release.
+        val app = the<com.android.build.api.dsl.ApplicationExtension>()
+        val id = app.productFlavors.getByName("prod").applicationId ?: app.defaultConfig.applicationId
+        if (id.orEmpty().startsWith("com.example.")) {
+            throw GradleException("The id of the app is under com.example, and Google Play takes no such app. Give the app an id of your own, which you cannot change after its first release: see the section Signing of README.md.")
+        }
+        // The upload key, which Gradle itself reads only after it compiled the app.
+        // Android Studio signs with the key that you give its wizard instead.
+        if (!providers.gradleProperty("android.injected.signing.store.file").isPresent) {
+            if (uploadStore == null) {
+                throw GradleException("Google Play takes no app bundle that the debug key signed, and android/key.properties names no upload key of yours (storeFile). Make one: see the section Signing of README.md.")
+            }
+            runCatching {
+                KeyStore.getInstance(uploadStore, uploadStorePassword.toCharArray())
+                    .getKey(uploadKeyAlias, uploadKeyPassword.toCharArray())
+                    ?: error("$uploadStore has no key with the alias \"$uploadKeyAlias\"")
+            }.onFailure {
+                throw GradleException("The upload key does not open: ${it.message}. Compare android/key.properties with the section Signing of README.md.")
+            }
+        }
+    }
 }
 === android/app/src/main/AndroidManifest.xml (flutter_core) ===
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -539,9 +632,15 @@ import UIKit
 # Xcode signs: each stops the build while the app is not ready to ship, with a
 # line "error: <what to change>". They run on no other build, such as one for
 # the simulator or flutter build ipa --no-codesign. The first build phase of
-# the Runner target, "Check a build for the App Store", runs this file.
+# the Runner target, "Check a build for the App Store", runs this file. By
+# hand, on macOS or Linux, run it in the directory of the app:
+#
+#   CONFIGURATION=Release-prod ACTION=install CODE_SIGNING_ALLOWED=YES SRCROOT="$PWD/ios" /bin/sh ios/Runner/store_checks.sh
 if [ "$CONFIGURATION" = "Release-prod" ] && [ "$ACTION" = install ] && [ "$CODE_SIGNING_ALLOWED" != NO ]; then
-  :
+  if [ ! -f "$SRCROOT/Runner/Info.plist" ]; then
+    echo "error: The checks of a build for the App Store find no app: set SRCROOT to the path of its directory ios."
+    exit 1
+  fi
 fi
 === lib/app.dart (flutter_core) ===
 // ignore: deprecated_member_use
