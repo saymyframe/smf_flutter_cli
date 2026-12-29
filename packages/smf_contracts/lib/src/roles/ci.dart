@@ -157,7 +157,9 @@ final class CiRole extends Role<NoDsl> {
   ///
   /// It signs the app with the entitlements of the iOS project, and stops when
   /// the signed app lacks one: without that, an app would lose its push
-  /// messages or its sign-in with no error. It does not wait until Apple has
+  /// messages or its sign-in with no error. The key opens every app of the
+  /// team, and the code of the packages made the artifact, so it sends only an
+  /// app with the id of the iOS project. It does not wait until Apple has
   /// processed the build. When the app does not say whether it uses encryption
   /// that is not exempt, it ends well and says that testers do not get the
   /// build before the developer has answered that in App Store Connect.
