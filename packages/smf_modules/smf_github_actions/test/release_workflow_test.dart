@@ -234,6 +234,20 @@ void main() {
         }
       });
 
+      test('sets up the stable Dart for the scripts of a release', () {
+        for (final store in release.stores) {
+          final jobs = releaseJobsOf(store);
+          for (final job in [jobs.check, jobs.publish]) {
+            final steps = stepsOf(workflow, job);
+            // An older Dart may not parse the scripts.
+            expect(stepOfAction(steps, 'dart-lang/setup-dart')['with'], {
+              'sdk': 'stable',
+              'cache': false,
+            });
+          }
+        }
+      });
+
       test('sets up the JDK and Flutter for a build as the other builds do',
           () {
         for (final store in release.stores) {
