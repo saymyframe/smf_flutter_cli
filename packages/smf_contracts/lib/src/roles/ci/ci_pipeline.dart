@@ -160,9 +160,11 @@ final class CiStoreRelease {
   final CiCommand check;
 
   /// What builds the [artifact] in a fresh copy of the repository, in this
-  /// order. It may read a key that only signs the app, and reads no secret of
-  /// the account of the store. Where that account signs the app, the build
-  /// leaves it without a signature, and [publish] signs it.
+  /// order. In a release that [needsXcode], it installs each [CiDartTool] of
+  /// the app before it builds the app. It may read a key that only signs the
+  /// app, and reads no secret of the account of the store. Where that account
+  /// signs the app, the build leaves it without a signature, and [publish]
+  /// signs it.
   final List<CiCommand> build;
 
   /// The path of the file that [build] writes, the one thing that [publish]

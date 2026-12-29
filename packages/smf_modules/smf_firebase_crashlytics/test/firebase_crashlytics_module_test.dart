@@ -477,6 +477,20 @@ void main() {
         ),
       );
     });
+
+    test(
+        'tells in the README of the app that a build in CI may lose the debug '
+        'symbols without an error, and where they are then', () {
+      expect(
+        readmeSection,
+        allOf(
+          contains('the upload itself runs in the background, and its errors '
+              'are not in the output of the build'),
+          contains('A machine of CI may stop it at the end of the job'),
+          contains('`Runner.xcarchive/dSYMs`'),
+        ),
+      );
+    });
   });
 
   group('the contract harness', () {

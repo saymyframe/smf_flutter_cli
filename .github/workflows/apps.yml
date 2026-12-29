@@ -1550,8 +1550,10 @@ jobs:
   # Linux, twice, in one job for the two checks, as in the job ios.
   # First archived for a flavor with the build phases that flutterfire
   # configure adds, the one for Crashlytics fixed by the command that the
-  # README of the app gives. It comes first, before the FlutterFire CLI is on
-  # the runner, whose place a stand-in takes in the archive.
+  # README of the app gives. The phases run the FlutterFire CLI, which no
+  # runner has, so the test first installs it with the commands of the CI of
+  # the app. It comes first, before the job installs that CLI on the runner,
+  # and in a pub cache of its own, so that only those commands bring it.
   # The test of smf_firebase_crashlytics skips an app that does not depend on
   # firebase_crashlytics, to which flutterfire adds no such phase. It needs
   # no Firebase project, so it runs without the key too. Its archive is a

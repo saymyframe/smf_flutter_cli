@@ -139,9 +139,20 @@ CiStoreRelease _googlePlayRelease({
   );
 }
 
+/// What the README of the app says of [tools], the Dart tools that the build of
+/// the iOS app runs, by package with their versions; empty without one.
+String _readmeOf(Map<String, String> tools) {
+  if (tools.isEmpty) return '';
+  final names = [for (final package in tools.keys) '`$package`'].join(', ');
+  return 'CI also installs what the build of the iOS app runs and '
+      '`flutter pub get` does not bring: $names. When you use another version '
+      'on your Mac, change the command of CI too.\n\n';
+}
+
 /// The release of the environment [environment] to TestFlight, whose build runs
-/// [prepare] first and builds with [arguments], the tool arguments of the env
-/// role as words of the shell.
+/// [prepare] first, installs [tools], the versions of the Dart tools of the app
+/// by package, and builds with [arguments], the tool arguments of the env role
+/// as words of the shell.
 ///
 /// The build signs nothing, so it needs no certificate, no provisioning profile
 /// and no key of the developer. `flutter build ipa` could not take that key,
@@ -150,6 +161,7 @@ CiStoreRelease _googlePlayRelease({
 CiStoreRelease _testFlightRelease({
   required String environment,
   required List<CiCommand> prepare,
+  required Map<String, String> tools,
   required String arguments,
 }) {
   const id = 'testflight';
@@ -168,6 +180,11 @@ CiStoreRelease _testFlightRelease({
     ),
     build: [
       ...prepare,
+      for (final MapEntry(key: package, value: version) in tools.entries)
+        CiCommand._(
+          'Install $package',
+          'dart pub global activate $package $version',
+        ),
       CiCommand._(
         'Archive the iOS app',
         _storeBuildOf(
@@ -191,7 +208,8 @@ CiStoreRelease _testFlightRelease({
         variables: account,
       ),
     ],
-    readme: 'The build signs nothing. The last command signs the app in '
+    readme: '${_readmeOf(tools)}'
+        'The build signs nothing. The last command signs the app in '
         '`$artifact` with your key of App Store Connect, so you make no '
         'certificate and no provisioning profile, and sends it to TestFlight. '
         'Say in `ios/Runner/Info.plist`, with the key '

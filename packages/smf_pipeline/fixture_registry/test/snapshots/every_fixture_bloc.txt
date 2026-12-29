@@ -631,10 +631,13 @@ On request, it also releases the app of `prod` to the testers of TestFlight:
 dart tool/release/check.dart testflight
 dart tool/write_env.dart
 flutter pub get
+dart pub global activate fixture_phases 1.0.0
 flutter build ipa --release --no-codesign --flavor prod --build-number $(date -u +%y%j%H%M) --dart-define-from-file .env
 tar -C build/ios/archive -cf build/ios/archive.tar .
 dart tool/release/upload_to_testflight.dart
 ```
+
+CI also installs what the build of the iOS app runs and `flutter pub get` does not bring: `fixture_phases`. When you use another version on your Mac, change the command of CI too.
 
 The build signs nothing. The last command signs the app in `build/ios/archive.tar` with your key of App Store Connect, so you make no certificate and no provisioning profile, and sends it to TestFlight. Say in `ios/Runner/Info.plist`, with the key `ITSAppUsesNonExemptEncryption`, whether the app uses encryption that is not exempt, which is a legal statement of yours. Without it, App Store Connect asks you for each build, and no tester gets the build before you answer. Once Apple has approved a version for the App Store, raise `version` in `pubspec.yaml` before the next release, since Apple takes no more builds of that version.
 
@@ -1116,6 +1119,7 @@ on release testflight, build for prod
   needs Xcode
   run Write .env from the variables of the environment = dart tool/write_env.dart
   run Get the packages = flutter pub get
+  run Install fixture_phases = dart pub global activate fixture_phases 1.0.0
   run Archive the iOS app = flutter build ipa --release --no-codesign --flavor prod --build-number $(date -u +%y%j%H%M) --dart-define-from-file .env
   run Pack the archive into one file = tar -C build/ios/archive -cf build/ios/archive.tar .
   keep build/ios/archive.tar

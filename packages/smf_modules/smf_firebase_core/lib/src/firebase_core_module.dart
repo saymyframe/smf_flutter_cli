@@ -61,6 +61,11 @@ import 'package:smf_firebase_core/src/store_checks.dart';
 /// that the options are placeholders which the script writes, and that only a
 /// person can run it.
 ///
+/// On a Mac, flutterfire adds build phases to the Xcode project that call it.
+/// A machine of CI has no FlutterFire CLI, so the module feeds the CI role the
+/// version that the script of the app needs, [flutterfireVersion], also in an
+/// app that has no such phase yet.
+///
 /// Firebase supports iOS [minimumIosVersion] or newer, so the module raises
 /// the minimum iOS version of the app to it.
 final class FirebaseCoreModule extends SmfModule {
@@ -97,6 +102,9 @@ final class FirebaseCoreModule extends SmfModule {
         id: id,
         description: 'Firebase with firebase_core',
         kind: ModuleKinds.infrastructure,
+        // It gives the role a tool, and renders the same files with the role
+        // and without it.
+        feeds: {ciRole},
       );
 
   /// flutterfire would refuse an id of the app only after the app is
@@ -148,6 +156,7 @@ final class FirebaseCoreModule extends SmfModule {
         AppEntryRole.iosStoreChecks,
         Fragment(iosStoreCheck),
       ),
+      ciRole.data(const CiDartTool('flutterfire_cli', flutterfireVersion)),
       const Preflight([...needed, XcodeProjectOnMacCheck()]),
       // flutterfire writes paths relative to the app, so the script can run
       // in the temporary directory of the app.

@@ -420,6 +420,8 @@ jobs:
         run: RELEASE_SUMMARY="$GITHUB_STEP_SUMMARY" exec dart tool/write_env.dart
       - name: Get the packages
         run: RELEASE_SUMMARY="$GITHUB_STEP_SUMMARY" exec flutter pub get
+      - name: Install flutterfire_cli
+        run: RELEASE_SUMMARY="$GITHUB_STEP_SUMMARY" exec dart pub global activate flutterfire_cli 1.5.0
       - name: Archive the iOS app
         run: RELEASE_SUMMARY="$GITHUB_STEP_SUMMARY" exec flutter build ipa --release --no-codesign --flavor prod --build-number $(date -u +%y%j%H%M) --dart-define-from-file=.env
       - name: Pack the archive into one file
@@ -1313,7 +1315,7 @@ A build of `prod` for a store stops before that, with the command to run, until 
 
 In Xcode, select the scheme of a flavor. It builds that flavor, whatever `ios/Flutter/Generated.xcconfig` says. The scheme `Runner` takes the flavor from that file, which has none after a fresh `flutter pub get`, so `appFlavor` is `null` there and `firebaseOptionsOfFlavor` throws an `UnsupportedError`. `flutter build ios --config-only --flavor <flavor>` gives the file a flavor.
 
-The script changes the Xcode project only on macOS, and adds a build phase that runs `flutterfire` from `~/.pub-cache/bin`. So every Mac that builds the app for iOS needs the FlutterFire CLI activated, flutterfire_cli 1.5.0 or a later 1.x; if `dart pub global list` shows one already, skip its activation above. flutterfire needs the [Firebase CLI](https://firebase.google.com/docs/cli). On macOS it also needs Ruby and its gem xcodeproj 1.23.0 or newer, with which it changes the Xcode project, and the script checks them before it runs flutterfire: install the gem with `gem install xcodeproj`, with a Ruby version manager or, for the Ruby of macOS, with sudo.
+The script changes the Xcode project only on macOS, and adds a build phase that runs `flutterfire` from `~/.pub-cache/bin`. So every Mac that builds the app for iOS needs the FlutterFire CLI activated, flutterfire_cli 1.5.0 or a later 1.x; if `dart pub global list` shows one already, skip its activation above. If `smf create` gave the app CI, that CI activates 1.5.0 itself before it builds the app for iOS. flutterfire needs the [Firebase CLI](https://firebase.google.com/docs/cli). On macOS it also needs Ruby and its gem xcodeproj 1.23.0 or newer, with which it changes the Xcode project, and the script checks them before it runs flutterfire: install the gem with `gem install xcodeproj`, with a Ruby version manager or, for the Ruby of macOS, with sudo.
 
 ## Firebase Analytics
 
@@ -1390,6 +1392,8 @@ When an anonymous user signs in to an account that exists already, the anonymous
 ## Crashlytics
 
 The app reports its errors to [Firebase Crashlytics](https://firebase.google.com/docs/crashlytics) through `firebase_crashlytics` once Firebase is configured. On macOS, `tool/configure_firebase.dart` has flutterfire add a build phase to the Xcode project that uploads the debug symbols of the app with the upload script of Crashlytics.
+
+The build only checks the settings of that upload: the upload itself runs in the background, and its errors are not in the output of the build. A machine of CI may stop it at the end of the job. So after the first release from CI, look in the Firebase console, in the tab **dSYMs** of Crashlytics, whether debug symbols are missing. If they are, download the archive of that build while your host still has it, make a zip file of its directory `Runner.xcarchive/dSYMs`, and [upload the file in that tab](https://firebase.google.com/docs/crashlytics/ios/get-deobfuscated-reports).
 
 An app that an older flutterfire_cli configured keeps the phase of that version, which has a bug: that of 1.4.1 may run while Xcode still writes the debug symbols, which then never reach Crashlytics, without an error, and that of 1.4.0 does not find the upload script where Flutter puts the Swift packages of the app, so with Swift Package Manager `flutter run` and `flutter build ios` fail in it. To get the new phase, activate the flutterfire_cli of the section Firebase and run `dart tool/configure_firebase.dart <flavor> --project=<id>` again on a Mac, then commit `ios/Runner.xcodeproj/project.pbxproj`. One flavor is enough, since all of them share the phase. The script warns as long as the phase is that of an older version.
 
@@ -1671,10 +1675,13 @@ On request, it also releases the app of `prod` to the testers of TestFlight:
 dart tool/release/check.dart testflight
 dart tool/write_env.dart
 flutter pub get
+dart pub global activate flutterfire_cli 1.5.0
 flutter build ipa --release --no-codesign --flavor prod --build-number $(date -u +%y%j%H%M) --dart-define-from-file=.env
 tar -C build/ios/archive -cf build/ios/archive.tar .
 dart tool/release/upload_to_testflight.dart
 ```
+
+CI also installs what the build of the iOS app runs and `flutter pub get` does not bring: `flutterfire_cli`. When you use another version on your Mac, change the command of CI too.
 
 The build signs nothing. The last command signs the app in `build/ios/archive.tar` with your key of App Store Connect, so you make no certificate and no provisioning profile, and sends it to TestFlight. Say in `ios/Runner/Info.plist`, with the key `ITSAppUsesNonExemptEncryption`, whether the app uses encryption that is not exempt, which is a legal statement of yours. Without it, App Store Connect asks you for each build, and no tester gets the build before you answer. Once Apple has approved a version for the App Store, raise `version` in `pubspec.yaml` before the next release, since Apple takes no more builds of that version.
 

@@ -5,13 +5,20 @@
 // the gem xcodeproj, so it runs only with an app generated with
 // firebase_crashlytics in SMF_CRASHLYTICS_APP, as CI gives it; the test changes
 // the app, and leaves the archive in it, with which the next step of CI goes
-// on. It needs no Firebase project, so a stand-in takes the place of the
-// flutterfire that the phases run. CI gives it the app with every module of
-// each provider of the app entry, one in each job, and it skips an app that
-// does not depend on firebase_crashlytics, to which flutterfire adds no such
-// phase. The archive is a release build, which an app with values in .env
-// builds only with the arguments of the flutter tool that give it them: CI
-// gives the test those of the app in SMF_TOOL_ARGUMENTS, one on each line.
+// on. CI gives it the app with every module of each provider of the app entry,
+// one in each job, and it skips an app that does not depend on
+// firebase_crashlytics, to which flutterfire adds no such phase. The archive is
+// a release build, which an app with values in .env builds only with the
+// arguments of the flutter tool that give it them: CI gives the test those of
+// the app in SMF_TOOL_ARGUMENTS, one on each line.
+//
+// The phases run the FlutterFire CLI, which no machine of a host has. So the
+// test installs it as the CI of the app does before the archive, with the
+// commands of the README, into a pub cache of its own that had nothing before:
+// a CLI that the machine already has never helps. The test needs no Firebase
+// project, since the two commands of the phases read only the files that
+// flutterfire configure leaves in the app, which the test writes with an app id
+// that it made up.
 @TestOn('mac-os')
 library;
 
@@ -26,49 +33,99 @@ import 'support/app_pubspec.dart';
 import 'support/crashlytics_phases.dart';
 import 'support/ruby.dart';
 
-/// A `flutterfire` that stands in for the two commands that the phases run,
-/// which need the Firebase project that `flutterfire configure` registered the
-/// app in.
+/// What a build phase of the app asked of the FlutterFire CLI, as
+/// [_flutterfire] noted it.
+typedef _Call = ({
+  String command,
+  String configuration,
+
+  /// The upload script of Crashlytics that the phase names, or nothing.
+  String script,
+
+  /// The bytes of the debug symbols of the app as the phase began.
+  int symbols,
+
+  /// The exit code of the CLI.
+  int exitCode,
+});
+
+/// A `flutterfire` that notes in [log] what a phase asks of it, with a line for
+/// [_callsIn], and runs [cli], the FlutterFire CLI that CI installs, whose
+/// output goes to [output].
 ///
-/// For `bundle-service-file` it copies the `GoogleService-Info.plist` of the
-/// flavor of the build configuration to its destination. For
-/// `upload-crashlytics-symbols` it checks first, as that does, that the upload
-/// script of Crashlytics is where the phase says. It writes what it got to
-/// [log], and whether Xcode has written the debug symbols of the app by then.
-/// Without them it succeeds, as flutterfire does, which then never uploads
-/// them.
-String _flutterfire(String log) => '''
+/// It notes the size of the debug symbols because the CLI also succeeds when
+/// Xcode has not written them yet, and they then never reach Crashlytics. It
+/// never fails the phase, even when the CLI fails: Flutter would hide what the
+/// CLI says and blame a missing Development Team instead.
+///
+/// The CLI and the upload script that it runs get no network, so the symbols of
+/// a test never leave the machine. The CLI succeeds all the same: its exit code
+/// covers only what the script validates, before it starts the upload in the
+/// background and throws the output of it away.
+String _flutterfire({
+  required String cli,
+  required String log,
+  required String output,
+}) =>
+    """
 #!/bin/sh
 for argument in "\$@"; do
   case "\$argument" in
     --upload-symbols-script-path=*) script="\${argument#*=}" ;;
-    --plist-destination=*) destination="\${argument#*=}" ;;
-    --apple-project-path=*) project="\${argument#*=}" ;;
     --build-configuration=*) configuration="\${argument#*=}" ;;
     --env-dwarf-dsym-folder-path=*) folder="\${argument#*=}" ;;
     --env-dwarf-dsym-file-name=*) name="\${argument#*=}" ;;
   esac
 done
-case "\$1" in
-  bundle-service-file)
-    echo "bundle \$configuration" >> "$log"
-    cp "\$project/flavors/\${configuration#*-}/GoogleService-Info.plist" "\$destination/"
-    ;;
-  upload-crashlytics-symbols)
-    echo "upload \$configuration \$script" >> "$log"
-    if [ ! -f "\$script" ]; then
-      echo "Could not find the Crashlytics upload symbols script at \\"\$script\\"." >&2
-      exit 1
-    fi
-    symbols="\$folder/\$name/Contents/Resources/DWARF/Runner"
-    if [ -s "\$symbols" ]; then
-      echo "symbols written" >> "$log"
-    else
-      echo "symbols missing" >> "$log"
-    fi
-    ;;
-esac
-''';
+symbols="\$(stat -f %z "\$folder/\$name/Contents/Resources/DWARF/Runner" 2> /dev/null || echo 0)"
+/usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)' "$cli" "\$@" >> "$output" 2>&1
+printf '%s\\t%s\\t%s\\t%s\\t%s\\n' "\$1" "\$configuration" "\$script" "\$symbols" "\$?" >> "$log"
+""";
+
+/// The calls that [_flutterfire] noted in [log], in their order.
+List<_Call> _callsIn(File log) => [
+      if (log.existsSync())
+        for (final line in log.readAsLinesSync())
+          if (line.split('\t')
+              case [
+                final command,
+                final configuration,
+                final script,
+                final symbols,
+                final exitCode,
+              ])
+            (
+              command: command,
+              configuration: configuration,
+              script: script,
+              symbols: int.parse(symbols),
+              exitCode: int.parse(exitCode),
+            )
+          else
+            throw FormatException('No call of flutterfire', line),
+    ];
+
+/// The commands that install the Dart tools which the build phases of an iOS
+/// app run, as its CI does: those of the release for TestFlight in [readme],
+/// the README of the app, between the one that gets the packages and the one
+/// that archives the app.
+List<String> toolCommandsOf(String readme) {
+  final section = RegExp(
+    '\n## ${CiRole.readmeHeading}\n(.*?)(\n## |\$)',
+    dotAll: true,
+  ).firstMatch(readme)?[1];
+  for (final block
+      in RegExp(r'```bash\n(.*?)```', dotAll: true).allMatches(section ?? '')) {
+    final commands = const LineSplitter().convert(block[1]!);
+    final archive = commands
+        .indexWhere((command) => command.startsWith('flutter build ipa '));
+    final packages = commands.indexOf('flutter pub get');
+    if (archive != -1 && packages != -1) {
+      return commands.sublist(packages + 1, archive);
+    }
+  }
+  fail('The README of the app has no release for TestFlight from its CI.');
+}
 
 /// The arguments of the `flutter` tool that build [app] with its values,
 /// one on each line of [given], as CI gives them in `SMF_TOOL_ARGUMENTS`
@@ -144,17 +201,148 @@ void main() {
   });
 
   test(
+      'the flutterfire of the test notes the symbols that Xcode wrote so far, '
+      'runs the CLI without a network, and never fails', () async {
+    final temp = Directory.systemTemp.createTempSync('smf flutterfire ');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    var requests = 0;
+    server.listen((request) async {
+      requests++;
+      await request.response.close();
+    });
+    void write(String name, String script) {
+      File('${temp.path}/$name').writeAsStringSync(script);
+      Process.runSync('chmod', ['+x', '${temp.path}/$name']);
+    }
+
+    write('cli', '''
+#!/bin/sh
+echo "the CLI got \$1"
+/usr/bin/curl --silent http://127.0.0.1:${server.port}/ || exit 3
+''');
+    final log = File('${temp.path}/calls.log');
+    final output = File('${temp.path}/output.log');
+    write(
+      'flutterfire',
+      _flutterfire(
+        cli: '${temp.path}/cli',
+        log: log.path,
+        output: output.path,
+      ),
+    );
+    Future<int> call() async => (await Process.run('${temp.path}/flutterfire', [
+          'upload-crashlytics-symbols',
+          '--upload-symbols-script-path=/a script/run',
+          '--build-configuration=Release-prod',
+          '--env-dwarf-dsym-folder-path=${temp.path}',
+          '--env-dwarf-dsym-file-name=Runner.app.dSYM',
+        ]))
+            .exitCode;
+
+    expect(await call(), 0);
+    final symbols = File(
+      '${temp.path}/Runner.app.dSYM/Contents/Resources/DWARF/Runner',
+    )..createSync(recursive: true);
+    expect(await call(), 0);
+    symbols.writeAsStringSync('symbols');
+    expect(await call(), 0);
+
+    expect(_callsIn(log), [
+      for (final size in [0, 0, 7])
+        (
+          command: 'upload-crashlytics-symbols',
+          configuration: 'Release-prod',
+          script: '/a script/run',
+          symbols: size,
+          exitCode: 3,
+        ),
+    ]);
+    expect(output.readAsLinesSync(), [
+      for (var i = 0; i < 3; i++) 'the CLI got upload-crashlytics-symbols',
+    ]);
+    expect(requests, 0);
+  });
+
+  test(
+      'the commands that install the tools of the build phases are those of '
+      'the release for TestFlight between the packages and the archive', () {
+    String readmeWith(List<String> commands) => """
+# app
+
+```bash
+flutter build ipa --release
+```
+
+## ${CiRole.readmeHeading}
+
+```bash
+flutter pub get
+flutter test
+```
+
+On request, it also releases the app to the testers of TestFlight:
+
+```bash
+dart tool/release/check.dart testflight
+${commands.join('\n')}
+dart tool/release/upload_to_testflight.dart
+```
+
+## Firebase
+""";
+
+    expect(
+      toolCommandsOf(
+        readmeWith([
+          'flutter pub get',
+          'dart pub global activate a_tool 1.0.0',
+          'dart pub global activate b_tool 2.0.0',
+          'flutter build ipa --release --no-codesign',
+        ]),
+      ),
+      [
+        'dart pub global activate a_tool 1.0.0',
+        'dart pub global activate b_tool 2.0.0',
+      ],
+    );
+    expect(
+      toolCommandsOf(
+        readmeWith(['flutter pub get', 'flutter build ipa --release']),
+      ),
+      isEmpty,
+    );
+    expect(
+      () => toolCommandsOf(readmeWith(['flutter pub get'])),
+      throwsA(isA<TestFailure>()),
+    );
+  });
+
+  test(
     'flutter build ipa of a flavor finds the upload script of Crashlytics once '
     'the command of the README fixed the phase that flutterfire added, runs '
     'the phase once Xcode wrote the debug symbols of the app, and archives the '
-    'app with the file of the flavor',
+    'app with the file of the flavor, all with the FlutterFire CLI that CI of '
+    'the app installs',
     () async {
       final toolArguments = toolArgumentsOf(
         app!,
         Platform.environment['SMF_TOOL_ARGUMENTS'],
       );
       const flavor = AppEntryRole.releaseFlavor;
-      const plist = 'smf test plist of the flavor';
+      // The upload script of Crashlytics takes only an app that has the file
+      // of Firebase in it already, with an app id.
+      const appId = '1:1:ios:1';
+      const plist = '''
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+	<key>GOOGLE_APP_ID</key>
+	<string>$appId</string>
+</dict>
+</plist>
+''';
       File('$app/ios/flavors/${flavor.name}/GoogleService-Info.plist')
         ..createSync(recursive: true)
         ..writeAsStringSync(plist);
@@ -186,51 +374,115 @@ void main() {
         'Fixed the Crashlytics phase in ${AppEntryRole.xcodeProjectFile}\n',
       );
 
-      final bin = Directory.systemTemp.createTempSync('smf_flutterfire_');
-      addTearDown(() => bin.deleteSync(recursive: true));
-      final log = File('${bin.path}/calls.log');
-      final flutterfire = File('${bin.path}/flutterfire')
-        ..writeAsStringSync(_flutterfire(log.path));
+      // What flutterfire configure notes of the flavor in the app, which the
+      // commands of the phases read.
+      final configuration = 'Release-${flavor.name}';
+      File('$app/firebase.json').writeAsStringSync(
+        jsonEncode({
+          'flutter': {
+            'platforms': {
+              'ios': {
+                'buildConfigurations': {
+                  configuration: {
+                    'projectId': 'smf-test',
+                    'appId': appId,
+                    'uploadDebugSymbols': true,
+                    'fileOutput':
+                        'ios/flavors/${flavor.name}/GoogleService-Info.plist',
+                  },
+                },
+              },
+            },
+          },
+        }),
+      );
+
+      final temp = Directory.systemTemp.createTempSync('smf_flutterfire_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final cache = '${temp.path}/pub';
+      final commands = toolCommandsOf(readme);
+      for (final command in commands) {
+        final install = await Process.run(
+          '/bin/sh',
+          ['-c', command],
+          workingDirectory: app,
+          environment: {'PUB_CACHE': cache},
+          stdoutEncoding: utf8,
+          stderrEncoding: utf8,
+        );
+        expect(
+          install.exitCode,
+          0,
+          reason: '$command: ${install.stdout}${install.stderr}',
+        );
+      }
+      final flutterfire = File('$cache/bin/flutterfire');
+      expect(
+        flutterfire.existsSync(),
+        isTrue,
+        reason: 'The build phases of the app run flutterfire, and no command '
+            'of its CI installs it before the archive: $commands',
+      );
+      final cli = flutterfire.renameSync('${temp.path}/flutterfire');
+      final log = File('${temp.path}/calls.log');
+      final output = File('${temp.path}/output.log');
+      flutterfire.writeAsStringSync(
+        _flutterfire(cli: cli.path, log: log.path, output: output.path),
+      );
       Process.runSync('chmod', ['+x', flutterfire.path]);
 
-      // The phases run the flutterfire on the PATH that they get.
+      // The phases look for flutterfire on the PATH first and in the pub cache
+      // then, where the commands of CI put it on every host. The app has its
+      // packages already, from another pub cache, where --no-pub leaves them.
+      final path = [
+        for (final directory in Platform.environment['PATH']!.split(':'))
+          if (!File('$directory/flutterfire').existsSync()) directory,
+      ];
       final build = await Process.run(
         'flutter',
         [
           'build',
           'ipa',
+          '--no-pub',
           '--no-codesign',
           '--flavor',
           flavor.name,
           ...toolArguments,
         ],
         workingDirectory: app,
-        environment: {'PATH': '${bin.path}:${Platform.environment['PATH']}'},
+        environment: {'PATH': path.join(':'), 'PUB_CACHE': cache},
         stdoutEncoding: utf8,
         stderrEncoding: utf8,
       );
 
       expect(build.exitCode, 0, reason: '${build.stdout}${build.stderr}');
-      final calls = log.readAsLinesSync();
-      final configuration = 'Release-${flavor.name}';
-      expect(calls, hasLength(3), reason: '$calls');
-      expect(calls, contains('bundle $configuration'));
+      final calls = _callsIn(log);
       expect(
-        calls,
-        contains('symbols written'),
+        [
+          for (final call in calls)
+            (call.command, call.configuration, call.exitCode),
+        ],
+        unorderedEquals([
+          ('bundle-service-file', configuration, 0),
+          ('upload-crashlytics-symbols', configuration, 0),
+        ]),
+        reason: 'The FlutterFire CLI said: '
+            '${output.existsSync() ? output.readAsStringSync() : 'nothing'}',
+      );
+      final upload = calls
+          .singleWhere((call) => call.command == 'upload-crashlytics-symbols');
+      expect(
+        upload.symbols,
+        isPositive,
         reason: 'Xcode ran the phase for Crashlytics of flutterfire_cli '
             '$version before it wrote the debug symbols of the app, which '
             'then never reach Crashlytics.',
       );
-      final upload = calls.singleWhere((call) => call.startsWith('upload '));
       expect(
-        upload,
-        allOf(
-          startsWith('upload $configuration '),
-          endsWith(
-            '/ios/../build/ios/SourcePackages/checkouts/firebase-ios-sdk/'
-            'Crashlytics/run',
-          ),
+        upload.script,
+        endsWith(
+          '/ios/../build/ios/SourcePackages/checkouts/firebase-ios-sdk/'
+          'Crashlytics/run',
         ),
       );
       expect(

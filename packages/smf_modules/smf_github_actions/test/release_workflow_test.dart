@@ -49,7 +49,7 @@ void main() {
   final apps = {
     'without the env role': withoutEnv,
     'with the env role and no keys': withEnv,
-    'with the env role and keys': withKeys,
+    'with the env role, keys and a Dart tool': withKeys,
   };
 
   for (final MapEntry(key: name, value: modules) in apps.entries) {
@@ -554,6 +554,40 @@ void main() {
     });
   });
 
+  test(
+      'installs the Dart tool of a module right before the iOS build, and in '
+      'no other job', () async {
+    final result = await renderedApp(withKeys);
+    final release = parsedWorkflow(releaseWorkflowTextOf(result));
+    final checksAndBuild = parsedWorkflow(workflowTextOf(result));
+
+    expect(
+      [
+        for (final (name, _) in runsOf(stepsOf(release, 'testflight_build')))
+          name,
+      ],
+      [
+        'Write .env from the variables of the environment',
+        'Get the packages',
+        'Install shop_phases',
+        'Archive the iOS app',
+        'Pack the archive into one file',
+      ],
+    );
+    final jobs = [
+      for (final workflow in [checksAndBuild, release])
+        for (final id in (workflow['jobs'] as YamlMap).keys)
+          for (final (_, command) in runsOf(stepsOf(workflow, '$id')))
+            if (command.contains('pub global activate')) (id, command),
+    ];
+    expect(jobs, [
+      (
+        'testflight_build',
+        '${_summary}dart pub global activate shop_phases 1.2.0',
+      ),
+    ]);
+  });
+
   for (final (what, arguments) in const [
     ('a word with a colon and a space', ['--note=a: b']),
     ('a word with a space and a hash', ['--note=a #b']),
@@ -645,12 +679,13 @@ void main() {
         '/a path/testflight_check 0|dart tool/release/check.dart testflight',
         '/a path/testflight_build 0|dart tool/write_env.dart',
         '/a path/testflight_build 1|flutter pub get',
+        '/a path/testflight_build 2|dart pub global activate shop_phases 1.2.0',
         matches(
-          r'^/a path/testflight_build 2\|flutter build ipa --release '
+          r'^/a path/testflight_build 3\|flutter build ipa --release '
           r'--no-codesign --flavor prod --build-number \d{9} '
           r'--dart-define-from-file=\.env$',
         ),
-        startsWith('/a path/testflight_build 3|tar '),
+        startsWith('/a path/testflight_build 4|tar '),
         startsWith('/a path/testflight_publish 0|dart tool/release/upload_'),
       ]);
     },

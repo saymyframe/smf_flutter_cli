@@ -1,10 +1,11 @@
 import 'package:smf_contracts/smf_contracts.dart';
 import 'package:smf_firebase_core/src/preflight/commands.dart';
 
-/// The version of flutterfire_cli that [FlutterfireCliCheck] activates.
+/// The version of flutterfire_cli that [FlutterfireCliCheck] activates, and
+/// that the CI of an app installs before it builds the iOS app.
 ///
 /// The tests of the module repeat the edits that this version makes to the
-/// Gradle files of the app, and CI activates it too, as
+/// Gradle files of the app, and the CI of SMF activates it too, as
 /// `tool/flutterfire_version.dart` prints it. It is exact, rather than a
 /// range such as `^1.5.0`: `cmd.exe`, which runs `dart.bat` on Windows,
 /// would read `^`, `<` and `>` in the argument as its own.

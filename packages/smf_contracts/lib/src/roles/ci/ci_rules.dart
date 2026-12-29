@@ -1,5 +1,53 @@
 part of '../ci.dart';
 
+/// The problems of the tools that the module of [input] gives the role, which
+/// the module rule `ci.dart_tools` reports.
+List<SmfIssue> _checkDartTools(ModuleRuleInput<CiData> input) =>
+    _toolIssuesOf(input.data, input.roleInput);
+
+/// The problems of the tools in [given], a part of the data of the role in
+/// [input]: those of a tool on its own, and a version of a package other than
+/// the first that the app has of it. A tool with a problem of its own is
+/// compared with no other.
+///
+/// So of two owners with different versions, only the later one is reported,
+/// or only the one whose tool is wrong on its own, and lenient mode leaves out
+/// one module and not both.
+List<SmfIssue> _toolIssuesOf(
+  Iterable<RoleData<CiData>> given,
+  RoleHookInput<CiData> input,
+) {
+  final firsts = <String, (CiDartTool, ContributionOrigin?)>{};
+  for (final (tool, owner) in _toolsOf(input.data)) {
+    if (tool.problems().isEmpty) {
+      firsts.putIfAbsent(tool.package, () => (tool, owner));
+    }
+  }
+  return [
+    for (final (tool, owner) in _toolsOf(given))
+      if (tool.problems() case final problems when problems.isNotEmpty)
+        for (final problem in problems) SmfIssue(problem, origin: owner)
+      else if (firsts[tool.package] case (final first, final other)?
+          when first.version != tool.version)
+        SmfIssue(
+          'The app has two versions of the Dart tool ${tool.package}, '
+          '${first.version} of $other and ${tool.version} of $owner, and CI '
+          'can install only one.',
+          hint: 'Name one version in both places.',
+          origin: owner,
+        ),
+  ];
+}
+
+/// The tools of [data], each with who gave it.
+Iterable<(CiDartTool, ContributionOrigin?)> _toolsOf(
+  Iterable<RoleData<CiData>> data,
+) =>
+    [
+      for (final RoleData(:value, :origin) in data)
+        switch (value) { final CiDartTool tool => (tool, origin) },
+    ];
+
 /// Whether [line] of a file of the provider is a comment: of a format with
 /// `#` or with `//`.
 bool _isComment(String line) {
@@ -47,7 +95,7 @@ List<String> _standInsIn(Iterable<String> lines, RegExp pattern) => [
 
 /// The problems of the files of the provider of the role against the pipeline
 /// of the app; see [CiRole.structuralRules].
-List<SmfIssue> _checkPipelineRendered(StructuralRuleInput<NoDsl> input) {
+List<SmfIssue> _checkPipelineRendered(StructuralRuleInput<CiData> input) {
   final provider = input.modules
       .where((module) => module.provides.contains(ciRole))
       .firstOrNull
