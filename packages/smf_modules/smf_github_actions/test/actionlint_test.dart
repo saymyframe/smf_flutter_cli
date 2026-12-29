@@ -1,7 +1,8 @@
-// Runs actionlint over the workflow of the module, for what GitHub refuses and
+// Runs actionlint over the workflows of the module, for what GitHub refuses and
 // a parse of its YAML does not see, such as a key that a job does not have or a
 // context that does not exist where an expression reads it. A developer meets
-// such a mistake only as an invalid workflow on the first push of the app.
+// such a mistake only as an invalid workflow on the first push of the app, and
+// one in the release only when it is time to release.
 //
 // It needs the binary of actionlint, so it runs only where SMF_ACTIONLINT has
 // its path, as in the job of the checks of CI, which downloads the version that
@@ -16,24 +17,28 @@ import 'package:test/test.dart';
 
 import 'support/apps.dart';
 
-/// What actionlint says of [workflow], the text of a workflow, in a directory
-/// of its own. It checks with its own rules alone, on every machine: it would
-/// also run shellcheck and pyflakes when it finds them on the `PATH`, and the
-/// versions of those are not pinned. The commands of the workflow run for real
-/// in the jobs of the apps.
-Future<ProcessResult> _actionlint(String actionlint, String workflow) async {
+/// What actionlint says of [workflows], the texts of workflows by their paths
+/// in an app, in a directory of its own. It checks with its own rules alone, on
+/// every machine: it would also run shellcheck and pyflakes when it finds them
+/// on the `PATH`, and the versions of those are not pinned. The commands of the
+/// checks and of the build run for real in the jobs of the apps.
+Future<ProcessResult> _actionlint(
+  String actionlint,
+  Map<String, String> workflows,
+) async {
   final directory = await Directory.systemTemp.createTemp('smf_actionlint');
   addTearDown(() => directory.delete(recursive: true));
-  await File('${directory.path}/${GithubActionsModule.workflowFile}')
-      .create(recursive: true)
-      .then((file) => file.writeAsString(workflow));
+  for (final MapEntry(key: path, value: text) in workflows.entries) {
+    final file = await File('${directory.path}/$path').create(recursive: true);
+    await file.writeAsString(text);
+  }
   return Process.run(
     actionlint,
     [
       '-no-color',
       '-shellcheck=',
       '-pyflakes=',
-      GithubActionsModule.workflowFile,
+      ...workflows.keys,
     ],
     workingDirectory: directory.path,
   );
@@ -52,11 +57,12 @@ void main() {
         'with the env role and keys': withKeys,
       };
       for (final MapEntry(key: name, value: modules) in apps.entries) {
-        test('takes the workflow of the app $name', () async {
-          final result = await _actionlint(
-            actionlint!,
-            workflowTextOf(await renderedApp(modules)),
-          );
+        test('takes the workflows of the app $name', () async {
+          final app = await renderedApp(modules);
+          final result = await _actionlint(actionlint!, {
+            GithubActionsModule.workflowFile: workflowTextOf(app),
+            GithubActionsModule.releaseWorkflowFile: releaseWorkflowTextOf(app),
+          });
 
           expect(
             result.exitCode,
@@ -68,17 +74,21 @@ void main() {
 
       // So that the tests above do not pass for want of a check, as with a
       // binary that runs and looks at nothing.
-      test('refuses a key that a job of the workflow does not have', () async {
-        final workflow = workflowTextOf(await renderedApp(withKeys));
-        expect(workflow, contains('timeout-minutes:'));
+      test('refuses a key that a job of a workflow does not have', () async {
+        final app = await renderedApp(withKeys);
+        for (final (path, workflow) in [
+          (GithubActionsModule.workflowFile, workflowTextOf(app)),
+          (GithubActionsModule.releaseWorkflowFile, releaseWorkflowTextOf(app)),
+        ]) {
+          expect(workflow, contains('timeout-minutes:'));
 
-        final result = await _actionlint(
-          actionlint!,
-          workflow.replaceFirst('timeout-minutes:', 'timeout-minute:'),
-        );
+          final result = await _actionlint(actionlint!, {
+            path: workflow.replaceFirst('timeout-minutes:', 'timeout-minute:'),
+          });
 
-        expect(result.exitCode, 1, reason: '${result.stderr}');
-        expect(result.stdout, contains('timeout-minute'));
+          expect(result.exitCode, 1, reason: '$path: ${result.stderr}');
+          expect(result.stdout, contains('timeout-minute'), reason: path);
+        }
       });
     },
   );

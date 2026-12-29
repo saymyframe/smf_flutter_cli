@@ -1,10 +1,23 @@
 import 'package:smf_contracts/smf_contracts.dart';
 import 'package:smf_github_actions/src/github_actions_module.dart';
+import 'package:smf_github_actions/src/release_workflow.dart';
+
+/// The command that gives the variables of an environment on GitHub, whose name
+/// goes at its end, the values of [EnvRole.dotEnvFile].
+///
+/// It leaves out each key without a value, since GitHub refuses an empty
+/// variable, and the command would fail. The GitHub CLI takes a `$` before a
+/// capital letter or a digit for the name of a variable, whose value it puts
+/// there, so each `$` gets a backslash, which the CLI removes.
+const _copyFilledKeys =
+    r"""grep -Ev '^[^=]*=[[:space:]]*("")?[[:space:]]*(#|$)' """
+    '${EnvRole.dotEnvFile} | '
+    r"""sed 's/\$/\\$/g' | gh variable set --env-file - --env""";
 
 /// The section of the module in the README of the app: how to start a build on
 /// GitHub, where the values of an environment go in an app with the env role,
-/// as [hasEnv] tells, and how to stay on one version of Flutter. What CI runs
-/// is in the section of the role.
+/// as [hasEnv] tells, how to stay on one version of Flutter, and how to set up
+/// and start a release. What CI runs is in the section of the role.
 String readmeSectionOf(CiPipeline pipeline, {required bool hasEnv}) {
   final build = pipeline.build;
   final variables = [
@@ -14,6 +27,7 @@ String readmeSectionOf(CiPipeline pipeline, {required bool hasEnv}) {
   final names = [for (final name in build.environments) '`$name`'];
   final environments =
       '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+  final release = pipeline.release.environment;
   final buffer = StringBuffer('''
 `${GithubActionsModule.workflowFile}` runs on GitHub once you push the app there. Each push runs the checks of the section "${CiRole.readmeHeading}", which need no setup.
 
@@ -25,7 +39,7 @@ gh workflow run ci.yml -f environment=$first
 
 The file has to be on the default branch of the repository for that. The APK is an artifact of the run.
 
-The environments are the flavors of the app: a new or renamed flavor goes under `options` of the input `environment` in `${GithubActionsModule.workflowFile}`, and a renamed `$first` into its `default` too.
+The environments are the flavors of the app: a new or renamed flavor goes under `options` of the input `environment` in `${GithubActionsModule.workflowFile}`, and a renamed `$first` into its `default` too. `${GithubActionsModule.releaseWorkflowFile}` releases `$release` alone, so a renamed `$release` changes in every line there that has it, also inside the path of the file.
 ''');
   if (hasEnv) {
     buffer.write('''
@@ -36,15 +50,17 @@ A build takes the values of `${EnvRole.dotEnvFile}` from the variables of the Gi
 gh variable set <KEY> --env $first --body '<value>'
 ```
 
-Repeat this for each environment that needs it. GitHub documents environment variables on a private repository only for its paid plans, though a private repository on the Free plan takes them with this command too. If yours does not, set **Repository variables** instead, which give every build the same values. A key of your own also needs a line under `env:` of the step that writes `${EnvRole.dotEnvFile}`, as in `MY_SERVICE_KEY: \${{ vars.MY_SERVICE_KEY }}`.
+Repeat this for each environment that needs it. GitHub documents environment variables on a private repository only for its paid plans, though a private repository on the Free plan takes them with this command too. If yours does not, set **Repository variables** instead, which give every build the same values. A key of your own also needs a line under `env:` of the step that writes `${EnvRole.dotEnvFile}`, in both workflows, as in `MY_SERVICE_KEY: \${{ vars.MY_SERVICE_KEY }}`.
 ''');
   }
-  buffer.write('''
+  buffer
+    ..write('''
 
-CI runs the latest stable Flutter, so a new release can turn it red with no change in your code: `flutter analyze` fails on a new deprecation, and the format check on a change of the formatter. To stay on the version that you develop with, add `flutter-version: <version>` under `channel: stable` in both jobs, with the version that `flutter --version` prints, and change it when you upgrade.
+CI runs the latest stable Flutter, so a new release can turn it red with no change in your code: `flutter analyze` fails on a new deprecation, and the format check on a change of the formatter. To stay on the version that you develop with, add `flutter-version: <version>` under each `channel: stable`, in both workflows, with the version that `flutter --version` prints, and change it when you upgrade.
 
 A build that fails on a download usually passes when you run it again.
-''');
+''')
+    ..write(_releasePartOf(pipeline.release, hasEnv: hasEnv));
   return '$buffer';
 }
 
@@ -59,4 +75,81 @@ String _keysOf(List<CiVariable> variables) {
       '- `$name`: $description',
   ];
   return ':\n\n${items.join('\n')}\n\n$cli';
+}
+
+/// The part of the section that tells of [release]: how to start it, how to set
+/// up its environment and values, with the values of [EnvRole.dotEnvFile] in an
+/// app with the env role, as [hasEnv] tells, and how to repeat an upload.
+String _releasePartOf(CiRelease release, {required bool hasEnv}) {
+  final CiRelease(:environment, :stores) = release;
+  final titles = [for (final store in stores) store.title].join(' and ');
+  final jobs = [for (final store in stores) _jobsOf(store)].join(' ');
+  final values = {
+    for (final store in stores)
+      for (final variable in store.check.variables) variable.name: variable,
+  }.values;
+  final rows = [for (final variable in values) _rowOf(variable)].join('\n');
+  final buffer = StringBuffer('''
+
+### Release
+
+`${GithubActionsModule.releaseWorkflowFile}` builds the app for `$environment` and sends it to the testers of $titles. It runs only when you start it: open **Actions**, then **Release**, then **Run workflow**, or run:
+
+```bash
+gh workflow run release.yml
+```
+
+This file has to be on the default branch too. Before the first release, set up the environment `$environment` on GitHub, in this order:
+
+1. In **Settings**, **Environments**, create `$environment` if it is not there.
+2. Under **Deployment branches and tags** of `$environment`, pick **Selected branches and tags** and add your default branch. Without this rule, everyone who can push to the repository can read the secrets, with a workflow on a branch of their own. **Protected branches only** does not do it: in a repository without a protected branch, it lets every branch in. The rule holds for a build of `$environment` by `${GithubActionsModule.workflowFile}` too.
+3. Add these values to `$environment`. The steps of the section "${AppEntryRole.setupHeading}" tell how to get them.
+
+| Name | Where | Value |
+| --- | --- | --- |
+$rows
+
+In a terminal of macOS or Linux, the GitHub CLI sets a secret in one of three ways, none of which leaves the value in the history:
+
+- A password, which it asks for: `gh secret set <NAME> --env $environment`
+- The text of a file, such as a JSON key: `gh secret set <NAME> --env $environment < key.json`
+- A file in base64, such as a keystore: `base64 < upload-keystore.jks | gh secret set <NAME> --env $environment`
+
+GitHub documents the secrets and the branch rule of an environment on a private repository only for its paid plans, though a private repository on the Free plan has both too. If yours does not, add the values under **Secrets and variables**, **Actions** instead, where everyone who can push to the repository can read the secrets.
+''');
+  if (hasEnv) {
+    buffer.write('''
+
+A release also takes the values of `${EnvRole.dotEnvFile}` from the variables of `$environment`, and never from the file on your machine. Once that file has your values for `$environment`, this command copies each key that has one, in such a terminal too:
+
+```bash
+$_copyFilledKeys $environment
+```
+''');
+  }
+  buffer.write('''
+
+A release has three jobs, each only after the one before it passed: $jobs The packages of the app run their code in the build and can read what that job gets, so give it no key of a store account.
+
+When only the upload fails, for example since the store does not let your account in yet, fix the cause and pick **Re-run failed jobs** on the page of the run. That sends the same file again, without a new build, for as long as GitHub keeps the file: $releaseFileDays days. After that, or with **Re-run all jobs**, GitHub builds the app again. The file is an artifact of the run, so in a public repository everyone who is signed in to GitHub can download it.
+
+One release runs at a time. The next one waits for it, and when several wait, GitHub keeps only the newest and cancels the others.
+''');
+  return '$buffer';
+}
+
+/// The sentence that names the three jobs of [store] and what each does.
+String _jobsOf(CiStoreRelease store) {
+  final jobs = releaseJobsOf(store);
+  return '`${jobs.check}` looks at your setup and tells all that is missing, '
+      '`${jobs.build}` builds the app, and `${jobs.publish}` sends it to '
+      '${store.title}.';
+}
+
+/// The row of [variable] in the table of the values of a release, with the part
+/// of an environment on GitHub that takes it.
+String _rowOf(CiVariable variable) {
+  final CiVariable(:name, :secret, :description) = variable;
+  final where = secret ? 'Environment secrets' : 'Environment variables';
+  return '| `$name` | $where | $description |';
 }
