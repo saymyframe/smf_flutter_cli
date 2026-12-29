@@ -487,12 +487,17 @@ void main() {
             allOf(
               startsWith('- $_keystorePassword has a line break or a character '
                   'outside ASCII'),
-              contains('`keytool -storepasswd -keystore $_keystorePath`'),
+              // The path is that of the README, and the developer may have
+              // another one.
+              contains('`keytool -storepasswd -keystore $_keystorePath`, '
+                  'where the path is that of your keystore.'),
               // In a JKS keystore, the first command leaves the key its old
-              // password, which the build then does not have.
+              // password, which the build then does not have. The warning of
+              // keytool has other words since Java 26, but always the type.
               contains(
-                '`keytool -keypasswd -alias ${AppEntryRole.uploadKeyAlias} '
-                '-keystore $_keystorePath`',
+                'a warning about JKS or JCEKS, the key still has the old '
+                'password: change that too, with `keytool -keypasswd -alias '
+                '${AppEntryRole.uploadKeyAlias} -keystore $_keystorePath`',
               ),
               endsWith(_toGuide),
             ),
@@ -858,11 +863,41 @@ void main() {
           notesOf(result).single,
           stringContainsInOrder([
             '"Listing releases quota exceeded." (403).',
-            'only some times an hour',
-            'Nothing is wrong with your setup.',
+            'This refusal says nothing about your setup.',
             // The check has not seen a review that would stop the upload.
             'Look in Play Console, under Publishing overview.',
           ]),
+        );
+      });
+
+      test(
+          'says of such a refusal only what it means, next to a problem of the '
+          'setup and after the answer for another track', () async {
+        secrets[_keystorePassword] = 'pässword-1';
+        play.released.add(
+          (versionCode: 11, status: 'completed', sentForReview: true),
+        );
+        play.otherTracks['production'] = [
+          (name: '1.1.0', versionCode: 11, state: 'PUBLISHED'),
+        ];
+        play.trouble[Call.readReleases] = [
+          null,
+          Answers.error(403, 'Listing releases quota exceeded.'),
+        ];
+
+        final result = await check();
+
+        expect(result.exitCode, 1);
+        expect(problemsOf(result).single, startsWith('- $_keystorePassword '));
+        // Neither an earlier release nor a setup without a problem.
+        expect(
+          notesOf(result).single,
+          startsWith(
+            '- Google Play did not show the releases of the app: "Listing '
+            'releases quota exceeded." (403). Google shows them only a few '
+            'times an hour, for all tracks of the app together. This refusal '
+            'says nothing about your setup. Look in Play Console',
+          ),
         );
       });
 
@@ -1951,6 +1986,8 @@ final List<_Refusal> _refusalsOfRelease = [
       'start the release again from the build',
       'the owner or an admin of the developer account',
       AppEntryRole.signingHeading,
+      // That section puts the new key only on the machine of the developer.
+      'Then give CI the new one.',
     ],
   ),
   (

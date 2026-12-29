@@ -165,8 +165,8 @@ enum Request {
   readTrack('Google Play did not show the internal track'),
   readReleases('Google Play did not show the releases of the app', {
     'quota exceeded':
-        'Google shows them only some times an hour, so it may refuse them soon '
-        'after another release. Nothing is wrong with your setup.',
+        'Google shows them only a few times an hour, for all tracks of the app '
+        'together. This refusal says nothing about your setup.',
   }),
   deleteEdit('Google Play did not delete the edit');
 
@@ -186,7 +186,7 @@ const _otherUploadKey =
     'bundle. Give CI the keystore with that key, and start the release again '
     'from the build, which signs a new app bundle. If the key is lost, the '
     'owner or an admin of the developer account can have it reset: see the '
-    'section Signing of README.md.';
+    'section Signing of README.md. Then give CI the new one.';
 
 /// What stops a release while Google reviews the app.
 const reviewInProgress =

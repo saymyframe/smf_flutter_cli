@@ -165,9 +165,9 @@ List<int> uploadKeystore() {
     setup: googlePlaySetup,
   );
   final wrong = Problem(
-    '$name is not a keystore in base64. Encode the file of the keystore again '
-    'with `base64 < "\$HOME/upload-keystore.jks"`, and copy everything that '
-    'the command prints. $googlePlaySetup',
+    '$name is not a keystore in base64. Encode the file of your keystore '
+    'again, such as with `base64 < "\$HOME/upload-keystore.jks"`, and copy '
+    'everything that the command prints. $googlePlaySetup',
   );
   final List<int> keystore;
   try {
@@ -195,11 +195,12 @@ String uploadKeystorePassword() {
       '$name has a line break or a character outside ASCII, such as a letter '
       'with an accent, and some versions of Java do not open a key with such a '
       'password. If your password has none, copy it again. Otherwise change it '
-      'with `keytool -storepasswd -keystore "\$HOME/upload-keystore.jks"`. If '
-      'keytool warns there of a proprietary format, such as JKS, the key still '
-      'has the old password: change that too, with `keytool -keypasswd -alias '
-      'upload -keystore "\$HOME/upload-keystore.jks"`. Then give CI the new '
-      'file and the new password. $googlePlaySetup',
+      'with `keytool -storepasswd -keystore "\$HOME/upload-keystore.jks"`, '
+      'where the path is that of your keystore. If keytool answers with a '
+      'warning about JKS or JCEKS, the key still has the old password: change '
+      'that too, with `keytool -keypasswd -alias upload -keystore '
+      '"\$HOME/upload-keystore.jks"`. Then give CI the new file and the new '
+      'password. $googlePlaySetup',
     );
   }
   return password;
