@@ -470,8 +470,7 @@ void main() {
               'symbols, which then never reach Crashlytics, without an error'),
           contains('activate the flutterfire_cli of the section Firebase and '
               'run `dart ${FirebaseCoreModule.configureScript} <flavor> '
-              '--project=<id>` again on a Mac'),
-          contains('commit `${AppEntryRole.xcodeProjectFile}`'),
+              '--project=<id>` again on a Mac. One flavor is enough'),
           contains('The script warns as long as the phase is that of an older '
               'version.'),
         ),
