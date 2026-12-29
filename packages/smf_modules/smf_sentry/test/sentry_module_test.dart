@@ -695,5 +695,14 @@ void main() {
         contains('(https://doc.saymyframe.com/modules/sentry)'),
       );
     });
+
+    test(
+        'has a README that names the flag which takes the names out of the '
+        'Dart frames, as the README of the app does', () {
+      expect(
+        File('README.md').readAsStringSync(),
+        contains('the symbols of a Dart build with `--split-debug-info`'),
+      );
+    });
   });
 }
