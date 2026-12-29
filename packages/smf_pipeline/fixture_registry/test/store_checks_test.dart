@@ -73,20 +73,23 @@ void main() {
 
   test(
       'the Gradle file of the app has the check of the fixture in its block, '
-      'before those of the app entry', () {
+      'after that of the id of the app and before those of the upload key', () {
     const message = FakeSocketsModule.notReadyMessage;
-    expect(
-      texts[AppEntryRole.gradleAppFile],
-      contains(
-        '"${AppEntryRole.androidStoreBuildTask}" }) {\n'
-        '    // The fixture: ${FakeSocketsModule.shipFile} says whether the '
-        'app is ready to ship.\n'
-        '    if (file("../../${FakeSocketsModule.shipFile}").readText().trim() '
-        '!= "ready") {\n'
-        '        throw GradleException("$message")\n'
-        '    }\n'
-        '    // The checks of the app itself',
-      ),
+    final gradle = texts[AppEntryRole.gradleAppFile]!;
+    final block = gradle.substring(
+      gradle.indexOf('"${AppEntryRole.androidStoreBuildTask}" }) {\n'),
     );
+    final at = block.indexOf(
+      '    // The fixture: ${FakeSocketsModule.shipFile} says whether the app is '
+      'ready to ship.\n'
+      '    if (file("../../${FakeSocketsModule.shipFile}").readText().trim() '
+      '!= "ready") {\n'
+      '        throw GradleException("$message")\n'
+      '    }\n',
+    );
+
+    expect(at, isNot(-1), reason: block);
+    expect(at, greaterThan(block.indexOf('"${AppIdentity.exampleOrg}.')));
+    expect(at, lessThan(block.indexOf('(${AppEntryRole.storeFileProperty})')));
   });
 }

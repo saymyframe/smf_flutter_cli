@@ -210,13 +210,17 @@ void main() {
         ];
 
     test(
-        'checks an app bundle of the flavor for a release after the modules: '
-        'the id of the app, then that its upload key is there and opens', () {
+        'checks the id of an app bundle of the flavor for a release before '
+        'the modules check what may depend on it, and then that its upload '
+        'key is there and opens', () {
+      final own = messagesOf(blockOf(alone[gradle]!));
+      final [id, ...uploadKey] = own;
       expect(messagesOf(blockOf(every[gradle]!)), [
+        id,
         EverySocketModule.notReadyMessage,
-        ...messagesOf(blockOf(alone[gradle]!)),
+        ...uploadKey,
       ]);
-      expect(messagesOf(blockOf(alone[gradle]!)), [
+      expect(own, [
         startsWith('The id of the app is under ${AppIdentity.exampleOrg}'),
         allOf(
           contains(AppEntryRole.uploadKeyFile),
