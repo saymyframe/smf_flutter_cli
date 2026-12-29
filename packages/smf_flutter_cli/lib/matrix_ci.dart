@@ -19,20 +19,35 @@ import 'package:smf_flutter_cli/matrix.dart';
 /// emulator, so that a job of CI downloads no engine of a release for another
 /// ABI, which would show nothing more of the commands. The file that the build
 /// writes keeps its name.
+///
+/// Each command has a value for each of its variables, and only for those.
 MatrixCiCommands? matrixCi(MatrixApp app) {
   final hook = app.hook;
   if (hook == null || !hook.presentRoles.contains(ciRole)) return null;
   final CiPipeline(:checks, :build) = ciRole.pipelineIn(ciRole.hookInput(hook));
   final environment = build.environments.first;
   return MatrixCiCommands(
-    checks: [for (final check in checks) check.command],
+    checks: [for (final check in checks) _commandOf(check)],
     build: MatrixCiBuild(
       commands: [
-        for (final command in build.prepare) command.command,
-        '${build.command.of(environment)} --target-platform android-x64',
+        for (final command in build.prepare) _commandOf(command),
+        MatrixCiCommand(
+          '${build.command.of(environment)} --target-platform android-x64',
+        ),
       ],
-      keys: build.keys,
       artifact: build.artifact.of(environment),
     ),
   );
 }
+
+/// [command] of the role with a value for each variable that it reads: in turn
+/// a value that `.env` holds as it is and one that it holds only in double
+/// quotes, so that the `flutter` tool of a real build reads the two forms of a
+/// value there.
+MatrixCiCommand _commandOf(CiCommand command) => MatrixCiCommand(
+      command.command,
+      environment: {
+        for (final (index, variable) in command.variables.indexed)
+          variable.name: index.isEven ? 'ci_value' : 'a value # of CI',
+      },
+    );

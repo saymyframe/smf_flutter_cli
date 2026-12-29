@@ -466,11 +466,6 @@ on request dev
 '''),
           contains('''
 on request staging
-  variable FAKE_ENV_USER_FIRST
-  variable FAKE_ENV_USER_SECOND
-  variable FAKE_ENV_USER_THIRD
-  variable REVIEW_APP_STORE_ID
-  variable REST_BASE_URL
   run Write .env from the variables of the environment = dart tool/write_env.dart
   run Get the packages = flutter pub get
   run Build the Android app = flutter build apk --release --flavor staging --dart-define-from-file .env

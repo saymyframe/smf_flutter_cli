@@ -31,9 +31,10 @@ const _flutterStep = '''
 ///
 /// A job for the checks runs on each push, on any branch whichever default a
 /// repository has, and on no tag. A job for the build runs when a developer
-/// asks for it. The `env:` of the step that runs [CiRole.writeEnvFile] gives
-/// the script the value of each key from the variable of the environment on
-/// GitHub, and no `run:` has an expression, so that no value runs as code.
+/// asks for it. The `env:` of the step of a command gives it each of its
+/// [CiCommand.variables] from the variable of that name on GitHub, and no step
+/// gets one that its command does not list. No `run:` has an expression, so
+/// that no value runs as code.
 ///
 /// A new push cancels the run of an older push of its branch. The group of a
 /// build has its environment, since GitHub keeps one run waiting in a group and
@@ -96,7 +97,7 @@ ${pipeline.checks.map(_stepOf).join('\n')}
           java-version: "17"
           cache: gradle
 $_flutterStep
-${build.prepare.map((command) => _stepOf(command, keys: build.keys)).join('\n')}
+${build.prepare.map(_stepOf).join('\n')}
 ${_buildStepOf(build)}
       - uses: $_upload
         with:
@@ -114,14 +115,13 @@ String _buildStepOf(CiBuild build) => _step(
       env: const {_environmentVariable: _chosenEnvironment},
     );
 
-/// The step of [command]. The step that writes `.env` gets the variable of
-/// each of [keys].
-String _stepOf(CiCommand command, {List<String> keys = const []}) => _step(
+/// The step of [command], with a variable for each of those that it reads.
+String _stepOf(CiCommand command) => _step(
       command.name,
       command.command,
       env: {
-        if (command.command.endsWith(CiRole.writeEnvFile))
-          for (final key in keys) key: '\${{ vars.$key }}',
+        for (final CiVariable(:name) in command.variables)
+          name: '\${{ vars.$name }}',
       },
     );
 

@@ -118,7 +118,13 @@ void main() {
     test('passes the rule of the role with the keys of its modules', () async {
       final result = await renderedApp(withKeys);
 
-      expect(pipelineOf(result).build.keys, ShopModule.keys);
+      expect(
+        [
+          for (final command in pipelineOf(result).build.prepare)
+            for (final variable in command.variables) variable.name,
+        ],
+        ShopModule.keys,
+      );
       expect(
         result.app!.files[EnvRole.exampleFile]!.text,
         allOf(contains('SHOP_APPLE_KEY='), contains('SHOP_TERMS_URL=')),
@@ -168,12 +174,22 @@ void main() {
       expect(section, isNot(contains('Environment variables')));
     });
 
-    test('lists the keys of the app, and where their values go', () async {
+    test(
+        'lists the keys of the app, each with what the developer fills in, '
+        'and where their values go', () async {
       final section = _readmeSectionOf(await renderedApp(withKeys));
 
-      for (final key in ShopModule.keys) {
-        expect(section, contains('- `$key`'));
-      }
+      expect(
+        section,
+        contains(
+          ':\n'
+          '\n'
+          '- `SHOP_APPLE_KEY`: The public key of the shop\n'
+          '- `SHOP_TERMS_URL`: The address of the terms\n'
+          '\n'
+          'With the GitHub CLI:\n',
+        ),
+      );
       expect(section, contains('**Environment variables**'));
       expect(section, contains('**Repository variables**'));
       expect(section, contains('`dev`, `staging` and `prod`'));

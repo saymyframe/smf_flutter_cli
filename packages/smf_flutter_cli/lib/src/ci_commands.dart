@@ -1,6 +1,20 @@
 import 'dart:convert';
 import 'dart:io';
 
+/// A command of the CI of an app, to run with `bash -c`, with the variables
+/// that its process gets.
+final class MatrixCiCommand {
+  /// Creates the command.
+  const MatrixCiCommand(this.command, {this.environment = const {}});
+
+  /// The command, as it runs at the root of the app.
+  final String command;
+
+  /// The variables of the process that the command reads, with a value for
+  /// each. The command gets none that only other commands of the CI have.
+  final Map<String, String> environment;
+}
+
 /// Runs [commands] one after another, each with `bash -c`, in a clone of a
 /// commit of the app in [directory], as a job of CI runs them on a runner, and
 /// removes the clone. Returns 0 and the output, or the exit code of the first
@@ -16,13 +30,14 @@ import 'dart:io';
 /// A command fails as it fails on the runner: `flutter analyze` on any
 /// issue, an info too, as in the CI of the app.
 ///
-/// Each command gets the variables of [environment] in its process, next to
-/// those of this one. With [artifact], a path in the clone, a run whose
-/// commands all succeed fails when they left no such file.
+/// Each command gets the variables of its [MatrixCiCommand.environment] in its
+/// process, next to those of this one, and none that only other commands have:
+/// so a command that reads a variable which the CI role does not list for it
+/// finds none here, as in the CI of the app. With [artifact], a path in the
+/// clone, a run whose commands all succeed fails when they left no such file.
 Future<(int, String)> runCiCommands(
   String directory,
-  List<String> commands, {
-  Map<String, String> environment = const {},
+  List<MatrixCiCommand> commands, {
   String? artifact,
 }) async {
   final output = StringBuffer();
@@ -32,7 +47,7 @@ Future<(int, String)> runCiCommands(
     final cloned =
         await _cloneTo(clone, '${temp.path}/repository', directory, output);
     if (cloned != 0) return (cloned, output.toString());
-    for (final command in commands) {
+    for (final MatrixCiCommand(:command, :environment) in commands) {
       output.writeln('\$ $command');
       final code = await _run(
         'bash',
