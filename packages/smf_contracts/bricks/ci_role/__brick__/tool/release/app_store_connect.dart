@@ -206,8 +206,9 @@ class AppStoreConnect {
     if (appId == null) return null;
     final capabilities = await _ask(
       'the capabilities of the App ID',
+      // Apple refuses the `limit` that it documents for them, and gives all of
+      // them without one.
       'bundleIds/${appId.id}/bundleIdCapabilities',
-      {'limit': '200'},
     );
     return (
       capabilities: {
@@ -259,9 +260,9 @@ class AppStoreConnect {
   /// The items at [path] of the API. [what] names them in a problem.
   Future<List<_Item>> _ask(
     String what,
-    String path,
-    Map<String, String> query,
-  ) async {
+    String path, [
+    Map<String, String>? query,
+  ]) async {
     final failure = 'App Store Connect did not show $what';
     final (:status, :text) = await send(
       'GET',
