@@ -1363,7 +1363,7 @@ void main() {
       expect(section.socket, AppEntryRole.readmeSections);
       expect(section.entryKey, CiRole.readmeHeading);
       expect(AppEntryRole.readmeSections.problemsWith(section), isEmpty);
-      expect(section.entryValue, '''
+      expect(section.entryValue, r'''
 On each push, CI of this app runs these commands in a fresh copy of the repository:
 
 ```bash
@@ -1382,12 +1382,51 @@ flutter pub get
 flutter build apk --release --flavor <environment> --dart-define-from-file=.env
 ```
 
-The APK is `build/app/outputs/flutter-apk/app-<environment>-release.apk`. The build signs it as the Android project of the app does, so it is for testers: uploading to a store, a signing key of your own and iOS are not part of it.
+The APK is `build/app/outputs/flutter-apk/app-<environment>-release.apk`, and it is for testers. CI gives this build no upload key of yours, so the debug key signs it and no store takes it. CI has no build for iOS.
 
-CI writes its own `.env`, since that file is not in git. The checks copy `.env.example` when `.env` is missing, so in a fresh copy every value is empty, and on your machine your values stay. A build takes the values of the chosen environment with `tool/write_env.dart`, and lists the keys it found no value for. A value with a double quote or a line break stops the build, and so does a `.env` that has a value already, which the script never replaces: delete the file to write it again. Every value ends up in the app, so never use one for a secret.
+On request, it also releases the app of `prod` to the testers of Google Play:
 
-The section of the module that provides CI tells how to start a build.
+```bash
+dart tool/release/check.dart google_play
+dart tool/write_env.dart
+flutter pub get
+dart tool/release/write_upload_key.dart
+flutter build appbundle --release --flavor prod --build-number $(date -u +%y%j%H%M) --dart-define-from-file=.env
+dart tool/release/upload_to_google_play.dart
+```
+
+The first command looks at your setup and tells all that is missing before a build starts. Your upload key signs the app bundle, `build/app/outputs/bundle/prodRelease/app-prod-release.aab`, and the last command sends it to the internal track. The scripts in `tool/release/` are part of the app. They run on macOS and Linux, need only Dart and `openssl`, and read the secrets of the release from variables of the process.
+
+The build number is the time of the build in UTC: the year, the day of the year, the hour and the minute. It grows with every build, so a new one never has a number that Google Play has seen, which it refuses even after a release that failed. Google Play takes no lower number later either: once you have released from CI, the app cannot go back to 1, 2 and 3. The version that users see is still the part of `version` in `pubspec.yaml` before the `+`.
+
+CI writes its own `.env`, since that file is not in git. The checks copy `.env.example` when `.env` is missing, so in a fresh copy every value is empty, and on your machine your values stay. A build takes the values of the chosen environment with `tool/write_env.dart`, a release those of `prod`, and the script lists the keys it found no value for. A value with a double quote or a line break stops the build, and so does a `.env` that has a value already, which the script never replaces: delete the file to write it again. Every value ends up in the app, so never use one for a secret.
+
+The section of the module that provides CI tells how to start a build or a release, and where their values go.
 ''');
+    });
+
+    test('names every command of CI in the README, in the order of its run',
+        () {
+      for (final input in [inputOf(ciRole), _withEnv()]) {
+        final section = ciRole.template.render(input).fragments.single;
+        final lines = '${section.entryValue}'.split('\n');
+        final pipeline = ciRole.pipelineIn(input);
+
+        for (final commands in [
+          _commandsOf(pipeline.checks),
+          [
+            ..._commandsOf(pipeline.build.prepare),
+            pipeline.build.command.of('<environment>'),
+          ],
+          for (final store in pipeline.release.stores)
+            _commandsOf(_releaseOf(store)),
+        ]) {
+          expect(
+            lines.join('\n'),
+            contains('```bash\n${commands.join('\n')}\n```'),
+          );
+        }
+      }
     });
 
     test('tells nothing of the values in an app without the env role', () {
@@ -1398,30 +1437,44 @@ The section of the module that provides CI tells how to start a build.
           .entryValue! as String;
 
       expect(section, contains('flutter pub get\nflutter build apk'));
+      expect(section, contains('google_play\nflutter pub get\n'));
       expect(section, isNot(contains('.env')));
       expect(section, isNot(contains('write_env')));
       expect(
         section,
         endsWith(
-          'are not part of it.\n'
+          'before the `+`.\n'
           '\n'
           'The section of the module that provides CI tells how to start a '
-          'build.\n',
+          'build or a release, and where their values go.\n',
         ),
       );
     });
 
     test(
-        'says in the guide that CI runs the commands of the README, in every '
-        'app with the role', () {
+        'tells an agent to run the checks of the README before it finishes a '
+        'change, and never a release, in every app with the role', () {
       final note = agentNoteOf(ciRole);
 
       expect(note.isOfRole, isTrue);
+      // The section has the commands of a release too, and the last of them
+      // sends the app to a store.
+      expect(
+        note.text,
+        startsWith(
+          '- On each push, CI runs the first commands of the section '
+          '"${CiRole.readmeHeading}" of `README.md`, the checks, in a fresh '
+          'copy of the repository. Keep them passing, and run them before you '
+          'finish a change. The other commands of that section are for a build '
+          'and for a release.\n',
+        ),
+      );
       expect(
         note.text,
         allOf(
-          contains('"${CiRole.readmeHeading}" of `README.md`, in a fresh'),
-          contains('`flutter pub get`, since no other of these commands'),
+          contains('Only the developer starts a release'),
+          contains('never run `${CiRole.uploadToGooglePlayFile}`'),
+          contains('`flutter pub get`, since no other check writes it'),
         ),
       );
       expect(note.text, isNot(contains('.env')));
