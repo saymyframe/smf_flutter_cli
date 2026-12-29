@@ -336,6 +336,7 @@ void main() {
         CiRole.checkReleaseFile,
         CiRole.writeUploadKeyFile,
         CiRole.uploadToGooglePlayFile,
+        CiRole.uploadToTestFlightFile,
         'tool/release/app_store_connect.dart',
         'tool/release/google_play.dart',
         'tool/release/ios_app.dart',

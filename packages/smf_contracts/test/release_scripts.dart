@@ -29,6 +29,7 @@ import 'dart:io';
 
 import '${CiRole.checkReleaseFile}' as check;
 import '${CiRole.uploadToGooglePlayFile}' as upload_to_google_play;
+import '${CiRole.uploadToTestFlightFile}' as upload_to_testflight;
 import '${CiRole.writeUploadKeyFile}' as write_key;
 
 Future<void> main(List<String> arguments) async {
@@ -38,6 +39,7 @@ Future<void> main(List<String> arguments) async {
       () => switch (script) {
         '${CiRole.checkReleaseFile}' => check.main(rest),
         '${CiRole.uploadToGooglePlayFile}' => upload_to_google_play.main(),
+        '${CiRole.uploadToTestFlightFile}' => upload_to_testflight.main(),
         '${CiRole.writeUploadKeyFile}' => write_key.main(),
         _ => throw ArgumentError(script),
       },

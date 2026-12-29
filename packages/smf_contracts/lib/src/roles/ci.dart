@@ -210,13 +210,14 @@ final class CiRole extends Role<NoDsl> {
   Set<Role> get uses => const {envRole};
 
   /// The scripts of a release, which the template generates in every app with
-  /// the role: the three of the commands, and what they share.
+  /// the role: the four of the commands, and what they share.
   @override
   RoleInterface get interface => const RoleInterface(
         files: [
           checkReleaseFile,
           writeUploadKeyFile,
           uploadToGooglePlayFile,
+          uploadToTestFlightFile,
           'tool/release/app_store_connect.dart',
           'tool/release/google_play.dart',
           'tool/release/ios_app.dart',

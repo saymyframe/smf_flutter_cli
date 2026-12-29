@@ -1,17 +1,21 @@
 // The scripts that release the app to TestFlight, run as a job of CI runs them:
 // as a process, in the directory of an app, with the key as a variable. They
-// ask a fake App Store Connect on this machine (fake_app_store_connect.dart).
-// Whatever they print, add to the summary of a run or leave in a file is
-// searched for the key and for each token, in every test.
+// ask a fake App Store Connect on this machine (fake_app_store_connect.dart),
+// and the upload starts the tools of Xcode in fake_xcode.dart. Whatever they
+// print, add to the summary of a run or leave in a file is searched for the key
+// and for each token, in every test.
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:smf_contracts/smf_contracts.dart';
 import 'package:test/test.dart';
+import 'package:xml/xml.dart';
 
 import 'fake_app_store_connect.dart';
+import 'fake_xcode.dart';
 import 'release_scripts.dart';
 import 'role_support.dart';
 
@@ -32,9 +36,17 @@ const _toGuide = 'See the step "Before releasing to TestFlight from CI, set up '
     'the release" in the section "${AppEntryRole.setupHeading}" of '
     '${AppEntryRole.readmeFile}.';
 
+/// The end of a problem that comes before the upload.
+const _onlyAgain = 'Nothing was sent. Once this is solved, repeat only the '
+    'upload: it takes the same archive again.';
+
 /// The title of what the check could not check.
 const _notChecked = 'Could not check the setup for TestFlight, which may be '
     'right all the same:';
+
+/// The last line of an upload of an app that says nothing of encryption.
+const _encryptionQuestion = 'Testers do not get this build until you answer '
+    'the encryption question in App Store Connect.';
 
 /// The files of the iOS app that the scripts read.
 const _project = 'ios/Runner.xcodeproj/project.pbxproj';
@@ -132,9 +144,22 @@ const _notExempt = '''
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<true/>''';
 
+/// What altool prints for an upload that works.
+const _uploaded = '''
+Running altool at path '/Applications/Xcode.app/Contents/SharedFrameworks/ContentDelivery.framework/Resources/altool'...
+
+2026-12-29 09:06:23.846 ERROR: [ContentDelivery.Uploader.772EC51480] Failed to create URL for 'CDUploaderStateInfoResumeFilePath'. The file doesn’t exist. (4) The file doesn’t exist.
+2026-12-29 09:06:41.060  INFO: [ContentDelivery.Uploader.772EC51480]
+==========================================
+UPLOAD SUCCEEDED with no errors, 1 warning
+Delivery UUID: 6f2b77d3-e4f5-469e-80b2-d8cbc12f72fc
+==========================================
+''';
+
 void main() {
   late Directory root;
   late ReleaseScripts scripts;
+  late Directory tools;
   late File privateKey;
   late String publicKey;
 
@@ -166,6 +191,7 @@ void main() {
     root = Directory.systemTemp.createTempSync('ci_testflight_scripts');
     final template = await renderTemplate(ciRole);
     scripts = await ReleaseScripts.compile(template.files, root);
+    tools = Directory('${root.path}/tools');
     privateKey = File('${root.path}/private.p8');
     publicKey = '${root.path}/public.pem';
     if (Platform.isWindows) {
@@ -173,6 +199,7 @@ void main() {
         '-----BEGIN PRIVATE KEY-----\nMIGH\n-----END PRIVATE KEY-----\n',
       );
     }
+    writeFakeXcode(tools);
     newKey('private.p8', ofApple);
     final public = Process.runSync(
       'openssl',
@@ -1014,5 +1041,748 @@ exit 1
       }
     },
     skip: needsOpenssl,
+  );
+
+  const archived = 'build/ios/testflight/Runner.xcarchive';
+  const appInArchive = '$archived/Products/Applications/Runner.app';
+
+  /// The calls of the tools of Xcode, in their order, and the rights of the
+  /// file with the key for each tool that gets it.
+  List<String> calls() {
+    final log = File('${root.path}/calls');
+    return log.existsSync() ? log.readAsLinesSync() : const [];
+  }
+
+  /// The directories of the scripts that are still there. The key is in one.
+  List<String> leftovers() => [
+        for (final entry in Directory('${app.path}/tmp').listSync()) entry.path,
+      ];
+
+  /// Puts the archive that the build makes into the app, and packs it with the
+  /// command of the role. [files] has more files of the archived app.
+  void archive({
+    String bundleId = _app,
+    String plist = _exempt,
+    Map<String, String> files = const {},
+  }) {
+    const archive = 'build/ios/archive/Runner.xcarchive';
+    write(
+      '$archive/Info.plist',
+      _plist('''
+	<key>ApplicationProperties</key>
+	<dict>
+		<key>ApplicationPath</key>
+		<string>Applications/Runner.app</string>
+		<key>CFBundleIdentifier</key>
+		<string>$bundleId</string>
+		<key>CFBundleShortVersionString</key>
+		<string>1.2.0</string>
+		<key>CFBundleVersion</key>
+		<string>263630906</string>
+	</dict>'''),
+    );
+    const inArchive = '$archive/Products/Applications/Runner.app';
+    write('$inArchive/Info.plist', _plist(plist));
+    write('$inArchive/Runner', 'The app');
+    for (final MapEntry(key: path, value: text) in files.entries) {
+      write('$inArchive/$path', text);
+    }
+    final packed = Process.runSync(
+      '/bin/sh',
+      ['-c', _testFlight.build.last.command],
+      workingDirectory: app.path,
+    );
+    expect(packed.exitCode, 0, reason: '${packed.stderr}');
+  }
+
+  /// A file with [text], outside of the app.
+  String textFile(String name, String text) =>
+      (File('${root.path}/$name')..writeAsStringSync(text)).path;
+
+  /// The environment of the upload: the tools of Xcode, which behave as
+  /// [environment] says.
+  Map<String, String> withTools(Map<String, String> environment) => {
+        'PATH': '${tools.path}:${Platform.environment['PATH']}',
+        'FAKE_LOG': '${root.path}/calls',
+        'FAKE_KEY': privateKey.path,
+        'FAKE_UPLOAD': textFile('uploaded', _uploaded),
+        'FAKE_UPLOAD_EXIT': '0',
+        ...environment,
+      };
+
+  Future<ReleaseRun> upload({
+    Map<String, String> environment = const {},
+  }) async {
+    final log = File('${root.path}/calls');
+    if (log.existsSync()) log.deleteSync();
+    final process = await scripts.start(
+      _testFlight.publish.single,
+      app: app,
+      port: store.port,
+      values: values,
+      environment: withTools(environment),
+    );
+    final run = await scripts.resultOf(process, app: app);
+    expectNoSecretOf(run);
+    expect(leftovers(), isEmpty);
+    // No other user of the machine could read the key.
+    expect(
+      calls().where((call) => call.startsWith('-')),
+      everyElement('-rw-------'),
+    );
+    return run;
+  }
+
+  /// The names of the tools that [calls] has, without the rights of the key.
+  List<String> toolsOf(List<String> calls) => [
+        for (final call in calls)
+          if (!call.startsWith('-')) call.split(' ').first,
+      ];
+
+  group(
+    'the upload to TestFlight',
+    () {
+      test(
+          'signs the libraries and then the app, exports it with the key, '
+          'looks at the result and sends it', () async {
+        archive(
+          files: {
+            'Frameworks/App.framework/App': 'The Dart code',
+            'Frameworks/Flutter.framework/Flutter': 'The engine',
+            'Frameworks/libswift.dylib': 'A library',
+          },
+        );
+
+        final result = await upload();
+
+        expect(result.exitCode, 0, reason: result.errors);
+        expect(store.asked, [Ask.apps]);
+        final all = calls();
+        expect(all.sublist(0, 3).toSet(), {
+          for (final library in [
+            'App.framework',
+            'Flutter.framework',
+            'libswift.dylib',
+          ])
+            'codesign --force --sign - $appInArchive/Frameworks/$library',
+        });
+        expect(
+          all[3],
+          'codesign --force --sign - --entitlements '
+          '${AppEntryRole.iosEntitlementsFile} $appInArchive',
+        );
+        final keyFile = RegExp(r'-authenticationKeyPath (\S+)')
+            .firstMatch(all.join('\n'))![1]!;
+        expect(keyFile, endsWith('/AuthKey_${store.keyId}.p8'));
+        expect(
+          all[4],
+          'xcodebuild -exportArchive -archivePath $archived '
+          '-exportPath build/ios/testflight/export '
+          '-exportOptionsPlist build/ios/testflight/options.plist '
+          '-allowProvisioningUpdates '
+          '-authenticationKeyPath $keyFile '
+          '-authenticationKeyID ${store.keyId} '
+          '-authenticationKeyIssuerID ${store.issuer}',
+        );
+        // The two calls that the export makes come first.
+        const exported = 'build/ios/testflight/package/Payload/Runner.app';
+        final sent = 'xcrun altool --upload-package '
+            'build/ios/testflight/export/Runner.ipa '
+            '--platform ios --apple-id $_number --bundle-id $_app '
+            '--bundle-version 263630906 --bundle-short-version-string 1.2.0 '
+            '--api-key ${store.keyId} --api-issuer ${store.issuer}';
+        expect(all.sublist(all.length - 4), [
+          'codesign --verify --strict --verbose=2 $exported',
+          'codesign --display --entitlements - --xml $exported',
+          sent,
+          '-rw-------',
+        ]);
+        expect(
+          result.summary,
+          startsWith('Build 263630906 of version 1.2.0 is in App Store '
+              'Connect. '),
+        );
+        expect(result.summary, isNot(contains(_encryptionQuestion)));
+      });
+
+      test('gives Xcode the options of an export for the App Store', () async {
+        archive();
+
+        await upload();
+
+        final options = XmlDocument.parse(
+          fileOf('build/ios/testflight/options.plist').readAsStringSync(),
+        ).rootElement.getElement('dict')!.childElements.toList();
+        expect(
+          {
+            for (var i = 0; i < options.length; i += 2)
+              options[i].innerText: options[i + 1].innerText.isEmpty
+                  ? options[i + 1].localName
+                  : options[i + 1].innerText,
+          },
+          {
+            'method': 'app-store-connect',
+            'teamID': _team,
+            'signingStyle': 'automatic',
+            'manageAppVersionAndBuildNumber': 'false',
+          },
+        );
+      });
+
+      test('sends an app without entitlements and without libraries', () async {
+        write(AppEntryRole.iosEntitlementsFile, _plist(''));
+        archive();
+
+        final result = await upload();
+
+        expect(result.exitCode, 0, reason: result.errors);
+        expect(calls().first, 'codesign --force --sign - $appInArchive');
+      });
+
+      for (final (name, plist, asks) in [
+        ('the app does not answer it', '', true),
+        ('the app answers it with no', _exempt, false),
+        ('the app answers it with yes', _notExempt, false),
+      ]) {
+        test('tells of the question about encryption when $name', () async {
+          archive(plist: plist);
+
+          final result = await upload();
+
+          expect(result.exitCode, 0, reason: result.errors);
+          expect(
+            result.summary.trim().split('\n\n').last,
+            asks ? _encryptionQuestion : startsWith('Build 263630906 '),
+          );
+        });
+      }
+
+      test('starts anew after a run that stopped halfway', () async {
+        write('build/ios/testflight/export/Old.ipa', 'An old build');
+        write('build/ios/testflight/Old.xcarchive/Info.plist', 'Old');
+        archive();
+
+        expect((await upload()).exitCode, 0);
+        expect((await upload()).exitCode, 0);
+      });
+
+      group('stops before it asks Apple anything', () {
+        Future<void> expectStop(Object text) async {
+          final result = await upload();
+
+          expect(result.exitCode, 1);
+          expect(result.errors, text);
+          expect(store.asked, isEmpty);
+          expect(calls(), isEmpty);
+        }
+
+        setUp(() => Directory('${app.path}/tmp').createSync());
+
+        test('without the archive', () async {
+          await expectStop(
+            'There is no ${_testFlight.artifact}. Archive the app first: the '
+            'section ${CiRole.readmeHeading} of README.md has the commands.\n',
+          );
+        });
+
+        for (final name in [_key, _keyId, _issuerId, _teamId]) {
+          test('without $name', () async {
+            archive();
+            values[name] = '';
+
+            await expectStop(startsWith('$name has no value.'));
+          });
+        }
+
+        test('with a file that is no archive', () async {
+          write(_testFlight.artifact, 'x' * 2000);
+
+          await expectStop(startsWith('Could not unpack build/ios/'));
+        });
+
+        test('with more than one app, or none', () async {
+          archive();
+          final apps = fileOf(
+            'build/ios/archive/Runner.xcarchive/Products/Applications',
+          ).path;
+          void pack() => Process.runSync(
+                '/bin/sh',
+                ['-c', _testFlight.build.last.command],
+                workingDirectory: app.path,
+              );
+          Directory('$apps/Second.app').createSync();
+          pack();
+          await expectStop(contains('gave 2 files with the ending `.app`'));
+
+          Directory(apps).deleteSync(recursive: true);
+          pack();
+          await expectStop(contains('gave 0 files with the ending `.app`'));
+        });
+
+        test('with an app extension, which needs a signature of its own',
+            () async {
+          archive(files: {'PlugIns/Widget.appex/Info.plist': _plist('')});
+
+          await expectStop(
+            allOf(
+              startsWith('The app has an app extension, such as a widget'),
+              contains('teach ${CiRole.uploadToTestFlightFile} to sign'),
+            ),
+          );
+        });
+      });
+
+      test('signs nothing with a variable of Xcode in the entitlements',
+          () async {
+        write(
+          AppEntryRole.iosEntitlementsFile,
+          _plist(r'<key>group</key><string>$(TeamIdentifierPrefix)a</string>'),
+        );
+        archive();
+
+        final result = await upload();
+
+        expect(result.exitCode, 1);
+        expect(result.errors, contains('has a variable of Xcode'));
+        expect(calls(), isEmpty);
+      });
+
+      for (final (name, change, words) in [
+        (
+          'App Store Connect has only the app of another flavor',
+          () => store.apps.remove(_number),
+          'has no app with the id `$_app`',
+        ),
+        (
+          'Apple does not take the key',
+          () => store.trouble[Ask.apps] = [Refuses.key()],
+          'It has to be a team key',
+        ),
+        (
+          'nobody has accepted an agreement',
+          () => store.trouble[Ask.apps] = [Refuses.agreement()],
+          'The Account Holder of your team has to accept it',
+        ),
+        (
+          'Apple does not answer at all',
+          () => store.trouble[Ask.apps] = [
+                for (var i = 0; i < 4; i++) const Drops(),
+              ],
+          'The connection to api.appstoreconnect.apple.com failed',
+        ),
+      ]) {
+        test('signs nothing when $name', () async {
+          archive();
+          change();
+
+          final result = await upload();
+
+          expect(result.exitCode, 1);
+          expect(
+            result.errors,
+            allOf(contains(words), endsWith(' $_onlyAgain\n')),
+          );
+          expect(calls(), isEmpty);
+        });
+      }
+
+      for (final (name, output, words, advice) in [
+        (
+          'a key without the role Admin',
+          '''
+error: exportArchive Cloud signing permission error
+  You haven't been given access to cloud-managed distribution certificates. Please contact your team's Account Holder or an Admin to give you access.
+
+error: exportArchive No profiles for '$_app' were found
+  Xcode couldn't find any iOS App Store provisioning profiles matching '$_app'.
+
+error: exportArchive Cloud signing permission error
+''',
+          '"Cloud signing permission error", "No profiles for \'$_app\' were '
+              'found"',
+          'The key needs the role Admin',
+        ),
+        (
+          'an App ID that is missing',
+          'error: exportArchive Automatic signing cannot register bundle '
+              'identifier "$_app".\n',
+          '"Automatic signing cannot register bundle identifier "$_app"."',
+          'Your team has no App ID for the app yet.',
+        ),
+        (
+          'a capability that the App ID lacks',
+          'error: exportArchive Automatic signing cannot update bundle '
+              'identifier "$_app".\n',
+          '"Automatic signing cannot update bundle identifier "$_app"."',
+          'The App ID lacks a capability',
+        ),
+        (
+          'a key of another team',
+          'error: exportArchive Failed to Use Accounts\n'
+              '  App Store Connect access for "$_team" is required.\n',
+          '"Failed to Use Accounts"',
+          'Look whether APPLE_TEAM_ID is the Team ID',
+        ),
+        (
+          'words that nobody knows',
+          'error: exportArchive Something new\n',
+          '"Something new"',
+          null,
+        ),
+      ]) {
+        test('passes on why Xcode did not sign the app: $name', () async {
+          archive();
+
+          final result = await upload(
+            environment: {'FAKE_EXPORT': textFile('export', output)},
+          );
+
+          expect(result.exitCode, 1);
+          expect(
+            result.errors,
+            allOf(
+              startsWith(
+                'Xcode did not sign the app: $words (exit code 70). The log '
+                'has all that it said.',
+              ),
+              contains(advice ?? 'it said. Nothing was sent.'),
+              endsWith(' $_onlyAgain\n'),
+            ),
+          );
+          expect(
+            result.output,
+            contains(output.split('\n').first.replaceAll(_team, '***')),
+          );
+          expect(toolsOf(calls()), isNot(contains('xcrun')));
+        });
+      }
+
+      test('sends nothing when the export made no file', () async {
+        archive();
+        final silent = Directory('${root.path}/silent');
+        writeFakeXcode(silent, names: ['codesign', 'plutil', 'xcrun']);
+        final xcodebuild = File('${silent.path}/xcodebuild')
+          ..writeAsStringSync('#!/bin/sh\necho "** EXPORT SUCCEEDED **"');
+        Process.runSync('chmod', ['755', xcodebuild.path]);
+
+        final result = await upload(
+          environment: {
+            'PATH': '${silent.path}:${Platform.environment['PATH']}',
+          },
+        );
+
+        expect(result.exitCode, 1);
+        expect(
+          result.errors,
+          contains('The export gave 0 files with the ending `.ipa`'),
+        );
+        expect(toolsOf(calls()), isNot(contains('xcrun')));
+      });
+
+      for (final (name, environment, words) in [
+        (
+          'lost what the app asks for',
+          {'FAKE_LOST': _appleSignIn},
+          ['The signed app lacks `$_appleSignIn` of ', _toGuide],
+        ),
+        (
+          'keeps push messages for a build on a cable',
+          {'FAKE_PUSH': 'development'},
+          ['has `development` as its `$_push` and not `production`'],
+        ),
+        (
+          'has a signature that is not right, as with an accent in the name of '
+              'the team',
+          {'FAKE_VERIFY': 'invalid signature (code or signature modified)'},
+          [
+            'The signature of the app is not right, and nothing was sent: "',
+            'invalid signature (code or signature modified)" (exit code 1).',
+            'a letter with an accent',
+          ],
+        ),
+      ]) {
+        test('sends nothing when the signed app $name', () async {
+          archive();
+
+          final result = await upload(environment: environment);
+
+          expect(result.exitCode, 1);
+          expect(result.errors, stringContainsInOrder(words));
+          expect(result.errors, contains('nothing was sent'));
+          expect(toolsOf(calls()), isNot(contains('xcrun')));
+        });
+      }
+
+      test('counts an upload that worked, also when altool crashed after it',
+          () async {
+        archive();
+
+        final result = await upload(environment: {'FAKE_UPLOAD_EXIT': '134'});
+
+        expect(result.exitCode, 0, reason: result.errors);
+        expect(result.output, contains('altool ended with exit code 134'));
+        expect(result.summary, startsWith('Build 263630906 '));
+      });
+
+      for (final (name, output, words, advice) in [
+        (
+          'a used build number',
+          '2026-12-29 09:06:23.846 ERROR: [altool.600003A1C0] Failed to upload '
+              'package.\n'
+              '2026-12-29 09:06:23.847 ERROR: [altool.600003A1C0] The provided '
+              'entity includes an attribute with a value that has already been '
+              'used (-19232) The bundle version must be higher than the '
+              "previously uploaded version: '263630906'.\n",
+          '"Failed to upload package.", "The provided entity includes an ',
+          'whether an earlier run has sent this build: then nothing is left',
+        ),
+        (
+          'a version that Apple closed',
+          'ERROR: [altool.1] Invalid Pre-Release Train. The train version '
+              "'1.2.0' is closed for new build submissions (90186)\n",
+          '"Invalid Pre-Release Train. ',
+          'Raise `version` in pubspec.yaml',
+        ),
+        (
+          'a version that Apple closed, in other words',
+          'ERROR: [altool.1] This bundle is invalid. The value for key '
+              'CFBundleShortVersionString [1.2.0] in the Info.plist file must '
+              'contain a higher version than that of the previously approved '
+              'version [1.2.0]. (90062)\n',
+          '"This bundle is invalid. ',
+          'Raise `version` in pubspec.yaml',
+        ),
+        (
+          'encryption without its code',
+          'ERROR: [altool.1] Invalid Export Compliance Code. (90592)\n',
+          '"Invalid Export Compliance Code. (90592)"',
+          'under `ITSEncryptionExportComplianceCode`',
+        ),
+        (
+          'a team with an accent in its name',
+          'ERROR: [altool.1] Invalid Signature. The binary with bundle '
+              "identifier '$_app' contains an invalid signature. (90035)\n",
+          '"Invalid Signature. ',
+          'archive the app in Xcode, and send it from there',
+        ),
+        (
+          'words that nobody knows',
+          'ERROR: Something new\nERROR: Something new\n',
+          '"Something new" (exit code 0 of altool)',
+          null,
+        ),
+      ]) {
+        test('fails when altool ends with 0 after a refusal: $name', () async {
+          archive();
+
+          final result = await upload(
+            environment: {
+              'FAKE_UPLOAD': textFile(
+                'refused',
+                '${_uploaded.split('\n')[2]}\n$output\nUPLOAD FAILED with 1 '
+                    'error\n',
+              ),
+            },
+          );
+
+          expect(result.exitCode, 1);
+          expect(
+            result.errors,
+            startsWith('App Store Connect did not take the app: $words'),
+          );
+          expect(
+            result.errors,
+            advice == null
+                ? endsWith('The log has all that altool said.\n')
+                : contains(advice),
+          );
+          // Another line with ERROR, which is there in every run.
+          expect(result.errors, isNot(contains('CDUploaderStateInfo')));
+          expect(result.summary, isNot(contains('is in App Store Connect')));
+        });
+      }
+
+      test('fails when altool says nothing at all', () async {
+        archive();
+
+        final result = await upload(
+          environment: {
+            'FAKE_UPLOAD': textFile('nothing', ''),
+            'FAKE_UPLOAD_EXIT': '1',
+          },
+        );
+
+        expect(
+          result.errors,
+          'App Store Connect did not take the app (exit code 1 of altool). The '
+          'log has all that altool said.\n',
+        );
+      });
+
+      test('prints no line of the key that a tool prints', () async {
+        archive();
+        final lines = privateKey.readAsStringSync();
+
+        final exported = await upload(
+          environment: {
+            'FAKE_EXPORT': textFile('export', 'error: exportArchive $lines'),
+          },
+        );
+        final sent = await upload(
+          environment: {'FAKE_UPLOAD': textFile('echo', 'ERROR: $lines')},
+        );
+
+        for (final run in [exported, sent]) {
+          expect(run.exitCode, 1);
+          expect(run.errors, contains('***'));
+        }
+      });
+
+      for (final missing in ['codesign', 'xcodebuild', 'xcrun']) {
+        test('says that it needs Xcode on a machine without $missing',
+            () async {
+          archive();
+          final path = Directory('${root.path}/without_$missing');
+          writeFakeXcode(
+            path,
+            names: ['codesign', 'plutil', 'xcodebuild', 'xcrun']
+                .where((name) => name != missing),
+          );
+          // The other commands, since a Mac has those of Xcode next to them.
+          for (final name in [
+            'cat', 'chmod', 'cmp', 'cp', 'cut', 'ls', 'mkdir', 'openssl', //
+            'rm', 'sed', 'tar', 'unzip', 'zip',
+          ]) {
+            final found = Process.runSync('which', [name]).stdout as String;
+            Link('${path.path}/$name').createSync(found.trim());
+          }
+
+          final result = await upload(environment: {'PATH': path.path});
+
+          expect(result.exitCode, 1);
+          expect(
+            result.errors,
+            '$missing did not start. The upload to TestFlight needs a Mac with '
+            'Xcode.\n',
+          );
+        });
+      }
+
+      for (final signal in [
+        ProcessSignal.sigint,
+        ProcessSignal.sigterm,
+        ProcessSignal.sighup,
+      ]) {
+        test('deletes the key and stops Xcode on a $signal', () async {
+          archive();
+          final waiting = File('${root.path}/waiting');
+          if (waiting.existsSync()) waiting.deleteSync();
+          final process = await scripts.start(
+            _testFlight.publish.single,
+            app: app,
+            port: store.port,
+            values: values,
+            environment: withTools({'FAKE_WAIT': waiting.path}),
+          );
+          final run = scripts.resultOf(process, app: app);
+          while (!waiting.existsSync() ||
+              waiting.readAsStringSync().trim().isEmpty) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+          expect(leftovers(), hasLength(1));
+
+          process.kill(signal);
+
+          expect((await run).exitCode, 1);
+          expect((await run).output, contains('The script was stopped.'));
+          expect(leftovers(), isEmpty);
+          expectNoSecretOf(await run);
+          final xcode = waiting.readAsStringSync().trim();
+          // It ends right after the script. The test fails when it runs on.
+          while (Process.runSync('ps', ['-p', xcode]).exitCode == 0) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+        });
+      }
+    },
+    skip: needsOpenssl,
+  );
+
+  test(
+    'the upload gives an app and its libraries a signature that codesign '
+    'takes, with everything that the app asks for',
+    () async {
+      // An app from nothing, as the build leaves one: neither its code nor its
+      // framework, one as CocoaPods builds it, has a signature.
+      const inBuild =
+          'build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app';
+      write('main.c', 'int main(void) { return 0; }');
+      write('shop.c', 'int shop(void) { return 1; }');
+      const framework = '''
+	<key>CFBundleExecutable</key>
+	<string>Shop</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.acme.framework</string>''';
+      const ofApp = '''
+	<key>CFBundleExecutable</key>
+	<string>Runner</string>
+	<key>CFBundleIdentifier</key>
+	<string>$_app</string>''';
+      archive(
+        plist: ofApp,
+        files: {'Frameworks/Shop.framework/Info.plist': _plist(framework)},
+      );
+      ProcessResult run(String tool, List<String> arguments) => Process.runSync(
+            tool,
+            arguments,
+            workingDirectory: app.path,
+          );
+      void expectDone(String tool, List<String> arguments) {
+        final done = run(tool, arguments);
+        expect(done.exitCode, 0, reason: '$tool: ${done.stderr}');
+      }
+
+      expectDone('xcrun', [
+        'clang', '-Wl,-no_adhoc_codesign', 'main.c', '-o', '$inBuild/Runner', //
+      ]);
+      expectDone('xcrun', [
+        'clang', '-Wl,-no_adhoc_codesign', '-dynamiclib', 'shop.c', //
+        '-o', '$inBuild/Frameworks/Shop.framework/Shop',
+      ]);
+      // Xcode writes the Info.plist of an app in a binary form.
+      expectDone('plutil', ['-convert', 'binary1', '$inBuild/Info.plist']);
+      expect(run('codesign', ['--verify', inBuild]).exitCode, isNot(0));
+      expectDone('/bin/sh', ['-c', _testFlight.build.last.command]);
+      final only = Directory('${root.path}/only');
+      writeFakeXcode(only, names: ['xcodebuild', 'xcrun']);
+
+      final result = await upload(
+        environment: {'PATH': '${only.path}:${Platform.environment['PATH']}'},
+      );
+
+      expect(result.exitCode, 0, reason: result.errors);
+      expect(result.summary.trim(), endsWith(_encryptionQuestion));
+      const exported = 'build/ios/testflight/package/Payload/Runner.app';
+      for (final (signed, push) in [
+        (appInArchive, 'development'),
+        (exported, 'production'),
+      ]) {
+        expectDone('codesign', ['--verify', '--deep', '--strict', signed]);
+        const shown = ['--display', '--entitlements', '-', '--xml'];
+        final asks = run('codesign', [...shown, signed]).stdout as String;
+        expect(
+          XmlDocument.parse(asks)
+              .findAllElements('dict')
+              .single
+              .childElements
+              .map((element) => element.innerText),
+          [_push, push, _appleSignIn, 'Default'],
+        );
+        final library = '$signed/Frameworks/Shop.framework';
+        expectDone('codesign', ['--verify', '--strict', library]);
+        expect(run('codesign', [...shown, library]).stdout, isEmpty);
+      }
+    },
+    testOn: 'mac-os',
   );
 }
