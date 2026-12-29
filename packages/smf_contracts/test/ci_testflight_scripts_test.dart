@@ -40,6 +40,13 @@ const _toGuide = 'See the step "Before releasing to TestFlight from CI, set up '
 const _onlyAgain = 'Nothing was sent. Once this is solved, repeat only the '
     'upload: it takes the same archive again.';
 
+/// What the check and the upload say of an app with an app extension.
+const _noExtension = 'The app has an app extension, such as a widget, which '
+    'needs an App ID and a signature with entitlements of its own, and the '
+    'scripts sign only the app. Teach ${CiRole.uploadToTestFlightFile} to sign '
+    'the extension before the app, and then take `extensionProblem` out of it '
+    'and out of ${CiRole.checkReleaseFile}.';
+
 /// The title of what the check could not check.
 const _notChecked = 'Could not check the setup for TestFlight, which may be '
     'right all the same:';
@@ -59,15 +66,19 @@ final CiStoreRelease _testFlight = ciRole
     .singleWhere((store) => store.id == 'testflight');
 
 /// The Xcode project of a new app, as far as the scripts read it, with the id
-/// [id] of the app in the configuration [configuration].
+/// [id] of the app in the configuration [configuration], which names its
+/// entitlements with [entitlements]. [targets] has more objects of the project.
 String _xcodeProject({
   String id = _app,
   String configuration = '"Release-prod"',
+  String entitlements = 'CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;',
+  String targets = '',
 }) =>
     '''
 // !\$*UTF8*\$!
 {
 	objects = {
+$targets
 /* Begin XCBuildConfiguration section */
 		97C147041CF9000F007C117D /* Release-prod */ = {
 			isa = XCBuildConfiguration;
@@ -87,6 +98,7 @@ String _xcodeProject({
 		97C147061CF9000F007C117E /* Debug-dev */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Runner/RunnerDev.entitlements;
 				INFOPLIST_FILE = Runner/Info.plist;
 				PRODUCT_BUNDLE_IDENTIFIER = com.acme.other.dev;
 			};
@@ -97,7 +109,7 @@ String _xcodeProject({
 			baseConfigurationReference = 7AFA3C8E1D35360C0083082E /* Release.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = "AppIcon-prod";
-				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
+				$entitlements
 				INFOPLIST_FILE = Runner/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"\$(inherited)",
@@ -112,6 +124,19 @@ String _xcodeProject({
 	};
 }
 ''';
+
+/// A file of entitlements that `prod` has for itself, and the build setting
+/// with which the Xcode project names it.
+const _prodEntitlements = 'ios/Runner/Runner Prod.entitlements';
+const _ofProd = 'CODE_SIGN_ENTITLEMENTS = "Runner/Runner Prod.entitlements";';
+
+/// A target of an Xcode project whose product has the type [type].
+String _targetOf(String type) => '''
+		97C146ED1CF9000F007C117D /* Target */ = {
+			isa = PBXNativeTarget;
+			name = Target;
+			productType = "$type";
+		};''';
 
 /// A property list with [entries], XML in a `dict`.
 String _plist(String entries) => '''
@@ -510,28 +535,113 @@ void main() {
           AppEntryRole.iosEntitlementsFile,
           _plist('<!--\n$_pushAndSignIn\n-->'),
         );
-        expect((await check()).exitCode, 0);
 
-        fileOf(AppEntryRole.iosEntitlementsFile).deleteSync();
         expect((await check()).exitCode, 0);
       });
 
-      test('reports a variable of Xcode in the entitlements', () async {
+      test('reads the entitlements that `prod` has for itself', () async {
+        store.appIds
+          ..clear()
+          ..add((id: 'PROD', identifier: _app, capabilities: []));
+        write(_project, _xcodeProject(entitlements: _ofProd));
+        write(AppEntryRole.iosEntitlementsFile, _plist(''));
+        write(_prodEntitlements, _plist(_pushAndSignIn));
+
+        final problems = problemsOf(await check());
+
+        expect(problems, hasLength(2));
+        expect(problems, everyElement(contains('which $_prodEntitlements ')));
+      });
+
+      for (final (name, entitlements) in [
+        ('nothing', ''),
+        (
+          'a path with a variable',
+          r'CODE_SIGN_ENTITLEMENTS = "$(SRCROOT)/Runner/Runner.entitlements";',
+        ),
+        (
+          'a file that is not there',
+          'CODE_SIGN_ENTITLEMENTS = Runner/Gone.entitlements;',
+        ),
+      ]) {
+        test('reports a project that names $name as the entitlements',
+            () async {
+          write(_project, _xcodeProject(entitlements: entitlements));
+          store.appIds.removeLast();
+
+          final problems = problemsOf(await check());
+
+          // An App ID that is missing shows all the same.
+          expect(problems, hasLength(2));
+          expect(
+            problems[0],
+            allOf(
+              contains('`CODE_SIGN_ENTITLEMENTS = '),
+              contains('does not know what the app asks Apple for'),
+            ),
+          );
+          expect(problems[1], contains('has no App ID `$_app`'));
+        });
+      }
+
+      for (final variable in [
+        r'$(AppIdentifierPrefix)',
+        r'${AppIdentifierPrefix}',
+      ]) {
+        test('reports the variable $variable of Xcode in the entitlements',
+            () async {
+          write(
+            AppEntryRole.iosEntitlementsFile,
+            _plist(
+              '<key>keychain-access-groups</key><array>'
+              '<string>${variable}com.acme</string></array>',
+            ),
+          );
+
+          final result = await check();
+
+          expect(result.exitCode, 1);
+          expect(
+            problemsOf(result).single,
+            allOf(
+              contains(r'`$(...)` or `${...}`'),
+              contains(r'`$(AppIdentifierPrefix)`'),
+            ),
+          );
+        });
+      }
+
+      for (final type in [
+        'com.apple.product-type.app-extension',
+        'com.apple.product-type.app-extension.messages',
+        'com.apple.product-type.extensionkit-extension',
+      ]) {
+        test('reports a target of the type $type, which the upload refuses',
+            () async {
+          write(_project, _xcodeProject(targets: _targetOf(type)));
+
+          final result = await check();
+
+          expect(result.exitCode, 1);
+          expect(problemsOf(result).single, '- $_noExtension');
+        });
+      }
+
+      test('takes the targets of the app and of its tests', () async {
         write(
-          AppEntryRole.iosEntitlementsFile,
-          _plist(
-            '<key>keychain-access-groups</key><array>'
-            r'<string>$(AppIdentifierPrefix)com.acme</string></array>',
+          _project,
+          _xcodeProject(
+            targets: [
+              _targetOf('com.apple.product-type.application'),
+              _targetOf('com.apple.product-type.bundle.unit-test'),
+              '// productType = "com.apple.product-type.app-extension";',
+            ].join('\n'),
           ),
         );
 
         final result = await check();
 
-        expect(result.exitCode, 1);
-        expect(
-          problemsOf(result).single,
-          allOf(contains(r'`$(...)`'), contains(r'`$(AppIdentifierPrefix)`')),
-        );
+        expect(result.exitCode, 0, reason: result.errors);
       });
 
       for (final state in [
@@ -1227,6 +1337,29 @@ exit 1
         );
       });
 
+      test('signs the app with the entitlements that `prod` has for itself',
+          () async {
+        write(_project, _xcodeProject(entitlements: _ofProd));
+        write(AppEntryRole.iosEntitlementsFile, _plist(''));
+        write(_prodEntitlements, _plist(_pushAndSignIn));
+        archive();
+
+        final kept = await upload();
+        final lost = await upload(environment: {'FAKE_LOST': _appleSignIn});
+
+        expect(kept.exitCode, 0, reason: kept.errors);
+        expect(
+          calls().first,
+          'codesign --force --sign - --entitlements $_prodEntitlements '
+          '$appInArchive',
+        );
+        expect(lost.exitCode, 1);
+        expect(
+          lost.errors,
+          contains('lacks `$_appleSignIn` of $_prodEntitlements'),
+        );
+      });
+
       test('sends an app without entitlements and without libraries', () async {
         write(AppEntryRole.iosEntitlementsFile, _plist(''));
         archive();
@@ -1356,17 +1489,14 @@ exit 1
           await expectStop(contains('gave 0 files with the ending `.app`'));
         });
 
-        test('with an app extension, which needs a signature of its own',
-            () async {
-          archive(files: {'PlugIns/Widget.appex/Info.plist': _plist('')});
+        // The place of an extension by the two types that Xcode has.
+        for (final directory in ['PlugIns', 'Extensions']) {
+          test('with an app extension in $directory', () async {
+            archive(files: {'$directory/Widget.appex/Info.plist': _plist('')});
 
-          await expectStop(
-            allOf(
-              startsWith('The app has an app extension, such as a widget'),
-              contains('teach ${CiRole.uploadToTestFlightFile} to sign'),
-            ),
-          );
-        });
+            await expectStop('$_noExtension\n');
+          });
+        }
       });
 
       test('signs nothing with a variable of Xcode in the entitlements',

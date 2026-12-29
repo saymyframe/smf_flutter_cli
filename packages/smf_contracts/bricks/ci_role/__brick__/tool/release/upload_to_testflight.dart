@@ -97,14 +97,11 @@ Future<_Archive> _unpack() async {
 
   final path = _onlyOne('.xcarchive', _unpacked, _packed);
   final app = _onlyOne('.app', '$path/Products/Applications', _packed);
-  final extensions = Directory('$app/PlugIns');
-  if (extensions.existsSync() && extensions.listSync().isNotEmpty) {
-    throw Problem(
-      'The app has an app extension, such as a widget, which needs an App ID '
-      'and a signature with entitlements of its own. This script signs only '
-      'the app: teach tool/release/upload_to_testflight.dart to sign the '
-      'extension before the app.',
-    );
+  for (final name in const ['PlugIns', 'Extensions']) {
+    final extensions = Directory('$app/$name');
+    if (extensions.existsSync() && extensions.listSync().isNotEmpty) {
+      throw Problem(extensionProblem);
+    }
   }
   final plist = propertyList('$path/Info.plist');
   return (
@@ -161,7 +158,7 @@ Future<Set<String>> _signForExport(String app) async {
     ['--force', '--sign', '-', ...options, path],
   );
 
-  final asked = keysOf(entitlementsOfApp());
+  final asked = entitlementsOfApp();
   final libraries = Directory('$app/Frameworks');
   if (libraries.existsSync()) {
     for (final library in libraries.listSync()) {
@@ -170,7 +167,7 @@ Future<Set<String>> _signForExport(String app) async {
   }
   await sign(
     app,
-    options: asked.isEmpty ? const [] : ['--entitlements', entitlements],
+    options: asked.isEmpty ? const [] : ['--entitlements', entitlementsFile()],
   );
   return asked;
 }
@@ -248,7 +245,7 @@ Future<void> _checkSignature(String package, Set<String> asked) async {
   if (lost.isNotEmpty) {
     throw Problem(
       'The signed app lacks ${lost.map((key) => '`$key`').join(' and ')} of '
-      '$entitlements, so a part of the app would not work, and nothing was '
+      '${entitlementsFile()}, so a part of the app would not work, and nothing was '
       'sent. Look at developer.apple.com/account, under Identifiers, whether '
       'the App ID has the capability for it. $testFlightSetup',
     );

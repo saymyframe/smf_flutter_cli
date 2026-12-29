@@ -14,24 +14,11 @@ const _project = 'ios/Runner.xcodeproj/project.pbxproj';
 /// What the app tells about itself to Apple.
 const infoPlist = 'ios/Runner/Info.plist';
 
-/// What the app asks Apple to allow, such as push messages: Xcode signs the app
-/// with it.
-const entitlements = 'ios/Runner/Runner.entitlements';
-
 const _storeChecks = 'ios/Runner/store_checks.sh';
 
 /// The id of the app at Apple, that of the flavor `prod`.
 String bundleId() {
-  final settings = _settingsOfApp();
-  if (settings == null) {
-    throw Problem(
-      'The script found no build configuration `$_configuration` of the app in '
-      '$_project, and that is the one that a release builds. If you renamed '
-      'the flavor, the section Continuous integration of README.md names the '
-      'scripts that need the new name too.',
-    );
-  }
-  final id = _settingOf('PRODUCT_BUNDLE_IDENTIFIER', settings) ?? '';
+  final id = _settingOf('PRODUCT_BUNDLE_IDENTIFIER', _settingsOfApp()) ?? '';
   if (id.isEmpty || id.contains(r'$')) {
     throw Problem(
       'The script found no `PRODUCT_BUNDLE_IDENTIFIER = <the id of the app>;` '
@@ -49,14 +36,46 @@ String bundleId() {
   return id;
 }
 
-/// The build settings of the app for a release, or `null` without any. The
-/// project and its tests have a build configuration of the same name, but only
-/// that of the app has [infoPlist].
-String? _settingsOfApp() {
+/// The file with what the app asks Apple to allow, such as push messages: the
+/// one with which Xcode signs a release, since each flavor may have its own.
+String entitlementsFile() {
+  final path = _settingOf('CODE_SIGN_ENTITLEMENTS', _settingsOfApp()) ?? '';
+  if (path.isEmpty || !File('ios/$path').existsSync()) {
+    throw Problem(
+      'The build configuration `$_configuration` of the app in $_project names '
+      'no file of the app with `CODE_SIGN_ENTITLEMENTS = <a path in ios>;`, so '
+      'the script does not know what the app asks Apple for, such as push '
+      'messages. For an app that asks for nothing, name a property list '
+      'without entries there.',
+    );
+  }
+  return 'ios/$path';
+}
+
+/// What the developer does about an app with an app extension. The check finds
+/// one in the project, and the upload in the app itself.
+const extensionProblem =
+    'The app has an app extension, such as a widget, which needs an App ID and '
+    'a signature with entitlements of its own, and the scripts sign only the '
+    'app. Teach tool/release/upload_to_testflight.dart to sign the extension '
+    'before the app, and then take `extensionProblem` out of it and out of '
+    'tool/release/check.dart.';
+
+/// Whether the project has a target for an app extension.
+bool hasExtension() => RegExp(
+  r'\bproductType\s*=\s*"?com\.apple\.product-type\.(app|extensionkit)-extension',
+).hasMatch(_projectText());
+
+String _projectText() {
   final file = File(_project);
-  final project = withoutComments(
-    file.existsSync() ? file.readAsStringSync() : '',
-  );
+  return withoutComments(file.existsSync() ? file.readAsStringSync() : '');
+}
+
+/// The build settings of the app for a release. The project and its tests have
+/// a build configuration of the same name, but only that of the app has
+/// [infoPlist].
+String _settingsOfApp() {
+  final project = _projectText();
   final start = RegExp(r'\{(?=\s*isa\s*=\s*"?XCBuildConfiguration\b)');
   for (final object in start.allMatches(project)) {
     final configuration = blockAfter(start, project.substring(object.start));
@@ -67,7 +86,12 @@ String? _settingsOfApp() {
     final plist = _settingOf('INFOPLIST_FILE', settings) ?? '';
     if (name == _configuration && 'ios/$plist' == infoPlist) return settings;
   }
-  return null;
+  throw Problem(
+    'The script found no build configuration `$_configuration` of the app in '
+    '$_project, and that is the one that a release builds. If you renamed '
+    'the flavor, the section Continuous integration of README.md names the '
+    'scripts that need the new name too.',
+  );
 }
 
 /// The value that [settings] of an Xcode project give [name]. Xcode puts a name
@@ -123,17 +147,19 @@ String propertyList(String path) {
   );
 }
 
-/// The property list with the [entitlements] of the app.
-String entitlementsOfApp() {
-  final plist = propertyList(entitlements);
-  if (plist.contains(r'$(')) {
+/// What the app asks Apple for, by the keys of the [entitlementsFile].
+Set<String> entitlementsOfApp() {
+  final file = entitlementsFile();
+  final plist = propertyList(file);
+  if (plist.contains(RegExp(r'\$[({]'))) {
     throw Problem(
-      '$entitlements has a variable of Xcode, `\$(...)`, which nothing gives a '
-      'value when a script signs the app. Write the value itself there, with '
-      r'your Team ID and a dot in place of `$(AppIdentifierPrefix)`.',
+      '$file has a variable of Xcode, `\$(...)` or `\${...}`, which nothing '
+      'gives a value when a script signs the app. Write the value itself '
+      r'there, with your Team ID and a dot in place of '
+      r'`$(AppIdentifierPrefix)`.',
     );
   }
-  return plist;
+  return keysOf(plist);
 }
 
 /// The keys of [plist], a property list.

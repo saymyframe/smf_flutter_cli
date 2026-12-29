@@ -150,13 +150,15 @@ Future<void> _checkTestFlight() async {
   final id = await found.of(appleKeyId);
   final issuer = await found.of(appleIssuerId);
   await found.of(appleTeamId);
+  final entitlements = await found.of(entitlementsFile);
   await found.of(entitlementsOfApp);
+  if (hasExtension()) found.wrong.add(extensionProblem);
   if (text != null && id != null && issuer != null) {
     final store = AppStoreConnect((text: text, id: id, issuer: issuer));
     await found.of(
       () => app == null
           ? withRepeats(store.tryKey)
-          : _askAppStoreConnect(store, app, found),
+          : _askAppStoreConnect(store, app, entitlements, found),
     );
   }
   _lookAtEncryption(found);
@@ -164,7 +166,8 @@ Future<void> _checkTestFlight() async {
   found.reportFor('TestFlight', notSeen: _notSeenForTestFlight);
 }
 
-/// Asks [store] everything that it knows of a release of [app].
+/// Asks [store] everything that it knows of a release of [app], whose
+/// [entitlements] are in that file, or `null` when nobody knows it.
 ///
 /// The release needs the first answer: the number of the app. It goes on
 /// without the others, so one that Apple does not give is no problem, and
@@ -172,6 +175,7 @@ Future<void> _checkTestFlight() async {
 Future<void> _askAppStoreConnect(
   AppStoreConnect store,
   String app,
+  String? entitlements,
   _Findings found,
 ) async {
   String? number;
@@ -185,12 +189,14 @@ Future<void> _askAppStoreConnect(
   }
 
   try {
-    _compareCapabilities(await store.capabilitiesOf(app), app, found);
+    final on = await store.capabilitiesOf(app);
+    _compareCapabilities(on, app, entitlements, found);
   } on Problem catch (problem) {
     found.notes.add(
       '${problem.text} Look at developer.apple.com/account, under Identifiers, '
-      'whether the App ID `$app` has the capabilities that $entitlements asks '
-      'for. Apple does not sign the app without them.',
+      'whether the App ID `$app` has the capabilities that '
+      '${entitlements ?? 'the app'} asks for. Apple does not sign the app '
+      'without them.',
     );
   }
 
@@ -207,9 +213,16 @@ Future<void> _askAppStoreConnect(
 }
 
 /// Adds to [found] what the App ID of [app] lacks, whose capabilities are [on],
-/// or that there is no such App ID.
-void _compareCapabilities(Set<String>? on, String app, _Findings found) {
-  final asked = keysOf(propertyList(entitlements));
+/// for the file [entitlements], or that there is no such App ID.
+void _compareCapabilities(
+  Set<String>? on,
+  String app,
+  String? entitlements,
+  _Findings found,
+) {
+  final asked = entitlements == null
+      ? const <String>{}
+      : keysOf(propertyList(entitlements));
   final needed = [
     for (final MapEntry(key: entitlement, value: capability)
         in capabilities.entries)
