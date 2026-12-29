@@ -262,7 +262,7 @@ Make the key once:
 keytool -genkeypair -v -keystore "$HOME/upload-keystore.jks" -alias upload -keyalg RSA -keysize 2048 -validity 10000
 ```
 
-The command writes the key to `upload-keystore.jks` in your home directory, outside the app, and works in PowerShell on Windows too. It makes no key when that file is there already, as when you made one for another app: then give the new file another name, in the command and in the lines below. It asks for a password: take only digits and the letters a to z, small or capital, since some versions of Java do not open a key whose password has others. Then it asks for your name and your organization, where Enter skips a question, and `yes` answers the last one.
+The command writes the key to `upload-keystore.jks` in your home directory, outside the app, and works in PowerShell on Windows too. When that file is there already, as when you made one for another app, give the new one another name, in the command and in the lines below. It asks for a password: take only digits and the letters a to z, small or capital, since some versions of Java do not open a key whose password has others. Then it asks for your name and your organization, where Enter skips a question, and `yes` answers the last one.
 
 When the terminal does not find `keytool`, or macOS is unable to locate a Java Runtime, take the one of Android Studio. In place of `keytool`, write `"/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/keytool"` on macOS, and `& "C:\Program Files\Android\Android Studio\jbr\bin\keytool"` in PowerShell, each with its quotes. When it is not there, `flutter doctor -v` shows the `java` that Flutter uses after "Java binary at", and `keytool` is in the same directory.
 
@@ -277,9 +277,9 @@ keyPassword=<your password>
 
 Write the whole path, with `/` on Windows too, such as `C:/Users/you/upload-keystore.jks`; the file knows no `~`. Git ignores the file. Keep the key and its password out of git, and keep a copy of both in a safe place, such as a password manager.
 
-From then on, the upload key signs each release build of `prod`, the app bundle and the APK. Every other build keeps the debug key. A device takes an update of an app only with the key of the installed one, so `flutter run --release`, which builds `dev`, still installs over your debug build. A service that knows an app by its key keeps knowing `dev` and `staging` by the debug key, and CI builds them without your upload key.
+From then on, the upload key signs each release build of `prod`, the app bundle and the APK. Every other build keeps the debug key. A device takes an update of an app only with the key of the installed one, so `flutter run --release`, which builds `dev`, still installs over your debug build. A service that knows an app by its key keeps knowing `dev` and `staging` by the debug key of your machine.
 
-A lost upload key does not cost you the app, nor does a forgotten password, since Google keeps the key that signs what users install. Make a new one, in a file with another name, and put it into `android/key.properties`. The owner of the account in the Play Console then asks Google there, under Play app signing, to reset the upload key.
+A lost upload key does not cost you the app, nor does a forgotten password, since Google keeps the key that signs what users install. Make a new one, in a file with another name, and put it into `android/key.properties`. The owner or an admin of the account in the Play Console then asks Google to reset the upload key, under Protected with Play > Play Store protection > Manage Play app signing. Google asks for the certificate of the new key as a PEM file, and [its help](https://support.google.com/googleplay/android-developer/answer/9842756) has the command that makes one.
 
 ### The id of the app
 
@@ -375,7 +375,7 @@ What each start of the app sends to Sentry:
 
 Next to another crash reporter, both record the native crashes that each of them catches: an uncaught exception of Java or Kotlin reaches both, and a signal of native code on Android may reach Sentry alone. On iOS, another crash reporter may warn in the log that another handler of exceptions is installed, which does no harm. The free plan of Sentry has a monthly quota of errors, which the [pricing](https://sentry.io/pricing/) of Sentry tells.
 
-Without `--split-debug-info`, which `--obfuscate` needs, the Dart frames of an event have their functions, files and lines, also in a release build. The other cases need files that a release build writes, uploaded with an auth token of Sentry that may upload debug files, in `SENTRY_AUTH_TOKEN`:
+Without `--split-debug-info`, which `--obfuscate` needs, the Dart frames of an event have their functions, files and lines, also in a release build. The other cases need files that a release build writes, uploaded with an auth token of Sentry that may upload debug files, in `SENTRY_AUTH_TOKEN`, and with the slugs of your organization and project, not their names, for `<org>` and `<project>`:
 
 1. The native frames of iOS need the dSYMs of the archive. After `flutter build ipa`, upload them with [sentry-cli](https://docs.sentry.io/cli/installation/):
 
@@ -387,6 +387,8 @@ Without `--split-debug-info`, which `--obfuscate` needs, the Dart frames of an e
 
    ```kotlin
    sentry {
+       org.set("<org>")
+       projectName.set("<project>")
        autoUploadProguardMapping.set(providers.environmentVariable("SENTRY_AUTH_TOKEN").isPresent)
        uploadNativeSymbols.set(false)
        telemetry.set(false)
@@ -403,6 +405,8 @@ Without `--split-debug-info`, which `--obfuscate` needs, the Dart frames of an e
      project: <project>
      dart_symbol_map_path: build/app/obfuscation.map.json
    ```
+
+For a release from CI, first give `SENTRY_AUTH_TOKEN` to the step that builds the app bundle: without it, the build uploads no mapping and shows no error. After the release, download the archive of the iOS build while your CI still has it, unpack it until you have `Runner.xcarchive`, and give the command of item 1 the path `Runner.xcarchive/dSYMs`. With the flags of item 3, also run `dart run sentry_dart_plugin`, with the token, in the job that builds the app: only its machine has the symbols and the map.
 
 For the privacy policy of the app, which the App Store and Google Play ask for in the listing of the app and inside the app: Sentry gets crash and diagnostic data, the id of the user once the code sets one, and the IP address of the device, which Sentry may store unless "Prevent Storing of IP Addresses" is on in the settings of the project. The SDK of Sentry for iOS declares what it collects in its privacy manifest.
 === android/app/build.gradle.kts (flutter_core) ===

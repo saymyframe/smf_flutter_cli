@@ -181,7 +181,7 @@ Make the key once:
 keytool -genkeypair -v -keystore "$HOME/upload-keystore.jks" -alias upload -keyalg RSA -keysize 2048 -validity 10000
 ```
 
-The command writes the key to `upload-keystore.jks` in your home directory, outside the app, and works in PowerShell on Windows too. It makes no key when that file is there already, as when you made one for another app: then give the new file another name, in the command and in the lines below. It asks for a password: take only digits and the letters a to z, small or capital, since some versions of Java do not open a key whose password has others. Then it asks for your name and your organization, where Enter skips a question, and `yes` answers the last one.
+The command writes the key to `upload-keystore.jks` in your home directory, outside the app, and works in PowerShell on Windows too. When that file is there already, as when you made one for another app, give the new one another name, in the command and in the lines below. It asks for a password: take only digits and the letters a to z, small or capital, since some versions of Java do not open a key whose password has others. Then it asks for your name and your organization, where Enter skips a question, and `yes` answers the last one.
 
 When the terminal does not find `keytool`, or macOS is unable to locate a Java Runtime, take the one of Android Studio. In place of `keytool`, write `"/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/keytool"` on macOS, and `& "C:\Program Files\Android\Android Studio\jbr\bin\keytool"` in PowerShell, each with its quotes. When it is not there, `flutter doctor -v` shows the `java` that Flutter uses after "Java binary at", and `keytool` is in the same directory.
 
@@ -196,9 +196,9 @@ keyPassword=<your password>
 
 Write the whole path, with `/` on Windows too, such as `C:/Users/you/upload-keystore.jks`; the file knows no `~`. Git ignores the file. Keep the key and its password out of git, and keep a copy of both in a safe place, such as a password manager.
 
-From then on, the upload key signs each release build of `prod`, the app bundle and the APK. Every other build keeps the debug key. A device takes an update of an app only with the key of the installed one, so `flutter run --release`, which builds `dev`, still installs over your debug build. A service that knows an app by its key keeps knowing `dev` and `staging` by the debug key, and CI builds them without your upload key.
+From then on, the upload key signs each release build of `prod`, the app bundle and the APK. Every other build keeps the debug key. A device takes an update of an app only with the key of the installed one, so `flutter run --release`, which builds `dev`, still installs over your debug build. A service that knows an app by its key keeps knowing `dev` and `staging` by the debug key of your machine.
 
-A lost upload key does not cost you the app, nor does a forgotten password, since Google keeps the key that signs what users install. Make a new one, in a file with another name, and put it into `android/key.properties`. The owner of the account in the Play Console then asks Google there, under Play app signing, to reset the upload key.
+A lost upload key does not cost you the app, nor does a forgotten password, since Google keeps the key that signs what users install. Make a new one, in a file with another name, and put it into `android/key.properties`. The owner or an admin of the account in the Play Console then asks Google to reset the upload key, under Protected with Play > Play Store protection > Manage Play app signing. Google asks for the certificate of the new key as a PEM file, and [its help](https://support.google.com/googleplay/android-developer/answer/9842756) has the command that makes one.
 
 ### The id of the app
 
@@ -232,7 +232,7 @@ firebase login
 dart tool/configure_firebase.dart staging --project=<id>
 ```
 
-Use this script rather than `flutterfire configure`, which writes one configuration that every flavor then shares: `ios/Runner/GoogleService-Info.plist` goes into the resources of every flavor, and `android/app/google-services.json` is what the Google services plugin takes for any variant without a file of its own. It registers the Android and iOS apps of the flavor in the project and writes its options, `android/app/src/<flavor>/google-services.json`, `firebase.json` and, on macOS, `ios/flavors/<flavor>/GoogleService-Info.plist`. Commit them. Elsewhere the script leaves the Xcode project and that file as they were, so run it again on a Mac for iOS. There, flutterfire says that it left `GoogleService-Info.plist` in "Copy Bundle Resources" for the build configurations that have no such file of their own, like `Debug`. Ignore it unless you ran `flutterfire configure` yourself, which adds that entry. In a terminal you may leave `--project` out, and flutterfire then asks. Other arguments, such as `--account=<email>`, go to flutterfire. The ids of each flavor are at the top of the script: if you change them in the projects, change them there too.
+Use this script rather than `flutterfire configure`, which writes one configuration that every flavor then shares: `ios/Runner/GoogleService-Info.plist` goes into the resources of every flavor, and `android/app/google-services.json` is what the Google services plugin takes for any variant without a file of its own. It registers the Android and iOS apps of the flavor in the project and writes its options, `android/app/src/<flavor>/google-services.json`, `firebase.json` and, on macOS, `ios/flavors/<flavor>/GoogleService-Info.plist`. flutterfire also changes the Gradle files and, on macOS, the Xcode project, so commit every file that the run wrote or changed: once the app is in git, `git status` shows them. Elsewhere the script leaves the Xcode project and that plist as they were, so run it again on a Mac for iOS. There, flutterfire says that it left `GoogleService-Info.plist` in "Copy Bundle Resources" for the build configurations that have no such file of their own, like `Debug`. Ignore it unless you ran `flutterfire configure` yourself, which adds that entry. In a terminal you may leave `--project` out, and flutterfire then asks. Other arguments, such as `--account=<email>`, go to flutterfire. The ids of each flavor are at the top of the script: if you change them in the projects, change them there too.
 
 A new or renamed flavor also goes into `_flavors` at the top of `tool/configure_firebase.dart`, with its ids and its Xcode build configurations, and into the `switch` of `lib/firebase_options_of_flavor.dart`, with the import of its options, `lib/firebase_options_<flavor>.dart`, which the script writes when you configure the flavor. If you rename `prod`, change it in the checks of Firebase for a store too, at the end of `android/app/build.gradle.kts` and in `ios/Runner/store_checks.sh`.
 
@@ -627,7 +627,7 @@ if [ "$CONFIGURATION" = "Release-prod" ] && [ "$ACTION" = install ] && [ "$CODE_
   # on a Mac alone. It has the bundle id of the Firebase app of prod.
   firebase_plist="$SRCROOT/flavors/prod/GoogleService-Info.plist"
   if [ ! -f "$firebase_plist" ]; then
-    echo "error: Firebase is not configured for prod on iOS: ios/flavors/prod/GoogleService-Info.plist is missing. Run dart tool/configure_firebase.dart prod --project=<id> on a Mac, since no other system writes that file, and commit it: see the section Firebase of README.md."
+    echo "error: Firebase is not configured for prod on iOS: ios/flavors/prod/GoogleService-Info.plist is missing. Run dart tool/configure_firebase.dart prod --project=<id> on a Mac, since no other system writes that file, and commit what it writes: see the section Firebase of README.md."
     exit 1
   fi
   # flutterfire writes the options last, in place of an error that says that
@@ -651,7 +651,7 @@ if [ "$CONFIGURATION" = "Release-prod" ] && [ "$ACTION" = install ] && [ "$CODE_
         s/.*PRODUCT_BUNDLE_IDENTIFIER = "\{0,1\}\([^$";]*\)"\{0,1\};.*/\1/p
       }' "$SRCROOT/Runner.xcodeproj/project.pbxproj")
   if [ -n "$firebase_app_id" ] && [ "$firebase_app_id" != "$firebase_id" ]; then
-    echo "error: ios/flavors/prod/GoogleService-Info.plist is for the bundle id \"$firebase_id\", which is not that of prod in the Xcode project. Write the id of the Xcode project for prod at the top of tool/configure_firebase.dart too, and run dart tool/configure_firebase.dart prod --project=<id> on a Mac: see the section Firebase of README.md."
+    echo "error: ios/flavors/prod/GoogleService-Info.plist is for the bundle id \"$firebase_id\", which is not that of prod in the Xcode project. Write the id of the Xcode project for prod at the top of tool/configure_firebase.dart too, run dart tool/configure_firebase.dart prod --project=<id> on a Mac, and commit what changed: see the section Firebase of README.md."
     exit 1
   fi
 fi
@@ -4333,7 +4333,8 @@ Future<int> _configure(Directory app, List<String> arguments) async {
   }
   stdout.writeln(
     'Configured the flavor $flavor for the Firebase project $project. Commit '
-    'firebase.json and the files it names.',
+    'every file that this run wrote or changed: once the app is in git, git '
+    'status shows them.',
   );
   if (ios != null && !Platform.isMacOS) {
     stdout.writeln(
