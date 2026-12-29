@@ -22,6 +22,12 @@ const _envAgentNote = '''
 const _keystoreComment =
     'The keystore with your upload key, which stays out of git';
 
+/// The comment of the pattern of a key of Apple in the `.gitignore` of the app,
+/// such as the key of App Store Connect that sends the app to TestFlight. Apple
+/// gives each key once, as a file, and nothing else ignores it.
+const _appleKeyComment =
+    'A private key of your Apple Developer account, which stays out of git';
+
 /// A block of shell [commands] for the README of the app.
 String _commandBlock(Iterable<String> commands) =>
     '```bash\n${commands.join('\n')}\n```';
@@ -99,8 +105,12 @@ final class _CiTemplate extends RoleTemplate<NoDsl> {
         BrickContribution(ciRoleBundle),
         CiRole.googlePlayReleaseStep,
         BrickContribution(ciRoleEnvBundle, when: const {envRole}),
-        for (final pattern in const ['*.jks', '*.keystore'])
-          AppEntryRole.gitignore.entry(pattern, _keystoreComment),
+        for (final (pattern, comment) in const [
+          ('*.jks', _keystoreComment),
+          ('*.keystore', _keystoreComment),
+          ('*.p8', _appleKeyComment),
+        ])
+          AppEntryRole.gitignore.entry(pattern, comment),
         AppEntryRole.agentSections.entry(
           ciRole.description,
           AgentNote.ofRole(_agentNote),

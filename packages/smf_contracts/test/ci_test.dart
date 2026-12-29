@@ -1333,8 +1333,10 @@ void main() {
     });
 
     test(
-        'keeps a keystore out of git wherever in the app it lies, with or '
-        'without the env role', () async {
+        'keeps a keystore and a key of Apple out of git wherever in the app '
+        'they lie, with or without the env role', () async {
+      const ofKeystore =
+          'The keystore with your upload key, which stays out of git';
       for (final present in [
         <Role>{},
         {envRole},
@@ -1348,9 +1350,10 @@ void main() {
         };
 
         expect(patterns, {
-          for (final pattern in ['*.jks', '*.keystore'])
-            pattern: 'The keystore with your upload key, which stays out of '
-                'git',
+          '*.jks': ofKeystore,
+          '*.keystore': ofKeystore,
+          '*.p8': 'A private key of your Apple Developer account, which stays '
+              'out of git',
         });
       }
     });
