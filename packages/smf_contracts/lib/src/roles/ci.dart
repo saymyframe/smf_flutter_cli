@@ -68,9 +68,11 @@ const ciRole = CiRole._();
 ///   keeps that file for the developer. The packages of the app can read the
 ///   key of the store there, and the section of the provider in the README says
 ///   so;
-/// - one release runs at a time, for all stores together. The next one waits
-///   for it and does not cancel it, since a store may drop an upload that is
-///   under way when another starts;
+/// - where the host can make a run wait for another, one release runs at a
+///   time, for all stores together. The next one waits for it and does not
+///   cancel it, since a store may drop an upload that is under way when another
+///   starts. On a host that cannot, the section of the provider in the README
+///   says to start a release only once the one before it has ended;
 /// - on a host that shows the developer a summary of a run, the commands of a
 ///   release get [releaseSummaryVariable].
 ///
@@ -120,9 +122,11 @@ final class CiRole extends Role<NoDsl> {
   /// release, [CiStoreRelease.check]. It takes the id of a store as its one
   /// argument, and reports every problem that it sees at once, with what to do
   /// about each, and what no check can see before the release. It fails when
-  /// there is a problem. It also fails when it could not check something, such
-  /// as without a connection to the store, but then it does not call the setup
-  /// wrong.
+  /// there is a problem, also one that passes, such as a review of the app that
+  /// is in progress. It also fails when it could not check something, such as
+  /// without a connection to the store, but then it does not call the setup
+  /// wrong. What may be right, such as a release that waits to be sent for
+  /// review, it only tells.
   static const checkReleaseFile = 'tool/release/check.dart';
 
   /// The path of the script that writes [AppEntryRole.uploadKeyFile], and the
@@ -201,8 +205,10 @@ final class CiRole extends Role<NoDsl> {
   /// job, a job that never runs, a command without the variables that it reads,
   /// or a release whose build and upload share a job on a host with more all
   /// pass it. So does a build whose choice lacks [CiRelease.environment], since
-  /// the commands of the release have that name too. Those are for the tests of
-  /// the provider, which parse its format, and for a real run on its host.
+  /// the commands of the release have that name too, and a build or a release
+  /// that lacks a command which the other one has, such as that of
+  /// [writeEnvFile]. Those are for the tests of the provider, which parse its
+  /// format, and for a real run on its host.
   ///
   /// It looks for no variable of a command, since a host may give a job all the
   /// variables of an environment, and then no file of the provider names one.
