@@ -696,12 +696,16 @@ on release google_play, publish for prod
         '    application.applicationSupportsShakeToEdit = true',
       );
       // The patterns of .gitignore in their order: the one that both modules
-      // give in the same words once, the one of the template of the env
-      // role, and the one that they give in other words under both
-      // comments.
+      // give in the same words once, those of the templates of the CI role
+      // and of the env role, and the one that they give in other words under
+      // both comments.
       expect(
         rendered(result, AppEntryRole.gitignore).values.single,
         '\n# The logs of the fixture\n*.fixture.log\n'
+        '\n# The keystore with your upload key, which stays out of git\n'
+        '*.jks\n'
+        '\n# The keystore with your upload key, which stays out of git\n'
+        '*.keystore\n'
         '\n# The values of the app, which each developer fills in from '
         '.env.example\n'
         '.env\n'
