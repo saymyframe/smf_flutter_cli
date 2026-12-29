@@ -77,7 +77,11 @@ const ciRole = CiRole._();
 ///   starts. On a host that cannot, the section of the provider in the README
 ///   says to start a release only once the one before it has ended;
 /// - on a host that shows the developer a summary of a run, the commands of a
-///   release get [releaseSummaryVariable].
+///   release get [releaseSummaryVariable];
+/// - where a host that cancels a run tells only the shell that it started, a
+///   command of a release runs in the place of the shell, with `exec`. A shell
+///   passes no signal on, and [uploadToTestFlightFile] has to get it, to stop
+///   and delete the file with its key.
 ///
 /// The upload is a command of the role and not a feature of the host, so an app
 /// keeps its way to a store when it moves to another host. A provider that
