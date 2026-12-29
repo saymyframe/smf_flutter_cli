@@ -201,7 +201,7 @@ Future<void> _askAppStoreConnect(
   } finally {
     // App Store Connect offers only an App ID of the team for a new app, so
     // the developer reads of a missing App ID first.
-    if (noNumber != null) found.wrong.add(noNumber.text);
+    if (noNumber != null) found.addProblem(noNumber);
   }
 
   if (number == null) return;
@@ -303,12 +303,15 @@ void _lookAtEncryption(_Findings found) {
   }
 }
 
+const _roleOfKey =
+    'Whether your key has the role Admin. Apple signs the app for no other '
+    'key, and tells it only at the upload.';
+
 const _teamOfKey =
     'Whether the Team ID is that of the team that your key is of.';
 
 const _notSeenForTestFlight = [
-  'Whether your key has the role Admin. Apple signs the app for no other key, '
-      'and tells it only at the upload.',
+  _roleOfKey,
   _teamOfKey,
   accentInName,
   'What Apple finds in the app after the upload, such as a missing text for a '
@@ -337,9 +340,18 @@ class _Findings {
     } on Fault catch (fault) {
       _unchecked.add(fault.text);
     } on Problem catch (problem) {
-      wrong.add(problem.text);
+      addProblem(problem);
     }
     return null;
+  }
+
+  /// Adds [problem], which would stop the release. A refusal for the role of
+  /// the key shows that role, which the check otherwise cannot see.
+  void addProblem(Problem problem) {
+    wrong.add(problem.text);
+    if (problem is KeyProblem && problem is! AccountProblem) {
+      seen.add(_roleOfKey);
+    }
   }
 
   /// Adds [problem], with which a store refused a question that the release
@@ -348,7 +360,7 @@ class _Findings {
   void addRefusal(Problem problem, String look) {
     if (problem is AccountProblem) throw problem;
     if (problem is KeyProblem) {
-      wrong.add(problem.text);
+      addProblem(problem);
     } else {
       notes.add('${problem.text} $look');
     }

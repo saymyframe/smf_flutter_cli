@@ -800,6 +800,10 @@ void main() {
           );
         });
 
+        // The report must not say of the role that no check can see it, right
+        // below the problem that names it.
+        final noRole = isNot(contains(contains('the role Admin')));
+
         // Apple refuses no question to a key with the role Admin, and signs
         // the app for no other key.
         test('for the role of the key, which is a problem in any answer',
@@ -819,6 +823,7 @@ void main() {
               ),
             );
             expect(notesOf(result), isEmpty);
+            expect(listOf(result, _notSeen), allOf(isNotEmpty, noRole));
             expect(store.asked, contains(Ask.versions));
           }
         });
@@ -849,8 +854,9 @@ void main() {
           store.trouble[Ask.apps] = [Refuses.role()];
           store.appIds.removeLast();
 
-          final problems = problemsOf(await check());
+          final result = await check();
 
+          final problems = problemsOf(result);
           expect(problems, hasLength(2));
           expect(problems[0], contains('has no App ID `$_app`'));
           expect(
@@ -862,6 +868,22 @@ void main() {
               endsWith(_toGuide),
             ),
           );
+          expect(listOf(result, _notSeen), allOf(isNotEmpty, noRole));
+        });
+
+        test('for the role of the key, also when it does not know the app',
+            () async {
+          fileOf(_project).deleteSync();
+          store.trouble[Ask.apps] = [Refuses.role()];
+
+          final result = await check();
+
+          expect(problemsOf(result), hasLength(2));
+          expect(
+            problemsOf(result)[1],
+            contains('The key needs the role Admin'),
+          );
+          expect(listOf(result, _notSeen), allOf(isNotEmpty, noRole));
         });
 
         test('and asks once for what the release does not need', () async {
