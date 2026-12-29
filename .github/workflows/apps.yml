@@ -850,13 +850,14 @@ jobs:
       # The certificate of the APK that the step above built is that of the
       # upload key, not that of the debug key: only the APK shows which of the
       # signing configs of the Gradle file Gradle took. It builds nothing, and
-      # takes seconds.
+      # takes seconds. The test skips itself without an app, so --run-skipped
+      # makes it fail when it does not get the app by the name that it reads.
       - name: Check that the upload key signed the release app without external services
         if: strategy.job-index == 0
         working-directory: packages/smf_contracts
         run: |
           "$GITHUB_WORKSPACE/.github/scripts/each_app.sh" --env SMF_SIGNED_APP \
-            "$RUNNER_TEMP/SMF apps/start" dart test test/upload_key_test.dart --file-reporter json:build/test-results/upload_key_test.json
+            "$RUNNER_TEMP/SMF apps/start" dart test --run-skipped test/upload_key_test.dart --file-reporter json:build/test-results/upload_key_test.json
 
       # The app bundle of a release to Google Play, which the CI of an app
       # builds with the command that its README has: at the path that the
@@ -864,14 +865,15 @@ jobs:
       # as its version code. The test cuts the checks for a store that a new
       # app does not pass out of the Gradle file, all but those on the upload
       # key, and puts the file back. The build is for x86_64 alone, and Gradle
-      # has compiled most of it for the release app above.
+      # has compiled most of it for the release app above. With --run-skipped,
+      # the test fails without the app, as the one above.
       - name: Check that the command of a release builds a signed app bundle of the app without external services for Google Play
         if: strategy.job-index == 0
         timeout-minutes: 12
         working-directory: packages/smf_contracts
         run: |
           "$GITHUB_WORKSPACE/.github/scripts/each_app.sh" --env SMF_SIGNED_APP \
-            "$RUNNER_TEMP/SMF apps/start" dart test test/release_bundle_test.dart --file-reporter json:build/test-results/release_bundle_test.json
+            "$RUNNER_TEMP/SMF apps/start" dart test --run-skipped test/release_bundle_test.dart --file-reporter json:build/test-results/release_bundle_test.json
 
       # Only with the input default_output, in the nightly run with its latest
       # Flutter: the app once more as smf create makes it by default, with
