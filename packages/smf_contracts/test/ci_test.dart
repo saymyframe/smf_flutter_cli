@@ -1196,6 +1196,48 @@ void main() {
       expect(issue.origin, const ModuleOrigin(ModuleId('icons')));
     });
 
+    test(
+        'compares no version with a tool that is wrong itself, so that lenient '
+        'mode leaves out only the module that gave that one', () {
+      for (final wrong in const [
+        CiDartTool('phase_cli', '^1.5.0'),
+        CiDartTool('phase_cli', '1.5'),
+      ]) {
+        for (final tools in [
+          {
+            'icons': [wrong],
+            'phases': const [_phaseTool],
+          },
+          {
+            'phases': const [_phaseTool],
+            'icons': [wrong],
+          },
+        ]) {
+          expect(issuesOf('phases', tools), isEmpty);
+          expect(
+            issuesOf('icons', tools).single.message,
+            'The Dart tool "phase_cli" needs one version, such as 2.1.0, and '
+            'has "${wrong.version}".',
+          );
+        }
+      }
+    });
+
+    test('compares the valid versions next to a tool that is wrong itself', () {
+      const tools = {
+        'icons': [CiDartTool('phase_cli', '^1.5.0')],
+        'phases': [_phaseTool],
+        'assets': [CiDartTool('phase_cli', '1.4.1')],
+      };
+
+      expect(issuesOf('phases', tools), isEmpty);
+      expect(
+        issuesOf('assets', tools).single.message,
+        'The app has two versions of the Dart tool phase_cli, 1.5.0 of phases '
+        'and 1.4.1 of assets, and CI can install only one.',
+      );
+    });
+
     test('reports two versions from one module too', () {
       expect(
         issuesOf('phases', const {

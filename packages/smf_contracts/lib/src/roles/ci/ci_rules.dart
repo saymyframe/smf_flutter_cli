@@ -7,22 +7,27 @@ List<SmfIssue> _checkDartTools(ModuleRuleInput<CiData> input) =>
 
 /// The problems of the tools in [given], a part of the data of the role in
 /// [input]: those of a tool on its own, and a version of a package other than
-/// the first that the app has of it.
+/// the first that the app has of it. A tool with a problem of its own is
+/// compared with no other.
 ///
 /// So of two owners with different versions, only the later one is reported,
-/// and lenient mode leaves out one module and not both.
+/// or only the one whose tool is wrong on its own, and lenient mode leaves out
+/// one module and not both.
 List<SmfIssue> _toolIssuesOf(
   Iterable<RoleData<CiData>> given,
   RoleHookInput<CiData> input,
 ) {
   final firsts = <String, (CiDartTool, ContributionOrigin?)>{};
   for (final (tool, owner) in _toolsOf(input.data)) {
-    firsts.putIfAbsent(tool.package, () => (tool, owner));
+    if (tool.problems().isEmpty) {
+      firsts.putIfAbsent(tool.package, () => (tool, owner));
+    }
   }
   return [
-    for (final (tool, owner) in _toolsOf(given)) ...[
-      for (final problem in tool.problems()) SmfIssue(problem, origin: owner),
-      if (firsts[tool.package] case (final first, final other)?
+    for (final (tool, owner) in _toolsOf(given))
+      if (tool.problems() case final problems when problems.isNotEmpty)
+        for (final problem in problems) SmfIssue(problem, origin: owner)
+      else if (firsts[tool.package] case (final first, final other)?
           when first.version != tool.version)
         SmfIssue(
           'The app has two versions of the Dart tool ${tool.package}, '
@@ -31,7 +36,6 @@ List<SmfIssue> _toolIssuesOf(
           hint: 'Name one version in both places.',
           origin: owner,
         ),
-    ],
   ];
 }
 
