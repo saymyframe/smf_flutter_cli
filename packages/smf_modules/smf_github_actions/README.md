@@ -9,7 +9,7 @@ The role says what CI runs, and this module writes that into two workflows. `.gi
 
 `.github/workflows/release.yml` releases the app to testers of a store. It runs only when a developer starts it, from the Actions tab or with `gh workflow run release.yml`:
 
-- One job checks the setup and tells all that is missing before a build starts.
+- One job checks the setup before a build starts, and lists every problem that it finds.
 - The next one builds the app bundle of `prod`, signed with your upload key.
 - The last one sends the bundle to the internal track of Google Play. When only this job fails, GitHub can run it again with the same file for three days.
 

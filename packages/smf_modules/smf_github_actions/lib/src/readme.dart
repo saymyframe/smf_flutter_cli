@@ -141,9 +141,9 @@ One release runs at a time. The next one waits for it, and when several wait, Gi
 /// The sentence that names the three jobs of [store] and what each does.
 String _jobsOf(CiStoreRelease store) {
   final jobs = releaseJobsOf(store);
-  return '`${jobs.check}` looks at your setup and tells all that is missing, '
-      '`${jobs.build}` builds the app, and `${jobs.publish}` sends it to '
-      '${store.title}.';
+  return '`${jobs.check}` looks at your setup and lists every problem that it '
+      'finds, `${jobs.build}` builds the app, and `${jobs.publish}` sends it '
+      'to ${store.title}.';
 }
 
 /// The row of [variable] in the table of the values of a release, with the part
