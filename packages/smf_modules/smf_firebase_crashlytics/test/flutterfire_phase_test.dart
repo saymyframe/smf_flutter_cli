@@ -21,6 +21,7 @@ import 'package:test/test.dart';
 
 import 'support/app_pubspec.dart';
 import 'support/crashlytics_phases.dart';
+import 'support/ruby.dart';
 
 void main() {
   final app = Platform.environment['SMF_CONFIGURED_APP'];
@@ -42,12 +43,13 @@ void main() {
         crashlyticsScriptInApp.allMatches(text),
         hasLength(2),
         reason: 'flutterfire configure added no phase for Crashlytics with '
-            'the path that the module fixes, as that of flutterfire_cli 1.4.1 '
+            'the path that the module fixes, as that of flutterfire_cli 1.5.0 '
             'has it: compare the phases of test/support/crashlytics_phases.dart.',
       );
-      // A run of flutterfire takes its phases out of the target and adds them
-      // again, and each flavor has three such runs: one phase of each name is
-      // left, and it reads the build configuration of the build.
+      // A run of flutterfire adds its phase for GoogleService-Info.plist again
+      // in place of that of the run before it, and updates its phase for
+      // Crashlytics, and each flavor has three such runs: one phase of each
+      // name is left, and it reads the build configuration of the build.
       for (final name in [crashlyticsPhaseName, bundleServiceFilePhaseName]) {
         expect(
           '/* $name */ = {'.allMatches(text),
@@ -57,8 +59,26 @@ void main() {
       }
       expect(text, contains(r'--build-configuration=${CONFIGURATION}'));
 
+      // flutterfire changed the project with the gem xcodeproj of the machine.
+      final readme = File('$app/README.md').readAsStringSync();
+      final phase = crashlyticsPhaseIn(rubyOnPath()!, app!);
+      final version = flutterfireVersionsOf(readme).activated;
       expect(
-        File('$app/README.md').readAsStringSync(),
+        phase.inputs,
+        allOf(isNotEmpty, crashlyticsPhaseInputs(version)),
+        reason: 'Without its inputs, Xcode may run the phase while it still '
+            'writes the debug symbols, which then never reach Crashlytics.',
+      );
+      expect(
+        phase.after,
+        isEmpty,
+        reason: 'flutterfire keeps the phase as the last one, since its inputs '
+            'wait for the app, and a phase after it that adds to the app would '
+            'make a cycle.',
+      );
+
+      expect(
+        readme,
         contains('```bash\n$crashlyticsPhaseFixCommand\n```'),
       );
       final fix = Process.runSync(

@@ -66,27 +66,33 @@ String _runRuby(
 /// [ruby], as the program of `addFlutterFireDebugSymbolsScript` in
 /// `lib/src/firebase/firebase_apple_writes.dart` of flutterfire_cli does in
 /// an app without the phase: it creates a phase of shell scripts with the
-/// name of the phase, gives it its script and saves the project. The phase
-/// comes last in the target, where flutterfire leaves it in an app without
-/// its phase for `GoogleService-Info.plist`.
-void addCrashlyticsPhase(String ruby, String app, String version) =>
-    _addPhase(ruby, app, crashlyticsPhaseName, crashlyticsPhaseScript(version));
+/// name of the phase, gives it its script and its inputs, and saves the
+/// project. The phase comes last in the target.
+void addCrashlyticsPhase(String ruby, String app, String version) => _runRuby(
+      ruby,
+      app,
+      '''
+require 'xcodeproj'
+project = Xcodeproj::Project.open(ARGV[0])
+target = project.targets.find { |target| target.name == 'Runner' }
+phase = target.new_shell_script_build_phase(ARGV[1])
+phase.shell_script = ENV.fetch('SMF_TEST_SCRIPT')
+phase.input_paths = ARGV.drop(2)
+project.save
+''',
+      [
+        _xcodeProject,
+        crashlyticsPhaseName,
+        ...crashlyticsPhaseInputs(version),
+      ],
+      environment: {'SMF_TEST_SCRIPT': crashlyticsPhaseScript(version)},
+    );
 
-/// Adds the phase with which flutterfire_cli 1.4.1 adds the
+/// Adds the phase with which flutterfire_cli 1.4.1 and 1.5.0 add the
 /// `GoogleService-Info.plist` of the build configuration to the app, to the
 /// target Runner of the Xcode project in [app], with the gem xcodeproj of
 /// [ruby]. flutterfire adds it before its phase for Crashlytics.
-void addBundleServiceFilePhase(String ruby, String app) => _addPhase(
-      ruby,
-      app,
-      bundleServiceFilePhaseName,
-      bundleServiceFilePhaseScript,
-    );
-
-/// Adds a phase of shell scripts named [name] with [script] to the target
-/// Runner of the Xcode project in [app], with the gem xcodeproj of [ruby], and
-/// saves the project.
-void _addPhase(String ruby, String app, String name, String script) {
+void addBundleServiceFilePhase(String ruby, String app) {
   _runRuby(
     ruby,
     app,
@@ -98,22 +104,42 @@ phase = target.new_shell_script_build_phase(ARGV[1])
 phase.shell_script = ENV.fetch('SMF_TEST_SCRIPT')
 project.save
 ''',
-    [_xcodeProject, name],
-    environment: {'SMF_TEST_SCRIPT': script},
+    [_xcodeProject, bundleServiceFilePhaseName],
+    environment: const {'SMF_TEST_SCRIPT': bundleServiceFilePhaseScript},
   );
 }
 
-/// The script of the build phase for Crashlytics in the Xcode project of
-/// [app], as the gem xcodeproj of [ruby] reads it.
-String crashlyticsPhaseScriptIn(String ruby, String app) => _runRuby(
+/// The build phase for Crashlytics in the target Runner of the Xcode project
+/// of [app], as the gem xcodeproj of [ruby] reads it: its script, its input
+/// files, and the names of the phases that come after it.
+({String script, List<String> inputs, List<String> after}) crashlyticsPhaseIn(
+  String ruby,
+  String app,
+) {
+  final phase = jsonDecode(
+    _runRuby(
       ruby,
       app,
       '''
+require 'json'
 require 'xcodeproj'
 project = Xcodeproj::Project.open(ARGV[0])
 target = project.targets.find { |target| target.name == 'Runner' }
-phase = target.shell_script_build_phases.find { |phase| phase.name == ARGV[1] }
-print phase.shell_script
+phases = target.build_phases.to_a
+index = phases.index { |phase| phase.display_name == ARGV[1] }
+print JSON.generate({
+  script: phases[index].shell_script,
+  inputs: phases[index].input_paths,
+  after: phases.drop(index + 1).map(&:display_name),
+})
 ''',
       [_xcodeProject, crashlyticsPhaseName],
-    );
+    ),
+  ) as Map<String, Object?>;
+  List<String> strings(String key) => (phase[key]! as List<Object?>).cast();
+  return (
+    script: phase['script']! as String,
+    inputs: strings('inputs'),
+    after: strings('after'),
+  );
+}

@@ -988,12 +988,12 @@ The app uses [Firebase](https://firebase.google.com/docs/flutter/setup) through 
 `smf create` offers to configure `dev`, and otherwise leaves the command for later. To configure a flavor, or to configure it again, such as for another project or on another machine, run in the directory of the app:
 
 ```bash
-dart pub global activate flutterfire_cli 1.4.1
+dart pub global activate flutterfire_cli 1.5.0
 firebase login
 dart tool/configure_firebase.dart staging --project=<id>
 ```
 
-Use this script rather than `flutterfire configure`, which writes one configuration that every flavor then shares: `ios/Runner/GoogleService-Info.plist` goes into the resources of every flavor, and `android/app/google-services.json` is what the Google services plugin takes for any variant without a file of its own. It registers the Android and iOS apps of the flavor in the project and writes its options, `android/app/src/<flavor>/google-services.json`, `firebase.json` and, on macOS, `ios/flavors/<flavor>/GoogleService-Info.plist`. Commit them. Elsewhere the script leaves the Xcode project and that file as they were, so run it again on a Mac for iOS. In a terminal you may leave `--project` out, and flutterfire then asks. Other arguments, such as `--account=<email>`, go to flutterfire. The ids of each flavor are at the top of the script: if you change them in the projects, change them there too.
+Use this script rather than `flutterfire configure`, which writes one configuration that every flavor then shares: `ios/Runner/GoogleService-Info.plist` goes into the resources of every flavor, and `android/app/google-services.json` is what the Google services plugin takes for any variant without a file of its own. It registers the Android and iOS apps of the flavor in the project and writes its options, `android/app/src/<flavor>/google-services.json`, `firebase.json` and, on macOS, `ios/flavors/<flavor>/GoogleService-Info.plist`. Commit them. Elsewhere the script leaves the Xcode project and that file as they were, so run it again on a Mac for iOS. There, flutterfire says that it left `GoogleService-Info.plist` in "Copy Bundle Resources" for the build configurations that have no such file of their own, like `Debug`. Ignore it unless you ran `flutterfire configure` yourself, which adds that entry. In a terminal you may leave `--project` out, and flutterfire then asks. Other arguments, such as `--account=<email>`, go to flutterfire. The ids of each flavor are at the top of the script: if you change them in the projects, change them there too.
 
 A new or renamed flavor also goes into `_flavors` at the top of `tool/configure_firebase.dart`, with its ids and its Xcode build configurations, and into the `switch` of `lib/firebase_options_of_flavor.dart`, with the import of its options, `lib/firebase_options_<flavor>.dart`, which the script writes when you configure the flavor.
 
@@ -1001,7 +1001,7 @@ Once one flavor is configured, a build of a flavor that is not fails on Android,
 
 In Xcode, select the scheme of a flavor. It builds that flavor, whatever `ios/Flutter/Generated.xcconfig` says. The scheme `Runner` takes the flavor from that file, which has none after a fresh `flutter pub get`, so `appFlavor` is `null` there and `firebaseOptionsOfFlavor` throws an `UnsupportedError`. `flutter build ios --config-only --flavor <flavor>` gives the file a flavor.
 
-The script changes the Xcode project only on macOS, and adds a build phase that runs `flutterfire` from `~/.pub-cache/bin`. So every Mac that builds the app for iOS needs the FlutterFire CLI activated, flutterfire_cli 1.4.1 or a later 1.x; if `dart pub global list` shows one already, skip its activation above. flutterfire needs the [Firebase CLI](https://firebase.google.com/docs/cli). On macOS it also needs Ruby and its gem xcodeproj 1.23.0 or newer, with which it changes the Xcode project, and the script checks them before it runs flutterfire: install the gem with `gem install xcodeproj`, with a Ruby version manager or, for the Ruby of macOS, with sudo.
+The script changes the Xcode project only on macOS, and adds a build phase that runs `flutterfire` from `~/.pub-cache/bin`. So every Mac that builds the app for iOS needs the FlutterFire CLI activated, flutterfire_cli 1.5.0 or a later 1.x; if `dart pub global list` shows one already, skip its activation above. flutterfire needs the [Firebase CLI](https://firebase.google.com/docs/cli). On macOS it also needs Ruby and its gem xcodeproj 1.23.0 or newer, with which it changes the Xcode project, and the script checks them before it runs flutterfire: install the gem with `gem install xcodeproj`, with a Ruby version manager or, for the Ruby of macOS, with sudo.
 
 ## Firebase Analytics
 
@@ -1077,9 +1077,11 @@ When an anonymous user signs in to an account that exists already, the anonymous
 
 ## Crashlytics
 
-The app reports its errors to [Firebase Crashlytics](https://firebase.google.com/docs/crashlytics) through `firebase_crashlytics` once Firebase is configured. On macOS, `tool/configure_firebase.dart` has flutterfire add a build phase to the Xcode project that uploads the debug symbols of the app with the upload script of Crashlytics. The phase that flutterfire_cli 1.4.0 adds does not find the script where Flutter puts the Swift packages of the app, so with Swift Package Manager `flutter run` and `flutter build ios` fail in that phase. Running the script again on macOS with flutterfire_cli 1.4.1 or a later 1.x replaces the phase.
+The app reports its errors to [Firebase Crashlytics](https://firebase.google.com/docs/crashlytics) through `firebase_crashlytics` once Firebase is configured. On macOS, `tool/configure_firebase.dart` has flutterfire add a build phase to the Xcode project that uploads the debug symbols of the app with the upload script of Crashlytics.
 
-`flutter build ipa` needs one more change on macOS. The phase of flutterfire_cli 1.4.1 looks for the upload script in the build directory of Xcode, which is `build/ios` for `flutter run` and `flutter build ios` but not for the archive of `flutter build ipa`. flutterfire writes the phase again in each of its runs, so `tool/configure_firebase.dart` ends each flavor with `tool/firebase_configured/fix_crashlytics_phase.dart`, which points the phase at `build/ios/SourcePackages`. After running `flutterfire configure` yourself on macOS, run that script in the directory of the app:
+An app that an older flutterfire_cli configured keeps the phase of that version, which has a bug: that of 1.4.1 may run while Xcode still writes the debug symbols, which then never reach Crashlytics, without an error, and that of 1.4.0 does not find the upload script where Flutter puts the Swift packages of the app, so with Swift Package Manager `flutter run` and `flutter build ios` fail in it. To get the new phase, activate the flutterfire_cli of the section Firebase and run `dart tool/configure_firebase.dart <flavor> --project=<id>` again on a Mac, then commit `ios/Runner.xcodeproj/project.pbxproj`. One flavor is enough, since all of them share the phase. The script warns as long as the phase is that of an older version.
+
+`flutter build ipa` needs one more change on macOS. The phase looks for the upload script in the build directory of Xcode, which is `build/ios` for `flutter run` and `flutter build ios` but not for the archive of `flutter build ipa`. flutterfire writes the phase again in each of its runs, so `tool/configure_firebase.dart` ends each flavor with `tool/firebase_configured/fix_crashlytics_phase.dart`, which points the phase at `build/ios/SourcePackages`. After running `flutterfire configure` yourself on macOS, run that script in the directory of the app:
 
 ```bash
 dart tool/firebase_configured/fix_crashlytics_phase.dart
@@ -29230,13 +29232,13 @@ const _hooks = 'tool/firebase_configured';
 /// of the app, which has a Swift package.
 const _minimumXcodeproj = '1.23.0';
 
-/// What flutterfire_cli 1.4.1 takes with `--android-package-name`, as
+/// What flutterfire_cli 1.5.0 takes with `--android-package-name`, as
 /// `validateAndroidPackageName` of its `lib/src/common/utils.dart` checks it.
 final _packageName = RegExp(
   r'^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z_][a-zA-Z0-9_]*)+$',
 );
 
-/// What flutterfire_cli 1.4.1 takes with `--ios-bundle-id`, as
+/// What flutterfire_cli 1.5.0 takes with `--ios-bundle-id`, as
 /// `validateAppBundleId` of the same file checks it.
 final _bundleId = RegExp(
   r'^([a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?|([a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?)+))$',
@@ -30722,7 +30724,8 @@ Future<void> _writeUrlSchemes(Directory app, _Cli cli) async {
 === tool/firebase_configured/fix_crashlytics_phase.dart (firebase_crashlytics) ===
 // Points the build phase for Crashlytics that flutterfire adds to the Xcode
 // project at the upload script of Crashlytics where Flutter puts it, so that
-// flutter build ipa finds it. See the section Crashlytics of README.md.
+// flutter build ipa finds it, and warns when an older flutterfire_cli added the
+// phase. See the section Crashlytics of README.md.
 //
 // flutterfire writes the phase again in each of its runs, so
 // tool/configure_firebase.dart runs this script after it. After
@@ -30749,6 +30752,14 @@ const _inBuildDirectory =
 const _inApp =
     r'$SRCROOT/../build/ios/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run';
 
+/// What the phase of flutterfire runs, which is also in its name.
+const _command = 'flutterfire upload-crashlytics-symbols';
+
+/// What the input files of the phase have in them, but not its script: the
+/// path of the debug symbols in their bundle. The phase of an older
+/// flutterfire_cli has no input files, so Xcode does not wait for the symbols.
+const _symbols = '/Contents/Resources/DWARF/';
+
 void main() {
   if (!Platform.isMacOS) return;
   final script = File.fromUri(Platform.script).resolveSymbolicLinksSync();
@@ -30762,6 +30773,15 @@ void main() {
   } else {
     file.writeAsBytesSync(latin1.encode(fixed));
     stdout.writeln('Fixed the Crashlytics phase in $_project');
+  }
+  if (fixed.contains(_command) && !fixed.contains(_symbols)) {
+    stderr.writeln(
+      'Warning: an older flutterfire_cli added the Crashlytics phase in '
+      '$_project. Xcode may run it before the debug symbols of the app are '
+      'written, and they then never reach Crashlytics. Activate the '
+      'flutterfire_cli of the section Firebase of README.md, then run '
+      'dart tool/configure_firebase.dart <flavor> --project=<id> again.',
+    );
   }
 }
 === tool/firebase_configured/write_google_url_schemes.dart (firebase_auth) ===

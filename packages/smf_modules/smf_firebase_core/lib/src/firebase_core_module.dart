@@ -21,7 +21,7 @@ import 'package:smf_firebase_core/src/readme.dart';
 ///
 /// [configureScript], a script of the app, runs `flutterfire configure` of the
 /// FlutterFire CLI for one flavor, and that writes its options. Until it runs,
-/// the file is a placeholder: the file that flutterfire_cli 1.4 writes for an
+/// the file is a placeholder: the file that flutterfire_cli 1.5 writes for an
 /// app with no platform configured, where each platform throws an
 /// `UnsupportedError` that gives the command, so the app compiles but stops at
 /// start-up. The FlutterFire CLI fills the placeholder in place. Each flavor

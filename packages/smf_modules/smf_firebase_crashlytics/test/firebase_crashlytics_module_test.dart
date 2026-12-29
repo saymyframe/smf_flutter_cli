@@ -455,7 +455,25 @@ void main() {
           contains('`flutter build ipa` needs one more change on macOS'),
           contains('ends each flavor with `$crashlyticsPhaseFixScript`'),
           contains('`${FirebaseCoreModule.configureScript}`'),
-          contains('flutterfire_cli 1.4.1 or a later 1.x'),
+        ),
+      );
+    });
+
+    test(
+        'tells in the README of the app what an app needs that an older '
+        'flutterfire_cli configured, whose build phase may lose the debug '
+        'symbols without an error', () {
+      expect(
+        readmeSection,
+        allOf(
+          contains('that of 1.4.1 may run while Xcode still writes the debug '
+              'symbols, which then never reach Crashlytics, without an error'),
+          contains('activate the flutterfire_cli of the section Firebase and '
+              'run `dart ${FirebaseCoreModule.configureScript} <flavor> '
+              '--project=<id>` again on a Mac'),
+          contains('commit `${AppEntryRole.xcodeProjectFile}`'),
+          contains('The script warns as long as the phase is that of an older '
+              'version.'),
         ),
       );
     });

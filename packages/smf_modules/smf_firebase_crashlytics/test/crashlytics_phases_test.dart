@@ -26,16 +26,8 @@ void main() {
         ),
       );
       final readme = result.app!.texts[AppEntryRole.readmeFile]!;
-      // The section of firebase_core, which configures the app.
-      final firebase = RegExp(r'\n## Firebase\n(.*?)(\n## |$)', dotAll: true)
-          .firstMatch(readme)?[1];
-      final activated =
-          RegExp(r'dart pub global activate flutterfire_cli (\S+)')
-              .firstMatch(firebase ?? '')?[1];
-      final lowest = RegExp(r'flutterfire_cli (\S+) or a later 1\.x')
-          .firstMatch(firebase ?? '')?[1];
+      final (:activated, :lowest) = flutterfireVersionsOf(readme);
 
-      expect([activated, lowest], everyElement(isNotNull), reason: readme);
       for (final version in {activated, lowest}) {
         expect(
           crashlyticsPhases.keys,
@@ -47,16 +39,34 @@ void main() {
       }
     });
 
-    test(
-        'of 1.4.1 looks for the upload script in the build directory of '
-        'Xcode, which the script of the module changes', () {
-      final phase = crashlyticsPhases['1.4.1']!;
+    for (final version in ['1.4.1', '1.5.0']) {
+      test(
+          'of $version looks for the upload script in the build directory of '
+          'Xcode, which the script of the module changes', () {
+        final phase = crashlyticsPhases[version]!;
 
+        expect(
+          crashlyticsScriptInBuildDirectory.allMatches(phase),
+          hasLength(2),
+        );
+        expect(phase, isNot(contains(crashlyticsScriptInApp)));
+      });
+    }
+
+    test(
+        'of 1.5.0 has the debug symbols that it uploads as its inputs, which '
+        'that of 1.4.1 lacks, and the same script', () {
+      expect(crashlyticsPhaseInputs('1.4.1'), isEmpty);
+      expect(crashlyticsPhaseInputs('1.5.0'), [
+        r'${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}',
+        r'${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}/Contents/Info.plist',
+        r'${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}/Contents/Resources/DWARF/${EXECUTABLE_NAME}',
+        r'$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)',
+      ]);
       expect(
-        crashlyticsScriptInBuildDirectory.allMatches(phase),
-        hasLength(2),
+        crashlyticsPhaseScript('1.5.0'),
+        crashlyticsPhaseScript('1.4.1'),
       );
-      expect(phase, isNot(contains(crashlyticsScriptInApp)));
     });
 
     test('of 1.4.0 does not, so the script leaves it as it is', () {

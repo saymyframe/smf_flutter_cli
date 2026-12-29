@@ -40,23 +40,23 @@ const _logIn = 'Firebase login is missing (needed by firebase_core). '
     '$_howToLogIn Set it up now?';
 
 /// The question whether to activate flutterfire_cli.
-const _flutterfireMissing = 'FlutterFire CLI 1.4.1 or a later 1.x is missing '
+const _flutterfireMissing = 'FlutterFire CLI 1.5.0 or a later 1.x is missing '
     '(needed by firebase_core). Activate it with "dart pub global activate '
-    'flutterfire_cli 1.4.1". Set it up now?';
+    'flutterfire_cli 1.5.0". Set it up now?';
 
 /// The activation of flutterfire_cli.
-const _activate = '$_dart pub global activate flutterfire_cli 1.4.1';
+const _activate = '$_dart pub global activate flutterfire_cli 1.5.0';
 
-/// What the check found of flutterfire_cli with 1.4.0 active.
-const _tooOld = 'flutterfire_cli 1.4.0 is active';
+/// What the check found of flutterfire_cli with 1.4.1 active.
+const _tooOld = 'flutterfire_cli 1.4.1 is active';
 
-/// What the check tells to do with flutterfire_cli 1.4.0 active.
-const _replace = 'Activate 1.4.1 in its place with "dart pub global activate '
-    'flutterfire_cli 1.4.1".';
+/// What the check tells to do with flutterfire_cli 1.4.1 active.
+const _replace = 'Activate 1.5.0 in its place with "dart pub global activate '
+    'flutterfire_cli 1.5.0".';
 
-/// The question whether to activate flutterfire_cli 1.4.1 in place of 1.4.0,
+/// The question whether to activate flutterfire_cli 1.5.0 in place of 1.4.1,
 /// which says so.
-const _replaceFlutterfire = 'FlutterFire CLI 1.4.1 or a later 1.x is needed '
+const _replaceFlutterfire = 'FlutterFire CLI 1.5.0 or a later 1.x is needed '
     'by firebase_core, but $_tooOld. $_replace Set it up now?';
 
 /// The warning that Firebase is not configured, because of [reason], which
@@ -140,7 +140,7 @@ const _offline = SmfProcessResult(
 /// the machine is [offline], and lists no project otherwise.
 ///
 /// flutterfire_cli is not active, or in version [flutterfire], until `dart
-/// pub global activate` activates flutterfire_cli 1.4.1. `flutterfire
+/// pub global activate` activates flutterfire_cli 1.5.0. `flutterfire
 /// configure` exits with [configureCode], and every other command succeeds.
 /// The environment variables of the run are [variables] and the `PATH`.
 ///
@@ -240,7 +240,7 @@ final class _Machine {
       return SmfProcessResult(exitCode: loginCode);
     }
     if (line == '$_dart pub global list') {
-      final active = _activated ? '1.4.1' : flutterfire;
+      final active = _activated ? '1.5.0' : flutterfire;
       return SmfProcessResult(
         exitCode: 0,
         stdout: 'melos 7.5.1\n'
@@ -482,10 +482,10 @@ void main() {
       contains('Firebase login is missing. Install the Firebase CLI, then log '
           'in with "firebase login", or on a remote machine, such as over SSH, '
           'with "firebase login --no-localhost".'),
-      contains('FlutterFire CLI 1.4.1 or a later 1.x is missing. Activate it '
-          'with "dart pub global activate flutterfire_cli 1.4.1".'),
+      contains('FlutterFire CLI 1.5.0 or a later 1.x is missing. Activate it '
+          'with "dart pub global activate flutterfire_cli 1.5.0".'),
       _notConfigured(
-        'Firebase CLI, Firebase login and FlutterFire CLI 1.4.1 or a later '
+        'Firebase CLI, Firebase login and FlutterFire CLI 1.5.0 or a later '
         '1.x are missing',
       ),
     ]);
@@ -624,9 +624,9 @@ void main() {
         'Firebase login is missing. $_howToLogIn Setting it up failed: '
         '"firebase login" exited with code 1.',
       ),
-      contains('FlutterFire CLI 1.4.1 or a later 1.x is missing.'),
+      contains('FlutterFire CLI 1.5.0 or a later 1.x is missing.'),
       _notConfigured(
-        'Firebase login and FlutterFire CLI 1.4.1 or a later 1.x are missing',
+        'Firebase login and FlutterFire CLI 1.5.0 or a later 1.x are missing',
       ),
     ]);
   });
@@ -750,9 +750,9 @@ void main() {
           'a remote machine, such as over SSH, with "firebase login '
           '--no-localhost".',
         ),
-        contains('FlutterFire CLI 1.4.1 or a later 1.x is missing.'),
+        contains('FlutterFire CLI 1.5.0 or a later 1.x is missing.'),
         _notConfigured(
-          'FlutterFire CLI 1.4.1 or a later 1.x is missing, and Firebase CLI '
+          'FlutterFire CLI 1.5.0 or a later 1.x is missing, and Firebase CLI '
           'is needed, but /bin/firebase does not run, and Firebase login is '
           'needed, but the Firebase CLI does not run',
         ),
@@ -831,7 +831,7 @@ void main() {
       final machine = _Machine(
         confirmations: [true, true],
         expiredLogin: true,
-        flutterfire: '1.4.1',
+        flutterfire: '1.5.0',
       );
 
       final code = await machine.create();
@@ -869,7 +869,7 @@ void main() {
       final machine = _Machine(
         confirmations: [false],
         expiredLogin: true,
-        flutterfire: '1.4.1',
+        flutterfire: '1.5.0',
       );
 
       final code = await machine.create();
@@ -894,7 +894,7 @@ void main() {
       final machine = _Machine(
         confirmations: [true, true],
         expiredLogin: true,
-        flutterfire: '1.4.1',
+        flutterfire: '1.5.0',
         operatingSystem: HostOperatingSystem.linux,
         variables: {'SSH_TTY': '/dev/pts/0'},
       );
@@ -922,7 +922,7 @@ void main() {
 
     test('--explain shows that the login has expired, and changes nothing',
         () async {
-      final machine = _Machine(expiredLogin: true, flutterfire: '1.4.1');
+      final machine = _Machine(expiredLogin: true, flutterfire: '1.5.0');
 
       final code = await machine.create(['--explain']);
 
@@ -938,7 +938,7 @@ void main() {
           '  ✗ Firebase login (for firebase_core): $found',
           '    $logInAgain',
           '    An interactive run offers to set it up.',
-          '  ✓ FlutterFire CLI 1.4.1 or a later 1.x (for firebase_core)',
+          '  ✓ FlutterFire CLI 1.5.0 or a later 1.x (for firebase_core)',
         ]),
       );
       expect(machine.fake.questions, isEmpty);
@@ -955,7 +955,7 @@ void main() {
         'Failed to list Firebase projects.\n'
         'request to https://www.googleapis.com/oauth2/v3/token failed, reason: '
         'getaddrinfo ENOTFOUND www.googleapis.com';
-    final machine = _Machine(offline: true, flutterfire: '1.4.1');
+    final machine = _Machine(offline: true, flutterfire: '1.5.0');
 
     final code = await machine.create();
 
@@ -967,7 +967,7 @@ void main() {
       _notConfigured('Firebase login could not be checked'),
     ]);
 
-    final explained = _Machine(offline: true, flutterfire: '1.4.1');
+    final explained = _Machine(offline: true, flutterfire: '1.5.0');
     await explained.create(['--explain']);
     expect(
       explained.infos,
@@ -1002,7 +1002,7 @@ void main() {
       machine.end,
       _leftForLater(
         'the run skips external setup, and Firebase CLI, Firebase login and '
-        'FlutterFire CLI 1.4.1 or a later 1.x are missing',
+        'FlutterFire CLI 1.5.0 or a later 1.x are missing',
       ),
     );
   });
@@ -1020,19 +1020,19 @@ void main() {
       machine.end,
       _leftForLater(
         'the run cannot ask the user, and Firebase CLI, Firebase login and '
-        'FlutterFire CLI 1.4.1 or a later 1.x are missing',
+        'FlutterFire CLI 1.5.0 or a later 1.x are missing',
       ),
     );
     expect(machine.checks, isNot(contains(_configure)));
   });
 
-  group('with flutterfire_cli 1.4.0 active', () {
+  group('with flutterfire_cli 1.4.1 active', () {
     test(
-        'a user who agrees gets 1.4.1 in its place, and Firebase configured '
+        'a user who agrees gets 1.5.0 in its place, and Firebase configured '
         'with it', () async {
       final machine = _Machine(
         confirmations: [true, true, true, true],
-        flutterfire: '1.4.0',
+        flutterfire: '1.4.1',
       );
 
       final code = await machine.create();
@@ -1065,7 +1065,7 @@ void main() {
         'reason', () async {
       final machine = _Machine(
         confirmations: [true, true, false],
-        flutterfire: '1.4.0',
+        flutterfire: '1.4.1',
       );
 
       final code = await machine.create();
@@ -1080,11 +1080,11 @@ void main() {
       expect(machine.checks, isNot(contains(_configure)));
       expect(machine.warnings, [
         contains(
-          'FlutterFire CLI 1.4.1 or a later 1.x is needed, but $_tooOld. '
+          'FlutterFire CLI 1.5.0 or a later 1.x is needed, but $_tooOld. '
           '$_replace',
         ),
         _notConfigured(
-          'FlutterFire CLI 1.4.1 or a later 1.x is needed, but $_tooOld',
+          'FlutterFire CLI 1.5.0 or a later 1.x is needed, but $_tooOld',
         ),
       ]);
     });
@@ -1108,31 +1108,31 @@ void main() {
     expect(machine.checks, isNot(contains(_activate)));
     expect(machine.checks, isNot(contains(_configure)));
     expect(machine.warnings, [
-      contains('FlutterFire CLI 1.4.1 or a later 1.x is needed, but '
+      contains('FlutterFire CLI 1.5.0 or a later 1.x is needed, but '
           'flutterfire_cli 2.0.0 is active. SMF does not replace a newer '
-          'major version, which other apps may need. To use 1.4.1, activate '
-          'it with "dart pub global activate flutterfire_cli 1.4.1".'),
+          'major version, which other apps may need. To use 1.5.0, activate '
+          'it with "dart pub global activate flutterfire_cli 1.5.0".'),
       _notConfigured(
-        'FlutterFire CLI 1.4.1 or a later 1.x is needed, but flutterfire_cli '
+        'FlutterFire CLI 1.5.0 or a later 1.x is needed, but flutterfire_cli '
         '2.0.0 is active',
       ),
     ]);
   });
 
   test(
-      '--explain shows that flutterfire_cli 1.4.0 is active in place of 1.4.1 '
+      '--explain shows that flutterfire_cli 1.4.1 is active in place of 1.5.0 '
       'or a later 1.x, and changes nothing', () async {
-    const check = 'FlutterFire CLI 1.4.1 or a later 1.x (for firebase_core)';
+    const check = 'FlutterFire CLI 1.5.0 or a later 1.x (for firebase_core)';
     for (final (active, lines) in [
       (
-        '1.4.0',
+        '1.4.1',
         [
           '  ✗ $check: $_tooOld',
           '    $_replace',
           '    An interactive run offers to set it up.',
         ]
       ),
-      ('1.4.1', ['  ✓ $check']),
+      ('1.5.0', ['  ✓ $check']),
     ]) {
       final machine = _Machine(flutterfire: active);
 

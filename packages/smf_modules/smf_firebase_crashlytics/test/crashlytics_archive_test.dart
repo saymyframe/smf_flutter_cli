@@ -22,6 +22,7 @@ import 'package:smf_firebase_crashlytics/src/crashlytics_phase.dart';
 import 'package:test/test.dart';
 
 import 'support/app_pubspec.dart';
+import 'support/crashlytics_phases.dart';
 import 'support/ruby.dart';
 
 /// A `flutterfire` that stands in for the two commands that the phases run,
@@ -32,7 +33,9 @@ import 'support/ruby.dart';
 /// flavor of the build configuration to its destination. For
 /// `upload-crashlytics-symbols` it checks first, as that does, that the upload
 /// script of Crashlytics is where the phase says. It writes what it got to
-/// [log].
+/// [log], and whether Xcode has written the debug symbols of the app by then.
+/// Without them it succeeds, as flutterfire does, which then never uploads
+/// them.
 String _flutterfire(String log) => '''
 #!/bin/sh
 for argument in "\$@"; do
@@ -41,6 +44,8 @@ for argument in "\$@"; do
     --plist-destination=*) destination="\${argument#*=}" ;;
     --apple-project-path=*) project="\${argument#*=}" ;;
     --build-configuration=*) configuration="\${argument#*=}" ;;
+    --env-dwarf-dsym-folder-path=*) folder="\${argument#*=}" ;;
+    --env-dwarf-dsym-file-name=*) name="\${argument#*=}" ;;
   esac
 done
 case "\$1" in
@@ -53,6 +58,12 @@ case "\$1" in
     if [ ! -f "\$script" ]; then
       echo "Could not find the Crashlytics upload symbols script at \\"\$script\\"." >&2
       exit 1
+    fi
+    symbols="\$folder/\$name/Contents/Resources/DWARF/Runner"
+    if [ -s "\$symbols" ]; then
+      echo "symbols written" >> "$log"
+    else
+      echo "symbols missing" >> "$log"
     fi
     ;;
 esac
@@ -133,8 +144,9 @@ void main() {
 
   test(
     'flutter build ipa of a flavor finds the upload script of Crashlytics once '
-    'the command of the README fixed the phase that flutterfire added, and '
-    'archives the app with the file of the flavor',
+    'the command of the README fixed the phase that flutterfire added, runs '
+    'the phase once Xcode wrote the debug symbols of the app, and archives the '
+    'app with the file of the flavor',
     () async {
       final toolArguments = toolArgumentsOf(
         app!,
@@ -145,12 +157,18 @@ void main() {
       File('$app/ios/flavors/${flavor.name}/GoogleService-Info.plist')
         ..createSync(recursive: true)
         ..writeAsStringSync(plist);
-      // flutterfire configure adds the phases with the gem xcodeproj on macOS.
+      // flutterfire configure adds the phases with the gem xcodeproj on macOS,
+      // those of the version that the README has the developer activate. The
+      // one for Crashlytics has the debug symbols of the app as its inputs and
+      // is the last one: the archive shows that Xcode runs it once they are
+      // written, and that it finds no cycle.
+      final readme = File('$app/README.md').readAsStringSync();
+      final version = flutterfireVersionsOf(readme).activated;
       final ruby = rubyOnPath()!;
       addBundleServiceFilePhase(ruby, app);
-      addCrashlyticsPhase(ruby, app, '1.4.1');
+      addCrashlyticsPhase(ruby, app, version);
       expect(
-        File('$app/README.md').readAsStringSync(),
+        readme,
         contains('```bash\n$crashlyticsPhaseFixCommand\n```'),
       );
 
@@ -194,8 +212,15 @@ void main() {
       expect(build.exitCode, 0, reason: '${build.stdout}${build.stderr}');
       final calls = log.readAsLinesSync();
       final configuration = 'Release-${flavor.name}';
-      expect(calls, hasLength(2), reason: '$calls');
+      expect(calls, hasLength(3), reason: '$calls');
       expect(calls, contains('bundle $configuration'));
+      expect(
+        calls,
+        contains('symbols written'),
+        reason: 'Xcode ran the phase for Crashlytics of flutterfire_cli '
+            '$version before it wrote the debug symbols of the app, which '
+            'then never reach Crashlytics.',
+      );
       final upload = calls.singleWhere((call) => call.startsWith('upload '));
       expect(
         upload,
