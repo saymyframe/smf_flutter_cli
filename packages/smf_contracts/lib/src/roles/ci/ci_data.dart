@@ -44,8 +44,11 @@ final class CiDartTool extends CiData {
   final String package;
 
   /// The one version of [package] that CI installs, such as `2.1.0`. It is no
-  /// range, so that a new version of the tool never changes a release on its
-  /// own.
+  /// range, so that CI never takes another version of the tool on its own.
+  ///
+  /// The version fixes the tool alone. Nothing locks the packages that the tool
+  /// depends on, so each build takes the newest of them that the tool allows,
+  /// and their code runs in the build, as that of the packages of the app does.
   final String version;
 
   /// Describes what is wrong with the tool on its own, or returns an empty
