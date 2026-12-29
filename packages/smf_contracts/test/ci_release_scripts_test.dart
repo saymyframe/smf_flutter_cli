@@ -290,10 +290,11 @@ void main() {
   Future<_Run> check({Map<String, String> environment = const {}}) =>
       run(_googlePlay.check, environment: environment);
 
-  Future<_Run> writeKey() => run(
+  Future<_Run> writeKey({Map<String, String> environment = const {}}) => run(
         _googlePlay.build.singleWhere(
           (command) => command.command.contains(CiRole.writeUploadKeyFile),
         ),
+        environment: environment,
       );
 
   Future<_Run> upload({Map<String, String> environment = const {}}) =>
@@ -1318,7 +1319,7 @@ exec "$path" "\$@"
         };
 
     const properties = AppEntryRole.uploadKeyFile;
-    const keystore = 'android/upload-keystore.jks';
+    const keystore = _keystoreFile;
 
     test(
         'is written for the Gradle file of the app: the keystore, and the '
@@ -1346,6 +1347,49 @@ exec "$path" "\$@"
       );
       expect(play.calls, isEmpty);
     });
+
+    test(
+      'is for the user of the build alone, from before its first byte',
+      () async {
+        final tools = Directory('${app.path}/bin')..createSync();
+        final sizes = fileOf('sizes');
+        File('${tools.path}/chmod').writeAsStringSync(
+          '#!/bin/sh\nwc -c < "\$2" >> "${sizes.path}"\nexec /bin/chmod "\$@"\n',
+        );
+        await Process.run('/bin/chmod', ['+x', '${tools.path}/chmod']);
+
+        final result = await writeKey(
+          environment: {'PATH': '${tools.path}:/usr/bin:/bin'},
+        );
+
+        expect(result.exitCode, 0, reason: result.errors);
+        for (final path in [keystore, properties]) {
+          expect(fileOf(path).statSync().modeString(), 'rw-------');
+          expect(fileOf(path).lengthSync(), isPositive);
+        }
+        expect(sizes.readAsLinesSync().map((line) => line.trim()), ['0', '0']);
+      },
+      skip: _noModes,
+    );
+
+    test(
+      'is not written when others could read it',
+      () async {
+        final tools = Directory('${app.path}/bin')..createSync();
+        File('${tools.path}/chmod').writeAsStringSync('#!/bin/sh\nexit 1\n');
+        await Process.run('/bin/chmod', ['+x', '${tools.path}/chmod']);
+
+        final result = await writeKey(
+          environment: {'PATH': '${tools.path}:/usr/bin:/bin'},
+        );
+
+        expect(result.exitCode, 1);
+        expect(result.errors, startsWith('Could not write $keystore, since'));
+        expect(fileOf(keystore).existsSync(), isFalse);
+        expect(fileOf(properties).existsSync(), isFalse);
+      },
+      skip: _noModes,
+    );
 
     for (final (name, form) in <(String, String Function(String))>[
       (
@@ -1460,6 +1504,13 @@ Object? jsonDecodeOrNull(String text) {
     return null;
   }
 }
+
+/// The keystore that the script of the upload key writes.
+const _keystoreFile = 'android/upload-keystore.jks';
+
+/// The `skip` of the tests of who may read a file.
+final Object _noModes =
+    Platform.isWindows ? 'Windows has no mode of a file.' : false;
 
 const _noPermission = 'The caller does not have permission';
 const _lowerCode = 'You cannot rollout this release because it does not allow '

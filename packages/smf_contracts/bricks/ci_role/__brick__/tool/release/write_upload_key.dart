@@ -6,6 +6,7 @@
 // The Gradle file of the app reads android/key.properties, there and on your
 // machine alike. Git ignores that file and the keystore. The script never
 // replaces either of them: they may be the only copy of a key.
+import 'dart:convert';
 import 'dart:io';
 
 import 'release_tools.dart';
@@ -29,24 +30,44 @@ Future<void> main() => runScript(() async {
   final bytes = uploadKeystore();
   final password = uploadKeystorePassword();
 
-  final keystore = File(_keystore)..writeAsBytesSync(bytes);
+  _writeForOwnerAlone(_keystore, bytes);
   final values = {
-    'storeFile': keystore.absolute.path,
+    'storeFile': File(_keystore).absolute.path,
     'storePassword': password,
     'keyAlias': _alias,
     'keyPassword': password,
   };
-  File(_properties).writeAsStringSync(
-    [
-      for (final MapEntry(key: name, :value) in values.entries)
-        '$name=${_escaped(value)}\n',
-    ].join(),
+  _writeForOwnerAlone(
+    _properties,
+    utf8.encode(
+      [
+        for (final MapEntry(key: name, :value) in values.entries)
+          '$name=${_escaped(value)}\n',
+      ].join(),
+    ),
   );
   report(
     'Wrote $_properties. CI expects the upload key under the alias `$_alias`, '
     'and one password for the keystore and the key. $googlePlaySetup',
   );
 });
+
+/// Writes [bytes] into a new file at [path] that no other user of the machine
+/// can read, since the file has the key or its password and stays after the
+/// build. So it has its rights before it has the bytes. On Windows, a file has
+/// the rights of its directory.
+void _writeForOwnerAlone(String path, List<int> bytes) {
+  final file = File(path)..createSync();
+  if (!Platform.isWindows &&
+      Process.runSync('chmod', ['600', path]).exitCode != 0) {
+    file.deleteSync();
+    throw Fault(
+      'Could not write $path, since `chmod 600` failed for it, and others on '
+      'this machine could read the file.',
+    );
+  }
+  file.writeAsBytesSync(bytes);
+}
 
 /// [value] as a properties file of Java reads it back, where a backslash, a
 /// space at the start and a letter outside ASCII would read as something else.
