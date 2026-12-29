@@ -316,7 +316,15 @@ void main() {
           complete.output.indexOf(_notSeen),
         );
         expect(list, contains('the role Admin'));
-        expect(list, contains('a letter with an accent'));
+        expect(
+          list,
+          stringContainsInOrder([
+            'a letter with an accent',
+            // The name of the button of Apple, and what it does to other apps.
+            'then revoke the cloud-managed Apple Distribution certificate',
+            'any app of the team that nobody has submitted for review yet may ',
+          ]),
+        );
         expect(incomplete.errors, endsWith(list));
       });
 

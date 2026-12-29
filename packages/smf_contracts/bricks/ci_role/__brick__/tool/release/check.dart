@@ -105,8 +105,8 @@ void _judge(
 /// [problem].
 void _sendToPlayConsole(Problem problem, _Findings found) => found.notes.add(
   '${problem.text} Look in Play Console, under Publishing overview. A review '
-  'that is in progress stops the upload, and Google may send what waits there '
-  'for review along with this release.',
+  'that is in progress stops the upload, and Google may send changes that '
+  'nobody has sent for review yet along with this release.',
 );
 
 /// Tells in [found] when the build gets a lower version code than [highest],

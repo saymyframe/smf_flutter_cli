@@ -488,6 +488,12 @@ void main() {
               startsWith('- $_keystorePassword has a line break or a character '
                   'outside ASCII'),
               contains('`keytool -storepasswd -keystore $_keystorePath`'),
+              // In a JKS keystore, the first command leaves the key its old
+              // password, which the build then does not have.
+              contains(
+                '`keytool -keypasswd -alias ${AppEntryRole.uploadKeyAlias} '
+                '-keystore $_keystorePath`',
+              ),
               endsWith(_toGuide),
             ),
           );
@@ -835,6 +841,31 @@ void main() {
         );
       });
 
+      test(
+          'does not blame the setup when Google has shown the releases too '
+          'often of late', () async {
+        play.released.add(
+          (versionCode: 11, status: 'completed', sentForReview: true),
+        );
+        play.trouble[Call.readReleases] = [
+          Answers.error(403, 'Listing releases quota exceeded.'),
+        ];
+
+        final result = await check();
+
+        expect(result.exitCode, 0, reason: result.errors);
+        expect(
+          notesOf(result).single,
+          stringContainsInOrder([
+            '"Listing releases quota exceeded." (403).',
+            'only some times an hour',
+            'Nothing is wrong with your setup.',
+            // The check has not seen a review that would stop the upload.
+            'Look in Play Console, under Publishing overview.',
+          ]),
+        );
+      });
+
       for (final (call, name, trouble, reads) in [
         for (final (name, trouble, reads) in [
           // Google may refuse one track alone, and shows the other.
@@ -864,7 +895,8 @@ void main() {
             notesOf(result).single,
             endsWith('Look in Play Console, under Publishing overview. A '
                 'review that is in progress stops the upload, and Google may '
-                'send what waits there for review along with this release.'),
+                'send changes that nobody has sent for review yet along with '
+                'this release.'),
           );
           expect(
             play.calls.where((c) => c == Call.readReleases),
@@ -1913,7 +1945,13 @@ final List<_Refusal> _refusalsOfRelease = [
       ],
     },
     'Google Play did not take the app bundle: "Your Android App Bundle is ',
-    ['by another upload key', 'can reset it', AppEntryRole.signingHeading],
+    [
+      'by another upload key',
+      // The app bundle that is there keeps its signature.
+      'start the release again from the build',
+      'the owner or an admin of the developer account',
+      AppEntryRole.signingHeading,
+    ],
   ),
   (
     'an app bundle with another upload key, in the older words',

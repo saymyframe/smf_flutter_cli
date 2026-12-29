@@ -195,8 +195,11 @@ String uploadKeystorePassword() {
       '$name has a line break or a character outside ASCII, such as a letter '
       'with an accent, and some versions of Java do not open a key with such a '
       'password. If your password has none, copy it again. Otherwise change it '
-      'with `keytool -storepasswd -keystore "\$HOME/upload-keystore.jks"`, and '
-      'give CI the new file and the new password. $googlePlaySetup',
+      'with `keytool -storepasswd -keystore "\$HOME/upload-keystore.jks"`. If '
+      'keytool warns there of a proprietary format, such as JKS, the key still '
+      'has the old password: change that too, with `keytool -keypasswd -alias '
+      'upload -keystore "\$HOME/upload-keystore.jks"`. Then give CI the new '
+      'file and the new password. $googlePlaySetup',
     );
   }
   return password;

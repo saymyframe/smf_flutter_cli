@@ -141,8 +141,10 @@ const accentInName =
     'team, or of its Account Holder, has a letter with an accent or another '
     'letter outside ASCII, also when you send the app from Xcode. What has '
     'helped: ask Apple Developer Support to write that name in ASCII letters, '
-    'and then delete the cloud-managed Apple Distribution certificate of your '
-    'team, so that Apple makes a new one for the next upload.';
+    'and then revoke the cloud-managed Apple Distribution certificate of your '
+    'team, so that Apple makes a new one for the next upload. Builds of any '
+    'app of the team that nobody has submitted for review yet may become '
+    'invalid by that.';
 
 /// What the developer does about a refusal of Apple in [words], after a space,
 /// or nothing for words that the scripts do not know.
