@@ -1767,6 +1767,7 @@ final class _FakeEnvProvider extends RoleProvider<EnvData> {
 /// file [file], with a block for each environment that has the name of the
 /// environment in its commands, and a block for each of the three jobs of the
 /// release to a store, the last of which takes the file that the second keeps.
+/// A job that needs Xcode says so.
 ///
 /// It shows that the role needs no host, and that a provider may name none of
 /// the variables that the commands read, the secrets of a release too, since
@@ -1818,9 +1819,11 @@ final class _FakeCiProvider extends RoleProvider<NoDsl> {
             'on release ${store.id}, check for ${release.environment}',
             _run(store.check),
             'on release ${store.id}, build for ${release.environment}',
+            if (store.needsXcode) _xcode,
             for (final command in store.build) _run(command),
             '  keep ${store.artifact}',
             'on release ${store.id}, publish for ${release.environment}',
+            if (store.needsXcode) _xcode,
             '  take ${store.artifact}',
             for (final command in store.publish) _run(command),
           ],
@@ -1829,6 +1832,9 @@ final class _FakeCiProvider extends RoleProvider<NoDsl> {
       },
     );
   }
+
+  /// The line of a job that needs Xcode, and so a Mac.
+  static const _xcode = '  needs Xcode';
 
   /// The line of [command].
   static String _run(CiCommand command) =>

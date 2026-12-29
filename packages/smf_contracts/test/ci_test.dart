@@ -51,6 +51,24 @@ Map<String, List<(String, String)>> _variablesOf(List<CiCommand> commands) => {
 List<CiCommand> _releaseOf(CiStoreRelease store) =>
     [store.check, ...store.build, ...store.publish];
 
+/// The release to the store with the id [store] in the app of [input].
+CiStoreRelease _releaseTo(String store, RoleHookInput<NoDsl> input) => ciRole
+    .pipelineIn(input)
+    .release
+    .stores
+    .singleWhere((release) => release.id == store);
+
+/// The variables of each of [commands] that reads any, by the text of the
+/// command: the name of each, and whether its value is a secret.
+Map<String, Map<String, bool>> _secretsOf(List<CiCommand> commands) => {
+      for (final command in commands)
+        if (command.variables.isNotEmpty)
+          command.command: {
+            for (final CiVariable(:name, :secret) in command.variables)
+              name: secret,
+          },
+    };
+
 /// The commands of [pipeline] that tell which variables they read: all but the
 /// command that builds the app for an environment, which reads none.
 List<CiCommand> _everyCommandOf(CiPipeline pipeline) => [
@@ -85,8 +103,8 @@ const _ciFile = 'pipelines/ci.txt';
 /// with a list of the variables that it reads, the environments on one line,
 /// and a variable of its host in place of the name of the environment. Its file
 /// has the path of the artifact inside a list on one line, and quotes around a
-/// command. A release has three jobs for each store, and the last takes the
-/// file of the second.
+/// command. A release has three jobs for each store. The last takes the file of
+/// the second, and the two ask for a Mac when they need Xcode.
 String _listsOfCommands(CiPipeline pipeline) {
   final CiPipeline(:build, :release) = pipeline;
   List<String> stepsOf(List<CiCommand> commands) => [
@@ -112,11 +130,13 @@ String _listsOfCommands(CiPipeline pipeline) {
       '  script:',
       ...stepsOf([store.check]),
       'build_${store.id}:',
+      if (store.needsXcode) '  machine: mac',
       '  after: check_${store.id}',
       '  script:',
       ...stepsOf(store.build),
       '  keep: { paths: ["${store.artifact}"] }',
       'publish_${store.id}:',
+      if (store.needsXcode) '  machine: mac',
       '  after: build_${store.id}',
       '  take: { paths: ["${store.artifact}"] }',
       '  script:',
@@ -144,7 +164,7 @@ String _blocksOfEnvironments(CiPipeline pipeline) {
       '  keep ${build.artifact.of(environment)}',
     ],
     for (final store in release.stores) ...[
-      'release ${store.title}',
+      'release ${store.title}${store.needsXcode ? ' with Xcode' : ''}',
       for (final command in _releaseOf(store))
         '  ${command.name} = ${command.command}',
       '  keep ${store.artifact}',
@@ -238,6 +258,19 @@ const _noArtifact = '$_prefix no line with the file of the build, '
 /// arguments of the env role.
 const _buildBundle = 'flutter build appbundle --release --flavor prod '
     r'--build-number $(date -u +%y%j%H%M)';
+
+/// The command that archives the iOS app of a release without a signature,
+/// without the tool arguments of the env role.
+const _archiveApp = 'flutter build ipa --release --no-codesign --flavor prod '
+    r'--build-number $(date -u +%y%j%H%M)';
+
+/// The command that makes one file of the archive of the iOS app.
+const _packArchive = 'tar -C build/ios/archive -cf build/ios/archive.tar .';
+
+/// What the rule says of the files of a provider that hands the archive of the
+/// iOS app to no upload.
+const _noArchive = '$_prefix no line with the file of the release to '
+    'TestFlight, `build/ios/archive.tar`.';
 
 /// What the rule says of the files of a provider without the file that the
 /// build of a release hands to the upload.
@@ -581,32 +614,58 @@ void main() {
       );
       expect(pipeline.build.name, 'Build the Android app');
       expect(
-        [
-          for (final command in _releaseOf(pipeline.release.stores.single))
-            command.name,
-        ],
-        [
-          'Check the setup for Google Play',
-          'Write .env from the variables of the environment',
-          'Get the packages',
-          'Write the upload key',
-          'Build the app bundle',
-          'Send the app bundle to Google Play',
-        ],
+        {
+          for (final store in pipeline.release.stores)
+            store.title: [
+              for (final command in _releaseOf(store)) command.name,
+            ],
+        },
+        {
+          'Google Play': [
+            'Check the setup for Google Play',
+            'Write .env from the variables of the environment',
+            'Get the packages',
+            'Write the upload key',
+            'Build the app bundle',
+            'Send the app bundle to Google Play',
+          ],
+          'TestFlight': [
+            'Check the setup for TestFlight',
+            'Write .env from the variables of the environment',
+            'Get the packages',
+            'Archive the iOS app',
+            'Pack the archive into one file',
+            'Sign the app and send it to TestFlight',
+          ],
+        },
       );
     });
   });
 
   group('the release of CiRole.pipelineIn', () {
     test(
-        'gives Google Play the app bundle of prod: a check, a build that '
-        'starts as every build does, and an upload', () {
+        'builds prod for the testers of each store, and tells which build and '
+        'upload need a Mac', () {
       final release = ciRole.pipelineIn(_withEnv()).release;
 
       expect(release.environment, AppEntryRole.releaseFlavor.name);
-      final store = release.stores.single;
-      expect(store.id, 'google_play');
-      expect(store.title, 'Google Play');
+      expect(
+        [
+          for (final CiStoreRelease(:id, :title, :needsXcode) in release.stores)
+            (id, title, needsXcode),
+        ],
+        [
+          ('google_play', 'Google Play', false),
+          ('testflight', 'TestFlight', true),
+        ],
+      );
+    });
+
+    test(
+        'gives Google Play the app bundle of prod: a check, a build that '
+        'starts as every build does, and an upload', () {
+      final store = _releaseTo('google_play', _withEnv());
+
       expect(store.check.command, 'dart tool/release/check.dart google_play');
       expect(_commandsOf(store.build), [
         'dart tool/write_env.dart',
@@ -624,54 +683,88 @@ void main() {
       );
     });
 
-    test('has nothing of .env in an app without the env role', () {
-      final store = ciRole.pipelineIn(inputOf(ciRole)).release.stores.single;
+    test(
+        'gives TestFlight the archive of prod, which nobody has signed: '
+        'the upload signs the app, away from the code of the packages', () {
+      final store = _releaseTo('testflight', _withEnv());
 
+      expect(store.check.command, 'dart tool/release/check.dart testflight');
       expect(_commandsOf(store.build), [
+        'dart tool/write_env.dart',
+        'flutter pub get',
+        '$_archiveApp --dart-define-from-file=.env',
+        _packArchive,
+      ]);
+      expect(store.artifact, 'build/ios/archive.tar');
+      expect(
+        _commandsOf(store.publish),
+        ['dart tool/release/upload_to_testflight.dart'],
+      );
+    });
+
+    test('has nothing of .env in an app without the env role', () {
+      expect(_commandsOf(_releaseTo('google_play', inputOf(ciRole)).build), [
         'flutter pub get',
         'dart tool/release/write_upload_key.dart',
         _buildBundle,
+      ]);
+      expect(_commandsOf(_releaseTo('testflight', inputOf(ciRole)).build), [
+        'flutter pub get',
+        _archiveApp,
+        _packArchive,
       ]);
     });
 
     test('gives each command the values that it reads, and tells the secrets',
         () {
-      final store = ciRole.pipelineIn(_withEnv()).release.stores.single;
-      Map<String, Map<String, bool>> secretsOf(List<CiCommand> commands) => {
-            for (final command in commands)
-              if (command.variables.isNotEmpty)
-                command.command: {
-                  for (final variable in command.variables)
-                    variable.name: variable.secret,
-                },
-          };
-
-      expect(secretsOf([store.check]), {
+      const ofEnv = {
+        'dart tool/write_env.dart': {'SHOP_KEY': false, 'FEED_URL': false},
+      };
+      final googlePlay = _releaseTo('google_play', _withEnv());
+      expect(_secretsOf([googlePlay.check]), {
         'dart tool/release/check.dart google_play': {
           'ANDROID_UPLOAD_KEYSTORE': true,
           'ANDROID_UPLOAD_KEYSTORE_PASSWORD': true,
           'GOOGLE_PLAY_SERVICE_ACCOUNT': true,
         },
       });
-      expect(secretsOf(store.build), {
-        'dart tool/write_env.dart': {'SHOP_KEY': false, 'FEED_URL': false},
+      expect(_secretsOf(googlePlay.build), {
+        ...ofEnv,
         'dart tool/release/write_upload_key.dart': {
           'ANDROID_UPLOAD_KEYSTORE': true,
           'ANDROID_UPLOAD_KEYSTORE_PASSWORD': true,
         },
       });
-      expect(secretsOf(store.publish), {
+      expect(_secretsOf(googlePlay.publish), {
         'dart tool/release/upload_to_google_play.dart': {
           'GOOGLE_PLAY_SERVICE_ACCOUNT': true,
         },
+      });
+
+      // The two ids and the team are on pages of Apple and in the app, so they
+      // are no secrets.
+      const ofApple = {
+        'APPLE_API_KEY': true,
+        'APPLE_API_KEY_ID': false,
+        'APPLE_API_ISSUER_ID': false,
+        'APPLE_TEAM_ID': false,
+      };
+      final testFlight = _releaseTo('testflight', _withEnv());
+      expect(_secretsOf([testFlight.check]), {
+        'dart tool/release/check.dart testflight': ofApple,
+      });
+      expect(_secretsOf(testFlight.build), ofEnv);
+      expect(_secretsOf(testFlight.publish), {
+        'dart tool/release/upload_to_testflight.dart': ofApple,
       });
     });
 
     test(
         'tells the alias of the upload key where the keystore goes, since no '
         'variable asks for it', () {
-      final store = ciRole.pipelineIn(inputOf(ciRole)).release.stores.single;
-      final keystore = store.check.variables
+      final keystore = _releaseTo('google_play', inputOf(ciRole))
+          .check
+          .variables
           .singleWhere((variable) => variable.name.endsWith('_KEYSTORE'));
 
       expect(
@@ -684,34 +777,94 @@ void main() {
     });
 
     test(
-      'numbers a build by the clock in UTC, in digits that Google Play takes',
+        'tells the role that the key of App Store Connect needs, and what '
+        'whoever has it can do, where the key goes', () {
+      final key = _releaseTo('testflight', inputOf(ciRole))
+          .check
+          .variables
+          .singleWhere((variable) => variable.secret);
+
+      expect(
+        key.description,
+        allOf(
+          startsWith('The text of the .p8 file'),
+          contains('a team key'),
+          contains('the role Admin'),
+          contains('every app of your team'),
+          contains('add and remove its users'),
+        ),
+      );
+    });
+
+    test(
+      'numbers a build for every store by the clock in UTC, in digits that '
+      'each takes',
       () {
-        final store = ciRole.pipelineIn(_withEnv()).release.stores.single;
-        final before = DateTime.now().toUtc();
+        for (final store in ciRole.pipelineIn(_withEnv()).release.stores) {
+          final build = store.build
+              .singleWhere((command) => command.command.contains('--release'));
+          final before = DateTime.now().toUtc();
 
-        final result = Process.runSync(
-          'sh',
-          [
-            '-c',
-            'flutter() { printf "%s\\n" "\$@"; }; ${store.build.last.command}',
-          ],
-          environment: const {'TZ': 'Pacific/Kiritimati'},
-        );
+          final result = Process.runSync(
+            'sh',
+            [
+              '-c',
+              'flutter() { printf "%s\\n" "\$@"; }; ${build.command}',
+            ],
+            environment: const {'TZ': 'Pacific/Kiritimati'},
+          );
 
-        final after = DateTime.now().toUtc();
-        expect(result.exitCode, 0, reason: '${result.stderr}');
-        final words = (result.stdout as String).trimRight().split('\n');
-        expect(words, hasLength(8));
-        expect(words[5], '--build-number');
-        expect(
-          int.parse(words[6]),
-          inInclusiveRange(_numberAt(before), _numberAt(after)),
-        );
+          final after = DateTime.now().toUtc();
+          expect(result.exitCode, 0, reason: '${result.stderr}');
+          final words = (result.stdout as String).trimRight().split('\n');
+          expect(
+            int.parse(words[words.indexOf('--build-number') + 1]),
+            inInclusiveRange(_numberAt(before), _numberAt(after)),
+            reason: store.title,
+          );
+        }
         expect(_numberAt(DateTime.utc(2026, 12, 29, 12, 15)), 263631215);
         expect(
           _numberAt(DateTime.utc(2099, 12, 31, 23, 59)),
           lessThanOrEqualTo(2100000000),
         );
+      },
+      testOn: '!windows',
+    );
+
+    test(
+      'packs the archive of the iOS app into the file that it hands to the '
+      'upload, with the rights and the links that a signature needs',
+      () {
+        final store = _releaseTo('testflight', inputOf(ciRole));
+        final directory = Directory.systemTemp.createTempSync('ci_archive');
+        addTearDown(() => directory.deleteSync(recursive: true));
+        // What Xcode writes, as far as a copy of the files alone would lose it.
+        const app = 'Runner.xcarchive/Products/Applications/Runner.app';
+        final archive = '${directory.path}/build/ios/archive';
+        File('$archive/$app/Runner')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('the program');
+        Link('$archive/$app/Current').createSync('Runner');
+        Process.runSync('chmod', ['755', '$archive/$app/Runner']);
+
+        final packed = Process.runSync(
+          'sh',
+          ['-c', store.build.last.command],
+          workingDirectory: directory.path,
+        );
+        expect(packed.exitCode, 0, reason: '${packed.stderr}');
+
+        final unpacked = Directory('${directory.path}/unpacked')..createSync();
+        final result = Process.runSync(
+          'tar',
+          ['-C', unpacked.path, '-xf', '${directory.path}/${store.artifact}'],
+        );
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+        final program = File('${unpacked.path}/$app/Runner');
+        expect(program.readAsStringSync(), 'the program');
+        expect(program.statSync().modeString(), 'rwxr-xr-x');
+        expect(Link('${unpacked.path}/$app/Current').targetSync(), 'Runner');
       },
       testOn: '!windows',
     );
@@ -980,14 +1133,10 @@ void main() {
     group('for the release to a store', () {
       const bundle = 'build/app/outputs/bundle/prodRelease/app-prod-release';
 
-      test('reports a provider that has none', () {
-        expect(
-          _problemsOf(
-            (pipeline) =>
-                _listsOfCommands(pipeline).split('check_google_play:').first,
-            _withEnv(),
-            hasEnv: true,
-          ),
+      for (final (store, others, problems) in [
+        (
+          'google_play',
+          'testflight',
           [
             _noLineWith('dart tool/release/check.dart google_play'),
             _noLineWith('dart tool/release/write_upload_key.dart'),
@@ -995,8 +1144,36 @@ void main() {
             _noLineWith('dart tool/release/upload_to_google_play.dart'),
             _noBundle,
           ],
-        );
-      });
+        ),
+        (
+          'testflight',
+          'google_play',
+          [
+            _noLineWith('dart tool/release/check.dart testflight'),
+            _noLineWith('$_archiveApp --dart-define-from-file=.env'),
+            _noLineWith(_packArchive),
+            _noLineWith('dart tool/release/upload_to_testflight.dart'),
+            _noArchive,
+          ],
+        ),
+      ]) {
+        test('reports a provider that has none to $store', () {
+          expect(
+            _problemsAfter(
+              (text) {
+                final start = text.indexOf('check_$store:');
+                final next = text.indexOf('check_$others:');
+                return text.replaceRange(
+                  start,
+                  next > start ? next : text.length,
+                  '',
+                );
+              },
+            ),
+            problems,
+          );
+        });
+      }
 
       for (final (name, command) in [
         (
@@ -1010,6 +1187,18 @@ void main() {
         (
           'the upload, as a provider that leaves it to its host',
           'dart tool/release/upload_to_google_play.dart',
+        ),
+        (
+          'the check of the other store, which has setup of its own',
+          'dart tool/release/check.dart testflight',
+        ),
+        (
+          'the archive in one file, for a host that keeps no rights of files',
+          _packArchive,
+        ),
+        (
+          'the upload that signs the iOS app, as one that signs in the build',
+          'dart tool/release/upload_to_testflight.dart',
         ),
       ]) {
         test('reports a provider without $name', () {
@@ -1028,7 +1217,7 @@ void main() {
       }
 
       test(
-          'reports a bundle with a number of the host: a build that runs again '
+          'reports a build with a number of the host: one that runs again '
           'has the number that the store has seen', () {
         expect(
           _problemsAfter(
@@ -1036,6 +1225,7 @@ void main() {
           ),
           [
             _noLineWith('$_buildBundle --dart-define-from-file=.env'),
+            _noLineWith('$_archiveApp --dart-define-from-file=.env'),
           ],
         );
       });
@@ -1052,6 +1242,27 @@ void main() {
             reason: path,
           );
         }
+      });
+
+      test(
+          'reports an archive that no job hands on, although the command that '
+          'packs it names the file', () {
+        const file = '"build/ios/archive.tar"';
+        expect(
+          _problemsAfter((text) => text.replaceAll(file, '"build/ios"')),
+          [_noArchive],
+        );
+        // One place that keeps it is enough, also on the line of the command:
+        // the rule knows no job.
+        expect(
+          _problemsAfter(
+            (text) => text.replaceAll(file, '"build/ios"').replaceAll(
+                  '- $_packArchive',
+                  '- keep: $file, run: $_packArchive',
+                ),
+          ),
+          isEmpty,
+        );
       });
 
       test('takes a command behind a variable of the host, as the summary', () {
@@ -1385,7 +1596,7 @@ flutter pub get
 flutter build apk --release --flavor <environment> --dart-define-from-file=.env
 ```
 
-The APK is `build/app/outputs/flutter-apk/app-<environment>-release.apk`, and it is for testers. CI gives this build no upload key of yours, so the debug key signs it and no store takes it. CI has no build for iOS.
+The APK is `build/app/outputs/flutter-apk/app-<environment>-release.apk`, and it is for testers. CI gives this build no upload key of yours, so the debug key signs it and no store takes it. CI builds the iOS app only for a release.
 
 On request, it also releases the app of `prod` to the testers of Google Play:
 
@@ -1398,11 +1609,26 @@ flutter build appbundle --release --flavor prod --build-number $(date -u +%y%j%H
 dart tool/release/upload_to_google_play.dart
 ```
 
-The first command looks at your setup before a build starts, and lists every problem that it finds. Your upload key signs the app bundle, `build/app/outputs/bundle/prodRelease/app-prod-release.aab`, and the last command sends it to the internal track. Google may send changes that wait for review in Play Console along with the release, also those of another track or of the store listing, so look there under **Publishing overview** before you start one.
+Your upload key signs the app bundle, `build/app/outputs/bundle/prodRelease/app-prod-release.aab`, and the last command sends it to the internal track. Google may send changes that wait for review in Play Console along with the release, also those of another track or of the store listing, so look there under **Publishing overview** before you start one. Google Play refuses a build number that it has seen, even after a release that failed, and takes no lower one later: once you have released from CI, the app cannot go back to 1, 2 and 3.
 
-The scripts in `tool/release/` are part of the app. They run on macOS and Linux, need only Dart and `openssl`, and read the secrets of the release from variables of the process. A renamed `prod` also changes in `tool/release/google_play.dart`, which reads the id of the app, and in `tool/release/upload_to_google_play.dart`, which has the path of the app bundle.
+On request, it also releases the app of `prod` to the testers of TestFlight:
 
-The build number is the time of the build in UTC: the year, the day of the year, the hour and the minute. It grows with every build, so a new one never has a number that Google Play has seen, which it refuses even after a release that failed. Google Play takes no lower number later either: once you have released from CI, the app cannot go back to 1, 2 and 3. The version that users see is still the part of `version` in `pubspec.yaml` before the `+`.
+```bash
+dart tool/release/check.dart testflight
+dart tool/write_env.dart
+flutter pub get
+flutter build ipa --release --no-codesign --flavor prod --build-number $(date -u +%y%j%H%M) --dart-define-from-file=.env
+tar -C build/ios/archive -cf build/ios/archive.tar .
+dart tool/release/upload_to_testflight.dart
+```
+
+The build signs nothing. The last command signs the app in `build/ios/archive.tar` with your key of App Store Connect, so you make no certificate and no provisioning profile, and sends it to TestFlight. Say in `ios/Runner/Info.plist`, with the key `ITSAppUsesNonExemptEncryption`, whether the app uses encryption that is not exempt, which is a legal statement of yours. Without it, App Store Connect asks you for each build, and no tester gets the build before you answer. Once Apple has approved a version for the App Store, raise `version` in `pubspec.yaml` before the next release, since Apple takes no more builds of that version.
+
+The first command of a release looks at your setup before a build starts, and lists every problem that it finds.
+
+The scripts in `tool/release/` are part of the app. They run on macOS and Linux with only Dart and `openssl`, but the upload to TestFlight needs a Mac with Xcode, as its build does. They read the values and the secrets of the release from variables of the process. A renamed `prod` also changes in `tool/release/google_play.dart`, which reads the id of the app, and in `tool/release/upload_to_google_play.dart`, which has the path of the app bundle.
+
+The build number is the time of the build in UTC: the year, the day of the year, the hour and the minute. It grows with every build, so a new one never has a number that a store has seen. The version that users see is still the part of `version` in `pubspec.yaml` before the `+`.
 
 CI writes its own `.env`, since that file is not in git. The checks copy `.env.example` when `.env` is missing, so in a fresh copy every value is empty, and on your machine your values stay. A build takes the values of the chosen environment with `tool/write_env.dart`, a release those of `prod`, and the script lists the keys it found no value for. A value with a double quote or a line break stops the build, and so does a `.env` that has a value already, which the script never replaces: delete the file to write it again. Every value ends up in the app, so never use one for a secret.
 
@@ -1443,6 +1669,7 @@ The section of the module that provides CI tells how to start a build or a relea
 
       expect(section, contains('flutter pub get\nflutter build apk'));
       expect(section, contains('google_play\nflutter pub get\n'));
+      expect(section, contains('testflight\nflutter pub get\n'));
       expect(section, isNot(contains('.env')));
       expect(section, isNot(contains('write_env')));
       expect(
@@ -1478,10 +1705,26 @@ The section of the module that provides CI tells how to start a build or a relea
         note.text,
         allOf(
           contains('Only the developer starts a release'),
-          contains('never run `${CiRole.uploadToGooglePlayFile}`'),
           contains('`flutter pub get`, since no other check writes it'),
         ),
       );
+      // The note names the uploads by the start of their names, so each store
+      // has to keep to it, and nothing else may have such a name.
+      expect(
+        note.text,
+        contains(
+          'never run a script of `tool/release/` whose name starts with '
+          '`upload_to_`',
+        ),
+      );
+      final upload = startsWith('dart tool/release/upload_to_');
+      for (final store in ciRole.pipelineIn(_withEnv()).release.stores) {
+        expect(_commandsOf(store.publish), everyElement(upload));
+        expect(
+          _commandsOf([store.check, ...store.build]),
+          everyElement(isNot(upload)),
+        );
+      }
       expect(note.text, isNot(contains('.env')));
     });
 

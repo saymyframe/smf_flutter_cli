@@ -36,7 +36,9 @@ const ciRole = CiRole._();
 ///   [CiPipeline.release], as below;
 /// - each command runs in a POSIX shell at the root of the repository, on a
 ///   machine with the Flutter SDK and a JDK, which the provider sets up. The
-///   check and the upload of a release need only Dart and `openssl`;
+///   check and the upload of a release need only Dart and `openssl`. For a
+///   store with [CiStoreRelease.needsXcode], the build and the upload run on a
+///   Mac, with Xcode in place of the JDK;
 /// - a command gets a variable of the process for each of its
 ///   [CiCommand.variables], with the value that the developer gave it on the
 ///   host for the environment of the build or of the release, and none that
@@ -65,9 +67,10 @@ const ciRole = CiRole._();
 ///   new build, for as long as the host keeps the file;
 /// - a host with one machine for a release runs the three one after another in
 ///   one copy of the repository, where the file is at its path already, and
-///   keeps that file for the developer. The packages of the app can read the
-///   key of the store there, and the section of the provider in the README says
-///   so;
+///   keeps that file for the developer. The release to another store gets a
+///   copy of its own, since a script of a build never replaces what the build
+///   of another store wrote. The packages of the app can read the key of the
+///   store there, and the section of the provider in the README says so;
 /// - where the host can make a run wait for another, one release runs at a
 ///   time, for all stores together. The next one waits for it and does not
 ///   cancel it, since a store may drop an upload that is under way when another
@@ -84,16 +87,17 @@ const ciRole = CiRole._();
 /// The template of the role generates the scripts of a release, the Dart files
 /// of [interface], and in an app with the env role [writeEnvFile], the script
 /// that writes [EnvRole.dotEnvFile] for a build. They need only Dart and
-/// `openssl`, and run on macOS and Linux. None of them takes a secret as an
-/// argument or prints one, also not when a store repeats one in its answer. The
-/// template keeps every keystore out of git with [AppEntryRole.gitignore],
-/// wherever in the app the developer puts it. It also writes the section
-/// [readmeHeading] of the README of the app, which has the commands of
-/// [pipelineIn], and the notes of the role in the guide for coding agents, and
-/// lists [googlePlayReleaseStep] among the steps by hand of the app. A provider
-/// tells in a section of its own how a developer starts a build and a release
-/// on its host, and where the values of an environment and the secrets of a
-/// release go.
+/// `openssl`, and run on macOS and Linux, but for [uploadToTestFlightFile],
+/// which also needs Xcode. None of them takes a secret as an argument or prints
+/// one, also not when a store repeats one in its answer. The template keeps
+/// every keystore and every `.p8` file, the form in which Apple gives a key,
+/// out of git with [AppEntryRole.gitignore], wherever in the app the developer
+/// puts it. It also writes the section [readmeHeading] of the README of the
+/// app, which has the commands of [pipelineIn], and the notes of the role in
+/// the guide for coding agents, and lists [googlePlayReleaseStep] among the
+/// steps by hand of the app. A provider tells in a section of its own how a
+/// developer starts a build and a release on its host, and where the values of
+/// an environment and the secrets of a release go.
 ///
 /// The rule `ci.pipeline_rendered` checks that the files of the provider have
 /// the commands. It reads text, so it sees what the files have and not what
@@ -146,6 +150,18 @@ final class CiRole extends Role<NoDsl> {
   /// to send for review, it ends well and says what is left to do.
   static const uploadToGooglePlayFile =
       'tool/release/upload_to_google_play.dart';
+
+  /// The path of the script that signs the app in the [CiStoreRelease.artifact]
+  /// of TestFlight, and sends it there. It runs on a Mac with Xcode.
+  ///
+  /// It signs the app with the entitlements of the iOS project, and stops when
+  /// the signed app lacks one: without that, an app would lose its push
+  /// messages or its sign-in with no error. It does not wait until Apple has
+  /// processed the build. When the app does not say whether it uses encryption
+  /// that is not exempt, it ends well and says that testers do not get the
+  /// build before the developer has answered that in App Store Connect.
+  static const uploadToTestFlightFile =
+      'tool/release/upload_to_testflight.dart';
 
   /// The name of the variable of the process that has the path of a file for
   /// the summary of a release: the scripts of a release add Markdown to that
@@ -212,6 +228,10 @@ final class CiRole extends Role<NoDsl> {
   /// [writeEnvFile]. Those are for the tests of the provider, which parse its
   /// format, and for a real run on its host.
   ///
+  /// The file that a release hands to its upload counts only outside the
+  /// commands. The command that packs the archive of the iOS app names its
+  /// file, so a provider that keeps the file for no job would pass otherwise.
+  ///
   /// It looks for no variable of a command, since a host may give a job all the
   /// variables of an environment, and then no file of the provider names one.
   @override
@@ -225,9 +245,9 @@ final class CiRole extends Role<NoDsl> {
               'that the build keeps, each with something that stands for the '
               'environment or once for every environment, and each '
               'environment as a whole word. For each store of the release, '
-              'they have each command at the end of a line, and the file that '
-              'the build hands to the upload. The rule looks for no variable '
-              'that a command reads.',
+              'they have each command at the end of a line, and, outside the '
+              'commands, the file that the build hands to the upload. The '
+              'rule looks for no variable that a command reads.',
           check: _checkPipelineRendered,
         ),
       ];
@@ -303,6 +323,11 @@ final class CiRole extends Role<NoDsl> {
         environment: releaseEnvironment,
         stores: [
           _googlePlayRelease(
+            environment: releaseEnvironment,
+            prepare: prepare,
+            arguments: arguments,
+          ),
+          _testFlightRelease(
             environment: releaseEnvironment,
             prepare: prepare,
             arguments: arguments,
