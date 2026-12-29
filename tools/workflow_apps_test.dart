@@ -5899,24 +5899,28 @@ jobs:
     );
   });
 
-  test(
-      'the steps that look at an app with an upload key fail when the test '
-      'gets no app, where it would skip itself and pass', () {
-    final file = File('${repositoryRoot()}/.github/workflows/apps.yml');
-    final jobs =
-        (loadYaml(file.readAsStringSync()) as YamlMap)['jobs'] as YamlMap;
-    final commands = [
-      for (final job in jobs.values.cast<YamlMap>())
-        for (final step in (job['steps'] as YamlList? ?? YamlList()))
-          if ('${(step as YamlMap)['run'] ?? ''}' case final run
-              when run.contains(' SMF_SIGNED_APP ') &&
-                  run.contains(' dart test '))
-            run,
-    ];
+  for (final (app, variable, steps) in [
+    ('an app with an upload key', 'SMF_SIGNED_APP', 2),
+    ('an app with an archive', 'SMF_ARCHIVED_APP', 1),
+  ]) {
+    test(
+        'the steps that look at $app fail when the test gets no app, where it '
+        'would skip itself and pass', () {
+      final file = File('${repositoryRoot()}/.github/workflows/apps.yml');
+      final jobs =
+          (loadYaml(file.readAsStringSync()) as YamlMap)['jobs'] as YamlMap;
+      final commands = [
+        for (final job in jobs.values.cast<YamlMap>())
+          for (final step in (job['steps'] as YamlList? ?? YamlList()))
+            if ('${(step as YamlMap)['run'] ?? ''}' case final run
+                when run.contains(' $variable ') && run.contains(' dart test '))
+              run,
+      ];
 
-    expect(commands, hasLength(2));
-    expect(commands, everyElement(contains(' dart test --run-skipped ')));
-  });
+      expect(commands, hasLength(steps));
+      expect(commands, everyElement(contains(' dart test --run-skipped ')));
+    });
+  }
 
   test(
       'the nightly run with its latest Flutter tests and starts the apps with '

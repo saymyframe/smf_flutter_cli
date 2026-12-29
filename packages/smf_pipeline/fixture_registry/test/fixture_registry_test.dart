@@ -472,7 +472,8 @@ on request staging
   keep build/app/outputs/flutter-apk/app-staging-release.apk
 '''),
           contains('on request prod\n'),
-          // The jobs of a release, none of which names a secret that it reads.
+          // The jobs of a release to each store, none of which names a secret
+          // that it reads. Those that need Xcode ask for it.
           endsWith(r'''
 on release google_play, check for prod
   run Check the setup for Google Play = dart tool/release/check.dart google_play
@@ -485,6 +486,19 @@ on release google_play, build for prod
 on release google_play, publish for prod
   take build/app/outputs/bundle/prodRelease/app-prod-release.aab
   run Send the app bundle to Google Play = dart tool/release/upload_to_google_play.dart
+on release testflight, check for prod
+  run Check the setup for TestFlight = dart tool/release/check.dart testflight
+on release testflight, build for prod
+  needs Xcode
+  run Write .env from the variables of the environment = dart tool/write_env.dart
+  run Get the packages = flutter pub get
+  run Archive the iOS app = flutter build ipa --release --no-codesign --flavor prod --build-number $(date -u +%y%j%H%M) --dart-define-from-file .env
+  run Pack the archive into one file = tar -C build/ios/archive -cf build/ios/archive.tar .
+  keep build/ios/archive.tar
+on release testflight, publish for prod
+  needs Xcode
+  take build/ios/archive.tar
+  run Sign the app and send it to TestFlight = dart tool/release/upload_to_testflight.dart
 '''),
         ),
       );
@@ -706,6 +720,9 @@ on release google_play, publish for prod
         '*.jks\n'
         '\n# The keystore with your upload key, which stays out of git\n'
         '*.keystore\n'
+        '\n# A private key of your Apple Developer account, which stays out of '
+        'git\n'
+        '*.p8\n'
         '\n# The values of the app, which each developer fills in from '
         '.env.example\n'
         '.env\n'

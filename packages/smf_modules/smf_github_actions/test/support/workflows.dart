@@ -47,6 +47,45 @@ Map<String, Map<String, String>> envsFor(List<CiCommand> commands) => {
           },
     };
 
+/// The jobs of [workflow] that GitHub runs, in the order of the file, when the
+/// developer picks [store] and the jobs of [failing] fail.
+///
+/// It follows the two rules that GitHub has for a job: a job runs when its
+/// `if:` holds, and only after each job that it `needs:` ran and passed. An
+/// `if:` here asks for nothing but the choice of the developer, so that a
+/// status function such as `always()`, with which a job runs also after one
+/// that failed, is an error.
+List<String> jobsThatRun(
+  YamlMap workflow, {
+  required String store,
+  Set<String> failing = const {},
+}) {
+  final ran = <String>[];
+  for (final MapEntry(key: id as String, value: job as YamlMap)
+      in (workflow['jobs'] as YamlMap).entries) {
+    final needs = switch (job['needs']) {
+      null => const <String>[],
+      final String need => [need],
+      final YamlList needs => needs.cast<String>(),
+      final other => throw FormatException('needs: $other'),
+    };
+    final isChosen = switch (job['if']) {
+      null => true,
+      final condition => '$condition'.split(' || ').map((part) {
+          final choice =
+              RegExp(r"^inputs\.store == '([^']+)'$").firstMatch(part);
+          if (choice == null) throw FormatException('if: $condition');
+          return choice[1]!;
+        }).contains(store),
+    };
+    if (isChosen &&
+        needs.every((need) => ran.contains(need) && !failing.contains(need))) {
+      ran.add(id);
+    }
+  }
+  return ran;
+}
+
 /// The lines of [text], the text of a workflow, that use an action.
 List<String> usesLinesOf(String text) => [
       for (final line in text.split('\n'))

@@ -88,6 +88,10 @@ List<SmfIssue> _checkPipelineRendered(StructuralRuleInput<NoDsl> input) {
     ])
       command.command,
   };
+  // A command that names the file which it writes hands it to no job.
+  final besides = rendered.without([
+    for (final command in commands) _commandAtEnd(command),
+  ]);
   return [
     for (final command in commands)
       if (!rendered.hasLine(_commandAtEnd(command)))
@@ -110,7 +114,7 @@ List<SmfIssue> _checkPipelineRendered(StructuralRuleInput<NoDsl> input) {
       if (!rendered.hasWord(environment))
         rendered.problem('no environment `$environment`'),
     for (final CiStoreRelease(:title, :artifact) in release.stores)
-      if (!rendered.hasLine(
+      if (!besides.hasLine(
         RegExp('$_boundary${RegExp.escape(artifact)}$_pathEnds'),
       ))
         rendered.problem(
@@ -126,6 +130,15 @@ final class _RenderedPipeline {
 
   final List<String> lines;
   final ModuleOrigin origin;
+
+  /// The same files with nothing in place of what each of [patterns] finds.
+  _RenderedPipeline without(List<RegExp> patterns) => _RenderedPipeline(
+        [
+          for (final line in lines)
+            patterns.fold(line, (left, found) => left.replaceAll(found, '')),
+        ],
+        origin,
+      );
 
   bool hasLine(RegExp pattern) => lines.any(pattern.hasMatch);
 

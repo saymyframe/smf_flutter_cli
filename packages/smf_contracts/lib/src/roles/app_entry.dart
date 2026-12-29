@@ -116,7 +116,9 @@ const appEntryRole = AppEntryRole._();
 /// ready to ship, such as while it has the sample id of a service, with a
 /// check of [androidStoreChecks] or [iosStoreChecks]. The checks run only on
 /// a build for a store of [releaseFlavor], so a release APK and an archive
-/// that Xcode does not sign still build, as CI builds them.
+/// that Xcode does not sign still build, as CI builds them. The archive of a
+/// release to TestFlight is one of those, so the scripts of the [CiRole] run
+/// the checks of [iosStoreChecksFile] before that build.
 ///
 /// The developer signs what goes to Google Play with an upload key, which
 /// [uploadKeyFile] names, a file that a new app does not have. Every provider
@@ -977,7 +979,8 @@ final class AppEntryRole extends Role<AppEntryData> {
   /// The file also runs by hand, on macOS and on Linux, with `/bin/sh` and the
   /// four variables that Xcode sets in a build: `CONFIGURATION`, `ACTION`,
   /// `CODE_SIGNING_ALLOWED` and `SRCROOT`. So CI without a Mac can ask whether
-  /// the app is ready to ship. A check therefore uses only tools that both
+  /// the app is ready to ship, as [CiRole.checkReleaseFile] does before a
+  /// release to TestFlight. A check therefore uses only tools that both
   /// systems have, such as `grep`, `sed` and `tr`, by their names alone, and
   /// not `PlistBuddy`, which only macOS has.
   ///

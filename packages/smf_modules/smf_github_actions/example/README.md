@@ -24,10 +24,16 @@ gh workflow run ci.yml -f environment=staging
 
 The APK is an artifact of the run. That build has no upload key of yours, so the Android project of the app signs it with a debug key, and the APK is for testers.
 
-Once you have set up the environment `prod` on GitHub, as the README of the app tells, one command builds the app bundle of `prod`, signs it with your upload key and sends it to the internal track of Google Play:
+Once you have set up the environment `prod` on GitHub, as the README of the app tells, one command builds the app of `prod`, signs it, and sends it to the internal track of Google Play and to TestFlight:
 
 ```bash
 gh workflow run release.yml
+```
+
+To release to one of them, name it:
+
+```bash
+gh workflow run release.yml -f store='TestFlight'
 ```
 
 In an app with a provider of the env role, such as `dart_define`, a build takes the values of `.env` from the variables of the GitHub environment of that name:

@@ -131,11 +131,13 @@ final class CiStoreRelease {
   const CiStoreRelease._({
     required this.id,
     required this.title,
+    required this.needsXcode,
     required this.check,
     required this.build,
     required this.artifact,
     required this.publish,
-  });
+    required String readme,
+  }) : _readme = readme;
 
   /// The id of the store in lower snake_case, such as `google_play`, which a
   /// provider may use in the name of a job.
@@ -144,16 +146,23 @@ final class CiStoreRelease {
   /// The name of the store, as the developer knows it, such as `Google Play`.
   final String title;
 
+  /// Whether [build] and [publish] need Xcode, and so a Mac, with a version of
+  /// Xcode from which the store takes an app. The [check] never needs one, so
+  /// that a setup with a problem costs no time on a Mac.
+  final bool needsXcode;
+
   /// The command that runs first and fails while the release cannot pass, so
-  /// that no build starts in vain. It needs Dart and `openssl`, and neither
-  /// Flutter nor the packages of the app. It reads every variable that the
-  /// developer sets for the release to this store; the keys of the env role
-  /// are for the app and not for the release.
+  /// that no build starts in vain. It needs Dart and `openssl` on macOS or
+  /// Linux, also in a release that [needsXcode], and neither Flutter nor the
+  /// packages of the app. It reads every variable that the developer sets for
+  /// the release to this store; the keys of the env role are for the app and
+  /// not for the release.
   final CiCommand check;
 
   /// What builds the [artifact] in a fresh copy of the repository, in this
-  /// order. It reads what signs the app, and no secret of the account of the
-  /// store.
+  /// order. It may read a key that only signs the app, and reads no secret of
+  /// the account of the store. Where that account signs the app, the build
+  /// leaves it without a signature, and [publish] signs it.
   final List<CiCommand> build;
 
   /// The path of the file that [build] writes, the one thing that [publish]
@@ -161,9 +170,14 @@ final class CiStoreRelease {
   final String artifact;
 
   /// What sends the [artifact] to the store, in this order, in a fresh copy of
-  /// the repository that has it. It needs Dart and `openssl`, and neither
-  /// Flutter nor the packages of the app.
+  /// the repository that has it. It needs Dart and `openssl`, with Xcode in a
+  /// release that [needsXcode], and neither Flutter nor the packages of the
+  /// app.
   final List<CiCommand> publish;
+
+  /// What the template of the role says of this release in the README of the
+  /// app, below its commands: what holds for this store and for no other.
+  final String _readme;
 }
 
 /// What CI of an app runs; see [CiRole].

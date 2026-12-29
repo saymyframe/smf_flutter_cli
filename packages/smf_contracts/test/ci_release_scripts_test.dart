@@ -14,6 +14,7 @@ import 'package:smf_contracts/smf_contracts.dart';
 import 'package:test/test.dart';
 
 import 'fake_google_play.dart';
+import 'release_scripts.dart';
 import 'role_support.dart';
 import 'support.dart';
 
@@ -53,71 +54,6 @@ final CiStoreRelease _googlePlay = ciRole
     .stores
     .singleWhere((store) => store.id == 'google_play');
 
-/// The `skip` of the tests of the scripts that sign in.
-final Object _needsOpenssl = Platform.isWindows
-    ? 'The scripts give openssl the key through /dev/stdin, which Windows does '
-        'not have.'
-    : false;
-
-/// The three scripts in one program, which each test starts in place of the
-/// `dart` command of the role. It sends every request to the fake on
-/// `FAKE_PORT` instead of its host, refuses one that is not for https, skips
-/// the pauses between two attempts, and waits for an answer no longer than two
-/// seconds. It adds the seconds of each pause and each limit that a script asks
-/// for to the file `FAKE_TIMERS`.
-const _program = '''
-import 'dart:async';
-import 'dart:io';
-
-import '${CiRole.checkReleaseFile}' as check;
-import '${CiRole.uploadToGooglePlayFile}' as upload;
-import '${CiRole.writeUploadKeyFile}' as write_key;
-
-Future<void> main(List<String> arguments) async {
-  final [script, ...rest] = arguments;
-  await runZoned(
-    () => HttpOverrides.runWithHttpOverrides(
-      () => switch (script) {
-        '${CiRole.checkReleaseFile}' => check.main(rest),
-        '${CiRole.uploadToGooglePlayFile}' => upload.main(),
-        '${CiRole.writeUploadKeyFile}' => write_key.main(),
-        _ => throw ArgumentError(script),
-      },
-      _ToFake(),
-    ),
-    zoneSpecification: ZoneSpecification(
-      createTimer: (self, parent, zone, duration, run) {
-        File(Platform.environment['FAKE_TIMERS']!).writeAsStringSync(
-          '\${duration.inSeconds}\\n',
-          mode: FileMode.append,
-        );
-        return parent.createTimer(
-          zone,
-          switch (duration.inSeconds) {
-            5 || 15 || 45 => Duration.zero,
-            >= 60 => const Duration(seconds: 2),
-            _ => duration,
-          },
-          run,
-        );
-      },
-    ),
-  );
-}
-
-final class _ToFake extends HttpOverrides {
-  final int _port = int.parse(Platform.environment['FAKE_PORT']!);
-
-  @override
-  HttpClient createHttpClient(SecurityContext? context) =>
-      super.createHttpClient(context)
-        ..connectionFactory = (url, _, _) {
-          if (!url.isScheme('https')) throw StateError('Not https: \$url');
-          return Socket.startConnect(InternetAddress.loopbackIPv4, _port);
-        };
-}
-''';
-
 /// The Gradle file of a new app, as far as the scripts read it.
 String _gradle({
   String app = 'applicationId = "$_app"',
@@ -150,19 +86,9 @@ android {
 }
 ''';
 
-/// The result of a script: what it printed, what it added to the summary of the
-/// run, and the seconds of each pause and each limit that it asked for.
-typedef _Run = ({
-  int exitCode,
-  String output,
-  String errors,
-  String summary,
-  List<int> timers,
-});
-
 void main() {
   late Directory root;
-  late String program;
+  late ReleaseScripts program;
   late String publicKey;
   late String privateKey;
   late Map<String, String> scripts;
@@ -193,20 +119,7 @@ void main() {
   setUpAll(() async {
     root = Directory.systemTemp.createTempSync('ci_release_scripts');
     scripts = (await renderTemplate(ciRole)).files;
-    for (final MapEntry(key: path, value: text) in scripts.entries) {
-      File('${root.path}/$path')
-        ..createSync(recursive: true)
-        ..writeAsStringSync(text);
-    }
-    File('${root.path}/program.dart').writeAsStringSync(_program);
-    program = '${root.path}/program.dill';
-    final compiled = await Process.run(Platform.resolvedExecutable, [
-      'compile',
-      'kernel',
-      '--output=$program',
-      '${root.path}/program.dart',
-    ]);
-    expect(compiled.exitCode, 0, reason: '${compiled.stderr}');
+    program = await ReleaseScripts.compile(scripts, root);
 
     publicKey = '${root.path}/public.pem';
     privateKey = 'no key';
@@ -267,13 +180,7 @@ void main() {
             'client_email': final String email,
           }) ...{key, email},
     };
-    for (final value in values) {
-      for (final part in {value.trim(), ...value.split(RegExp(r'[\r\n]+'))}) {
-        // A line such as a single brace is in many texts.
-        if (part.trim().length < 8) continue;
-        expect(text.contains(part.trim()), isFalse, reason: 'A secret: $part');
-      }
-    }
+    expectNoneOf(values, text);
   }
 
   /// Fails when a file of the app or of the temporary directory has a secret of
@@ -295,81 +202,37 @@ void main() {
   }
 
   /// Runs [command], one of the role, in the app with [secrets] and with
-  /// [environment] on top. Only the variables that [command] names reach it, as
-  /// a host gives them. Its temporary directory is inside the app.
-  Future<_Run> run(
+  /// [environment] on top.
+  Future<ReleaseRun> run(
     CiCommand command, {
     Map<String, String> environment = const {},
   }) async {
-    final summary = fileOf('summary.md');
-    final timers = fileOf('timers');
-    for (final file in [summary, timers]) {
-      if (file.existsSync()) file.deleteSync();
-    }
-    final temporary = Directory('${app.path}/tmp')..createSync();
-    final result = await Process.run(
-      Platform.resolvedExecutable,
-      [program, ...command.command.split(' ').skip(1)],
-      workingDirectory: app.path,
-      environment: {
-        for (final name in secrets.keys)
-          name: command.variables.any((variable) => variable.name == name)
-              ? secrets[name]!
-              : '',
-        CiRole.releaseSummaryVariable: summary.path,
-        'FAKE_PORT': '${play.port}',
-        'FAKE_TIMERS': timers.path,
-        'TMPDIR': temporary.path,
-        ...environment,
-      },
+    final process = await program.start(
+      command,
+      app: app,
+      port: play.port,
+      values: secrets,
+      environment: environment,
     );
-    final run = (
-      exitCode: result.exitCode,
-      output: result.stdout as String,
-      errors: result.stderr as String,
-      summary: summary.existsSync() ? summary.readAsStringSync() : '',
-      timers: [
-        if (timers.existsSync()) ...timers.readAsLinesSync().map(int.parse),
-      ],
-    );
+    final run = await program.resultOf(process, app: app);
     expectNoSecretIn('${run.output}\n${run.errors}\n${run.summary}');
     expectNoSecretInFiles(command);
-    // Whatever the summary tells is in the log too, for a host without one.
-    for (final paragraph in run.summary.trim().split('\n\n')) {
-      expect('${run.output}\n${run.errors}', contains(paragraph));
-    }
     return run;
   }
 
-  Future<_Run> check({Map<String, String> environment = const {}}) =>
+  Future<ReleaseRun> check({Map<String, String> environment = const {}}) =>
       run(_googlePlay.check, environment: environment);
 
-  Future<_Run> writeKey({Map<String, String> environment = const {}}) => run(
+  Future<ReleaseRun> writeKey({Map<String, String> environment = const {}}) =>
+      run(
         _googlePlay.build.singleWhere(
           (command) => command.command.contains(CiRole.writeUploadKeyFile),
         ),
         environment: environment,
       );
 
-  Future<_Run> upload({Map<String, String> environment = const {}}) =>
+  Future<ReleaseRun> upload({Map<String, String> environment = const {}}) =>
       run(_googlePlay.publish.single, environment: environment);
-
-  /// The first list of the errors of [run]: a line for each problem.
-  List<String> problemsOf(_Run run) => run.errors.split('\n\n')[1].split('\n');
-
-  /// The list of [output], that of a check, below [title], or nothing without
-  /// it.
-  List<String> listOf(String output, String title) {
-    final parts = output.trim().split('\n\n');
-    final at = parts.indexOf(title);
-    return at == -1 ? const [] : parts[at + 1].split('\n');
-  }
-
-  /// What the check tells the developer to look at, and never fails for.
-  List<String> notesOf(_Run run) => listOf(
-        '${run.output}${run.errors}',
-        'Look at this before the release goes on:',
-      );
 
   group(
     'the check of the setup for Google Play',
@@ -463,6 +326,7 @@ void main() {
           <String>[],
           ['app_store'],
           ['google_play', 'x'],
+          ['google_play', 'testflight'],
         ]) {
           final result = await Process.run(
             Platform.resolvedExecutable,
@@ -471,7 +335,11 @@ void main() {
           );
 
           expect(result.exitCode, 64);
-          expect(result.stderr, 'Usage: ${_googlePlay.check.command}\n');
+          expect(
+            result.stderr,
+            'Usage: dart ${CiRole.checkReleaseFile} '
+            '<google_play or testflight>\n',
+          );
         }
       });
 
@@ -991,7 +859,7 @@ void main() {
         expect(play.calls, [Call.signIn]);
       });
     },
-    skip: _needsOpenssl,
+    skip: needsOpenssl,
   );
 
   test(
@@ -1048,7 +916,7 @@ exec "$path" "\$@"
         expect(temporary.listSync(), isEmpty);
       });
     },
-    skip: _needsOpenssl,
+    skip: needsOpenssl,
   );
 
   group(
@@ -1542,7 +1410,7 @@ exec "$path" "\$@"
         expect(result.errors, isNot(contains('build.gradle.kts')));
       });
     },
-    skip: _needsOpenssl,
+    skip: needsOpenssl,
   );
 
   group(
@@ -1591,7 +1459,7 @@ exec "$path" "\$@"
         expect(result.errors, contains('"No *** with *** and ***." (400)'));
       });
     },
-    skip: _needsOpenssl,
+    skip: needsOpenssl,
   );
 
   group('the upload key of a build', () {
@@ -1661,7 +1529,7 @@ exec "$path" "\$@"
         }
         expect(sizes.readAsLinesSync().map((line) => line.trim()), ['0', '0']);
       },
-      skip: _noModes,
+      skip: needsModes,
     );
 
     test(
@@ -1680,7 +1548,7 @@ exec "$path" "\$@"
         expect(fileOf(keystore).existsSync(), isFalse);
         expect(fileOf(properties).existsSync(), isFalse);
       },
-      skip: _noModes,
+      skip: needsModes,
     );
 
     for (final (name, form) in <(String, String Function(String))>[
@@ -1820,10 +1688,6 @@ const _mayHaveWorked =
 
 /// The keystore that the script of the upload key writes.
 const _keystoreFile = 'android/upload-keystore.jks';
-
-/// The `skip` of the tests of who may read a file.
-final Object _noModes =
-    Platform.isWindows ? 'Windows has no mode of a file.' : false;
 
 const _noPermission = 'The caller does not have permission';
 const _lowerCode = 'You cannot rollout this release because it does not allow '
