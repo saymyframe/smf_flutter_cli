@@ -122,7 +122,7 @@ In a terminal of macOS or Linux, in the directory of the app, the GitHub CLI set
 
 Keep the file of a key out of the directory of the app, since git does not ignore a JSON key there, and delete it once GitHub has it. A value for the environment variables is no secret, and `gh variable set <NAME> --env $environment` asks for it.
 
-GitHub documents the secrets and the branch rule of an environment on a private repository only for its paid plans, though a private repository on the Free plan has both too. If yours does not, add the values under **Secrets and variables**, **Actions** instead, where everyone who can push to the repository can read the secrets.
+GitHub documents the secrets and the branch rule of an environment on a private repository only for its paid plans, though a private repository on the Free plan has both too. If yours does not, add the values under **Secrets and variables**, **Actions** instead, where everyone who can push to the repository can read the secrets. Whoever can read a key can do all that its row in the table says. So where others can push, leave out a key that you would not give to each of them, such as the one for your whole Apple team, and release to the other store alone.
 ''');
   if (hasEnv) {
     buffer.write('''
@@ -138,9 +138,9 @@ $_copyFilledKeys $environment
 
 The release to a store has three jobs, each only after the one before it passed: ${_jobNamesOf(jobs.map((job) => job.check))} look at your setup and list every problem that they find, ${_jobNamesOf(jobs.map((job) => job.build))} build the app, and ${_jobNamesOf(jobs.map((job) => job.publish))} send it to the store. A problem with one store does not stop the release to the other. The packages of the app run their code in the build and can read what that job gets, so give it no key of a store account.
 
-${_jobNamesOf(macJobsOf(release))} run on a Mac. In a private repository, GitHub charges more for a minute there than on Linux.
+${_jobNamesOf(macJobsOf(release))} run on a Mac. In a private repository, a minute there costs about ten times as much as on Linux, out of the same monthly allowance as your checks.
 
-When only the upload fails, for example since the store does not let your account in yet, fix the cause and pick **Re-run failed jobs** on the page of the run. That sends the same file again, without a new build and without a second release to a store that has the app already, for as long as GitHub keeps the file: $releaseFileDays days. After that, or with **Re-run all jobs**, GitHub builds the app again. Both take the commit of the first run: after you changed a file of the app, such as its id or this workflow, push the change and start a new release with **Run workflow** instead.
+When a check or an upload fails and the cause is outside the repository, such as a missing value or an account that the store does not let in yet, solve it and pick **Re-run failed jobs** on the page of the run. That goes on where the release stopped, and sends nothing to a store that has the app already. An upload sends the same file again, without a new build, for as long as GitHub keeps the file: $releaseFileDays days. After that, or with **Re-run all jobs**, GitHub builds the app again. Both take the commit of the first run: after you changed a file of the app, such as its id or this workflow, push the change and start a new release with **Run workflow** instead.
 
 The file of a build is an artifact of the run, so in a public repository everyone who is signed in to GitHub can download it.
 

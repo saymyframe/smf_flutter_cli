@@ -339,6 +339,24 @@ void main() {
       expect(part, contains('protect that branch where others can push'));
     });
 
+    test(
+        'draws the line for a key that others with the repository could read, '
+        'where it sends the values to a place that they can', () async {
+      final part = _partsOf(await renderedApp(withoutEnv)).release;
+      final fallback = part.split('\n\n').singleWhere(
+            (part) => part.contains('**Secrets and variables**, **Actions**'),
+          );
+
+      expect(
+        fallback,
+        allOf(
+          contains('all that its row in the table says'),
+          contains('where others can push, leave out a key'),
+          contains('your whole Apple team'),
+        ),
+      );
+    });
+
     test('has no command with a value in it', () async {
       final part = _partsOf(await renderedApp(withKeys)).release;
 
@@ -379,7 +397,13 @@ void main() {
         expect(part, contains('`$job`'));
       }
       expect(part, contains('$releaseFileDays days'));
-      expect(part, contains('**Re-run failed jobs**'));
+      // The first release often stops at a check, with the other store done.
+      final again = part
+          .split('\n\n')
+          .singleWhere((part) => part.contains('**Re-run failed jobs**'));
+      expect(again, startsWith('When a check or an upload fails'));
+      expect(again, contains('a missing value'));
+      expect(again, contains('nothing to a store that has the app already'));
       // A run again has the files of the first run, also the workflow.
       expect(
         part,
@@ -410,6 +434,13 @@ void main() {
       ];
 
       expect(onMac, hasLength(2));
+      // A few releases can use up what a free account has for a month.
+      final cost = _partsOf(result)
+          .release
+          .split('\n\n')
+          .singleWhere((part) => part.contains('run on a Mac'));
+      expect(cost, contains('about ten times as much as on Linux'));
+      expect(cost, contains('monthly allowance'));
       for (final text in [
         _readmeSectionOf(result).split('\n\n'),
         agentNote.split('\n'),
