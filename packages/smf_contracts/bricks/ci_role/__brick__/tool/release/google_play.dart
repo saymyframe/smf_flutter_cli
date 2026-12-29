@@ -17,11 +17,11 @@ import 'release_tools.dart';
 String applicationId() {
   const path = 'android/app/build.gradle.kts';
   final file = File(path);
-  final code = _withoutComments(
+  final code = withoutComments(
     file.existsSync() ? file.readAsStringSync() : '',
   );
-  final flavors = _blockAfter(RegExp(r'\bproductFlavors\s*\{'), code);
-  final prod = _blockAfter(RegExp(r'\(\s*"prod"\s*\)\s*\{'), flavors ?? '');
+  final flavors = blockAfter(RegExp(r'\bproductFlavors\s*\{'), code);
+  final prod = blockAfter(RegExp(r'\(\s*"prod"\s*\)\s*\{'), flavors ?? '');
   if (flavors != null && prod == null) {
     throw Problem(
       'The script found no flavor `prod` in $path, and that is the one that a '
@@ -50,29 +50,6 @@ String applicationId() {
   return '$id${_textOf('applicationIdSuffix', prod ?? '') ?? ''}';
 }
 
-/// [code] without its comments. Two slashes inside a string, as in an address,
-/// start none.
-String _withoutComments(String code) => code.replaceAllMapped(
-  RegExp(r'"(?:\\.|[^"\\])*"|/\*.*?\*/|//[^\n]*', dotAll: true),
-  (part) => part[0]!.startsWith('"') ? part[0]! : '',
-);
-
-/// What [code] has between the brace at the end of [start] and the brace that
-/// closes it, or `null` without a match.
-String? _blockAfter(RegExp start, String code) {
-  final open = start.firstMatch(code);
-  if (open == null) return null;
-  var depth = 1;
-  // A brace inside a string opens and closes nothing.
-  final stringsAndBraces = RegExp(r'"(?:\\.|[^"\\])*"|[{}]');
-  for (final part in stringsAndBraces.allMatches(code, open.end)) {
-    if (part[0] == '{') depth++;
-    if (part[0] == '}') depth--;
-    if (depth == 0) return code.substring(open.end, part.start);
-  }
-  return null;
-}
-
 /// The id, or a part of one, that [code] gives the property [name].
 String? _textOf(String name, String code) =>
     RegExp('\\b$name\\s*=\\s*"([\\w.]+)"').firstMatch(code)?[1];
@@ -83,7 +60,13 @@ typedef ServiceAccount = ({String email, String privateKey});
 /// The service account of `GOOGLE_PLAY_SERVICE_ACCOUNT`.
 ServiceAccount serviceAccount() {
   const name = 'GOOGLE_PLAY_SERVICE_ACCOUNT';
-  final key = _objectIn(secret(name, 'the JSON key of your service account'));
+  final key = objectIn(
+    secret(
+      name,
+      'the JSON key of your service account',
+      setup: googlePlaySetup,
+    ),
+  );
   if (key case {
     'type': 'service_account',
     'client_email': final String email,
@@ -104,19 +87,6 @@ ServiceAccount serviceAccount() {
     '$name is not the JSON key of a service account. Copy the whole file that '
     'Google Cloud gave you for the key. $googlePlaySetup',
   );
-}
-
-/// The JSON object in [text], or an empty one.
-Map<String, Object?> _objectIn(String text) {
-  try {
-    // Some editors put a byte order mark at the start, which trim removes.
-    if (jsonDecode(text.trim()) case final Map<String, Object?> json) {
-      return json;
-    }
-  } on FormatException {
-    // The error has the text in it, so nothing passes it on.
-  }
-  return const {};
 }
 
 /// The requests of a release, each with what the developer reads when Google
@@ -274,7 +244,7 @@ class GooglePlay {
   /// Token.
   static Future<String> signIn(ServiceAccount account) async {
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    final unsigned = [
+    final signed = await webToken(
       {'alg': 'RS256', 'typ': 'JWT'},
       {
         'iss': account.email,
@@ -283,17 +253,15 @@ class GooglePlay {
         'iat': now,
         'exp': now + 3600,
       },
-    ].map((part) => _base64Url(utf8.encode(jsonEncode(part)))).join('.');
-    final signature = await sign(unsigned, account.privateKey);
-    if (signature == null) {
+      account.privateKey,
+    );
+    if (signed == null) {
       throw Problem(
         'openssl cannot read the private key in GOOGLE_PLAY_SERVICE_ACCOUNT. '
         'Copy the whole file that Google Cloud gave you for the key. '
         '$googlePlaySetup',
       );
     }
-    final signed = '$unsigned.${_base64Url(signature)}';
-    hide(signed);
     final body = utf8.encode(
       'grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer'
       '&assertion=$signed',
@@ -312,9 +280,6 @@ class GooglePlay {
     hide(token);
     return token;
   }
-
-  static String _base64Url(List<int> bytes) =>
-      base64Url.encode(bytes).replaceAll('=', '');
 
   /// Opens an edit, and returns its id.
   Future<String> openEdit() async {
@@ -495,7 +460,7 @@ class GooglePlay {
   /// request or could not answer it.
   static Map<String, Object?> _read(Request request, Answer answer) {
     final (:status, :text) = answer;
-    final json = _objectIn(text);
+    final json = objectIn(text);
     if (status >= 200 && status < 300) return json;
 
     // {error: {message, details: [{reason}]}}, or for a token
@@ -505,7 +470,7 @@ class GooglePlay {
       final code => {'message': json['error_description'] ?? code},
     };
     final words = '${error['message'] ?? ''}';
-    if (status == 408 || status == 429 || status >= 500) {
+    if (mayPass(status)) {
       throw PassingFault(_failure(request, status, words));
     }
     if (_lostEdit.hasMatch(words)) {

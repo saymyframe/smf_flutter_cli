@@ -336,7 +336,9 @@ void main() {
         CiRole.checkReleaseFile,
         CiRole.writeUploadKeyFile,
         CiRole.uploadToGooglePlayFile,
+        'tool/release/app_store_connect.dart',
         'tool/release/google_play.dart',
+        'tool/release/ios_app.dart',
         'tool/release/release_tools.dart',
       ]);
       expect(ciRole.interface.providerFiles, isEmpty);
@@ -1512,8 +1514,8 @@ void main() {
     });
 
     test(
-        'lists the step by hand of a release in every app, by the title that '
-        'the scripts of the release send the developer to', () async {
+        'lists the steps by hand of a release in every app, one for each '
+        'store, by the title that the scripts send the developer to', () async {
       for (final present in [
         <Role>{},
         {envRole},
@@ -1527,19 +1529,25 @@ void main() {
               'ci.google_play_release',
               'Before releasing to Google Play from CI, set up the release',
             ),
+            (
+              'ci.testflight_release',
+              'Before releasing to TestFlight from CI, set up the release',
+            ),
           ],
         );
-        expect(
-          steps.single.title.length,
-          lessThanOrEqualTo(ManualStep.maxTitleLength),
-        );
+        for (final step in steps) {
+          expect(
+            step.title.length,
+            lessThanOrEqualTo(ManualStep.maxTitleLength),
+          );
+        }
 
         final named = {
           for (final text in rendered.files.values)
             for (final match in RegExp('"(Before [^"]*)"').allMatches(text))
               match[1],
         };
-        expect(named, {steps.single.title});
+        expect(named, {for (final step in steps) step.title});
       }
     });
 
@@ -1626,7 +1634,7 @@ The build signs nothing. The last command signs the app in `build/ios/archive.ta
 
 The first command of a release looks at your setup before a build starts, and lists every problem that it finds.
 
-The scripts in `tool/release/` are part of the app. They run on macOS and Linux with only Dart and `openssl`, but the upload to TestFlight needs a Mac with Xcode, as its build does. They read the values and the secrets of the release from variables of the process. A renamed `prod` also changes in `tool/release/google_play.dart`, which reads the id of the app, and in `tool/release/upload_to_google_play.dart`, which has the path of the app bundle.
+The scripts in `tool/release/` are part of the app. They run on macOS and Linux with only Dart and `openssl`, but the upload to TestFlight needs a Mac with Xcode, as its build does. They read the values and the secrets of the release from variables of the process. A renamed `prod` also changes in `tool/release/google_play.dart`, which reads the id of the Android app, in `tool/release/upload_to_google_play.dart`, which has the path of the app bundle, and in `tool/release/ios_app.dart`, which reads the id of the iOS app.
 
 The build number is the time of the build in UTC: the year, the day of the year, the hour and the minute. It grows with every build, so a new one never has a number that a store has seen. The version that users see is still the part of `version` in `pubspec.yaml` before the `+`.
 

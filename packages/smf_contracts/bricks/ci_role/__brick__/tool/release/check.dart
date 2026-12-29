@@ -2,6 +2,7 @@
 // and reports every problem at once:
 //
 //   dart tool/release/check.dart google_play
+//   dart tool/release/check.dart testflight
 //
 // It fails on a problem, and also when it could not check something that the
 // release needs. It changes nothing in the store.
@@ -9,15 +10,22 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
+import 'app_store_connect.dart';
 import 'google_play.dart';
+import 'ios_app.dart';
 import 'release_tools.dart';
 
 Future<void> main(List<String> arguments) async {
-  if (arguments case ['google_play']) {
-    await runScript(_checkGooglePlay);
-  } else {
-    stderr.writeln('Usage: dart tool/release/check.dart google_play');
-    exitCode = 64;
+  switch (arguments) {
+    case ['google_play']:
+      await runScript(_checkGooglePlay);
+    case ['testflight']:
+      await runScript(_checkTestFlight);
+    case _:
+      stderr.writeln(
+        'Usage: dart tool/release/check.dart <google_play or testflight>',
+      );
+      exitCode = 64;
   }
 }
 
@@ -133,6 +141,146 @@ const _notSeenForGooglePlay = [
   'Whether the password opens the keystore, whether the alias of the key is '
       '`upload`, and what the packages of the app need for a store. The build '
       'stops for each of them in its first minutes.',
+];
+
+Future<void> _checkTestFlight() async {
+  final found = _Findings();
+  final app = await found.of(bundleId);
+  final text = await found.of(appleKeyText);
+  final id = await found.of(appleKeyId);
+  final issuer = await found.of(appleIssuerId);
+  await found.of(appleTeamId);
+  await found.of(entitlementsOfApp);
+  if (text != null && id != null && issuer != null) {
+    final store = AppStoreConnect((text: text, id: id, issuer: issuer));
+    await found.of(
+      () => app == null
+          ? withRepeats(store.tryKey)
+          : _askAppStoreConnect(store, app, found),
+    );
+  }
+  _lookAtEncryption(found);
+  found.wrong.addAll(await found.of(storeProblems) ?? const []);
+  found.reportFor('TestFlight', notSeen: _notSeenForTestFlight);
+}
+
+/// Asks [store] everything that it knows of a release of [app].
+///
+/// The release needs the first answer: the number of the app. It goes on
+/// without the others, so one that Apple does not give is no problem, and
+/// nobody asks for it twice.
+Future<void> _askAppStoreConnect(
+  AppStoreConnect store,
+  String app,
+  _Findings found,
+) async {
+  String? number;
+  try {
+    number = await withRepeats(() => store.numberOf(app));
+  } on Fault {
+    rethrow;
+  } on Problem catch (problem) {
+    found.wrong.add(problem.text);
+    if (problem is AccountProblem) return;
+  }
+
+  try {
+    _compareCapabilities(await store.capabilitiesOf(app), app, found);
+  } on Problem catch (problem) {
+    found.notes.add(
+      '${problem.text} Look at developer.apple.com/account, under Identifiers, '
+      'whether the App ID `$app` has the capabilities that $entitlements asks '
+      'for. Apple does not sign the app without them.',
+    );
+  }
+
+  if (number == null) return;
+  try {
+    _compareVersions(await store.approvedVersions(number), found);
+  } on Problem catch (problem) {
+    found.notes.add(
+      '${problem.text} Look there, under Distribution, whether Apple has '
+      'approved version ${version()} of the app already: then it takes no more '
+      'builds of it, and `version` in pubspec.yaml has to be higher.',
+    );
+  }
+}
+
+/// Adds to [found] what the App ID of [app] lacks, whose capabilities are [on],
+/// or that there is no such App ID.
+void _compareCapabilities(Set<String>? on, String app, _Findings found) {
+  final asked = keysOf(propertyList(entitlements));
+  final needed = [
+    for (final MapEntry(key: entitlement, value: capability)
+        in capabilities.entries)
+      if (asked.contains(entitlement)) capability,
+  ];
+  if (on == null) {
+    final names = needed.map((capability) => capability.name).join(', ');
+    found.wrong.add(
+      'Your team has no App ID `$app`. Register it at '
+      'developer.apple.com/account, under Identifiers'
+      '${names.isEmpty ? '' : ', with the capabilities $names'}. '
+      '$testFlightSetup',
+    );
+    return;
+  }
+  for (final (:type, :name) in needed) {
+    if (on.contains(type)) continue;
+    found.wrong.add(
+      'The App ID `$app` lacks the capability $name, which $entitlements asks '
+      'for, and Apple does not sign the app without it. Turn it on at '
+      'developer.apple.com/account, under Identifiers. $testFlightSetup',
+    );
+  }
+  for (final other in asked.difference(capabilities.keys.toSet())) {
+    found.notes.add(
+      'The check does not know which capability of an App ID the entitlement '
+      '`$other` of $entitlements needs. Look at developer.apple.com/account, '
+      'under Identifiers, whether `$app` has it.',
+    );
+  }
+}
+
+/// Tells in [found] when Apple takes no more builds of the version of the app,
+/// since it is no higher than one of the [approved].
+void _compareVersions(List<String> approved, _Findings found) {
+  if (approved.isEmpty) return;
+  final highest = approved.reduce((a, b) => isHigher(a, b) ? a : b);
+  final next = version();
+  if (isHigher(next, highest)) return;
+  found.wrong.add(
+    'Apple has approved version $highest of the app for the App Store, and '
+    'takes no more builds of it or of a lower one. The next build has version '
+    '$next: raise `version` in pubspec.yaml.',
+  );
+}
+
+/// Tells in [found] what the answer of the app about encryption means for a
+/// build.
+void _lookAtEncryption(_Findings found) {
+  final plist = propertyList(infoPlist);
+  final own = usesOwnEncryption(plist);
+  if (own == null) {
+    found.notes.add(
+      'The app does not say whether it uses encryption that is not exempt. So '
+      'App Store Connect asks you for each build, and testers do not get the '
+      'build before you answer. To answer once for all builds, set '
+      '`ITSAppUsesNonExemptEncryption` in $infoPlist: it is a legal statement '
+      'of yours. $testFlightSetup',
+    );
+  } else if (own && !hasEncryptionCode(plist)) {
+    found.wrong.add(noEncryptionCode);
+  }
+}
+
+const _notSeenForTestFlight = [
+  'Whether your key has the role Admin. Apple signs the app for no other key, '
+      'and tells it only at the upload.',
+  'Whether the Team ID is that of the team that your key is of.',
+  accentInName,
+  'What Apple finds in the app after the upload, such as a missing text for a '
+      'permission. It writes you a mail about it.',
 ];
 
 /// What the checks of a store found, each once.

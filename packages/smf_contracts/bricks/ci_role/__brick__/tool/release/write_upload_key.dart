@@ -30,14 +30,15 @@ Future<void> main() => runScript(() async {
   final bytes = uploadKeystore();
   final password = uploadKeystorePassword();
 
-  _writeForOwnerAlone(_keystore, bytes);
+  // Both files stay after the build, and the machine may have other users.
+  writeForOwnerAlone(_keystore, bytes);
   final values = {
     'storeFile': File(_keystore).absolute.path,
     'storePassword': password,
     'keyAlias': _alias,
     'keyPassword': password,
   };
-  _writeForOwnerAlone(
+  writeForOwnerAlone(
     _properties,
     utf8.encode(
       [
@@ -51,23 +52,6 @@ Future<void> main() => runScript(() async {
     'and one password for the keystore and the key. $googlePlaySetup',
   );
 });
-
-/// Writes [bytes] into a new file at [path] that no other user of the machine
-/// can read, since the file has the key or its password and stays after the
-/// build. So it has its rights before it has the bytes. On Windows, a file has
-/// the rights of its directory.
-void _writeForOwnerAlone(String path, List<int> bytes) {
-  final file = File(path)..createSync();
-  if (!Platform.isWindows &&
-      Process.runSync('chmod', ['600', path]).exitCode != 0) {
-    file.deleteSync();
-    throw Fault(
-      'Could not write $path, since `chmod 600` failed for it, and others on '
-      'this machine could read the file.',
-    );
-  }
-  file.writeAsBytesSync(bytes);
-}
 
 /// [value] as a properties file of Java reads it back, where a backslash, a
 /// space at the start and a letter outside ASCII would read as something else.

@@ -94,10 +94,11 @@ const ciRole = CiRole._();
 /// out of git with [AppEntryRole.gitignore], wherever in the app the developer
 /// puts it. It also writes the section [readmeHeading] of the README of the
 /// app, which has the commands of [pipelineIn], and the notes of the role in
-/// the guide for coding agents, and lists [googlePlayReleaseStep] among the
-/// steps by hand of the app. A provider tells in a section of its own how a
-/// developer starts a build and a release on its host, and where the values of
-/// an environment and the secrets of a release go.
+/// the guide for coding agents, and lists [googlePlayReleaseStep] and
+/// [testFlightReleaseStep] among the steps by hand of the app. A provider tells
+/// in a section of its own how a developer starts a build and a release on its
+/// host, and where the values of an environment and the secrets of a release
+/// go.
 ///
 /// The rule `ci.pipeline_rendered` checks that the files of the provider have
 /// the commands. It reads text, so it sees what the files have and not what
@@ -186,6 +187,16 @@ final class CiRole extends Role<NoDsl> {
     'Before releasing to Google Play from CI, set up the release',
   );
 
+  /// The step by hand in which the developer of the app sets up a release to
+  /// TestFlight: the App ID with its capabilities, the app in App Store
+  /// Connect, the key that signs and sends the app, and the value of each
+  /// variable of [CiStoreRelease.check] on the host. Its title says when it is
+  /// due, as that of [googlePlayReleaseStep] does.
+  static const testFlightReleaseStep = ManualStep(
+    ManualStepId.role(ciRole, 'testflight_release'),
+    'Before releasing to TestFlight from CI, set up the release',
+  );
+
   @override
   String get id => 'ci';
 
@@ -206,7 +217,9 @@ final class CiRole extends Role<NoDsl> {
           checkReleaseFile,
           writeUploadKeyFile,
           uploadToGooglePlayFile,
+          'tool/release/app_store_connect.dart',
           'tool/release/google_play.dart',
+          'tool/release/ios_app.dart',
           'tool/release/release_tools.dart',
         ],
       );

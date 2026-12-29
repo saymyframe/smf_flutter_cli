@@ -637,6 +637,7 @@ void main() {
         'asked_version_key',
         'google_play_id',
         'google_play_step',
+        'testflight_step',
         'setup_heading',
         'guard_flows',
       };

@@ -5,7 +5,7 @@ part of '../ci.dart';
 const _agentNote = '''
 - On each push, CI runs the first commands of the section "${CiRole.readmeHeading}" of `README.md`, the checks, in a fresh copy of the repository. Keep them passing, and run them before you finish a change. The other commands of that section are for a build and for a release.
 - A generated file that the app needs stays in git, or comes from `flutter pub get`, since no other check writes it.
-- The scripts of a release name the flavor `prod`: a renamed `prod` also changes in `tool/release/google_play.dart` and `${CiRole.uploadToGooglePlayFile}`.
+- The scripts of a release name the flavor `prod`: a renamed `prod` also changes in `tool/release/google_play.dart`, `${CiRole.uploadToGooglePlayFile}` and `tool/release/ios_app.dart`.
 - Only the developer starts a release, so never run a script of `tool/release/` whose name starts with `upload_to_`: it sends the app to testers. The scripts there run next to the key of a store account, so they import the libraries of Dart and each other, and no package.
 ''';
 
@@ -102,16 +102,16 @@ String _everyReleasePartOf(CiRelease release) {
 
 The first command of a release looks at your setup before a build starts, and lists every problem that it finds.
 
-The scripts in `tool/release/` are part of the app. They run on macOS and Linux with only Dart and `openssl`, but the upload to $onMac needs a Mac with Xcode, as its build does. They read the values and the secrets of the release from variables of the process. A renamed `$environment` also changes in `tool/release/google_play.dart`, which reads the id of the app, and in `${CiRole.uploadToGooglePlayFile}`, which has the path of the app bundle.
+The scripts in `tool/release/` are part of the app. They run on macOS and Linux with only Dart and `openssl`, but the upload to $onMac needs a Mac with Xcode, as its build does. They read the values and the secrets of the release from variables of the process. A renamed `$environment` also changes in `tool/release/google_play.dart`, which reads the id of the Android app, in `${CiRole.uploadToGooglePlayFile}`, which has the path of the app bundle, and in `tool/release/ios_app.dart`, which reads the id of the iOS app.
 
 The build number is the time of the build in UTC: the year, the day of the year, the hour and the minute. It grows with every build, so a new one never has a number that a store has seen. The version that users see is still the part of `version` in `pubspec.yaml` before the `+`.
 ''';
 }
 
-/// The template of the [CiRole]: the scripts of a release and the step by hand
-/// that sets it up, the script that writes the values of a build, the files
-/// that git ignores, the section of the role in the README of the app, and its
-/// notes for coding agents.
+/// The template of the [CiRole]: the scripts of a release and the steps by hand
+/// that set it up, one for each store, the script that writes the values of a
+/// build, the files that git ignores, the section of the role in the README of
+/// the app, and its notes for coding agents.
 final class _CiTemplate extends RoleTemplate<NoDsl> {
   const _CiTemplate();
 
@@ -119,6 +119,7 @@ final class _CiTemplate extends RoleTemplate<NoDsl> {
   List<Contribution> contribute(ModuleContext context) => [
         BrickContribution(ciRoleBundle),
         CiRole.googlePlayReleaseStep,
+        CiRole.testFlightReleaseStep,
         BrickContribution(ciRoleEnvBundle, when: const {envRole}),
         for (final (pattern, comment) in const [
           ('*.jks', _keystoreComment),
@@ -141,6 +142,7 @@ final class _CiTemplate extends RoleTemplate<NoDsl> {
   RoleOutput render(RoleHookInput<NoDsl> input) => RoleOutput(
         vars: {
           'google_play_step': CiRole.googlePlayReleaseStep.title,
+          'testflight_step': CiRole.testFlightReleaseStep.title,
           'setup_heading': AppEntryRole.setupHeading,
         },
         fragments: [

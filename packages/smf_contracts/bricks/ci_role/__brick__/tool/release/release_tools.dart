@@ -1,4 +1,4 @@
-// What the scripts of a release share: the secrets that the developer gave CI,
+// What the scripts of a release share: the values that the developer gave CI,
 // what the scripts print, requests to a store, and signatures.
 //
 // The scripts run where the key of a store is, so they need only Dart and
@@ -12,6 +12,15 @@ const googlePlaySetup =
     'See the step '
     '"{{{google_play_step}}}" '
     'in the section "{{{setup_heading}}}" of README.md.';
+
+/// The sentence of a problem that the setup for TestFlight solves.
+const testFlightSetup =
+    'See the step '
+    '"{{{testflight_step}}}" '
+    'in the section "{{{setup_heading}}}" of README.md.';
+
+/// The text of a fault on Windows, which lacks what the scripts need.
+const notOnWindows = 'The scripts of a release run on macOS and Linux only.';
 
 /// Something that stops a release, in words for the developer: what is wrong
 /// and what to do about it.
@@ -105,20 +114,42 @@ void report(String text, {bool failed = false}) {
   }
 }
 
-// The secrets.
+// The values that the developer gave CI.
 
 /// The value of the variable [name], a secret of CI. [content] says what the
-/// developer gives as its value.
-String secret(String name, String content) {
+/// developer gives as its value, and [setup] where to read about it.
+String secret(String name, String content, {required String setup}) {
+  final value = _valueOf(name, 'a secret', content, setup);
+  hide(value);
+  return value;
+}
+
+/// The value of the variable [name], which is no secret but has to have [form].
+/// [content] and [setup] are as for a [secret].
+String setting(
+  String name,
+  String content, {
+  required RegExp form,
+  required String setup,
+}) {
+  final value = _valueOf(name, 'a variable', content, setup).trim();
+  if (!form.hasMatch(value)) {
+    // The value may be a secret that got the wrong name, so nothing prints it.
+    throw Problem('The value of $name is not $content. $setup');
+  }
+  // The log of a run may be public, and nobody needs the value there.
+  hide(value);
+  return value;
+}
+
+String _valueOf(String name, String kind, String content, String setup) {
   final value = Platform.environment[name] ?? '';
-  // A host gives a command an empty value for a secret that is not set.
+  // A host gives a command an empty value for a variable that is not set.
   if (value.trim().isEmpty) {
     throw Problem(
-      '$name has no value. Add it to CI as a secret: $content. '
-      '$googlePlaySetup',
+      '$name has no value. Add it to CI as $kind: $content. $setup',
     );
   }
-  hide(value);
   return value;
 }
 
@@ -128,7 +159,11 @@ String secret(String name, String content) {
 /// developer may paste it with them, so neither counts.
 List<int> uploadKeystore() {
   const name = 'ANDROID_UPLOAD_KEYSTORE';
-  final text = secret(name, 'your upload keystore in base64');
+  final text = secret(
+    name,
+    'your upload keystore in base64',
+    setup: googlePlaySetup,
+  );
   final wrong = Problem(
     '$name is not a keystore in base64. Encode the file of the keystore again '
     'with `base64 < "\$HOME/upload-keystore.jks"`, and copy everything that '
@@ -150,7 +185,11 @@ List<int> uploadKeystore() {
 /// The password of [uploadKeystore], which opens the key in it too.
 String uploadKeystorePassword() {
   const name = 'ANDROID_UPLOAD_KEYSTORE_PASSWORD';
-  final password = secret(name, 'the password of your upload keystore');
+  final password = secret(
+    name,
+    'the password of your upload keystore',
+    setup: googlePlaySetup,
+  );
   if (password.contains(RegExp(r'[^\x20-\x7E]'))) {
     throw Problem(
       '$name has a line break or a character outside ASCII, such as a letter '
@@ -163,10 +202,67 @@ String uploadKeystorePassword() {
   return password;
 }
 
+/// Writes [bytes] into a new file at [path] that no other user of the machine
+/// can read, for a key or its password. So the file has its rights before it
+/// has the bytes. On Windows, a file has the rights of its directory.
+void writeForOwnerAlone(String path, List<int> bytes) {
+  final file = File(path)..createSync();
+  if (!Platform.isWindows &&
+      Process.runSync('chmod', ['600', path]).exitCode != 0) {
+    file.deleteSync();
+    throw Fault(
+      'Could not write $path, since `chmod 600` failed for it, and others on '
+      'this machine could read the file.',
+    );
+  }
+  file.writeAsBytesSync(bytes);
+}
+
+// The files of the app.
+
+/// [code] of Gradle or of an Xcode project without its comments. Two slashes
+/// inside a string, as in an address, start none.
+String withoutComments(String code) => code.replaceAllMapped(
+  RegExp(r'"(?:\\.|[^"\\])*"|/\*.*?\*/|//[^\n]*', dotAll: true),
+  (part) => part[0]!.startsWith('"') ? part[0]! : '',
+);
+
+/// What [code] has between the brace at the end of the first [start] and the
+/// brace that closes it, or `null` without a match.
+String? blockAfter(RegExp start, String code) {
+  final open = start.firstMatch(code);
+  if (open == null) return null;
+  var depth = 1;
+  // A brace inside a string opens and closes nothing.
+  final stringsAndBraces = RegExp(r'"(?:\\.|[^"\\])*"|[{}]');
+  for (final part in stringsAndBraces.allMatches(code, open.end)) {
+    if (part[0] == '{') depth++;
+    if (part[0] == '}') depth--;
+    if (depth == 0) return code.substring(open.end, part.start);
+  }
+  return null;
+}
+
 // Requests and signatures.
 
 /// The answer of a server.
 typedef Answer = ({int status, String text});
+
+/// Whether a request that got [status] may get another answer later.
+bool mayPass(int status) => status == 408 || status == 429 || status >= 500;
+
+/// The JSON object in [text], or an empty one.
+Map<String, Object?> objectIn(String text) {
+  try {
+    // Some editors put a byte order mark at the start, which trim removes.
+    if (jsonDecode(text.trim()) case final Map<String, Object?> json) {
+      return json;
+    }
+  } on FormatException {
+    // The error has the text in it, so nothing passes it on.
+  }
+  return const {};
+}
 
 /// Sends a request with [length] bytes of [body], and waits for the answer no
 /// longer than [limit].
@@ -207,16 +303,67 @@ Future<Answer> send(
   }
 }
 
+/// A JSON Web Token with [claims], signed with [privateKey], a key in PEM, as
+/// `alg` of [header] says: with RS256 or ES256. With it, a store knows that the
+/// script has the key. It is `null` when openssl cannot sign with the key.
+Future<String?> webToken(
+  Map<String, String> header,
+  Map<String, Object> claims,
+  String privateKey,
+) async {
+  final unsigned = [
+    for (final part in [header, claims])
+      _base64Url(utf8.encode(jsonEncode(part))),
+  ].join('.');
+  var signature = await _sign(unsigned, privateKey);
+  if (header['alg'] == 'ES256') signature = _rawSignature(signature);
+  if (signature == null) return null;
+  final token = '$unsigned.${_base64Url(signature)}';
+  hide(token);
+  return token;
+}
+
+String _base64Url(List<int> bytes) =>
+    base64Url.encode(bytes).replaceAll('=', '');
+
+/// The two numbers of [signature], one of openssl with a key of the curve
+/// P-256, in the form that a token has: 32 bytes for each, one after the other.
+/// It is `null` for the signature of a key of another kind.
+///
+/// openssl writes them in DER, a list (0x30) of two integers (0x02), each after
+/// its length. There, a number has no zeros at its start, so it may be shorter
+/// than 32 bytes, but it has one before a first byte from 0x80 on.
+List<int>? _rawSignature(List<int>? signature) {
+  if (signature case [
+    0x30,
+    _,
+    0x02,
+    final length,
+    ...final rest,
+  ] when rest.length > length + 2) {
+    final numbers = [
+      for (final number in [rest.sublist(0, length), rest.sublist(length + 2)])
+        number.skipWhile((byte) => byte == 0).toList(),
+    ];
+    if (numbers.any((number) => number.length > 32)) return null;
+    return [
+      for (final number in numbers) ...[
+        ...List.filled(32 - number.length, 0),
+        ...number,
+      ],
+    ];
+  }
+  return null;
+}
+
 /// The signature of [text] with SHA-256 and [privateKey], a key in PEM, or
-/// `null` when openssl cannot read the key.
+/// `null` when openssl cannot sign with the key.
 ///
 /// Dart cannot sign with such a key itself. openssl gets the key through its
 /// stdin, so the key is neither in a file nor in the arguments of a process,
 /// which others on the machine could read. [text] is no secret.
-Future<List<int>?> sign(String text, String privateKey) async {
-  if (Platform.isWindows) {
-    throw Fault('The scripts of a release run on macOS and Linux only.');
-  }
+Future<List<int>?> _sign(String text, String privateKey) async {
+  if (Platform.isWindows) throw Fault(notOnWindows);
   final directory = Directory.systemTemp.createTempSync('release_');
   try {
     final file = File('${directory.path}/text')..writeAsStringSync(text);
