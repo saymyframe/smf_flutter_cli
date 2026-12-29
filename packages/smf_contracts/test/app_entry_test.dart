@@ -415,6 +415,7 @@ void main() {
           'app_entry.ios_entitlements_signed',
           'app_entry.ios_app_id_step',
           'app_entry.store_checks',
+          'app_entry.upload_key',
           'app_entry.info_plist_texts',
           'app_entry.flavors',
           'app_entry.agent_guide_paths',
@@ -1948,6 +1949,16 @@ void main() {
     });
 
     test(
+        'the upload key is in a file next to the Gradle settings, with the '
+        'names of the guide of Flutter', () {
+      expect(AppEntryRole.uploadKeyFile, 'android/key.properties');
+      expect(
+        AppEntryRole.uploadKeyProperties,
+        ['storeFile', 'storePassword', 'keyAlias', 'keyPassword'],
+      );
+    });
+
+    test(
         'the code at the launch of the iOS app is Swift without imports, the '
         'statements of one contribution after those of another', () {
       const socket = AppEntryRole.iosAppDelegateLaunch;
@@ -2520,13 +2531,14 @@ void main() {
       expect(rendered.files.keys, appEntryRole.interface.files);
       expect(rendered.files[AppEntryRole.claudeFile], '@AGENTS.md\n');
       // The widget for the icons of the status bar goes into the builder of
-      // the root, that for less motion around the root, and the flavors and a
-      // failed start into the README, all files of the provider.
+      // the root, that for less motion around the root, and the flavors, the
+      // signing and a failed start into the README, all files of the provider.
       expect(
         [for (final fragment in rendered.elsewhere) fragment.socket],
         [
           AppEntryRole.appBuilder,
           AppEntryRole.rootWrappers,
+          AppEntryRole.readmeSections,
           AppEntryRole.readmeSections,
           AppEntryRole.readmeSections,
         ],
@@ -2936,11 +2948,13 @@ void main() {
 
     test(
         'come first among the sections of the README, after the steps by '
-        'hand, and before the section on a start-up that fails', () {
+        'hand, and before those on the signing and on a start-up that fails',
+        () {
       const socket = AppEntryRole.readmeSections;
       final rendered = _render(socket, const [
         ('Firebase', 'Run `flutterfire configure`.'),
         (AppEntryRole.failedStartHeading, 'The screen of a failed start.'),
+        (AppEntryRole.signingHeading, 'The upload key.'),
         (AppEntryRole.flavorProjectsHeading, 'Where they are.'),
         (AppEntryRole.flavorsHeading, 'Three flavors.'),
         (AppEntryRole.setupHeading, 'By hand.'),
@@ -2954,6 +2968,7 @@ void main() {
           AppEntryRole.setupHeading,
           AppEntryRole.flavorsHeading,
           AppEntryRole.flavorProjectsHeading,
+          AppEntryRole.signingHeading,
           AppEntryRole.failedStartHeading,
           'Firebase',
         ],
@@ -3856,6 +3871,155 @@ void main() {
         note.text,
         contains('Keep the `try` around `await bootstrap()` in `main()`.'),
       );
+    });
+  });
+
+  group('the upload key', () {
+    /// The section on the signing that the template writes into the README of
+    /// the app with [context].
+    String sectionOf(ModuleContext context) {
+      final section = appEntryRole.template
+          .contribute(context)
+          .whereType<SocketContribution>()
+          .singleWhere(
+            (contribution) =>
+                contribution.socket == AppEntryRole.readmeSections &&
+                contribution.entryKey == AppEntryRole.signingHeading,
+          );
+      expect(section.when, isEmpty);
+      expect(
+        AppEntryRole.readmeSections.problemsWith(
+          section.withOrigin(const RoleTemplateOrigin(appEntryRole)),
+        ),
+        isEmpty,
+      );
+      return section.entryValue! as String;
+    }
+
+    /// The text of the one fenced code block of [section] in [language].
+    String blockOf(String section, String language) =>
+        RegExp('```$language\n([^`]+)```').allMatches(section).single[1]!;
+
+    test(
+        'is made with one command of the README, which writes it outside the '
+        'app and has no password', () {
+      final command = blockOf(sectionOf(testContext), 'bash').trim();
+      final words = command.split(' ');
+      String valueOf(String option) => words[words.indexOf(option) + 1];
+
+      expect(command, isNot(contains('\n')));
+      expect(words.take(2), ['keytool', '-genkeypair']);
+      // bash, zsh and PowerShell all know $HOME.
+      expect(valueOf('-keystore'), r'"$HOME/upload-keystore.jks"');
+      expect(valueOf('-alias'), 'upload');
+      expect(valueOf('-keyalg'), 'RSA');
+      expect(valueOf('-keysize'), '2048');
+      expect(valueOf('-validity'), '10000');
+      expect(
+        words.where((word) => word.contains('pass')),
+        isEmpty,
+        reason: 'keytool asks for the password, so that the history of the '
+            'shell does not have it.',
+      );
+    });
+
+    test(
+        'is named in the four lines of the file, with a whole path and the '
+        'alias of the command', () {
+      final section = sectionOf(testContext);
+      final lines = blockOf(section, 'properties').trim().split('\n');
+      final values = {
+        for (final line in lines)
+          line.substring(0, line.indexOf('=')):
+              line.substring(line.indexOf('=') + 1),
+      };
+
+      expect(lines, hasLength(4));
+      expect(values.keys, AppEntryRole.uploadKeyProperties);
+      expect(
+        values[AppEntryRole.storeFileProperty],
+        allOf(startsWith('/'), endsWith('/upload-keystore.jks')),
+      );
+      expect(values[AppEntryRole.keyAliasProperty], 'upload');
+      expect(
+        values[AppEntryRole.keyPasswordProperty],
+        values[AppEntryRole.storePasswordProperty],
+      );
+      expect(section, contains('`${AppEntryRole.uploadKeyFile}`'));
+      expect(section, contains('`C:/Users/you/upload-keystore.jks`'));
+    });
+
+    test(
+        'signs releases of prod alone, as the README says with the reason, '
+        'and what to do about a lost one', () {
+      final section = sectionOf(testContext);
+
+      for (final text in [
+        '`flutter build appbundle --flavor prod` stops until you made one',
+        'signs each release build of `prod`, the app bundle and the APK',
+        'Every other build keeps the debug key',
+        '`flutter run --release`, which builds `dev`',
+        'keeps knowing `dev` and `staging` by the debug key',
+        'A lost upload key does not cost you the app',
+      ]) {
+        expect(section, contains(text), reason: text);
+      }
+    });
+
+    test(
+        'needs an id of its own, whose places the README names, and it says '
+        'so of an id under com.example', () {
+      const inApp = ModuleContext(
+        appName: 'my_app',
+        orgName: 'org.acme',
+        appIdentity: AppIdentity(
+          platforms: ['android', 'ios'],
+          androidApplicationId: 'org.acme.my_app',
+          iosBundleId: 'org.acme.my-app',
+          androidNamespace: 'org.acme.my_app',
+        ),
+      );
+      const oneId = ModuleContext(
+        appName: 'app',
+        orgName: 'org.acme',
+        appIdentity: AppIdentity(
+          platforms: ['android', 'ios'],
+          androidApplicationId: 'org.acme.app',
+          iosBundleId: 'org.acme.app',
+          androidNamespace: 'org.acme.app',
+        ),
+      );
+
+      expect(
+        sectionOf(testContext),
+        allOf(
+          contains('The id of this app is under `com.example`'),
+          contains('`smf create my_app --org com.yourcompany`'),
+          contains('`applicationId` in `${AppEntryRole.gradleAppFile}`'),
+          contains(
+            '`PRODUCT_BUNDLE_IDENTIFIER` in '
+            '`${AppEntryRole.xcodeProjectFile}`',
+          ),
+          contains('for `com.example.my_app` and `com.example.my-app`.'),
+        ),
+      );
+      expect(
+        sectionOf(inApp),
+        allOf(
+          isNot(contains('com.example')),
+          contains('for `org.acme.my_app` and `org.acme.my-app`.'),
+        ),
+      );
+      expect(sectionOf(oneId), contains('for `org.acme.app`.'));
+    });
+
+    test('is for the developer alone, as the note of the role tells agents',
+        () {
+      final note = agentNoteOf(appEntryRole).text;
+
+      expect(note, contains('Only the developer of the app makes its upload'));
+      expect(note, contains('"${AppEntryRole.signingHeading}" of the README'));
+      expect(note, contains('Make no key yourself'));
     });
   });
 
@@ -6592,6 +6756,84 @@ $components
       });
     });
 
+    group('the rule of the upload key', () {
+      const gradle = AppEntryRole.gradleAppFile;
+
+      /// The issues of the rule over the flavored app, once [change] replaced
+      /// the text of its Gradle file.
+      List<SmfIssue> checkChanged(String Function(String) change) {
+        final texts = _flavoredApp();
+        return checkWith(
+          appEntryRole,
+          {...texts, gradle: change(texts[gradle]!)},
+          const [AppEntryRole.iosAppIdStep],
+        );
+      }
+
+      String problemOf(List<String> names) => '$gradle does not name '
+          '${names.map((name) => '"$name"').join(', ')}, so the upload key '
+          'that the developer names in android/key.properties cannot sign the '
+          'app for Google Play.';
+
+      test('accepts a Gradle file that reads each name of the file', () {
+        expect(checkChanged((text) => text), isEmpty);
+      });
+
+      test('reports each name that the Gradle file does not read', () {
+        for (final name in [
+          'key.properties',
+          ...AppEntryRole.uploadKeyProperties,
+        ]) {
+          final issues = checkChanged(
+            (text) => text.replaceAll('"$name"', '"other"'),
+          );
+
+          expect(messages(issues), [
+            problemOf([name]),
+          ]);
+          expect(issues.single.path, gradle);
+          expect(
+            issues.single.origin,
+            const ModuleOrigin(ModuleId('flutter_core')),
+          );
+          expect(issues.single.hint, contains(AppEntryRole.uploadKeyFile));
+        }
+      });
+
+      test(
+          'reports a Gradle file that signs with other values, whose signing '
+          'config or comments have the names alone', () {
+        expect(
+          messages(
+            checkChanged(
+              (text) => text.replaceFirst(_uploadKeyGradle, '''
+// Like "key.properties" with "storeFile" and "storePassword".
+/* And "keyAlias", "keyPassword". */
+android.signingConfigs.create("upload") {
+    storeFile = file("upload.jks")
+    storePassword = "1"
+    keyAlias = "2"
+    keyPassword = "3"
+}
+'''),
+            ),
+          ),
+          [
+            problemOf(['key.properties', ...AppEntryRole.uploadKeyProperties]),
+          ],
+        );
+      });
+
+      test('looks at no Gradle file that the app does not have', () {
+        final texts = _flavoredApp()..remove(gradle);
+
+        expect(
+          checkWith(appEntryRole, texts, const [AppEntryRole.iosAppIdStep]),
+          isEmpty,
+        );
+      });
+    });
+
     group('the rule of the texts of Info.plist in other languages', () {
       const project = AppEntryRole.xcodeProjectFile;
       const catalog = AppEntryRole.infoPlistTextsFile;
@@ -7152,9 +7394,9 @@ const _xcodeProject = r'''
 ''';
 
 /// The app entry role with every structural rule but those of the flavors,
-/// of the checks of a build for a store and of the texts of Info.plist in
-/// other languages, which read a whole native project, for tests that look
-/// at the other rules.
+/// of the checks of a build for a store, of the upload key and of the texts of
+/// Info.plist in other languages, which read a whole native project, for tests
+/// that look at the other rules.
 final class _AppEntryWithoutFlavorRule extends Role<AppEntryData> {
   const _AppEntryWithoutFlavorRule();
 
@@ -7176,6 +7418,7 @@ final class _AppEntryWithoutFlavorRule extends Role<AppEntryData> {
           if (!const {
             'app_entry.flavors',
             'app_entry.store_checks',
+            'app_entry.upload_key',
             'app_entry.info_plist_texts',
           }.contains(rule.id))
             rule,
@@ -7201,9 +7444,20 @@ Map<String, String> _flavoredApp() => {
         flavor.xcodeSchemeFile: _schemeOf(flavor.name),
     };
 
-/// The build script of the app module without flavors, with the frame of
-/// the checks of a build for Google Play.
+/// The part of the build script of the app module that reads the upload key.
+const _uploadKeyGradle = '''
+val keyProperties = Properties()
+rootProject.file("key.properties").reader().use { keyProperties.load(it) }
+val uploadStore = keyProperties.getProperty("storeFile")
+val uploadStorePassword = keyProperties.getProperty("storePassword")
+val uploadKeyAlias = keyProperties.getProperty("keyAlias")
+val uploadKeyPassword = keyProperties.getProperty("keyPassword")
+''';
+
+/// The build script of the app module without flavors, with the upload key and
+/// the frame of the checks of a build for Google Play.
 const _plainGradle = '''
+$_uploadKeyGradle
 android {
     defaultConfig {
         applicationId = "com.example.my_app"
@@ -7216,6 +7470,7 @@ if (gradle.startParameter.taskNames.any { it.substringAfterLast(':') == "bundleP
 
 /// The build script of the app module with the flavors of the role.
 const _flavoredGradle = '''
+$_uploadKeyGradle
 android {
     defaultConfig {
         // The id that each flavor adds to.
@@ -7290,7 +7545,7 @@ const _emptyCatalog = '{\n  "sourceLanguage" : "en",\n  "strings" : {\n  },\n'
 /// shortened from that of flutter_core.
 const _storeChecks = r'''
 if [ "$CONFIGURATION" = "Release-prod" ] && [ "$ACTION" = install ] && [ "$CODE_SIGNING_ALLOWED" != NO ]; then
-  :
+  [ -n "$SRCROOT" ] || { echo "error: SRCROOT is not set."; exit 1; }
 fi
 ''';
 

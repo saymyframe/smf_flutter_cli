@@ -22,7 +22,7 @@ With the workflow on the default branch of the repository, build a release APK f
 gh workflow run ci.yml -f environment=staging
 ```
 
-The APK is an artifact of the run. The Android project of the app signs a release with the debug key, so the APK is for testers.
+The APK is an artifact of the run. The runner has no upload key of yours, so the Android project of the app signs it with a debug key, and the APK is for testers.
 
 In an app with a provider of the env role, such as `dart_define`, a build takes the values of `.env` from the variables of the GitHub environment of that name:
 

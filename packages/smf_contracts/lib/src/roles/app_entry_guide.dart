@@ -269,6 +269,10 @@ final class _AppEntryTemplate extends RoleTemplate<AppEntryData> {
           _flavorsSection(context.appIdentity),
         ),
         AppEntryRole.readmeSections.entry(
+          AppEntryRole.signingHeading,
+          _signingSection(context),
+        ),
+        AppEntryRole.readmeSections.entry(
           AppEntryRole.failedStartHeading,
           _failedStartSection,
         ),
@@ -365,6 +369,7 @@ The app is plain Flutter code that nothing regenerates. Change it by hand, unles
 - The root of the app asks the system for the icons of the status bar that suit the theme, around every screen, with `StatusBarIcons` of `${AppEntryRole.statusBarIconsFile}`: dark icons on a light theme, light ones on a dark theme. A screen without an app bar needs no `AnnotatedRegion` for them. Add one only to a screen whose top has another brightness than the theme, such as a picture behind the status bar.
 - Before code moves something, such as a page that slides, it asks `MediaQuery.disableAnimationsOf(context)` and goes to the end at once when that is true. The root of the app makes it true for "Remove animations" of Android and for Reduce Motion of iOS, with `ReducedMotion` of `${AppEntryRole.reducedMotionFile}` around it, and it follows the setting while the app runs. Do not ask `AccessibilityFeatures` instead, nor `MediaQuery.reduceMotionOf`: Flutter before 3.50, which the app allows, does not have it, and it is false for "Remove animations" of Android. A sheet does not ask itself, so on iOS it slides in unless the code that opens it asks and gives `sheetAnimationStyle` of `showModalBottomSheet` the value `AnimationStyle.noAnimation`. An `Image` with frames, such as a GIF, stands still while the user asks for less motion, on its first frame when it opens then: use one whose first frame makes sense on its own, and never as the only sign of progress. Give no widget a `MediaQuery` with new data of the view: change that of the context with `copyWith`.
 - The app has the flavors `${_devFlavor.name}`, `${_stagingFlavor.name}` and `${_prodFlavor.name}`. A `flutter` command without `--flavor` builds `${AppEntryRole.defaultFlavor.name}`, in release mode too, so a build for a store takes `--flavor ${AppEntryRole.releaseFlavor.name}`. Code reads the flavor from `appFlavor` of `package:flutter/services.dart`. The app has one entry: add no `main_<flavor>.dart`. A new, renamed or removed flavor changes the native projects and each file that a section of this guide names for a new or renamed flavor, and `default-flavor` in `pubspec.yaml` names a flavor that stays.
+- Only the developer of the app makes its upload key, which signs an app bundle of `${AppEntryRole.releaseFlavor.name}` for Google Play. When a build stops because the key is missing or does not open, point the developer to the section "${AppEntryRole.signingHeading}" of the README. Make no key yourself, and write no password into a file of the app.
 ''';
 
 /// The characters of a path of the app: those of the names of its files and
