@@ -17,11 +17,22 @@ import 'package:test/test.dart';
 
 import 'support/apps.dart';
 
+/// The settings of actionlint for the workflows of an app: the label of a
+/// machine of GitHub that it does not know. It has a list of the labels in its
+/// code, and takes any other for a mistake. An app gets no such file, since
+/// GitHub knows its own labels.
+const _config = '''
+self-hosted-runner:
+  labels:
+    - xcode-27
+''';
+
 /// What actionlint says of [workflows], the texts of workflows by their paths
-/// in an app, in a directory of its own. It checks with its own rules alone, on
-/// every machine: it would also run shellcheck and pyflakes when it finds them
-/// on the `PATH`, and the versions of those are not pinned. The commands of the
-/// checks and of the build run for real in the jobs of the apps.
+/// in an app, in a directory of its own, with [_config]. It checks with its own
+/// rules alone, on every machine: it would also run shellcheck and pyflakes
+/// when it finds them on the `PATH`, and the versions of those are not pinned.
+/// The commands of the checks and of the build run for real in the jobs of the
+/// apps.
 Future<ProcessResult> _actionlint(
   String actionlint,
   Map<String, String> workflows,
@@ -32,10 +43,13 @@ Future<ProcessResult> _actionlint(
     final file = await File('${directory.path}/$path').create(recursive: true);
     await file.writeAsString(text);
   }
+  final config = File('${directory.path}/actionlint.yaml');
+  await config.writeAsString(_config);
   return Process.run(
     actionlint,
     [
       '-no-color',
+      '-config-file=${config.path}',
       '-shellcheck=',
       '-pyflakes=',
       ...workflows.keys,

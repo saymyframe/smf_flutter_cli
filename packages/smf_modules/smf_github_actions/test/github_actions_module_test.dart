@@ -186,8 +186,24 @@ void main() {
       expect(section, contains('in both workflows'));
     });
 
+    test(
+        'names the Flutter that the Xcode of the release needs, next to the '
+        'line that pins Flutter', () async {
+      final result = await renderedApp(withoutEnv);
+      final workflow = parsedWorkflow(releaseWorkflowTextOf(result));
+      final part = _readmeSectionOf(result)
+          .split('\n\n')
+          .singleWhere((part) => part.contains('`flutter-version: <version>`'));
+
+      // The machine has the major version of its Xcode in its name.
+      final machine = '${jobOf(workflow, 'testflight_build')['runs-on']}';
+      expect(part, contains('Xcode ${machine.split('-').last}'));
+      expect(part, contains('Flutter 3.47 or newer'));
+      expect(part, contains('`DEVELOPER_DIR`'));
+    });
+
     test('says nothing of values in an app without the env role', () async {
-      final section = _readmeSectionOf(await renderedApp(withoutEnv));
+      final section = _partsOf(await renderedApp(withoutEnv)).build;
 
       expect(section, isNot(contains(EnvRole.dotEnvFile)));
       expect(section, isNot(contains('gh variable set')));
@@ -244,22 +260,39 @@ void main() {
       expect(part, contains('`${GithubActionsModule.releaseWorkflowFile}`'));
       expect(part, contains('**${workflow['name']}**'));
       expect(part, contains('**Run workflow**'));
-      expect(part, contains('\ngh workflow run release.yml\n'));
       expect(part, contains('default branch'));
+      // Each choice of the workflow, in a command and by its name on the page.
+      final on = workflow['on'] as YamlMap;
+      final dispatch = on['workflow_dispatch'] as YamlMap;
+      final store = (dispatch['inputs'] as YamlMap)['store'] as YamlMap;
+      final options = store['options'] as YamlList;
+      expect(
+        [
+          for (final match in RegExp(
+            r"^gh workflow run release\.yml -f store='([^']+)'$",
+            multiLine: true,
+          ).allMatches(part))
+            match[1],
+        ],
+        options,
+      );
+      for (final option in options) {
+        expect(part, contains('**$option**'));
+      }
     });
 
     test(
-        'lists each value of the release once, and whether it goes to the '
+        'lists the values of each store, and whether each goes to the '
         'secrets or to the variables of the environment', () async {
       for (final modules in [withoutEnv, withEnv, withKeys]) {
         final result = await renderedApp(modules);
         final part = _partsOf(result).release;
         final rows = [
           for (final line in part.split('\n'))
-            if (line.startsWith('| `'))
-              if (line.split('|')
-                  case [_, final name, final where, final what, _])
-                (name.trim(), where.trim(), what.trim()),
+            if (line.split('|')
+                case [_, final title, final name, final where, final what, _]
+                when name.contains('`'))
+              (title.trim(), name.trim(), where.trim(), what.trim()),
         ];
 
         expect(rows, [
@@ -267,13 +300,27 @@ void main() {
             for (final CiVariable(:name, :secret, :description)
                 in store.check.variables)
               (
+                store.title,
                 '`$name`',
                 secret ? 'Environment secrets' : 'Environment variables',
                 description,
               ),
         ]);
-        expect(rows, hasLength(3));
+        expect(rows, hasLength(7));
+        // Else a developer who releases to one store would look for all seven.
+        expect(part, contains('only the values of that store'));
       }
+    });
+
+    test('tells what the key of Apple can do, in its row', () async {
+      final part = _partsOf(await renderedApp(withoutEnv)).release;
+      final row = part
+          .split('\n')
+          .singleWhere((line) => line.contains('| `APPLE_API_KEY` |'));
+
+      expect(row, contains('Admin'));
+      expect(row, contains('every app of your team'));
+      expect(row, contains('users'));
     });
 
     test(
@@ -284,7 +331,7 @@ void main() {
 
       expect(part, contains('**Environments**, create `prod`'));
       expect(rule, isNot(-1));
-      expect(rule, lessThan(part.indexOf('| `')));
+      expect(rule, lessThan(part.indexOf('| Store |')));
       expect(rule, lessThan(part.indexOf('gh secret set')));
       // It holds for the other workflow too, which builds for `prod` as well.
       expect(part, contains('`${GithubActionsModule.workflowFile}` too'));
@@ -296,6 +343,8 @@ void main() {
       final part = _partsOf(await renderedApp(withKeys)).release;
 
       expect('gh secret set'.allMatches(part), hasLength(3));
+      // For a value that is no secret. Without `--body`, it asks for one.
+      expect(part, contains('`gh variable set <NAME> --env prod`'));
       expect(part, isNot(contains('--body')));
     });
 
@@ -317,7 +366,7 @@ void main() {
           .firstMatch(readme)![1];
       expect(paths, contains(made));
       expect(part, contains('in the directory of the app'));
-      expect(part, contains('git does not ignore it there'));
+      expect(part, contains('git does not ignore a JSON key there'));
     });
 
     test('names the jobs of the workflow, and how long GitHub keeps the file',
@@ -342,6 +391,34 @@ void main() {
       );
       expect(part, contains('public repository'));
       expect(part, contains('keeps only the newest'));
+      expect(
+        part,
+        contains(
+          'A problem with one store does not stop the release to the other',
+        ),
+      );
+    });
+
+    test('names the jobs that run on a Mac, and what chooses their Xcode',
+        () async {
+      final result = await renderedApp(withoutEnv);
+      final workflow = parsedWorkflow(releaseWorkflowTextOf(result));
+      final onMac = [
+        for (final MapEntry(:key, :value)
+            in (workflow['jobs'] as YamlMap).entries)
+          if ((value as YamlMap)['env'] case {'DEVELOPER_DIR': String _}) key,
+      ];
+
+      expect(onMac, hasLength(2));
+      for (final text in [
+        _readmeSectionOf(result).split('\n\n'),
+        agentNote.split('\n'),
+      ]) {
+        final part = text.singleWhere((part) => part.contains('DEVELOPER_DIR'));
+        for (final job in onMac) {
+          expect(part, contains('`$job`'));
+        }
+      }
     });
 
     test('tells of the values of .env only in an app with the env role',
@@ -350,9 +427,9 @@ void main() {
       final withRole = _partsOf(await renderedApp(withEnv)).release;
 
       expect(without, isNot(contains(EnvRole.dotEnvFile)));
-      expect(without, isNot(contains('gh variable set')));
+      expect(without, isNot(contains('--env-file')));
       expect(withRole, contains('`${EnvRole.dotEnvFile}`'));
-      expect(withRole, contains('gh variable set'));
+      expect(withRole, contains('--env-file'));
     });
 
     test(
@@ -361,9 +438,8 @@ void main() {
       skip: Platform.isWindows ? 'The command is for a POSIX shell.' : null,
       () async {
         final part = _partsOf(await renderedApp(withKeys)).release;
-        final command = part
-            .split('\n')
-            .singleWhere((line) => line.contains('gh variable set'));
+        final command =
+            part.split('\n').singleWhere((line) => line.contains('--env-file'));
         final directory = await Directory.systemTemp.createTemp('smf_copy');
         addTearDown(() => directory.delete(recursive: true));
         // A stand-in for the GitHub CLI, which keeps what it gets.
