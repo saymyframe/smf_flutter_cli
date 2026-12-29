@@ -617,6 +617,16 @@ void main() {
       });
 
       test(
+          'says that the organization and the project of the uploads are their '
+          'slugs, though the Gradle plugin calls one projectName', () {
+        expect(
+          readmeSection,
+          contains('`<org>` and `<project>` are the slugs of your organization '
+              'and project in Sentry, not their names:\n\n1. '),
+        );
+      });
+
+      test(
           'tells what each case of symbols needs of a release from CI, the '
           'token of the mapping before what comes after the release', () {
         expect(
