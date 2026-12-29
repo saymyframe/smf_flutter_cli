@@ -32,6 +32,23 @@ YamlMap _stepOfAction(List<YamlMap> steps, String action) => steps.singleWhere(
       (step) => '${step['uses']}'.startsWith('$action@'),
     );
 
+/// The `env:` of each of [steps] that has one, by the name of the step.
+Map<Object?, Object?> _envsOf(List<YamlMap> steps) => {
+      for (final step in steps)
+        if (step.containsKey('env')) step['name']: step['env'],
+    };
+
+/// The `env:` that the step of each of [commands] with variables needs, by the
+/// name of the step: each variable from the one of its name on GitHub.
+Map<String, Map<String, String>> _envsFor(List<CiCommand> commands) => {
+      for (final command in commands)
+        if (command.variables.isNotEmpty)
+          command.name: {
+            for (final CiVariable(:name) in command.variables)
+              name: '\${{ vars.$name }}',
+          },
+    };
+
 /// [commands] of the role, each as its name and its command.
 List<(String, String)> _commandsOf(List<CiCommand> commands) => [
       for (final command in commands) (command.name, command.command),
@@ -85,7 +102,7 @@ void main() {
 
       test(
           'runs the preparation and the build of the role, in their order, '
-          'on request, with the choice of the developer in a variable', () {
+          'on request, for the environment that the developer chose', () {
         final job = (workflow['jobs'] as YamlMap)['build'] as YamlMap;
         final build = pipeline.build;
 
@@ -95,10 +112,6 @@ void main() {
           ..._commandsOf(build.prepare),
           (build.name, build.command.of(r'"$APP_ENVIRONMENT"')),
         ]);
-        final step = _stepsOf(workflow, 'build').singleWhere(
-          (step) => step['name'] == build.name,
-        );
-        expect(step['env'], {'APP_ENVIRONMENT': _chosen});
       });
 
       test(
@@ -128,25 +141,22 @@ void main() {
         expect(input['default'], environments.first);
       });
 
-      test('gives only the step that writes .env the keys of the role', () {
-        final keys = pipeline.build.keys;
-        final build = pipeline.build.command.of(r'"$APP_ENVIRONMENT"');
-        final withEnv = {
-          for (final step in _stepsOf(workflow, 'build'))
-            if (step['env'] case final YamlMap env)
-              if (step['run'] != build) step['run'] as String: env,
-        };
+      test(
+          'gives the step of each command exactly the variables that it reads, '
+          'and no other step or job any', () {
+        final build = pipeline.build;
 
-        if (keys.isEmpty) {
-          expect(withEnv, isEmpty);
-        } else {
-          expect(withEnv.keys, ['dart ${CiRole.writeEnvFile}']);
-          expect(withEnv.values.single, {
-            for (final key in keys) key: '\${{ vars.$key }}',
-          });
-        }
-        for (final step in _stepsOf(workflow, 'checks')) {
-          expect(step.containsKey('env'), isFalse, reason: '$step');
+        expect(
+          _envsOf(_stepsOf(workflow, 'checks')),
+          _envsFor(pipeline.checks),
+        );
+        expect(_envsOf(_stepsOf(workflow, 'build')), {
+          ..._envsFor(build.prepare),
+          build.name: {'APP_ENVIRONMENT': _chosen},
+        });
+        expect(workflow.containsKey('env'), isFalse);
+        for (final job in (workflow['jobs'] as YamlMap).values) {
+          expect((job as YamlMap).containsKey('env'), isFalse);
         }
       });
 
@@ -223,6 +233,22 @@ void main() {
       });
     });
   }
+
+  test(
+      'gives the step that writes .env the keys of the modules of the app, '
+      'and no other step a key', () async {
+    final result = await renderedApp(withKeys);
+    final workflow = parsedWorkflow(workflowTextOf(result));
+
+    expect(_envsOf(_stepsOf(workflow, 'build')), {
+      'Write .env from the variables of the environment': {
+        'SHOP_APPLE_KEY': r'${{ vars.SHOP_APPLE_KEY }}',
+        'SHOP_TERMS_URL': r'${{ vars.SHOP_TERMS_URL }}',
+      },
+      'Build the Android app': {'APP_ENVIRONMENT': _chosen},
+    });
+    expect(_envsOf(_stepsOf(workflow, 'checks')), isEmpty);
+  });
 
   group('a command that YAML would read as something else', () {
     /// The commands of [pipeline] as the workflow has them, after YAML read

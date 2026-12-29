@@ -7,6 +7,9 @@ import 'package:smf_github_actions/src/github_actions_module.dart';
 /// is in the section of the role.
 String readmeSectionOf(CiPipeline pipeline, {required bool hasEnv}) {
   final build = pipeline.build;
+  final variables = [
+    for (final command in build.prepare) ...command.variables,
+  ];
   final first = build.environments.first;
   final names = [for (final name in build.environments) '`$name`'];
   final environments =
@@ -27,7 +30,7 @@ The environments are the flavors of the app: a new or renamed flavor goes under 
   if (hasEnv) {
     buffer.write('''
 
-A build takes the values of `${EnvRole.dotEnvFile}` from the variables of the GitHub environment that you picked. Set them in **Settings**, **Environments**, one environment for each of $environments that you build, under **Environment variables**, by the names of the keys${_keysOf(build.keys)}
+A build takes the values of `${EnvRole.dotEnvFile}` from the variables of the GitHub environment that you picked. Set them in **Settings**, **Environments**, one environment for each of $environments that you build, under **Environment variables**, by the names of the keys${_keysOf(variables)}
 
 ```bash
 gh variable set <KEY> --env $first --body '<value>'
@@ -45,10 +48,15 @@ A build that fails on a download usually passes when you run it again.
   return '$buffer';
 }
 
-/// The end of the sentence that names the keys of an app, with [keys] in a
-/// list when it has some. With the GitHub CLI, the sentence goes on.
-String _keysOf(List<String> keys) {
+/// The end of the sentence that names the keys of an app, with [variables], one
+/// for each key, in a list with their descriptions when the app has some. With
+/// the GitHub CLI, the sentence goes on.
+String _keysOf(List<CiVariable> variables) {
   const cli = 'With the GitHub CLI:';
-  if (keys.isEmpty) return '. $cli';
-  return ':\n\n${keys.map((key) => '- `$key`').join('\n')}\n\n$cli';
+  if (variables.isEmpty) return '. $cli';
+  final items = [
+    for (final CiVariable(:name, :description) in variables)
+      '- `$name`: $description',
+  ];
+  return ':\n\n${items.join('\n')}\n\n$cli';
 }
