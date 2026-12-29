@@ -318,7 +318,7 @@ final class AppEntryRole extends Role<AppEntryData> {
   /// The Gradle task of a build of the app for Google Play: the app bundle
   /// of [releaseFlavor] in release mode, such as `bundleProdRelease`, which
   /// `flutter build appbundle --flavor prod` runs. The checks of
-  /// [androidStoreChecks] run before it, and then those of the provider (see
+  /// [androidStoreChecks] run before it, between those of the provider (see
   /// [uploadKeyFile]).
   static String get androidStoreBuildTask =>
       'bundle${releaseFlavor.name[0].toUpperCase()}'
@@ -344,11 +344,13 @@ final class AppEntryRole extends Role<AppEntryData> {
   /// other flavors without the key.
   ///
   /// A build that asks for [androidStoreBuildTask] stops before anything
-  /// compiles, after the checks of the modules ([androidStoreChecks]) and in
-  /// this order, while
-  /// 1. the application id of the app is under [AppIdentity.exampleOrg];
-  /// 2. the file names no key;
-  /// 3. the key does not open with the values of the file, with a message that
+  /// compiles, in this order, while
+  /// 1. the application id of the app is under [AppIdentity.exampleOrg]. The
+  ///    id comes first, since the setup that a check of a module asks for may
+  ///    depend on it, such as an app in the project of a service;
+  /// 2. a check of a module stops it ([androidStoreChecks]);
+  /// 3. the file names no key;
+  /// 4. the key does not open with the values of the file, with a message that
   ///    starts with [uploadKeyDoesNotOpen].
   ///
   /// The last two do not stop a build that Android Studio signs with the key
@@ -936,10 +938,11 @@ final class AppEntryRole extends Role<AppEntryData> {
   /// name in a block.
   ///
   /// Every provider of the role has the tag of the socket alone on a line of
-  /// its Gradle file of the app, inside such a condition and before its own
-  /// checks (see [uploadKeyFile]), so that a build names what a module lacks
-  /// also in an app without an upload key. The variables of its own checks are
-  /// in a block of their own too. It keeps the file free of warnings without
+  /// its Gradle file of the app, inside such a condition, after its own check
+  /// of the id of the app and before those of the upload key (see
+  /// [uploadKeyFile]), so that a build names what a module lacks also in an app
+  /// without an upload key. The variables of its own checks are in a block of
+  /// their own too. It keeps the file free of warnings without
   /// checks of modules, such as of a variable that no check reads. The
   /// contract harness reports a provider without the tag, the module rule
   /// `app_entry.tag_lines` a tag in another file or not alone on its line, and
