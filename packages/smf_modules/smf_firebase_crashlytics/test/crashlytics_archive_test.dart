@@ -4,7 +4,8 @@
 // as the script that configures a flavor runs it. It needs Flutter, Xcode and
 // the gem xcodeproj, so it runs only with an app generated with
 // firebase_crashlytics in SMF_CRASHLYTICS_APP, as CI gives it; the test changes
-// the app. It needs no Firebase project, so a stand-in takes the place of the
+// the app, and leaves the archive in it, with which the next step of CI goes
+// on. It needs no Firebase project, so a stand-in takes the place of the
 // flutterfire that the phases run. CI gives it the app with every module of
 // each provider of the app entry, one in each job, and it skips an app that
 // does not depend on firebase_crashlytics, to which flutterfire adds no such

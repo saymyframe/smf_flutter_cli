@@ -1558,24 +1558,27 @@ jobs:
   # release build, so it gets the arguments of the flutter tool that give
   # the app its values, which the --create of the matrix tool writes next
   # to the app, in SMF_TOOL_ARGUMENTS from each_app.sh --tool-arguments.
+  # The archive also goes the way of a release to TestFlight from the CI of
+  # the app, up to what needs an account of Apple.
   # Then with the names and ids of the apps on Linux, configured by
   # flutterfire in the Firebase project of CI, which registers them only in
   # the runs of build.yml, as on Linux, and started on the iOS simulator. An
   # app of its own rather than that of the archive, whose Xcode project has
   # the build phase for Crashlytics of the test of the archive. Without the
-  # key of the service account, the job only archives the first app.
+  # key of the service account, the job only checks the first app.
   ios-firebase:
     name: iOS archive and Firebase (${{ matrix.app }})
     needs: [plan, firebase-key]
     if: inputs.macos_and_windows
     runs-on: macos-26
-    # About 36 minutes: 14 for the first app and its archive; and for the
-    # second one its generation, its configuration, its sign-in methods, the
-    # simulator, the build, which takes up to 15 minutes on a busy runner,
-    # its install, which start_app.sh gives the simulator up to 8 minutes
-    # for, and its start, which the script gives 240 s once the simulator has
-    # the app. On a busy runner the steps of the second app before its start
-    # take up to 13 minutes, and the job leaves the start its own 24.
+    # About 37 minutes: 15 for the first app, its archive and the release of
+    # that; and for the second one its generation, its configuration, its
+    # sign-in methods, the simulator, the build, which takes up to 15 minutes
+    # on a busy runner, its install, which start_app.sh gives the simulator
+    # up to 8 minutes for, and its start, which the script gives 240 s once
+    # the simulator has the app. On a busy runner the steps of the second app
+    # before its start take up to 13 minutes, and the job leaves the start its
+    # own 24.
     timeout-minutes: 70
     strategy:
       fail-fast: false
@@ -1616,6 +1619,19 @@ jobs:
         run: |
           "$GITHUB_WORKSPACE/.github/scripts/each_app.sh" --env SMF_CRASHLYTICS_APP --tool-arguments \
             "$RUNNER_TEMP/SMF apps застосунки é/archive" dart test test/crashlytics_archive_test.dart --file-reporter json:build/test-results/crashlytics_archive_test.json
+
+      # A test of smf_contracts takes the archive of the step before, so that
+      # the app is archived once: the scripts of the app check it, pack it,
+      # sign it with no certificate and send it to an App Store Connect on
+      # the runner. Stand-ins take the place of the export of Xcode and of
+      # altool, so nothing goes to Apple. With --run-skipped, the test fails
+      # rather than skips itself when it gets no app.
+      - name: Release the archive of the app with every module to a stand-in for TestFlight
+        timeout-minutes: 6
+        working-directory: packages/smf_contracts
+        run: |
+          "$GITHUB_WORKSPACE/.github/scripts/each_app.sh" --env SMF_ARCHIVED_APP \
+            "$RUNNER_TEMP/SMF apps застосунки é/archive" dart test --run-skipped test/testflight_archive_test.dart --file-reporter json:build/test-results/testflight_archive_test.json
 
       # The second app of the job.
       - name: Generate the app with every module to configure with Firebase
