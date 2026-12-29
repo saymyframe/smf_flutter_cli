@@ -930,7 +930,8 @@ jobs:
   # provider of the app entry, or of main after it. The test of any other
   # run fails before flutterfire when the project has no app with the id,
   # asking to run Build first. Without the key of the service account, as in
-  # a pull request from a fork, the jobs with Firebase do not run.
+  # a pull request from a fork, this job does not run, and ios-firebase below
+  # only checks its first app.
   android-firebase:
     name: Android with Firebase (${{ matrix.app }})
     needs: [plan, firebase-key]
