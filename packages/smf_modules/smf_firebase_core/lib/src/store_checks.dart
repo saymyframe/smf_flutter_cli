@@ -10,8 +10,14 @@ final String _command = configureCommandOf(AppEntryRole.releaseFlavor);
 
 /// What the placeholder of the options of that flavor says on Android, and only
 /// the placeholder: flutterfire writes the options in place of it.
-final String androidPlaceholderError =
-    'is not configured for the flavor $_flavor on android';
+final String androidPlaceholderError = _placeholderErrorOn('android');
+
+/// What the placeholder of the options of that flavor says on iOS, as
+/// [androidPlaceholderError] on Android.
+final String iosPlaceholderError = _placeholderErrorOn('ios');
+
+String _placeholderErrorOn(String platform) =>
+    'is not configured for the flavor $_flavor on $platform';
 
 /// The check of an app bundle for Google Play: it stops while
 /// `google-services.json` of the flavor for a release is missing, a file that
@@ -41,9 +47,11 @@ final String androidStoreCheck = '''
 final String _infoPlist = AppEntryRole.infoPlistFile.replaceFirst('ios/', '');
 
 /// The check of an archive for the App Store: it stops while
-/// `GoogleService-Info.plist` of the flavor for a release is missing, or is
-/// for an iOS app with another bundle id than that of the flavor in the Xcode
-/// project.
+/// `GoogleService-Info.plist` of the flavor for a release is missing, while the
+/// options of the flavor are still those of the placeholder
+/// ([iosPlaceholderError]), for the reasons of [androidStoreCheck], or while
+/// the file is for an iOS app with another bundle id than that of the flavor in
+/// the Xcode project.
 ///
 /// Only a Mac writes the file: elsewhere [configureScriptPath] writes the
 /// options, with which the app starts, but not the file, which a service may
@@ -63,6 +71,13 @@ final String iosStoreCheck = '''
   firebase_plist="\$SRCROOT/flavors/$_flavor/GoogleService-Info.plist"
   if [ ! -f "\$firebase_plist" ]; then
     echo "error: Firebase is not configured for $_flavor on iOS: ios/flavors/$_flavor/GoogleService-Info.plist is missing. Run $_command on a Mac, since no other system writes that file, and commit it: see the section $readmeHeading of README.md."
+    exit 1
+  fi
+  # flutterfire writes the options last, in place of an error that says that
+  # there are none.
+  firebase_options="\$SRCROOT/../lib/firebase_options_$_flavor.dart"
+  if [ -f "\$firebase_options" ] && grep -qF "$iosPlaceholderError" "\$firebase_options"; then
+    echo "error: Firebase is not configured for $_flavor on iOS: lib/firebase_options_$_flavor.dart has no options for iOS. Run $_command on a Mac, and commit what it writes: see the section $readmeHeading of README.md."
     exit 1
   fi
   firebase_id=\$(tr -d '[:space:]' < "\$firebase_plist" |

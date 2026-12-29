@@ -173,10 +173,22 @@ void main() {
   group(
     'an archive for the App Store',
     () {
-      /// Gives the app `GoogleService-Info.plist` of [flavor], where the
-      /// script has flutterfire write it, for the iOS app with [bundleId].
-      void configure(AppFlavor flavor, String? bundleId) =>
-          write(outputOf('ios-out', flavor), _servicePlist(bundleId));
+      /// Gives the app what flutterfire writes for [flavor] on a Mac:
+      /// `GoogleService-Info.plist` for the iOS app with [bundleId], where the
+      /// script has flutterfire write it, and then the options, for each of
+      /// [platforms].
+      void configure(
+        AppFlavor flavor,
+        String? bundleId, {
+        List<String> platforms = const ['android', 'ios'],
+      }) {
+        write(outputOf('ios-out', flavor), _servicePlist(bundleId));
+        final options = outputOf('out', flavor);
+        write(
+          options,
+          fillOptions(texts[options]!, 'project', platforms: platforms),
+        );
+      }
 
       /// Runs the checks with [shell], as Xcode runs them for a build in
       /// [configuration], with [action], and with code signing allowed unless
@@ -241,6 +253,27 @@ void main() {
         const other = AppEntryRole.defaultFlavor;
         configure(other, other.bundleIdIn(identity));
         expectStopped(await runChecks(), missing(), other.name);
+      });
+
+      test(
+          'stops while the options of the flavor for a release have none for '
+          'iOS, with its file there', () async {
+        // flutterfire writes the options last, so a run that fails leaves the
+        // placeholder, and so does a commit of the file alone.
+        final options = outputOf('out', _release);
+        final noOptions = contains('$options has no options for iOS');
+        configure(_release, releaseId);
+        write(options, texts[options]!);
+        expectStopped(await runChecks(), noOptions, 'a placeholder');
+        configure(_release, releaseId, platforms: ['android']);
+        expectStopped(await runChecks(), noOptions, 'only for Android');
+
+        configure(_release, releaseId, platforms: ['ios']);
+        expectPassed(await runChecks(), 'only for iOS');
+        // The developer has the options elsewhere, which only the compiler
+        // judges.
+        File('${root.path}/$options').deleteSync();
+        expectPassed(await runChecks(), 'no file of the options');
       });
 
       test('passes once the flavor for a release is configured', () async {
@@ -337,7 +370,7 @@ void main() {
           'not those of macOS', () async {
         // The tools of POSIX alone, each where this machine has it.
         final bin = Directory('${root.path}/bin')..createSync();
-        for (final tool in const ['sed', 'tr']) {
+        for (final tool in const ['grep', 'sed', 'tr']) {
           final found = ['/usr/bin/$tool', '/bin/$tool']
               .firstWhere((file) => File(file).existsSync());
           Link('${bin.path}/$tool').createSync(found);

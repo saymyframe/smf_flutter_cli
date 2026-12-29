@@ -964,9 +964,9 @@ final class AppEntryRole extends Role<AppEntryData> {
   /// [iosStoreBuildConfiguration], with `ACTION` `install`, as Xcode sets it
   /// for an archive, and with code signing allowed. So they run on no other
   /// build, also not `flutter build ipa --no-codesign`, which CI runs. A
-  /// check reads files of the app, under `$SRCROOT`, the directory `ios/`,
-  /// such as `"$SRCROOT/Runner/Info.plist"`, never the network, and changes
-  /// nothing.
+  /// check reads files of the app, by their paths from `$SRCROOT`, the
+  /// directory `ios/`, such as `"$SRCROOT/Runner/Info.plist"` or
+  /// `"$SRCROOT/../lib/main.dart"`, never the network, and changes nothing.
   ///
   /// The file also runs by hand, on macOS and on Linux, with `/bin/sh` and the
   /// four variables that Xcode sets in a build: `CONFIGURATION`, `ACTION`,
