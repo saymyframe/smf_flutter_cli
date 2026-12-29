@@ -105,8 +105,8 @@ With `firebase_crashlytics`:
 
 ## Firebase
 
-- `bootstrap()` initializes Firebase with `firebaseOptionsOfFlavor` of `lib/firebase_options_of_flavor.dart`, by the flavor of the build. `lib/firebase_options_dev.dart`, `lib/firebase_options_staging.dart` and `lib/firebase_options_prod.dart` are placeholders until `tool/configure_firebase.dart` writes them, and a build of such a flavor stops at start-up with an `UnsupportedError`. Do not write them by hand.
-- A new or renamed flavor also goes into `_flavors` at the top of `tool/configure_firebase.dart`, with its ids and its Xcode build configurations, and into the `switch` of `lib/firebase_options_of_flavor.dart`, with the import of `lib/firebase_options_<flavor>.dart`, which only the script writes.
+- `bootstrap()` initializes Firebase with `firebaseOptionsOfFlavor` of `lib/firebase_options_of_flavor.dart`, by the flavor of the build. `lib/firebase_options_dev.dart`, `lib/firebase_options_staging.dart` and `lib/firebase_options_prod.dart` are placeholders until `tool/configure_firebase.dart` writes them, and a build of such a flavor stops at start-up with an `UnsupportedError`. Do not write them by hand. A build of `prod` for a store stops until the script has configured `prod`.
+- A new or renamed flavor also goes into `_flavors` at the top of `tool/configure_firebase.dart`, with its ids and its Xcode build configurations, and into the `switch` of `lib/firebase_options_of_flavor.dart`, with the import of `lib/firebase_options_<flavor>.dart`, which only the script writes. A new name of `prod` also goes into the checks of Firebase for a store, at the end of `android/app/build.gradle.kts` and in `ios/Runner/store_checks.sh`.
 - `tool/configure_firebase.dart` needs a Firebase account and a project: run it only when asked, with the command of the section Firebase of `README.md`. Do not run `flutterfire configure`, which writes one configuration that every flavor then shares.
 - A test that runs `main()` or `bootstrap()` starts Firebase with the options of the flavor of the test, `dev`, which needs a mock of its platform side. Prefer a test of a widget, which needs neither.
 === CLAUDE.md (role:app_entry) ===
@@ -218,9 +218,11 @@ dart tool/configure_firebase.dart staging --project=<id>
 
 Use this script rather than `flutterfire configure`, which writes one configuration that every flavor then shares: `ios/Runner/GoogleService-Info.plist` goes into the resources of every flavor, and `android/app/google-services.json` is what the Google services plugin takes for any variant without a file of its own. It registers the Android and iOS apps of the flavor in the project and writes its options, `android/app/src/<flavor>/google-services.json`, `firebase.json` and, on macOS, `ios/flavors/<flavor>/GoogleService-Info.plist`. Commit them. Elsewhere the script leaves the Xcode project and that file as they were, so run it again on a Mac for iOS. There, flutterfire says that it left `GoogleService-Info.plist` in "Copy Bundle Resources" for the build configurations that have no such file of their own, like `Debug`. Ignore it unless you ran `flutterfire configure` yourself, which adds that entry. In a terminal you may leave `--project` out, and flutterfire then asks. Other arguments, such as `--account=<email>`, go to flutterfire. The ids of each flavor are at the top of the script: if you change them in the projects, change them there too.
 
-A new or renamed flavor also goes into `_flavors` at the top of `tool/configure_firebase.dart`, with its ids and its Xcode build configurations, and into the `switch` of `lib/firebase_options_of_flavor.dart`, with the import of its options, `lib/firebase_options_<flavor>.dart`, which the script writes when you configure the flavor.
+A new or renamed flavor also goes into `_flavors` at the top of `tool/configure_firebase.dart`, with its ids and its Xcode build configurations, and into the `switch` of `lib/firebase_options_of_flavor.dart`, with the import of its options, `lib/firebase_options_<flavor>.dart`, which the script writes when you configure the flavor. If you rename `prod`, change it in the checks of Firebase for a store too, at the end of `android/app/build.gradle.kts` and in `ios/Runner/store_checks.sh`.
 
 Once one flavor is configured, a build of a flavor that is not fails on Android, with `File google-services.json is missing`. On iOS it builds and stops at start-up, unless a build phase that flutterfire adds for a Firebase package fails the build there first.
+
+A build of `prod` for a store stops before that, with the command to run, until `prod` is configured: an app bundle for Google Play while `android/app/src/prod/google-services.json` is missing or `lib/firebase_options_prod.dart` has no options for Android, and an archive that Xcode signs while `ios/flavors/prod/GoogleService-Info.plist` is missing or is for another bundle id than that of `prod` in the Xcode project, or `lib/firebase_options_prod.dart` has no options for iOS. The script writes the file for iOS only on a Mac. A release APK of `prod` runs no such check.
 
 In Xcode, select the scheme of a flavor. It builds that flavor, whatever `ios/Flutter/Generated.xcconfig` says. The scheme `Runner` takes the flavor from that file, which has none after a fresh `flutter pub get`, so `appFlavor` is `null` there and `firebaseOptionsOfFlavor` throws an `UnsupportedError`. `flutter build ios --config-only --flavor <flavor>` gives the file a flavor.
 
@@ -345,6 +347,12 @@ if (gradle.startParameter.taskNames.any { it.substringAfterLast(':') == "bundleP
         if (id.orEmpty().startsWith("com.example.")) {
             throw GradleException("The id of the app is under com.example, and Google Play takes no such app. Give the app an id of your own, which you cannot change after its first release: see the section Signing of README.md.")
         }
+    }
+    // Firebase: only tool/configure_firebase.dart writes the file, for prod, and
+    // then the options, in place of an error that says that there are none.
+    if (!file("src/prod/google-services.json").exists() ||
+        file("../../lib/firebase_options_prod.dart").run { exists() && readText().contains("is not configured for the flavor prod on android") }) {
+        throw GradleException("Firebase is not configured for prod on Android: android/app/src/prod/google-services.json is missing, or lib/firebase_options_prod.dart has no options for Android. Run dart tool/configure_firebase.dart prod --project=<id> and commit what it writes: see the section Firebase of README.md.")
     }
     // The upload key, which Gradle itself reads only after it compiled the app.
     // Android Studio signs with the key that you give its wizard instead.
@@ -561,6 +569,37 @@ import UIKit
 if [ "$CONFIGURATION" = "Release-prod" ] && [ "$ACTION" = install ] && [ "$CODE_SIGNING_ALLOWED" != NO ]; then
   if [ ! -f "$SRCROOT/Runner/Info.plist" ]; then
     echo "error: The checks of a build for the App Store find no app: set SRCROOT to the path of its directory ios."
+    exit 1
+  fi
+  # Firebase: only tool/configure_firebase.dart writes the file, for prod, and
+  # on a Mac alone. It has the bundle id of the Firebase app of prod.
+  firebase_plist="$SRCROOT/flavors/prod/GoogleService-Info.plist"
+  if [ ! -f "$firebase_plist" ]; then
+    echo "error: Firebase is not configured for prod on iOS: ios/flavors/prod/GoogleService-Info.plist is missing. Run dart tool/configure_firebase.dart prod --project=<id> on a Mac, since no other system writes that file, and commit it: see the section Firebase of README.md."
+    exit 1
+  fi
+  # flutterfire writes the options last, in place of an error that says that
+  # there are none.
+  firebase_options="$SRCROOT/../lib/firebase_options_prod.dart"
+  if [ -f "$firebase_options" ] && grep -qF "is not configured for the flavor prod on ios" "$firebase_options"; then
+    echo "error: Firebase is not configured for prod on iOS: lib/firebase_options_prod.dart has no options for iOS. Run dart tool/configure_firebase.dart prod --project=<id> on a Mac, and commit what it writes: see the section Firebase of README.md."
+    exit 1
+  fi
+  firebase_id=$(tr -d '[:space:]' < "$firebase_plist" |
+    sed -n 's|.*<key>BUNDLE_ID</key><string>\([^<]*\)</string>.*|\1|p')
+  # The id of the app. It stays empty, and is not compared, when only Xcode can
+  # tell it: from a build setting such as $(APP_ID) or an .xcconfig file.
+  firebase_app_id=$(sed -n '
+      /isa = XCBuildConfiguration;/h
+      \|INFOPLIST_FILE = "\{0,1\}Runner/Info.plist"\{0,1\};|H
+      /PRODUCT_BUNDLE_IDENTIFIER = /H
+      /name = "Release-prod";/{
+        g
+        /INFOPLIST_FILE/!d
+        s/.*PRODUCT_BUNDLE_IDENTIFIER = "\{0,1\}\([^$";]*\)"\{0,1\};.*/\1/p
+      }' "$SRCROOT/Runner.xcodeproj/project.pbxproj")
+  if [ -n "$firebase_app_id" ] && [ "$firebase_app_id" != "$firebase_id" ]; then
+    echo "error: ios/flavors/prod/GoogleService-Info.plist is for the bundle id \"$firebase_id\", which is not that of prod in the Xcode project. Write the id of the Xcode project for prod at the top of tool/configure_firebase.dart too, and run dart tool/configure_firebase.dart prod --project=<id> on a Mac: see the section Firebase of README.md."
     exit 1
   fi
 fi

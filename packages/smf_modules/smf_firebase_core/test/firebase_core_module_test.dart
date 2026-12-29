@@ -6,6 +6,7 @@ import 'package:smf_firebase_core/smf_firebase_core.dart';
 import 'package:smf_firebase_core/src/agents.dart';
 import 'package:smf_firebase_core/src/configure.dart';
 import 'package:smf_firebase_core/src/readme.dart';
+import 'package:smf_firebase_core/src/store_checks.dart';
 import 'package:smf_flutter_core/smf_flutter_core.dart';
 import 'package:smf_pipeline/smf_pipeline.dart';
 import 'package:smf_pipeline/testing.dart';
@@ -281,7 +282,12 @@ void main() {
 
     test(
         'is the app without Firebase but for its options, script, start-up, '
-        'README, guide for coding agents and firebase_core', () {
+        'checks of a build for a store, README, guide for coding agents and '
+        'firebase_core', () {
+      final checks = {
+        AppEntryRole.gradleAppFile: androidStoreCheck,
+        AppEntryRole.iosStoreChecksFile: iosStoreCheck,
+      };
       expect(
         withFirebase.files.keys.toSet(),
         {...without.files.keys, ..._files},
@@ -301,9 +307,16 @@ void main() {
             _holdsCodeOfModule(withFirebase.files[path]!)) {
           continue;
         }
+        if (checks.remove(path) case final check?) {
+          final text = withFirebase.files[path]!.text;
+          expect('$check\n'.allMatches(text), hasLength(1), reason: path);
+          expect(text.replaceFirst('$check\n', ''), file.text, reason: path);
+          continue;
+        }
         expect(withFirebase.files[path]!.bytes, file.bytes, reason: path);
         expect(withFirebase.files[path]!.owner, file.owner, reason: path);
       }
+      expect(checks, isEmpty);
 
       final pubspec = _yamlOf(withFirebase.files['pubspec.yaml']!.text);
       final dependencies = {
@@ -502,6 +515,48 @@ void main() {
           expect(part, contains('`$place`'), reason: place);
         }
         expect(part, contains('`_flavors`'));
+      }
+    });
+
+    test(
+        'tells in the README what stops a build for a store until the flavor '
+        'for a release is configured, and in the README and the guide that a '
+        'new name of that flavor changes the checks', () {
+      final release = AppEntryRole.releaseFlavor.name;
+      final checks = {
+        AppEntryRole.gradleAppFile: androidStoreCheck,
+        AppEntryRole.iosStoreChecksFile: iosStoreCheck,
+      };
+
+      // The file of the flavor that each check says is missing.
+      final files = [
+        for (final check in checks.values)
+          RegExp(r'(\S+) is missing').firstMatch(check)![1]!,
+      ];
+      expect(files, everyElement(contains('/$release/')));
+      for (final file in files) {
+        expect(readmeSection, contains('while `$file` is missing'));
+      }
+      // The other file that the check for Android reads.
+      final options = _optionsOf(AppEntryRole.releaseFlavor);
+      expect(
+        androidStoreCheck,
+        contains('or $options has no options for Android.'),
+      );
+      expect(
+        readmeSection,
+        contains('or `$options` has no options for Android'),
+      );
+      expect(
+        agentNote,
+        contains('A build of `$release` for a store stops until the script '
+            'has configured `$release`.'),
+      );
+      for (final text in [readmeSection, agentNote]) {
+        final part = _newFlavorPartOf(text);
+        for (final file in checks.keys) {
+          expect(part, contains('`$file`'), reason: file);
+        }
       }
     });
 

@@ -14,6 +14,8 @@ On macOS it runs `flutterfire configure` once for each Xcode build configuration
 
 Until a flavor is configured, its file is a placeholder, and a build of the flavor stops at start-up with an `UnsupportedError` that gives the command, which a debug build shows on the screen of a failed start. Once one flavor is configured, a build of another one fails on Android for want of its `google-services.json`.
 
+A build for a store stops with the command to run until `prod` is configured, since its app would stop at start-up. An app bundle for Google Play needs `android/app/src/prod/google-services.json` and the options for Android in `lib/firebase_options_prod.dart`. An archive for the App Store that Xcode signs needs `ios/flavors/prod/GoogleService-Info.plist` for the bundle id of `prod` in the Xcode project, which the script writes only on a Mac. No other build runs these checks, such as a release APK.
+
 In Xcode, select the scheme of a flavor. It builds that flavor, whatever `ios/Flutter/Generated.xcconfig` says. The scheme `Runner` takes the flavor from that file, which has none after a fresh `flutter pub get`, so `appFlavor` is `null` there and `firebaseOptionsOfFlavor` throws. `flutter build ios --config-only --flavor <flavor>` gives the file a flavor.
 
 Before generation, SMF checks what `flutterfire configure` needs: the Firebase CLI, a login that Google still accepts, flutterfire_cli 1.5.0 or a later 1.x, and on macOS the Ruby gem xcodeproj. In a terminal, it offers to set up what it can, asking first, and to log in again when the login has expired. After generation, it asks whether to configure the flavor `dev`, and prints the command to run later when the run cannot.
