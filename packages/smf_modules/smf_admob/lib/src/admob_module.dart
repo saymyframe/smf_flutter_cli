@@ -173,15 +173,21 @@ final class AdMobModule extends SmfModule {
     }''';
 
   /// The check of an archive for the App Store: it stops while `Info.plist`
-  /// has Google's sample App ID.
+  /// has Google's sample App ID as the value of [iosAppIdKey].
+  ///
+  /// It reads the file with tools that Linux has too, since the checks also
+  /// run there (see [AppEntryRole.iosStoreChecks]): it puts each tag on a line
+  /// of its own, drops the comments, and joins the rest without its spaces, so
+  /// that the value follows its key wherever the two stand.
   static const iosStoreCheck = '''
-  # AdMob: Google's sample App ID is still in Info.plist.
-  case "\$(/usr/libexec/PlistBuddy -c 'Print :$iosAppIdKey' "\$SRCROOT/Runner/Info.plist" 2>/dev/null)" in
-    $samplePublisher*)
-      echo "error: The AdMob App ID in ios/Runner/Info.plist is Google's sample, which shows no ads of yours. Put the App ID of your iOS app in AdMob there: see the section $readmeHeading of README.md."
-      exit 1
-      ;;
-  esac''';
+  # AdMob: Google's sample App ID is still in Info.plist, whose comments and
+  # spaces do not count.
+  if tr -d '\\r\\n' < "\$SRCROOT/Runner/Info.plist" | tr '>' '\\n' |
+    sed -e '/<!--.*--\$/d' -e '/<!--/,/--\$/d' | tr -d '[:space:]' |
+    grep -q '$iosAppIdKey</key<string$samplePublisher'; then
+    echo "error: The AdMob App ID in ios/Runner/Info.plist is Google's sample, which shows no ads of yours. Put the App ID of your iOS app in AdMob there: see the section $readmeHeading of README.md."
+    exit 1
+  fi''';
 
   static const _file = ImportRef.app('core/ads/$serviceFileName');
 
