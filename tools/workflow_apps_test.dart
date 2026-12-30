@@ -40,18 +40,18 @@
 //
 // The apps with every module are many: one for each combination of the
 // providers of the roles that take one, the product of their numbers. So a
-// job of the plan, which runs the matrix tools with --plan, chooses the
-// apps that CI builds, archives and starts, and the shards of the matrices,
-// and every other job takes one app or one shard of it from the matrix of
-// the job, `${{ fromJSON(needs.<plan>.outputs.<list>) }}`. No job then
-// takes longer as the apps get more, only the number of jobs grows. The
-// check also fails when a step of a workflow, or a script of
-// .github/scripts, runs a matrix tool that generates or checks apps in one
-// job for a whole selection of them: --create without --app, --every-module
-// without --app or --shard, or the matrix without --shard, as a job that
-// generates every app into a directory and then builds or starts each; when
-// the --app or the --shard of a step does not come from the matrix of its
-// job that the plan gives; and when a job or a step computes its
+// job of the plan, which runs the matrix tools with --plan, chooses the apps
+// that CI builds, archives and starts, and the shards of the matrices, and
+// every other job takes one app or one shard of it from the matrix of the
+// job, `${{ fromJSON(needs.<plan>.outputs.<list>) }}`. No job then takes
+// longer as the apps get more, only the number of jobs grows. The check also
+// fails when a step of a workflow, or a script of .github/scripts, runs a
+// matrix tool that generates or checks apps in one job for a whole selection
+// of them: --create without --app, --every-module without --app or --shard,
+// or the matrix, also that of the broken providers, without --shard, as a job
+// that generates every app into a directory and then builds or starts each;
+// when the --app or the --shard of a step does not come from the matrix of
+// its job that the plan gives; and when a job or a step computes its
 // timeout-minutes, as from the number of apps that it takes.
 //
 // A release build of an app with values, such as the keys of a service,
@@ -750,8 +750,9 @@ String _namedApp(String where, String word) =>
     '.github/scripts/each_app.sh.';
 
 /// The path of a matrix tool, such as
-/// packages/smf_flutter_cli/tool/matrix.dart.
-final _toolPath = RegExp(r'tool[/\\]matrix\.dart$');
+/// packages/smf_flutter_cli/tool/matrix.dart, or the tool of the broken
+/// providers, which plans its shards and takes one of them as they do.
+final _toolPath = RegExp(r'tool[/\\](?:broken_providers_)?matrix\.dart$');
 
 /// An assignment of bash, `name=value`, or of PowerShell, `$name=value`,
 /// with the name and the value.
@@ -3576,6 +3577,8 @@ jobs:
         run: dart run packages/smf_flutter_cli/tool/matrix.dart --every-module --combinations 3-wise "$RUNNER_TEMP/SMF apps"
       - name: Matrix
         run: dart run packages/smf_pipeline/fixture_registry/tool/matrix.dart "$RUNNER_TEMP/SMF apps"
+      - name: Broken providers
+        run: dart run packages/smf_pipeline/fixture_registry/tool/broken_providers_matrix.dart "$RUNNER_TEMP/SMF apps/broken providers"
 ''',
           file: 'apps.yml',
         ),
@@ -3602,6 +3605,10 @@ jobs:
           startsWith(
             'apps.yml, job linux, step "Matrix" checks every app of a matrix '
             '(without --shard).',
+          ),
+          startsWith(
+            'apps.yml, job linux, step "Broken providers" checks every app of '
+            'a matrix (without --shard).',
           ),
         ],
       );
@@ -3726,6 +3733,16 @@ jobs:
         run: |
           dart run packages/smf_pipeline/fixture_registry/tool/matrix.dart --combinations "$COMBINATIONS" --shard "$SHARD" "$RUNNER_TEMP/SMF apps"
           dart run packages/smf_flutter_cli/tool/matrix.dart --every-module --shard "${{ matrix.shard }}" "$RUNNER_TEMP/SMF apps"
+  broken:
+    needs: plan
+    strategy:
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - name: Broken providers
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: dart run packages/smf_pipeline/fixture_registry/tool/broken_providers_matrix.dart --shard "$SHARD" "$RUNNER_TEMP/SMF apps/broken providers"
   whole:
     needs: plan
     strategy:

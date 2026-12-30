@@ -865,6 +865,37 @@ void main() {
       );
     });
 
+    test('has at most as many items on average as it may, and one at least',
+        () {
+      List<String> shardsFor(int items) => [
+            for (final shard in MatrixShard.allFor(items, perShard: 45))
+              '$shard',
+          ];
+
+      expect(shardsFor(0), ['1/1']);
+      expect(shardsFor(45), ['1/1']);
+      expect(shardsFor(46), ['1/2', '2/2']);
+      expect(shardsFor(90), ['1/2', '2/2']);
+      expect(shardsFor(91), ['1/3', '2/3', '3/3']);
+    });
+
+    test('takes the items of a list in turn with the other shards', () {
+      List<int> takenBy(MatrixShard shard) => [
+            for (var position = 0; position < 7; position++)
+              if (shard.takes(position)) position,
+          ];
+
+      expect(
+        [for (final shard in MatrixShard.allOf(3)) takenBy(shard)],
+        [
+          [0, 3, 6],
+          [1, 4],
+          [2, 5],
+        ],
+      );
+      expect(takenBy(const MatrixShard(1, 1)), [0, 1, 2, 3, 4, 5, 6]);
+    });
+
     /// The names of the apps of [apps] that each of [count] shards checks.
     List<List<String>> sharesOf(
       List<MatrixApp> apps,

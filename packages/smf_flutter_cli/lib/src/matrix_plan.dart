@@ -482,10 +482,11 @@ List<List<String>> _subsets(List<String> values, int size) {
   return subsets;
 }
 
-/// One of the [count] shares of the apps of the matrix that jobs of CI check
-/// side by side, the one numbered [index], from 1. The shares take about the
-/// same time, since a [MatrixSelection] with a shard shares the apps out by
-/// their modules (see [MatrixSelection.of]).
+/// One of the [count] shares of the apps of a matrix tool that jobs of CI
+/// check side by side, the one numbered [index], from 1. The shares take
+/// about the same time: a [MatrixSelection] with a shard shares the apps of
+/// the matrix out by their modules (see [MatrixSelection.of]), and the apps
+/// whose tests must fail go to the shares in turn (see [takes]).
 final class MatrixShard {
   /// Creates the share [index] of [count].
   const MatrixShard(this.index, this.count);
@@ -507,11 +508,26 @@ final class MatrixShard {
         for (var index = 1; index <= count; index++) MatrixShard(index, count),
       ];
 
+  /// The shards for [items], such as the apps of a tool or their modules: as
+  /// many as it takes for each to have at most [perShard] of them on average,
+  /// and one at least.
+  static List<MatrixShard> allFor(int items, {required int perShard}) =>
+      allOf(max(1, (items / perShard).ceil()));
+
   /// The number of the shard, from 1.
   final int index;
 
   /// The number of the shards.
   final int count;
+
+  /// Whether the share has the item at [position], from 0, of a list whose
+  /// items go to the shares in turn.
+  ///
+  /// So do the apps whose tests must fail. Most of them have few modules,
+  /// and the time of each depends on the role whose tests it runs. The apps
+  /// of a role follow each other in their list, so the shares get about as
+  /// many of the slow ones each, such as those of the router role.
+  bool takes(int position) => position % count == index - 1;
 
   @override
   String toString() => '$index/$count';
@@ -967,9 +983,7 @@ Future<({Map<String, Object> plan, List<String> problems})> matrixPlanOf(
     plan: <String, Object>{
       'combinations': combinations.option,
       'shards': [
-        for (final shard in MatrixShard.allOf(
-          max(1, (checked / perShard).ceil()),
-        ))
+        for (final shard in MatrixShard.allFor(checked, perShard: perShard))
           '$shard',
       ],
       if (native != null) ...{

@@ -18,6 +18,10 @@
 // goes on with it. A task passes only when a Mac ran it and its tests passed,
 // and the tool ends with 1 when a task failed.
 //
+// Our own Mac needs about half the time of a Mac of GitHub. So once it has a
+// place that no run waits for, it begins a task too that a Mac of GitHub has.
+// The first result of the two counts, and the tool cancels the other run.
+//
 // GitHub takes the steps of a run from mac.yml of the branch, while the run
 // that asks checks a commit, such as the merge of a pull request into main. So
 // the tool asks for no run while the two differ, as when main has a newer
@@ -29,7 +33,8 @@
 // the Macs of GitHub.
 //
 // A nightly run lets the runs of Build go first: it hands over one task at a
-// time, and only while no run of a Build is open in mac.yml.
+// time, and only while no run of a Build is open in mac.yml. Our own Mac does
+// no task of it that it finds at a Mac of GitHub.
 //
 // GitHub shows the runs of the queues neither in a pull request nor in the mark
 // of a commit. So the tool gives the commit STATUS_SHA a status for each task,
@@ -105,6 +110,9 @@ const _ownMacBegins = 'Give the task to the virtual machine';
 /// How long our own Mac may take for a task. run.yml ends a run after 65
 /// minutes, so a longer one has lost its Mac.
 const _ownMacLimit = Duration(minutes: 75);
+
+/// How many tasks our own Mac does at once: macOS allows two virtual machines.
+const _ownMacPlaces = 2;
 
 /// How long a nightly run lets the runs of Build go first, in all.
 const _giveWayLimit = Duration(hours: 2, minutes: 30);
@@ -387,13 +395,17 @@ final class _Job {
 
 /// The kinds of the tasks, which are the jobs of mac.yml.
 enum _Kind {
-  macos('macos'),
-  ios('ios'),
-  iosFirebase('ios-firebase');
+  macos('macos', usual: Duration(minutes: 40)),
+  ios('ios', usual: Duration(minutes: 30)),
+  iosFirebase('ios-firebase', usual: Duration(minutes: 40));
 
-  const _Kind(this.id);
+  const _Kind(this.id, {required this.usual});
 
   final String id;
+
+  /// How long a Mac of GitHub takes for such a task, about the median of the
+  /// builds of December 2026. Our own took 21, 11 to 16 and 19 minutes.
+  final Duration usual;
 }
 
 /// A queue for a Mac: the runs of [workflow] of [repository].
@@ -476,7 +488,8 @@ final class _Place {
   DateTime? refusedSince;
   String refusal = '';
 
-  /// Since when a Mac works on the run, as far as the tool saw.
+  /// Since when a Mac works on the run, as far as the tool saw. Of our own Mac,
+  /// while one of GitHub has the task too, since when it has the run.
   DateTime? workingSince;
 
   /// Of a run that is over: since when GitHub tells of its jobs, and since when
@@ -579,8 +592,13 @@ final class _Task {
   bool isHandedOver = false;
   DateTime? handedOver;
 
-  /// The place whose Mac does the task.
+  /// The place whose Mac does the task. Our own Mac may do it too then, which
+  /// [ownMac] tells (see [_Race._useFreeOwnMac]).
   _Place? worker;
+
+  /// Whether the tool gave up on our own Mac for the task, as when that gave no
+  /// result or could not be asked.
+  bool isLeftByOwnMac = false;
 
   _End? end;
   bool get isOpen => end == null;
@@ -686,6 +704,7 @@ final class _Race {
           await _follow(task);
         }
         await _handOver();
+        await _useFreeOwnMac();
         await _tell();
       }
     } on _GaveUp catch (end) {
@@ -788,6 +807,61 @@ final class _Race {
     }
   }
 
+  /// Has our own Mac begin tasks too that the Macs of GitHub have, those first
+  /// that need the longest there. Only while it has a place that no other run
+  /// waits for, of whichever job: a task that no Mac has yet goes first. It
+  /// does not stop such a run for a task that comes after it began.
+  Future<void> _useFreeOwnMac() async {
+    final runs = _ownMac.runs;
+    if (runs == null) return;
+    for (final task in _open.where((task) => task.worker == task.github)) {
+      final run = runs.where((run) => run.id == task.ownMac.run).firstOrNull;
+      if (run == null || !run.isOpen || run.isWorking) continue;
+      // It still waits. Another job may have asked at the same time, or our own
+      // Mac is off.
+      final before = runs.where(
+        (other) => other.isOpen && (other.isWorking || other.id < run.id),
+      );
+      if (before.length < _ownMacPlaces && _hasTimeForOwnMac(task)) continue;
+      _outside.say('${task.name}: our own Mac did not begin it in time.');
+      task.ownMac.leave();
+    }
+    // The list may lack a run that the tool started since then.
+    final taken = {
+      for (final run in runs)
+        if (run.isOpen) run.id,
+      for (final place in _placesIn(_ownMac))
+        if (place.isWanted) place.run ?? place,
+    };
+    final tasks = _tasks.where(_isWorthASecondRun).toList()
+      ..sort((a, b) => _leftAtGitHub(b).compareTo(_leftAtGitHub(a)));
+    for (final task in tasks.take(max(0, _ownMacPlaces - taken.length))) {
+      _outside.say('${task.name}: our own Mac has a place free for it too.');
+      task.ownMac.isWanted = true;
+      await _askForRun(task.ownMac);
+    }
+  }
+
+  /// Whether our own Mac may begin [task] too, which a Mac of GitHub has.
+  bool _isWorthASecondRun(_Task task) =>
+      !_isNight &&
+      task.isOpen &&
+      task.worker == task.github &&
+      !task.isLeftByOwnMac &&
+      !task.ownMac.isWanted &&
+      task.ownMac.hasNothing &&
+      _hasTimeForOwnMac(task);
+
+  /// Whether our own Mac, which needs about half the time, may still end [task]
+  /// before the Mac of GitHub that has it. At the limit the two are about even.
+  bool _hasTimeForOwnMac(_Task task) =>
+      _leftAtGitHub(task) >= task.kind.usual ~/ 2;
+
+  /// How long the Mac of GitHub that has [task] still needs for it, if it takes
+  /// as long as usual.
+  Duration _leftAtGitHub(_Task task) =>
+      task.kind.usual - _since(task.github.workingSince!);
+
   /// Whether the tool gave up on our own Mac for good.
   bool _isOwnMacGone = false;
 
@@ -811,9 +885,9 @@ final class _Race {
   Future<void> _look() async {
     _checkTime();
     for (final queue in [if (!_isOwnMacGone) _ownMac, _github]) {
-      final waits = queue == _github &&
-          _isNight &&
-          _open.any((task) => !task.isHandedOver);
+      final waits = queue == _github
+          ? _isNight && _open.any((task) => !task.isHandedOver)
+          : _open.any(_isWorthASecondRun);
       if (!waits && !_placesIn(queue).any((place) => place.needsLook)) {
         queue
           ..runs = null
@@ -869,6 +943,9 @@ final class _Race {
       if (run != null && !run.isOpen) await _readResult(place, run);
       if (!task.isOpen) return;
     }
+    if (task.worker == github && (runs[ownMac]?.isWorking ?? false)) {
+      ownMac.workingSince ??= _outside.now();
+    }
     await _chooseWorker(task, runs[ownMac], runs[github]);
 
     if (task.worker == ownMac && _since(ownMac.workingSince!) >= _ownMacLimit) {
@@ -893,7 +970,8 @@ final class _Race {
 
   /// Leaves [task] to the Mac that has it, and the other queue without it. When
   /// both have it, the one that began first keeps it, at the same second our
-  /// own.
+  /// own. Our own Mac is then free for a task that no Mac has yet, and does
+  /// this one too when there is none (see [_useFreeOwnMac]).
   Future<void> _chooseWorker(_Task task, _Run? ownRun, _Run? run) async {
     final _Task(:ownMac, :github, :worker) = task;
     if (worker != null) return;
@@ -936,9 +1014,24 @@ final class _Race {
     if (!task.isOpen || !task.ownMac.isWanted) return;
     _warn('$reason A Mac of GitHub takes the task.');
     _outside.say('${task.name}: only GitHub goes on.');
-    task.ownMac.leave();
+    task
+      ..isLeftByOwnMac = true
+      ..ownMac.leave();
     if (task.worker == task.ownMac) task.worker = null;
     task.github.isWanted = true;
+  }
+
+  /// Leaves [task] to our own Mac, since the run of the Mac of GitHub that had
+  /// it ended without a result. Returns whether our own Mac has the task too.
+  bool _leaveGitHub(_Task task) {
+    if (task.ownMac.workingSince == null) return false;
+    _outside.say(
+      '${task.name}: a Mac of GitHub gave no result, and our own goes on.',
+    );
+    task
+      ..worker = null
+      ..github.leave();
+    return true;
   }
 
   /// Ends the task of [place] with the result of [run], which is over, or has
@@ -952,6 +1045,7 @@ final class _Race {
       final silent = place.silentSince ??= _outside.now();
       if (_since(silent) < _silenceLimit) return;
       if (isOwnMac) return _leaveOwnMac(task, unknown);
+      if (_leaveGitHub(task)) return;
       return _fail(place, null, unknown, what: _notDone);
     }
     place.silentSince = null;
@@ -990,8 +1084,11 @@ final class _Race {
       );
     }
 
-    if (passes && !isWhole) return _fail(place, null, unknown, what: _notDone);
     final job = jobs.where((job) => job.name == task.name).firstOrNull;
+    // Nobody tested anything when the job ran out of its time or someone
+    // cancelled it.
+    if (job?.conclusion != 'failure' && _leaveGitHub(task)) return;
+    if (passes && !isWhole) return _fail(place, null, unknown, what: _notDone);
     if (job != null && job.hasRunner) {
       return _fail(
         place,
@@ -1215,13 +1312,12 @@ final class _Race {
         ...task._apps,
         if (task.kind == _Kind.ios) 'default_output': _flag('DEFAULT_OUTPUT'),
         // The same as for a Mac of GitHub, so that a pull request with a new
-        // app passes on either. Both may have the task for about a minute,
-        // until the tool cancels one run. The step that registers the app
-        // comes much later, after an archive. If both still registered it at
-        // once, Firebase may refuse the second app with its id, and the task
-        // passes when the job runs again. If the project has two apps with the
-        // id afterwards, the test names them and fails until someone deletes
-        // one of them in the Firebase console.
+        // app passes on either. Both may have the task (see _useFreeOwnMac),
+        // as two runs of Build may. If both registered a new app at once,
+        // Firebase may refuse the second app with its id, and the task passes
+        // when the job runs again. If the project has two apps with the id
+        // afterwards, the test names them and fails until someone deletes one
+        // of them in the Firebase console.
         if (task.kind == _Kind.iosFirebase)
           'register_firebase_apps':
               _flag('REGISTER_FIREBASE_APPS') == 'true' ? '1' : '0',
@@ -1438,9 +1534,11 @@ final class _Race {
     }
     final worker = task.worker;
     if (worker?.run case final run?) {
+      final isBoth = worker == task.github && task.ownMac.workingSince != null;
       return (
         state: 'pending',
-        text: 'Runs on ${worker!.queue.macs}',
+        text: 'Runs on ${worker!.queue.macs}'
+            '${isBoth ? ' and on ${_ownMac.macs}' : ''}',
         link: worker.queue.linkOf(run),
       );
     }
