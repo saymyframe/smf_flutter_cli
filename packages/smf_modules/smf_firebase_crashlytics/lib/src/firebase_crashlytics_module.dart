@@ -62,6 +62,7 @@ final class FirebaseCrashlyticsModule extends SmfModule {
           firebaseCrashlyticsBundle,
           vars: const {
             'script_path': crashlyticsPhaseFixScript,
+            'configure_script': FirebaseCoreModule.configureScript,
             'xcode_project': AppEntryRole.xcodeProjectFile,
             'script_in_build_directory': crashlyticsScriptInBuildDirectory,
             'script_in_app': crashlyticsScriptInApp,

@@ -6,7 +6,8 @@ import 'package:smf_pipeline/smf_pipeline.dart';
 import 'package:smf_pipeline/testing.dart';
 import 'package:yaml/yaml.dart';
 
-/// A module for the tests that gives the env role two keys.
+/// A module for the tests that gives the env role two keys, and the CI role the
+/// tool that a build phase of its iOS part would call.
 final class ShopModule extends SmfModule {
   /// Creates the module.
   const ShopModule();
@@ -17,12 +18,16 @@ final class ShopModule extends SmfModule {
   /// The names of the keys of the module, in their order.
   static const keys = ['SHOP_APPLE_KEY', 'SHOP_TERMS_URL'];
 
+  /// The tool of the module.
+  static const tool = CiDartTool('shop_phases', '1.2.0');
+
   @override
   ModuleDescriptor get descriptor => const ModuleDescriptor(
         id: id,
         description: 'The values of a shop (test)',
         kind: ModuleKinds.infrastructure,
         requires: {envRole},
+        feeds: {ciRole},
       );
 
   @override
@@ -33,6 +38,7 @@ final class ShopModule extends SmfModule {
         envRole.data(
           EnvKey(keys.last, description: 'The address of the terms'),
         ),
+        ciRole.data(tool),
       ];
 }
 
@@ -51,7 +57,8 @@ const List<ModuleId> withoutEnv = [GithubActionsModule.id];
 /// The app of the module with the env role, whose modules give it no key.
 const List<ModuleId> withEnv = [GithubActionsModule.id, DartDefineModule.id];
 
-/// The app of the module with the env role and the keys of [ShopModule].
+/// The app of the module with the env role and the keys and the tool of
+/// [ShopModule].
 const List<ModuleId> withKeys = [
   GithubActionsModule.id,
   DartDefineModule.id,
@@ -72,9 +79,14 @@ Future<ContractResult> renderedApp(List<ModuleId> modules) async {
   return result;
 }
 
-/// The text of the workflow of the app of [result].
+/// The text of the workflow of the checks and of the build of the app of
+/// [result].
 String workflowTextOf(ContractResult result) =>
     result.app!.files[GithubActionsModule.workflowFile]!.text;
+
+/// The text of the workflow of the release of the app of [result].
+String releaseWorkflowTextOf(ContractResult result) =>
+    result.app!.files[GithubActionsModule.releaseWorkflowFile]!.text;
 
 /// What the role gives as the pipeline of the app of [result].
 CiPipeline pipelineOf(ContractResult result) =>

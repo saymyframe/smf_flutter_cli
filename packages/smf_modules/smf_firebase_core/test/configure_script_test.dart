@@ -163,7 +163,7 @@ void main() {
     final standIn = Directory('${root.path}/flutterfire_cli')..createSync();
     File('${standIn.path}/pubspec.yaml').writeAsStringSync('''
 name: flutterfire_cli
-version: 1.4.1
+version: 1.5.0
 environment:
   sdk: ">=3.6.0 <4.0.0"
 executables:
@@ -315,7 +315,8 @@ void main() {
           result.stdout,
           contains(
             'Configured the flavor ${flavor.name} for the Firebase project '
-            'my-project.',
+            'my-project. Commit every file that this run wrote or changed: '
+            'once the app is in git, git status shows them.\n',
           ),
         );
       });

@@ -1,21 +1,21 @@
 import 'package:smf_firebase_core/smf_firebase_core.dart';
 
 /// Where the build phase for Crashlytics that `flutterfire configure` of
-/// flutterfire_cli 1.4.1 adds to the Xcode project looks for the upload
+/// flutterfire_cli 1.5.0 adds to the Xcode project looks for the upload
 /// script of Crashlytics among the Swift packages of the app: in the build
 /// directory of Xcode.
 ///
 /// On macOS, flutterfire adds the phase, named
 /// `FlutterFire: "flutterfire upload-crashlytics-symbols"`, to an app that
 /// depends on firebase_crashlytics
-/// (`lib/src/firebase/firebase_apple_writes.dart` of flutterfire_cli 1.4.1),
-/// and the path is twice in its script. Flutter puts the Swift packages of
-/// the app into `build/ios/SourcePackages`, and `flutter run` and
-/// `flutter build ios` set the build directory to `build/ios`, so the phase
-/// finds the script there. `flutter build ipa` archives the app without
-/// setting it, since Xcode would not copy the debug symbols into the archive
-/// then (`lib/src/ios/mac.dart` of the tools of Flutter 3.44), so the phase
-/// misses the script, and the archive fails.
+/// (`lib/src/firebase/firebase_apple_writes.dart` of flutterfire_cli 1.5.0),
+/// and the path is twice in its script, as in that of 1.4.1. Flutter puts the
+/// Swift packages of the app into `build/ios/SourcePackages`, and
+/// `flutter run` and `flutter build ios` set the build directory to
+/// `build/ios`, so the phase finds the script there. `flutter build ipa`
+/// archives the app without setting it, since Xcode would not copy the debug
+/// symbols into the archive then (`lib/src/ios/mac.dart` of the tools of
+/// Flutter 3.44), so the phase misses the script, and the archive fails.
 const crashlyticsScriptInBuildDirectory =
     r'$BUILD_DIR/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run';
 
@@ -37,7 +37,9 @@ const crashlyticsScriptInApp = r'$SRCROOT/../build/ios/SourcePackages/'
 /// [crashlyticsScriptInBuildDirectory] with it, and changes nothing else. An
 /// app with a phase of another version of flutterfire that has no such path
 /// stays as it is, and so does an app that the script fixed already; its
-/// output says so.
+/// output says so. It warns of a phase without the debug symbols among its
+/// input files, which flutterfire_cli before 1.5.0 adds: Xcode may run it
+/// before they are written.
 ///
 /// flutterfire writes the phase again in each of its runs, so a fix once after
 /// generation would break `flutter build ipa` with the next flavor that the

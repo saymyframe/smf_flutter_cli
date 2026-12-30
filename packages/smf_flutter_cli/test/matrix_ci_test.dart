@@ -30,25 +30,30 @@ final class _Pipelines extends SmfModule {
       );
 }
 
-final class _PipelinesProvider extends RoleProvider<NoDsl> {
+final class _PipelinesProvider extends RoleProvider<CiData> {
   const _PipelinesProvider();
 
   @override
-  Role<NoDsl> get role => ciRole;
+  Role<CiData> get role => ciRole;
 
   @override
-  RoleOutput render(RoleHookInput<NoDsl> input) {
-    final CiPipeline(:checks, :build) = ciRole.pipelineIn(input);
+  RoleOutput render(RoleHookInput<CiData> input) {
+    final CiPipeline(:checks, :build, :release) = ciRole.pipelineIn(input);
     return RoleOutput(
       files: {
         'ci/pipeline.txt': [
           for (final check in checks) check.command,
           for (final environment in build.environments) ...[
             environment,
-            ...build.keys,
             for (final command in build.prepare) command.command,
             build.command.of(environment),
             build.artifact.of(environment),
+          ],
+          for (final CiStoreRelease(:check, :build, :artifact, :publish)
+              in release.stores) ...[
+            for (final command in [check, ...build, ...publish])
+              command.command,
+            artifact,
           ],
           '',
         ].join('\n'),
@@ -57,7 +62,7 @@ final class _PipelinesProvider extends RoleProvider<NoDsl> {
   }
 }
 
-/// A module of the test that gives the env role two keys.
+/// A module of the test that gives the env role three keys.
 final class _Shop extends SmfModule {
   const _Shop();
 
@@ -75,6 +80,7 @@ final class _Shop extends SmfModule {
   List<Contribution> contribute(ModuleContext context) => [
         envRole.data(const EnvKey('SHOP_KEY', description: 'The key')),
         envRole.data(const EnvKey('SHOP_URL', description: 'The address')),
+        envRole.data(const EnvKey('SHOP_NAME', description: 'The name')),
       ];
 }
 
@@ -91,13 +97,29 @@ const _ofProvider = 'app_2';
 
 /// Commands of the CI of an app of the tests of a run.
 const _commands = MatrixCiCommands(
-  checks: ['check one', 'check two'],
+  checks: [MatrixCiCommand('check one'), MatrixCiCommand('check two')],
   build: MatrixCiBuild(
-    commands: ['prepare', 'build'],
-    keys: ['FIRST', 'SECOND', 'THIRD'],
+    commands: [
+      MatrixCiCommand('prepare', environment: {'FIRST': 'a value'}),
+      MatrixCiCommand('build'),
+    ],
     artifact: 'out/app.apk',
   ),
 );
+
+/// The texts of [commands].
+List<String> _textsOf(List<MatrixCiCommand> commands) => [
+      for (final command in commands) command.command,
+    ];
+
+/// The variables of each of [commands] that gets any, by its text.
+Map<String, Map<String, String>> _environmentsOf(
+  List<MatrixCiCommand> commands,
+) =>
+    {
+      for (final MatrixCiCommand(:command, :environment) in commands)
+        if (environment.isNotEmpty) command: environment,
+    };
 
 /// The first check of an app with the env role.
 const _copyOfExample = '[ -f ${EnvRole.dotEnvFile} ] || '
@@ -106,8 +128,8 @@ const _copyOfExample = '[ -f ${EnvRole.dotEnvFile} ] || '
 void main() {
   group('matrixCi', () {
     test(
-        'gives the commands of the role, the build for the first environment '
-        'of the role and for one ABI, and the keys of the app', () async {
+        'gives the commands of the role, and the build for the first '
+        'environment of the role and for one ABI', () async {
       final (:apps, :failed) = await matrixOf(const [
         FlutterCoreModule(),
         DartDefineModule(),
@@ -125,7 +147,7 @@ void main() {
       final ofApp = matrixCi(withEnv)!;
       const arguments = '--dart-define-from-file=${EnvRole.dotEnvFile}';
       const buildArguments = '$arguments --target-platform android-x64';
-      expect(ofApp.checks, [
+      expect(_textsOf(ofApp.checks), [
         _copyOfExample,
         'flutter pub get',
         'dart format --output=none --set-exit-if-changed lib test',
@@ -133,7 +155,7 @@ void main() {
         'flutter test $arguments',
       ]);
       final environment = AppEntryRole.flavors.first.name;
-      expect(ofApp.build.commands, [
+      expect(_textsOf(ofApp.build.commands), [
         'dart ${CiRole.writeEnvFile}',
         'flutter pub get',
         'flutter build apk --release --flavor $environment $buildArguments',
@@ -142,9 +164,30 @@ void main() {
         ofApp.build.artifact,
         'build/app/outputs/flutter-apk/app-$environment-release.apk',
       );
+    });
 
+    test(
+        'gives the command that reads the keys of the app a value for each, in '
+        'turn one of each form of a value of .env, and no other command any',
+        () async {
+      final (:apps, :failed) = await matrixOf(const [
+        FlutterCoreModule(),
+        DartDefineModule(),
+        _Pipelines(),
+        _Shop(),
+      ]);
+
+      expect(failed, isEmpty);
       final every = apps.singleWhere((app) => app.everyModuleWith != null);
-      expect(matrixCi(every)!.build.keys, ['SHOP_KEY', 'SHOP_URL']);
+      final ofApp = matrixCi(every)!;
+      expect(_environmentsOf(ofApp.checks), isEmpty);
+      expect(_environmentsOf(ofApp.build.commands), {
+        'dart ${CiRole.writeEnvFile}': {
+          'SHOP_KEY': 'ci_value',
+          'SHOP_URL': 'a value # of CI',
+          'SHOP_NAME': 'ci_value',
+        },
+      });
     });
 
     test(
@@ -169,15 +212,6 @@ void main() {
     });
   });
 
-  test('the values of a build are one in each form of a value of .env, in turn',
-      () {
-    expect(_commands.build.variables, {
-      'FIRST': 'ci_value',
-      'SECOND': 'a value # of CI',
-      'THIRD': 'ci_value',
-    });
-  });
-
   group(
     'runCiCommands',
     () {
@@ -188,6 +222,14 @@ void main() {
       void write(String path, String text) => File('$app/$path')
         ..createSync(recursive: true)
         ..writeAsStringSync(text);
+
+      /// Runs [commands], which read no variable, for the app.
+      Future<(int, String)> run(List<String> commands, {String? artifact}) =>
+          runCiCommands(
+            app,
+            [for (final command in commands) MatrixCiCommand(command)],
+            artifact: artifact,
+          );
 
       setUp(() {
         temp = Directory.systemTemp.createTempSync('run_ci_commands_');
@@ -202,7 +244,7 @@ void main() {
 
       test('runs in a clone with what git has of the app, and nothing else',
           () async {
-        final (code, output) = await runCiCommands(app, [
+        final (code, output) = await run([
           '[ -f lib/main.dart ] && [ -f .env.example ] && [ -f .gitignore ]',
           '[ ! -e .env ] && [ ! -e build ]',
           'git log --oneline | wc -l | tr -d " "',
@@ -215,7 +257,7 @@ void main() {
       test(
           'fails on a command that needs a file which git keeps out, names '
           'it, and runs no command after it', () async {
-        final (code, output) = await runCiCommands(app, [
+        final (code, output) = await run([
           'echo first',
           'cat .env && echo printed',
           'echo after',
@@ -235,7 +277,7 @@ void main() {
       test('leaves the app as it was, and no clone behind', () async {
         final before = _filesOf(app);
 
-        final (code, output) = await runCiCommands(app, [
+        final (code, output) = await run([
           'touch lib/new.dart',
           'rm .gitignore',
           'pwd',
@@ -262,7 +304,7 @@ void main() {
         // size. It then removes them while the clone copies them, and adds
         // files while the temporary directory is removed. The repository is
         // next to the clone.
-        final (code, output) = await runCiCommands(app, [
+        final (code, output) = await run([
           'sleep 2 && ! ls ../repository/objects/pack/*.pack',
         ]);
 
@@ -271,7 +313,7 @@ void main() {
 
       test('a command can do what a later command of the clone reads',
           () async {
-        final (code, output) = await runCiCommands(app, [
+        final (code, output) = await run([
           'cp .env.example .env',
           'grep -q KEY= .env',
         ]);
@@ -279,14 +321,36 @@ void main() {
         expect(code, 0, reason: output);
       });
 
-      test('gives the commands the variables, as they are', () async {
-        final (code, output) = await runCiCommands(
-          app,
-          [r'''[ "$FIRST" = 'a $HOME # value' ]'''],
-          environment: {'FIRST': r'a $HOME # value'},
-        );
+      test('gives a command its variables, as they are', () async {
+        final (code, output) = await runCiCommands(app, const [
+          MatrixCiCommand(
+            r'''[ "$FIRST" = 'a $HOME # value' ]''',
+            environment: {'FIRST': r'a $HOME # value'},
+          ),
+        ]);
 
         expect(code, 0, reason: output);
+      });
+
+      test(
+          'fails on a command that reads the variable of another one: the CI '
+          'of the app gives a command only its own', () async {
+        final (code, output) = await runCiCommands(app, const [
+          MatrixCiCommand(
+            r'[ "$FIRST" = one ]',
+            environment: {'FIRST': 'one'},
+          ),
+          MatrixCiCommand(
+            r'[ "$FIRST" = one ] && echo read',
+            environment: {'SECOND': 'two'},
+          ),
+        ]);
+
+        expect(code, 1, reason: output);
+        expect(
+          output.trim().split('\n').last,
+          r'This command of CI exited with 1: [ "$FIRST" = one ] && echo read',
+        );
       });
 
       test(
@@ -307,14 +371,20 @@ void main() {
 
         final (code, output) = await runCiCommands(
           app,
-          ['flutter analyze', 'echo after'],
-          environment: {
-            'PATH': '$bin:${Platform.environment['PATH']}',
-            'ANALYSIS': "   info • 'package:flutter/material.dart' is "
-                "deprecated and shouldn't be used. Use "
-                'package:material_ui/material_ui.dart instead • '
-                'lib/app.dart:6:1 • deprecated_member_use\n\n1 issue found.',
-          },
+          [
+            MatrixCiCommand(
+              'flutter analyze',
+              environment: {
+                'PATH': '$bin:${Platform.environment['PATH']}',
+                'ANALYSIS': "   info • 'package:flutter/material.dart' is "
+                    "deprecated and shouldn't be used. Use "
+                    'package:material_ui/material_ui.dart instead • '
+                    'lib/app.dart:6:1 • deprecated_member_use\n\n'
+                    '1 issue found.',
+              },
+            ),
+            const MatrixCiCommand('echo after'),
+          ],
         );
 
         expect(code, 1, reason: output);
@@ -327,7 +397,7 @@ void main() {
       });
 
       test('has what a command prints in both of its streams', () async {
-        final (_, output) = await runCiCommands(app, [
+        final (_, output) = await run([
           'echo to out; echo to error >&2',
         ]);
 
@@ -338,15 +408,13 @@ void main() {
 
       test('fails when the commands left no such file as the artifact',
           () async {
-        final made = await runCiCommands(
-          app,
+        final made = await run(
           ['mkdir -p out && touch out/app.apk'],
           artifact: 'out/app.apk',
         );
         expect(made.$1, 0, reason: made.$2);
 
-        final (code, output) = await runCiCommands(
-          app,
+        final (code, output) = await run(
           ['mkdir -p out'],
           artifact: 'out/app.apk',
         );
@@ -361,7 +429,10 @@ void main() {
         final empty = '${temp.path}/empty';
         Directory(empty).createSync();
 
-        final (code, output) = await runCiCommands(empty, ['echo ran']);
+        final (code, output) = await runCiCommands(
+          empty,
+          const [MatrixCiCommand('echo ran')],
+        );
 
         expect(code, isNonZero);
         expect(output, isNot(contains('ran\n')));
@@ -409,14 +480,8 @@ void main() {
               ran.add('test ${generated.path}');
               return (0, '');
             },
-            ci: (
-              directory,
-              commands, {
-              environment = const {},
-              artifact,
-            }) async {
-              ran.add('ci $directory: ${commands.join(', ')}');
-              expect(environment, isEmpty);
+            ci: (directory, commands, {artifact}) async {
+              ran.add('ci $directory: ${_textsOf(commands).join(', ')}');
               expect(artifact, isNull);
               return (0, 'Ran the commands in $directory');
             },
@@ -469,7 +534,7 @@ void main() {
             ran.add('test ${generated.path}');
             return (0, '');
           },
-          ci: (directory, commands, {environment = const {}, artifact}) async {
+          ci: (directory, commands, {artifact}) async {
             ran.add('ci $directory');
             return (7, 'A command failed');
           },
@@ -541,8 +606,8 @@ void main() {
           directory: temp.path,
           selection: const MatrixSelection(only: {'pipelines'}),
           ci: (_) => const MatrixCiCommands(
-            checks: ['cat .env'],
-            build: MatrixCiBuild(commands: [], keys: [], artifact: ''),
+            checks: [MatrixCiCommand('cat .env')],
+            build: MatrixCiBuild(commands: [], artifact: ''),
           ),
           commands: MatrixCommands(
             log: log.add,
@@ -569,7 +634,7 @@ void main() {
 
   group('runCiOf', () {
     late List<String> log;
-    late List<(List<String>, Map<String, String>, String?)> runs;
+    late List<(List<MatrixCiCommand>, String?)> runs;
 
     setUp(() {
       log = [];
@@ -588,14 +653,9 @@ void main() {
           build: build,
           commands: MatrixCommands(
             log: log.add,
-            ci: (
-              directory,
-              commands, {
-              environment = const {},
-              artifact,
-            }) async {
+            ci: (directory, commands, {artifact}) async {
               expect(directory, '/apps/an app');
-              runs.add((commands, environment, artifact));
+              runs.add((commands, artifact));
               return (codes[runs.length - 1], 'Run ${runs.length}');
             },
           ),
@@ -605,22 +665,20 @@ void main() {
       expect(await run(build: false), 0);
 
       expect(runs, hasLength(1));
-      final (commands, environment, artifact) = runs.single;
-      expect(commands, ['check one', 'check two']);
-      expect(environment, isEmpty);
+      final (commands, artifact) = runs.single;
+      expect(commands, _commands.checks);
       expect(artifact, isNull);
       expect(log, ['Run 1']);
     });
 
     test(
-        'with a build, runs it after them on its own, with the values and the '
-        'file of the build', () async {
+        'with a build, runs it after them on its own, with the file of the '
+        'build', () async {
       expect(await run(build: true), 0);
 
       expect(runs, hasLength(2));
-      final (commands, environment, artifact) = runs.last;
-      expect(commands, ['prepare', 'build']);
-      expect(environment, _commands.build.variables);
+      final (commands, artifact) = runs.last;
+      expect(commands, _commands.build.commands);
       expect(artifact, 'out/app.apk');
       expect(log, ['Run 1', 'Run 2']);
     });
@@ -658,13 +716,15 @@ void main() {
           const MatrixApp('an app', []),
           directory: temp.path,
           ci: (_) => const MatrixCiCommands(
-            checks: ['cp .env.example .env'],
+            checks: [MatrixCiCommand('cp .env.example .env')],
             build: MatrixCiBuild(
               commands: [
-                '[ ! -e .env ]',
-                r'[ "$KEY" = ci_value ] && touch app.apk',
+                MatrixCiCommand('[ ! -e .env ]'),
+                MatrixCiCommand(
+                  r'[ "$KEY" = value ] && touch app.apk',
+                  environment: {'KEY': 'value'},
+                ),
               ],
-              keys: ['KEY'],
               artifact: 'app.apk',
             ),
           ),

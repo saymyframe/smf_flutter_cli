@@ -326,6 +326,13 @@ plugins {
 {{{smf_app_entry__gradle_app_plugins}}}
 }
 
+val keyProperties = Properties()
+rootProject.file("key.properties").reader().use { keyProperties.load(it) }
+val uploadStore = keyProperties.getProperty("storeFile")
+val uploadStorePassword = keyProperties.getProperty("storePassword")
+val uploadKeyAlias = keyProperties.getProperty("keyAlias")
+val uploadKeyPassword = keyProperties.getProperty("keyPassword")
+
 android {
     compileOptions {
 {{{smf_app_entry__android_core_library_desugaring_enabled}}}
@@ -362,7 +369,7 @@ if (gradle.startParameter.taskNames.any { it.substringAfterLast(':') == "bundleP
 ''',
   AppEntryRole.iosStoreChecksFile: r'''
 if [ "$CONFIGURATION" = "Release-prod" ] && [ "$ACTION" = install ]; then
-  :
+  [ -n "$SRCROOT" ] || { echo "error: SRCROOT is not set."; exit 1; }
 {{{smf_app_entry__ios_store_checks}}}
 fi
 ''',

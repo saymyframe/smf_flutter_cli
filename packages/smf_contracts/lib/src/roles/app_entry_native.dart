@@ -593,12 +593,14 @@ String _renderString(String value) => value;
 
 /// Each section under its heading, after an empty line: the section of the
 /// steps by hand first, then the two of the flavors, which hold for all that
-/// follows, then the others in the order of the contributions.
+/// follows, then those of the signing and of a start-up that fails, which
+/// every app has too, then the others in the order of the contributions.
 String _renderReadmeSections(List<MapEntry<String, String>> entries) {
   const first = [
     AppEntryRole.setupHeading,
     AppEntryRole.flavorsHeading,
     AppEntryRole.flavorProjectsHeading,
+    AppEntryRole.signingHeading,
     AppEntryRole.failedStartHeading,
   ];
   return [

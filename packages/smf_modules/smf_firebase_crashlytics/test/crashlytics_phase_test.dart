@@ -33,6 +33,14 @@ void main() {
       '${AppEntryRole.xcodeProjectFile}\n';
   const nothing = 'Nothing to fix in ${AppEntryRole.xcodeProjectFile}\n';
 
+  /// What the script warns of when an older flutterfire_cli added the phase.
+  const warning = 'Warning: an older flutterfire_cli added the Crashlytics '
+      'phase in ${AppEntryRole.xcodeProjectFile}. Xcode may run it before the '
+      'debug symbols of the app are written, and they then never reach '
+      'Crashlytics. Activate the flutterfire_cli of the section Firebase of '
+      'README.md, then run dart ${FirebaseCoreModule.configureScript} '
+      '<flavor> --project=<id> again.\n';
+
   setUpAll(() async {
     const modules = [
       FlutterCoreModule(),
@@ -93,28 +101,33 @@ void main() {
   group(
     'the script that fixes the build phase for Crashlytics, on macOS,',
     () {
-      test(
-          'points the phase of flutterfire_cli 1.4.1 at the upload script in '
-          'the app, and changes nothing else', () {
-        final before = withCrashlyticsPhase(project, '1.4.1');
-        write(utf8.encode(before));
+      for (final (version, app) in [
+        ('1.5.0', 'an app'),
+        ('1.4.1', 'an app that was configured before'),
+      ]) {
+        test(
+            'points the phase of flutterfire_cli $version at the upload script '
+            'in $app, and changes nothing else', () {
+          final before = withCrashlyticsPhase(project, version);
+          write(utf8.encode(before));
 
-        expect(fix().stdout, fixed);
+          expect(fix().stdout, fixed);
 
-        final after = file.readAsStringSync();
-        expect(
-          after,
-          before.replaceAll(
-            crashlyticsScriptInBuildDirectory,
-            crashlyticsScriptInApp,
-          ),
-        );
-        expect(crashlyticsScriptInApp.allMatches(after), hasLength(2));
-        expect(after, isNot(contains(crashlyticsScriptInBuildDirectory)));
-      });
+          final after = file.readAsStringSync();
+          expect(
+            after,
+            before.replaceAll(
+              crashlyticsScriptInBuildDirectory,
+              crashlyticsScriptInApp,
+            ),
+          );
+          expect(crashlyticsScriptInApp.allMatches(after), hasLength(2));
+          expect(after, isNot(contains(crashlyticsScriptInBuildDirectory)));
+        });
+      }
 
       test('changes nothing the second time, and does not write the file', () {
-        write(utf8.encode(withCrashlyticsPhase(project, '1.4.1')));
+        write(utf8.encode(withCrashlyticsPhase(project, '1.5.0')));
         fix();
         final bytes = file.readAsBytesSync();
         final time = write(bytes);
@@ -142,16 +155,36 @@ void main() {
         }
       });
 
-      test('does nothing in an app without the Xcode project', () {
-        expect(fix().stdout, nothing);
+      test(
+          'warns in each run while the project has the phase of an older '
+          'flutterfire_cli, which may lose the debug symbols, and not of the '
+          'phase of 1.5.0', () {
+        for (final version in ['1.4.0', '1.4.1']) {
+          write(utf8.encode(withCrashlyticsPhase(project, version)));
 
+          expect(fix().stderr, warning, reason: version);
+          expect(fix().stderr, warning, reason: '$version, the second time');
+        }
+        for (final text in [project, withCrashlyticsPhase(project, '1.5.0')]) {
+          write(utf8.encode(text));
+
+          expect(fix().stderr, isEmpty);
+          expect(fix().stderr, isEmpty);
+        }
+      });
+
+      test('does nothing in an app without the Xcode project', () {
+        final result = fix();
+
+        expect(result.stdout, nothing);
+        expect(result.stderr, isEmpty);
         expect(file.existsSync(), isFalse);
       });
 
       test('keeps every other byte, in any encoding, whatever the locale', () {
         // Latin-1 bytes, which are not UTF-8, next to UTF-8 ones.
         final prefix = [...utf8.encode('// café\n'), 0xE9, 0xFF, 0x0A];
-        final phase = withCrashlyticsPhase(project, '1.4.1');
+        final phase = withCrashlyticsPhase(project, '1.5.0');
         write([...prefix, ...utf8.encode(phase)]);
 
         fix(environment: const {'LANG': 'C', 'LC_ALL': 'C'});
@@ -168,7 +201,7 @@ void main() {
       });
 
       test('finds the app from any directory', () {
-        write(utf8.encode(withCrashlyticsPhase(project, '1.4.1')));
+        write(utf8.encode(withCrashlyticsPhase(project, '1.5.0')));
 
         expect(fix(directory: root.path).stdout, fixed);
 
@@ -185,7 +218,7 @@ void main() {
     'says nothing and changes nothing on another system, where flutterfire '
     'leaves the Xcode project as it is',
     () {
-      final bytes = utf8.encode(withCrashlyticsPhase(project, '1.4.1'));
+      final bytes = utf8.encode(withCrashlyticsPhase(project, '1.5.0'));
       final time = write(bytes);
 
       final result = fix();

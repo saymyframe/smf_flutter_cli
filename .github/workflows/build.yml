@@ -91,10 +91,10 @@ jobs:
       - name: Install coverage tool
         run: dart pub global activate coverage
 
-      # For the test that checks the workflow that SMF generates for an app,
-      # since a developer meets a mistake in it only on the first push of the
-      # app, as an invalid workflow. That test skips where SMF_ACTIONLINT is
-      # not set.
+      # For the test that checks the workflows that SMF generates for an app,
+      # since a developer meets a mistake in one only on the first push of the
+      # app, as an invalid workflow, or once it is time to release. That test
+      # skips where SMF_ACTIONLINT is not set.
       - name: Install actionlint
         env:
           ACTIONLINT_VERSION: "1.7.12"

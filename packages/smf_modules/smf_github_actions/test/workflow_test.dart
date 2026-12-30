@@ -3,55 +3,20 @@ library;
 
 import 'package:smf_contracts/smf_contracts.dart';
 import 'package:smf_github_actions/src/workflow.dart';
-import 'package:smf_pipeline/testing.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
 import 'support/apps.dart';
+import 'support/workflows.dart';
 
 /// What stands for the choice of the developer where GitHub reads an
 /// expression.
 const _chosen = r'${{ inputs.environment }}';
 
-/// The steps of the job [job] of [workflow].
-List<YamlMap> _stepsOf(YamlMap workflow, String job) {
-  final jobs = workflow['jobs'] as YamlMap;
-  return ((jobs[job] as YamlMap)['steps'] as YamlList).cast<YamlMap>().toList();
-}
-
-/// The steps of [steps] that run a command, each as its name and its command,
-/// without the line break of a block.
-List<(String, String)> _runsOf(List<YamlMap> steps) => [
-      for (final step in steps)
-        if (step.containsKey('run'))
-          (step['name'] as String, (step['run'] as String).trimRight()),
-    ];
-
-/// The step of [steps] that uses the action [action].
-YamlMap _stepOfAction(List<YamlMap> steps, String action) => steps.singleWhere(
-      (step) => '${step['uses']}'.startsWith('$action@'),
-    );
-
 /// [commands] of the role, each as its name and its command.
 List<(String, String)> _commandsOf(List<CiCommand> commands) => [
       for (final command in commands) (command.name, command.command),
     ];
-
-/// The pipeline of an app with the env role whose provider gives the tool
-/// arguments [arguments].
-CiPipeline _pipelineWith(List<String> arguments) => ciRole.pipelineIn(
-      ciRole.hookInput(
-        RoleHookRequest(
-          data: [
-            envRole.data(EnvToolArguments(arguments)).withOrigin(
-                  const ModuleOrigin(ModuleId('another_env')),
-                ),
-          ],
-          presentRoles: const {ciRole, envRole},
-          context: ContractHarness.defaultContext,
-        ),
-      ),
-    );
 
 void main() {
   final apps = {
@@ -74,37 +39,33 @@ void main() {
       });
 
       test('runs the checks of the role, in their order, on a push', () {
-        final job = (workflow['jobs'] as YamlMap)['checks'] as YamlMap;
+        final job = jobOf(workflow, 'checks');
 
         expect(job['if'], "github.event_name == 'push'");
         expect(
-          _runsOf(_stepsOf(workflow, 'checks')),
+          runsOf(stepsOf(workflow, 'checks')),
           _commandsOf(pipeline.checks),
         );
       });
 
       test(
           'runs the preparation and the build of the role, in their order, '
-          'on request, with the choice of the developer in a variable', () {
-        final job = (workflow['jobs'] as YamlMap)['build'] as YamlMap;
+          'on request, for the environment that the developer chose', () {
+        final job = jobOf(workflow, 'build');
         final build = pipeline.build;
 
         expect(job['if'], "github.event_name == 'workflow_dispatch'");
         expect(job['environment'], _chosen);
-        expect(_runsOf(_stepsOf(workflow, 'build')), [
+        expect(runsOf(stepsOf(workflow, 'build')), [
           ..._commandsOf(build.prepare),
           (build.name, build.command.of(r'"$APP_ENVIRONMENT"')),
         ]);
-        final step = _stepsOf(workflow, 'build').singleWhere(
-          (step) => step['name'] == build.name,
-        );
-        expect(step['env'], {'APP_ENVIRONMENT': _chosen});
       });
 
       test(
           'names a skipped job without an expression, which GitHub would '
           'show as it is on every push, and a run by its environment', () {
-        final job = (workflow['jobs'] as YamlMap)['build'] as YamlMap;
+        final job = jobOf(workflow, 'build');
 
         expect(job['name'], 'Build for Android');
         expect(
@@ -128,48 +89,39 @@ void main() {
         expect(input['default'], environments.first);
       });
 
-      test('gives only the step that writes .env the keys of the role', () {
-        final keys = pipeline.build.keys;
-        final build = pipeline.build.command.of(r'"$APP_ENVIRONMENT"');
-        final withEnv = {
-          for (final step in _stepsOf(workflow, 'build'))
-            if (step['env'] case final YamlMap env)
-              if (step['run'] != build) step['run'] as String: env,
-        };
+      test(
+          'gives the step of each command exactly the variables that it reads, '
+          'and no other step or job any', () {
+        final build = pipeline.build;
 
-        if (keys.isEmpty) {
-          expect(withEnv, isEmpty);
-        } else {
-          expect(withEnv.keys, ['dart ${CiRole.writeEnvFile}']);
-          expect(withEnv.values.single, {
-            for (final key in keys) key: '\${{ vars.$key }}',
-          });
-        }
-        for (final step in _stepsOf(workflow, 'checks')) {
-          expect(step.containsKey('env'), isFalse, reason: '$step');
+        expect(
+          envsOf(stepsOf(workflow, 'checks')),
+          envsFor(pipeline.checks),
+        );
+        expect(envsOf(stepsOf(workflow, 'build')), {
+          ...envsFor(build.prepare),
+          build.name: {'APP_ENVIRONMENT': _chosen},
+        });
+        expect(workflow.containsKey('env'), isFalse);
+        for (final job in (workflow['jobs'] as YamlMap).values) {
+          expect((job as YamlMap).containsKey('env'), isFalse);
         }
       });
 
       test('has no expression in a command, so that no value runs as code', () {
         for (final job in ['checks', 'build']) {
-          for (final (name, command) in _runsOf(_stepsOf(workflow, job))) {
+          for (final (name, command) in runsOf(stepsOf(workflow, job))) {
             expect(command, isNot(contains(r'${{')), reason: name);
           }
         }
       });
 
       test('pins each action to a full commit, with its tag in a comment', () {
-        final pinned = RegExp(
-          r'^\s*- uses: [\w-]+/[\w-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$',
-        );
-        final lines = [
-          for (final line in text.split('\n'))
-            if (line.contains('uses:')) line,
-        ];
+        final lines = usesLinesOf(text);
 
         expect(lines, isNotEmpty);
         for (final line in lines) {
-          expect(line, matches(pinned));
+          expect(line, matches(pinnedAction));
         }
       });
 
@@ -180,15 +132,15 @@ void main() {
       test('checks out and sets up what each job needs, before its commands',
           () {
         for (final job in ['checks', 'build']) {
-          final steps = _stepsOf(workflow, job);
-          expect(_stepOfAction(steps, 'actions/checkout'), steps.first);
-          final flutter = _stepOfAction(steps, 'subosito/flutter-action');
+          final steps = stepsOf(workflow, job);
+          expect(stepOfAction(steps, 'actions/checkout'), steps.first);
+          final flutter = stepOfAction(steps, 'subosito/flutter-action');
           expect(flutter['with'], {'channel': 'stable', 'cache': true});
           final firstRun = steps.indexWhere((s) => s.containsKey('run'));
           expect(steps.indexOf(flutter), lessThan(firstRun));
         }
         final java =
-            _stepOfAction(_stepsOf(workflow, 'build'), 'actions/setup-java');
+            stepOfAction(stepsOf(workflow, 'build'), 'actions/setup-java');
         expect(java['with'], {
           'distribution': 'temurin',
           'java-version': '17',
@@ -197,8 +149,8 @@ void main() {
       });
 
       test('keeps the file of the build, and fails when there is none', () {
-        final steps = _stepsOf(workflow, 'build');
-        final upload = _stepOfAction(steps, 'actions/upload-artifact');
+        final steps = stepsOf(workflow, 'build');
+        final upload = stepOfAction(steps, 'actions/upload-artifact');
 
         expect(steps.last, upload);
         expect(upload['with'], {
@@ -224,6 +176,22 @@ void main() {
     });
   }
 
+  test(
+      'gives the step that writes .env the keys of the modules of the app, '
+      'and no other step a key', () async {
+    final result = await renderedApp(withKeys);
+    final workflow = parsedWorkflow(workflowTextOf(result));
+
+    expect(envsOf(stepsOf(workflow, 'build')), {
+      'Write .env from the variables of the environment': {
+        'SHOP_APPLE_KEY': r'${{ vars.SHOP_APPLE_KEY }}',
+        'SHOP_TERMS_URL': r'${{ vars.SHOP_TERMS_URL }}',
+      },
+      'Build the Android app': {'APP_ENVIRONMENT': _chosen},
+    });
+    expect(envsOf(stepsOf(workflow, 'checks')), isEmpty);
+  });
+
   group('a command that YAML would read as something else', () {
     /// The commands of [pipeline] as the workflow has them, after YAML read
     /// the workflow, with what the job of the build puts in place of the
@@ -232,7 +200,7 @@ void main() {
       final workflow = parsedWorkflow(workflowOf(pipeline));
       return [
         for (final job in ['checks', 'build'])
-          for (final (_, command) in _runsOf(_stepsOf(workflow, job))) command,
+          for (final (_, command) in runsOf(stepsOf(workflow, job))) command,
       ];
     }
 
@@ -250,14 +218,14 @@ void main() {
       ('two words and a quote', ['--dart-define-from-file', ".env's"]),
     ]) {
       test('stays as it is with $what among the tool arguments', () {
-        final pipeline = _pipelineWith(arguments);
+        final pipeline = pipelineWith(arguments);
 
         expect(commandsRead(pipeline), commandsOf(pipeline));
       });
     }
 
     test('keeps the command that starts with a bracket from being a list', () {
-      final pipeline = _pipelineWith(const []);
+      final pipeline = pipelineWith(const []);
       final command = pipeline.checks.first.command;
 
       expect(command, startsWith('['));

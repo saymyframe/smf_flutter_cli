@@ -161,11 +161,11 @@ void main() {
       expect(alone[appGradle], contains('dependencies {\n}\n'));
       expect(
         alone[appGradle],
-        endsWith('"${AppEntryRole.androidStoreBuildTask}" }) {\n}\n'),
+        contains('"${AppEntryRole.androidStoreBuildTask}" }) {\n    // '),
       );
       expect(
         alone[AppEntryRole.iosStoreChecksFile],
-        endsWith('then\n  :\nfi\n'),
+        endsWith('    exit 1\n  fi\nfi\n'),
       );
       expect(alone[infoPlist], endsWith('\t</array>\n</dict>\n</plist>\n'));
       expect(
@@ -186,6 +186,43 @@ void main() {
           contains('applicationId = "com.example.contract_app"'),
         ),
       );
+    });
+
+    test('sign the release builds of prod alone with the upload key', () {
+      final android = _block(alone[appGradle]!, 'android');
+      final flavors = _block(android, 'productFlavors', indent: ' ' * 4);
+      final signedByUpload = {
+        for (final flavor in AppEntryRole.flavors)
+          flavor: _block(
+            flavors,
+            RegExp.escape('create("${flavor.name}")'),
+            indent: ' ' * 8,
+          ).contains('signingConfig = signingConfigs.findByName("upload")'),
+      };
+
+      expect(signedByUpload, {
+        for (final flavor in AppEntryRole.flavors)
+          flavor: flavor == AppEntryRole.releaseFlavor,
+      });
+      // Of the flavor without the key, and of prod while no file names one.
+      expect(
+        _block(android, 'defaultConfig', indent: ' ' * 4),
+        contains('signingConfig = signingConfigs.getByName("debug")'),
+      );
+      // Gradle takes the signing config of a build type before that of a
+      // flavor, and a flavor finds only a config that is there already.
+      expect(android, isNot(contains('buildTypes')));
+      expect(
+        android.indexOf('\n    signingConfigs {'),
+        inInclusiveRange(0, android.indexOf('\n    productFlavors {')),
+      );
+    });
+
+    test('keep the file that names the upload key out of git', () {
+      final directory = AppEntryRole.uploadKeyFile.split('/').first;
+      final ignored = alone['$directory/.gitignore']!.split('\n');
+
+      expect(ignored, contains(AppEntryRole.uploadKeyFile.split('/').last));
     });
 
     test('have a manifest that parses, with the entries of the modules', () {
@@ -523,6 +560,8 @@ void main() {
           if (flavor.idSuffix.isNotEmpty)
             'applicationIdSuffix = "${flavor.idSuffix}"',
           'manifestPlaceholders["appName"] = "${labels[flavor.name]}"',
+          if (flavor == AppEntryRole.releaseFlavor)
+            'signingConfig = signingConfigs.findByName("upload")',
         ]);
       }
     });
@@ -737,6 +776,34 @@ void main() {
           contains('select the scheme of a flavor, not `Runner`'),
         ),
       );
+    });
+
+    test(
+        'tell in the README each name that the checks of a build for a store '
+        'have of prod', () {
+      // The code of the checks, without what they tell the developer: a name
+      // as a string, with the call that takes it.
+      List<String> namesIn(String checks) => [
+            for (final name in RegExp(r'(?:\w+\()?"([\w-]*[Pp]rod\w*)"\)?')
+                .allMatches(checks))
+              name[0]!.startsWith('"') ? name[1]! : name[0]!,
+          ];
+      final gradle = texts[appGradle]!;
+      final names = [
+        ...namesIn(gradle.substring(gradle.indexOf('gradle.startParameter'))),
+        ...namesIn(texts[AppEntryRole.iosStoreChecksFile]!),
+      ];
+
+      expect(
+        names,
+        containsAll([
+          AppEntryRole.androidStoreBuildTask,
+          AppEntryRole.iosStoreBuildConfiguration,
+        ]),
+      );
+      for (final name in names) {
+        expect(flavorProjectsSection, contains('`$name`'), reason: name);
+      }
     });
   });
 }

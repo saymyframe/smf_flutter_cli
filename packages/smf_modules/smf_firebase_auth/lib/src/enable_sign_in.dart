@@ -28,7 +28,7 @@ import 'package:smf_firebase_core/smf_firebase_core.dart';
 ///   needs of the project, `_needs` ([SignInNeed]), with the code that sets
 ///   it up, comes with one that needs something.
 /// - It reads the id of the project from `firebase.json` of the app, where
-///   [FirebaseCoreModule.configureScript] has flutterfire_cli 1.4.1 write it
+///   [FirebaseCoreModule.configureScript] has flutterfire_cli 1.5.0 write it
 ///   for each platform (`lib/src/common/utils.dart` there): flutterfire writes
 ///   no `.firebaserc`. Its arguments may name another project. Flavors may
 ///   have several projects, and a run is for one: without such an argument the

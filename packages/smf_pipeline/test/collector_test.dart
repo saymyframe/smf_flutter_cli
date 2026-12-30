@@ -108,7 +108,7 @@ void main() {
     // entry role its brick, its note for coding agents, its widgets for the
     // icons of the status bar and for less motion, the dependencies on Flutter
     // and on flutter_test of the widgets and their tests, and the sections of
-    // the README on the flavors and on a start-up that fails last.
+    // the README on the flavors, on signing and on a start-up that fails last.
     expect(
       [for (final c in collection.all) c.applies],
       [
@@ -117,6 +117,7 @@ void main() {
         true,
         true,
         false,
+        true,
         true,
         true,
         true,

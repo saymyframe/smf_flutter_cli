@@ -57,10 +57,10 @@ void main() {
     'with the gem xcodeproj $xcodeproj of the machine',
     () {
       test(
-          'flutterfire adds its phase for Crashlytics to the Xcode project of '
-          'an app of SMF as the tests of the module repeat it, last in the '
-          'target Runner', () {
-        addCrashlyticsPhase(ruby!, app.path, '1.4.1');
+          'flutterfire_cli 1.5.0 adds its phase for Crashlytics to the Xcode '
+          'project of an app of SMF as the tests of the module repeat it, last '
+          'in the target Runner', () {
+        addCrashlyticsPhase(ruby!, app.path, '1.5.0');
 
         final saved = file.readAsStringSync();
         final phase = RegExp(
@@ -72,7 +72,7 @@ void main() {
         final anyId = RegExp('[0-9A-F]{24}');
         expect(
           phase[0]!.replaceAll(id, '<id>'),
-          crashlyticsPhases['1.4.1']!.replaceAll(anyId, '<id>'),
+          crashlyticsPhases['1.5.0']!.replaceAll(anyId, '<id>'),
         );
         expect(
           saved,
@@ -85,10 +85,10 @@ void main() {
       });
 
       test(
-          'the fix points the phase that flutterfire adds at the upload '
-          'script in the app, and the gem reads the script with the path '
-          'replaced', () {
-        addCrashlyticsPhase(ruby!, app.path, '1.4.1');
+          'the fix points the phase that flutterfire_cli 1.5.0 adds at the '
+          'upload script in the app, and leaves its inputs and its place', () {
+        addBundleServiceFilePhase(ruby!, app.path);
+        addCrashlyticsPhase(ruby, app.path, '1.5.0');
         File('${app.path}/$crashlyticsPhaseFixScript')
           ..createSync(recursive: true)
           ..writeAsStringSync(fixScript);
@@ -106,13 +106,16 @@ void main() {
           result.stdout,
           'Fixed the Crashlytics phase in ${AppEntryRole.xcodeProjectFile}\n',
         );
+        final phase = crashlyticsPhaseIn(ruby, app.path);
         expect(
-          crashlyticsPhaseScriptIn(ruby, app.path),
-          crashlyticsPhaseScript('1.4.1').replaceAll(
+          phase.script,
+          crashlyticsPhaseScript('1.5.0').replaceAll(
             crashlyticsScriptInBuildDirectory,
             crashlyticsScriptInApp,
           ),
         );
+        expect(phase.inputs, crashlyticsPhaseInputs('1.5.0'));
+        expect(phase.after, isEmpty);
       });
     },
     skip: xcodeproj == null ? 'The gem xcodeproj is not installed.' : null,

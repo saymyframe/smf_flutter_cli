@@ -80,7 +80,7 @@ final class _RulesModule extends SmfModule {
       ];
 }
 
-/// A Mac with a Flutter SDK, flutterfire_cli 1.4.1 and Ruby with the gem
+/// A Mac with a Flutter SDK, flutterfire_cli 1.5.0 and Ruby with the gem
 /// xcodeproj, on which `smf create` runs in a terminal; the app goes to
 /// `/work/my_app`.
 ///
@@ -131,7 +131,7 @@ final class _Machine {
         ),
       '$_dart pub global list' => const SmfProcessResult(
           exitCode: 0,
-          stdout: 'flutterfire_cli 1.4.1\n',
+          stdout: 'flutterfire_cli 1.5.0\n',
         ),
       _ when line.startsWith("/bin/ruby -e require 'xcodeproj'") =>
         const SmfProcessResult(exitCode: 0, stdout: '1.27.0'),
@@ -152,7 +152,7 @@ final class _Machine {
           '-m',
           modules.join(','),
           '--org',
-          'com.example',
+          'com.acme',
           ...options,
         ],
         modules: const [

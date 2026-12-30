@@ -112,6 +112,10 @@ const _filesAgentNote = 'The assets of the fixture are in `assets/fixture/`, '
 /// signs, so it lists the step by hand of the role for them,
 /// [AppEntryRole.iosAppIdStep], and an app with it has a section of the
 /// steps by hand in its README.
+///
+/// It feeds the CI role [phasesTool], as a module does whose part of the Xcode
+/// project calls a tool, though the fixture has no such part and nothing
+/// installs the tool.
 final class FakeSocketsModule extends SmfModule {
   /// Creates the module.
   const FakeSocketsModule();
@@ -140,14 +144,18 @@ final class FakeSocketsModule extends SmfModule {
     translations: {'uk': 'Текст фікстури в Info.plist'},
   );
 
+  /// The Dart tool that the module gives the CI role.
+  static const phasesTool = CiDartTool('fixture_phases', '1.0.0');
+
   @override
   ModuleDescriptor get descriptor => const ModuleDescriptor(
         id: id,
         description: 'Every socket of the app entry (fixture)',
         kind: ModuleKinds.infrastructure,
-        // It gives the localization role a text of Info.plist alone, and
-        // renders the same files with the role and without it.
-        feeds: {localizationRole},
+        // It gives the localization role a text of Info.plist alone and the
+        // CI role a tool, and renders the same files with the two and without
+        // them.
+        feeds: {localizationRole, ciRole},
       );
 
   @override
@@ -253,6 +261,7 @@ final class FakeSocketsModule extends SmfModule {
         // A text of Info.plist in English, and in Ukrainian in an app with
         // the localization role in Ukrainian.
         ...LocalizationRole.infoPlistText(infoPlistKey, infoPlistText),
+        ciRole.data(phasesTool),
         AppEntryRole.infoPlist.entry(
           'SKAdNetworkItems',
           const PlistDictionaryArray([
@@ -1765,11 +1774,15 @@ final class _FakeEnvProvider extends RoleProvider<EnvData> {
 
 /// A provider of the CI role in a format of its own, which no host reads: the
 /// file [file], with a block for each environment that has the name of the
-/// environment in its commands, and a line for each key.
+/// environment in its commands, and a block for each of the three jobs of the
+/// release to a store, the last of which takes the file that the second keeps.
+/// A job that needs Xcode says so.
 ///
-/// It shows that the role needs no host. The template of the role does the
-/// rest, whichever module provides it: the script that writes `.env`, and the
-/// section of the role in the README.
+/// It shows that the role needs no host, and that a provider may name none of
+/// the variables that the commands read, the secrets of a release too, since
+/// some hosts give a job every variable of its environment. The template of the
+/// role does the rest, whichever module provides it: the script that writes
+/// `.env`, and the section of the role in the README.
 final class FakeCiModule extends SmfModule {
   /// Creates the module.
   const FakeCiModule();
@@ -1790,34 +1803,47 @@ final class FakeCiModule extends SmfModule {
 }
 
 /// Writes the pipeline of the app for [FakeCiModule].
-final class _FakeCiProvider extends RoleProvider<NoDsl> {
+final class _FakeCiProvider extends RoleProvider<CiData> {
   const _FakeCiProvider();
 
   @override
-  Role<NoDsl> get role => ciRole;
+  Role<CiData> get role => ciRole;
 
   @override
-  RoleOutput render(RoleHookInput<NoDsl> input) {
-    final pipeline = ciRole.pipelineIn(input);
-    final build = pipeline.build;
+  RoleOutput render(RoleHookInput<CiData> input) {
+    final CiPipeline(:checks, :build, :release) = ciRole.pipelineIn(input);
     return RoleOutput(
       files: {
         FakeCiModule.file: [
           '# The CI of a fixture.',
           'on push',
-          for (final check in pipeline.checks) _run(check),
+          for (final check in checks) _run(check),
           for (final environment in build.environments) ...[
             'on request $environment',
-            for (final key in build.keys) '  variable $key',
             for (final command in build.prepare) _run(command),
             '  run ${build.name} = ${build.command.of(environment)}',
             '  keep ${build.artifact.of(environment)}',
+          ],
+          for (final store in release.stores) ...[
+            'on release ${store.id}, check for ${release.environment}',
+            _run(store.check),
+            'on release ${store.id}, build for ${release.environment}',
+            if (store.needsXcode) _xcode,
+            for (final command in store.build) _run(command),
+            '  keep ${store.artifact}',
+            'on release ${store.id}, publish for ${release.environment}',
+            if (store.needsXcode) _xcode,
+            '  take ${store.artifact}',
+            for (final command in store.publish) _run(command),
           ],
           '',
         ].join('\n'),
       },
     );
   }
+
+  /// The line of a job that needs Xcode, and so a Mac.
+  static const _xcode = '  needs Xcode';
 
   /// The line of [command].
   static String _run(CiCommand command) =>

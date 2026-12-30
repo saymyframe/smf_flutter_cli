@@ -399,9 +399,10 @@ jobs:
     # commands of the CI of the app add a minute, and the first job of the
     # matrix builds a release app three times more: once in the clone of its
     # CI, and twice in the check that a release build stops without the
-    # values of .env and carries those that .env has, and starts an app bundle
-    # that a check of a module stops while Gradle configures it, within a
-    # minute.
+    # values of .env and carries those that .env has. It also starts an app
+    # bundle once for each check of the Gradle file of the app, which stops it
+    # while Gradle configures the app: within a minute the first time, and
+    # within seconds after that.
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -578,11 +579,17 @@ jobs:
 
       # Only in the first job of the matrix: an app bundle of the flavor for a
       # release, a build for Google Play, stops while Gradle configures the
-      # app when a check that a module adds to the Gradle file of the app does
-      # not pass, with the message of the check, for x86_64 alone. The test
-      # knows no module and reads the checks from the Gradle file, and it
-      # skips an app without checks. Gradle stops within a minute.
-      - name: Check that a build of the app with every module for Google Play stops while a check of a module does not pass
+      # app when a check of the Gradle file of the app does not pass, one that
+      # a module adds or one of the app entry on the id and the upload key,
+      # with the message of the check, for x86_64 alone. The test knows no
+      # module: it reads the checks from the Gradle file, cuts the one that
+      # stopped the build out and builds again, up to that of an app without
+      # an upload key, and then gives the app a throwaway key with a wrong
+      # password. Then Gradle only plans the build, with a key that opens and
+      # as Android Studio starts it, which no check may stop. The test puts
+      # the app back. Gradle stops within a minute the first time, and takes
+      # seconds after that.
+      - name: Check that a build of the app with every module for Google Play stops at each check that the new app does not pass
         if: strategy.job-index == 0
         working-directory: packages/smf_contracts
         run: |
@@ -616,14 +623,15 @@ jobs:
     # the app is built and starts, which start_app.sh gives 240 s once the
     # emulator has the app, and gets premium access in RevenueCat, which
     # takes about a minute. The first app of the plan then starts once more
-    # as a release app, which takes a few minutes more, and in the nightly
-    # run with its latest Flutter the app starts once more as smf create
-    # makes it by default, about 6 minutes. The timeout covers the timeouts
-    # of its steps, 15 minutes for the emulator, 16 for the start, 15 for
-    # the release start and 16 for the start of the app by default, and the
-    # steps before them, so that a step that runs out of time fails with its
-    # own message.
-    timeout-minutes: 70
+    # as a release app, which takes a few minutes more, and builds as an app
+    # bundle, a few more, and in the nightly run with its latest Flutter the
+    # app starts once more as smf create makes it by default, about 6
+    # minutes. The timeout covers the timeouts of its steps, 15 minutes for
+    # the emulator, 16 for the start, 15 for the release start, 12 for the
+    # app bundle and 16 for the start of the app by default, and the steps
+    # before them, so that a step that runs out of time fails with its own
+    # message.
+    timeout-minutes: 82
     strategy:
       fail-fast: false
       matrix:
@@ -802,6 +810,19 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/revenuecat-secret-key"
 
+      # The upload key that signs the release app of the next step and the app
+      # bundle after it: a throwaway one that keytool makes in the temporary
+      # directory of the runner, with a password that only the file of the app
+      # has. The script of the app that writes the key of the developer in CI
+      # writes this one too, from the same variables, so the two builds show
+      # that Gradle signs with what that script writes.
+      - name: Give the app without external services a throwaway upload key
+        if: strategy.job-index == 0
+        working-directory: packages/smf_contracts
+        run: |
+          "$GITHUB_WORKSPACE/.github/scripts/each_app.sh" --env SMF_SIGNED_APP \
+            "$RUNNER_TEMP/SMF apps/start" dart run test/throwaway_upload_key.dart
+
       # The app as a user installs it: a release build of the flavor for a
       # release, which the script takes from a file next to the start check
       # that the matrix tool wrote from the app entry role, and in which R8
@@ -825,6 +846,34 @@ jobs:
         run: |
           .github/scripts/each_app.sh "$RUNNER_TEMP/SMF apps/start" \
             "$GITHUB_WORKSPACE/.github/scripts/start_app.sh" android emulator-5554 240 release
+
+      # The certificate of the APK that the step above built is that of the
+      # upload key, not that of the debug key: only the APK shows which of the
+      # signing configs of the Gradle file Gradle took. It builds nothing, and
+      # takes seconds. The test skips itself without an app, so --run-skipped
+      # makes it fail when it does not get the app by the name that it reads.
+      - name: Check that the upload key signed the release app without external services
+        if: strategy.job-index == 0
+        working-directory: packages/smf_contracts
+        run: |
+          "$GITHUB_WORKSPACE/.github/scripts/each_app.sh" --env SMF_SIGNED_APP \
+            "$RUNNER_TEMP/SMF apps/start" dart test --run-skipped test/upload_key_test.dart --file-reporter json:build/test-results/upload_key_test.json
+
+      # The app bundle of a release to Google Play, which the CI of an app
+      # builds with the command that its README has: at the path that the
+      # upload takes it from, signed with the upload key, and with the clock
+      # as its version code. The test cuts the checks for a store that a new
+      # app does not pass out of the Gradle file, all but those on the upload
+      # key, and puts the file back. The build is for x86_64 alone, and Gradle
+      # has compiled most of it for the release app above. With --run-skipped,
+      # the test fails without the app, as the one above.
+      - name: Check that the command of a release builds a signed app bundle of the app without external services for Google Play
+        if: strategy.job-index == 0
+        timeout-minutes: 12
+        working-directory: packages/smf_contracts
+        run: |
+          "$GITHUB_WORKSPACE/.github/scripts/each_app.sh" --env SMF_SIGNED_APP \
+            "$RUNNER_TEMP/SMF apps/start" dart test --run-skipped test/release_bundle_test.dart --file-reporter json:build/test-results/release_bundle_test.json
 
       # Only with the input default_output, in the nightly run with its latest
       # Flutter: the app once more as smf create makes it by default, with
@@ -881,7 +930,8 @@ jobs:
   # provider of the app entry, or of main after it. The test of any other
   # run fails before flutterfire when the project has no app with the id,
   # asking to run Build first. Without the key of the service account, as in
-  # a pull request from a fork, the jobs with Firebase do not run.
+  # a pull request from a fork, this job does not run, and ios-firebase below
+  # only checks its first app.
   android-firebase:
     name: Android with Firebase (${{ matrix.app }})
     needs: [plan, firebase-key]
@@ -1501,32 +1551,37 @@ jobs:
   # Linux, twice, in one job for the two checks, as in the job ios.
   # First archived for a flavor with the build phases that flutterfire
   # configure adds, the one for Crashlytics fixed by the command that the
-  # README of the app gives. It comes first, before the FlutterFire CLI is on
-  # the runner, whose place a stand-in takes in the archive.
+  # README of the app gives. The phases run the FlutterFire CLI, which no
+  # runner has, so the test first installs it with the commands of the CI of
+  # the app. It comes first, before the job installs that CLI on the runner,
+  # and in a pub cache of its own, so that only those commands bring it.
   # The test of smf_firebase_crashlytics skips an app that does not depend on
   # firebase_crashlytics, to which flutterfire adds no such phase. It needs
   # no Firebase project, so it runs without the key too. Its archive is a
   # release build, so it gets the arguments of the flutter tool that give
   # the app its values, which the --create of the matrix tool writes next
   # to the app, in SMF_TOOL_ARGUMENTS from each_app.sh --tool-arguments.
+  # The archive also goes the way of a release to TestFlight from the CI of
+  # the app, up to what needs an account of Apple.
   # Then with the names and ids of the apps on Linux, configured by
   # flutterfire in the Firebase project of CI, which registers them only in
   # the runs of build.yml, as on Linux, and started on the iOS simulator. An
   # app of its own rather than that of the archive, whose Xcode project has
   # the build phase for Crashlytics of the test of the archive. Without the
-  # key of the service account, the job only archives the first app.
+  # key of the service account, the job only checks the first app.
   ios-firebase:
     name: iOS archive and Firebase (${{ matrix.app }})
     needs: [plan, firebase-key]
     if: inputs.macos_and_windows
     runs-on: macos-26
-    # About 36 minutes: 14 for the first app and its archive; and for the
-    # second one its generation, its configuration, its sign-in methods, the
-    # simulator, the build, which takes up to 15 minutes on a busy runner,
-    # its install, which start_app.sh gives the simulator up to 8 minutes
-    # for, and its start, which the script gives 240 s once the simulator has
-    # the app. On a busy runner the steps of the second app before its start
-    # take up to 13 minutes, and the job leaves the start its own 24.
+    # About 37 minutes: 15 for the first app, its archive and the release of
+    # that; and for the second one its generation, its configuration, its
+    # sign-in methods, the simulator, the build, which takes up to 15 minutes
+    # on a busy runner, its install, which start_app.sh gives the simulator
+    # up to 8 minutes for, and its start, which the script gives 240 s once
+    # the simulator has the app. On a busy runner the steps of the second app
+    # before its start take up to 13 minutes, and the job leaves the start its
+    # own 24.
     timeout-minutes: 70
     strategy:
       fail-fast: false
@@ -1567,6 +1622,19 @@ jobs:
         run: |
           "$GITHUB_WORKSPACE/.github/scripts/each_app.sh" --env SMF_CRASHLYTICS_APP --tool-arguments \
             "$RUNNER_TEMP/SMF apps застосунки é/archive" dart test test/crashlytics_archive_test.dart --file-reporter json:build/test-results/crashlytics_archive_test.json
+
+      # A test of smf_contracts takes the archive of the step before, so that
+      # the app is archived once: the scripts of the app check it, pack it,
+      # sign it with no certificate and send it to an App Store Connect on
+      # the runner. Stand-ins take the place of the export of Xcode and of
+      # altool, so nothing goes to Apple. With --run-skipped, the test fails
+      # rather than skips itself when it gets no app.
+      - name: Release the archive of the app with every module to a stand-in for TestFlight
+        timeout-minutes: 6
+        working-directory: packages/smf_contracts
+        run: |
+          "$GITHUB_WORKSPACE/.github/scripts/each_app.sh" --env SMF_ARCHIVED_APP \
+            "$RUNNER_TEMP/SMF apps застосунки é/archive" dart test --run-skipped test/testflight_archive_test.dart --file-reporter json:build/test-results/testflight_archive_test.json
 
       # The second app of the job.
       - name: Generate the app with every module to configure with Firebase

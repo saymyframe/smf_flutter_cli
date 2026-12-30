@@ -38,12 +38,12 @@ const _hooks = '{{{hooks_directory}}}';
 /// of the app, which has a Swift package.
 const _minimumXcodeproj = '{{{minimum_xcodeproj}}}';
 
-/// What flutterfire_cli 1.4.1 takes with `--android-package-name`, as
+/// What flutterfire_cli 1.5.0 takes with `--android-package-name`, as
 /// `validateAndroidPackageName` of its `lib/src/common/utils.dart` checks it.
 final _packageName =
     RegExp(r'{{{android_id_pattern}}}');
 
-/// What flutterfire_cli 1.4.1 takes with `--ios-bundle-id`, as
+/// What flutterfire_cli 1.5.0 takes with `--ios-bundle-id`, as
 /// `validateAppBundleId` of the same file checks it.
 final _bundleId = RegExp(
   r'{{{ios_id_pattern}}}',
@@ -163,7 +163,8 @@ Future<int> _configure(Directory app, List<String> arguments) async {
   }
   stdout.writeln(
     'Configured the flavor $flavor for the Firebase project $project. Commit '
-    'firebase.json and the files it names.',
+    'every file that this run wrote or changed: once the app is in git, git '
+    'status shows them.',
   );
   if (ios != null && !Platform.isMacOS) {
     stdout.writeln(

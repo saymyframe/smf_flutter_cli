@@ -466,17 +466,42 @@ on request dev
 '''),
           contains('''
 on request staging
-  variable FAKE_ENV_USER_FIRST
-  variable FAKE_ENV_USER_SECOND
-  variable FAKE_ENV_USER_THIRD
-  variable REVIEW_APP_STORE_ID
-  variable REST_BASE_URL
   run Write .env from the variables of the environment = dart tool/write_env.dart
   run Get the packages = flutter pub get
   run Build the Android app = flutter build apk --release --flavor staging --dart-define-from-file .env
   keep build/app/outputs/flutter-apk/app-staging-release.apk
 '''),
           contains('on request prod\n'),
+          // The jobs of a release to each store, none of which names a secret
+          // that it reads. Those that need Xcode ask for it, and the one that
+          // builds there installs the tool of the fixture sockets.
+          endsWith(r'''
+on release google_play, check for prod
+  run Check the setup for Google Play = dart tool/release/check.dart google_play
+on release google_play, build for prod
+  run Write .env from the variables of the environment = dart tool/write_env.dart
+  run Get the packages = flutter pub get
+  run Write the upload key = dart tool/release/write_upload_key.dart
+  run Build the app bundle = flutter build appbundle --release --flavor prod --build-number $(date -u +%y%j%H%M) --dart-define-from-file .env
+  keep build/app/outputs/bundle/prodRelease/app-prod-release.aab
+on release google_play, publish for prod
+  take build/app/outputs/bundle/prodRelease/app-prod-release.aab
+  run Send the app bundle to Google Play = dart tool/release/upload_to_google_play.dart
+on release testflight, check for prod
+  run Check the setup for TestFlight = dart tool/release/check.dart testflight
+on release testflight, build for prod
+  needs Xcode
+  run Write .env from the variables of the environment = dart tool/write_env.dart
+  run Get the packages = flutter pub get
+  run Install fixture_phases = dart pub global activate fixture_phases 1.0.0
+  run Archive the iOS app = flutter build ipa --release --no-codesign --flavor prod --build-number $(date -u +%y%j%H%M) --dart-define-from-file .env
+  run Pack the archive into one file = tar -C build/ios/archive -cf build/ios/archive.tar .
+  keep build/ios/archive.tar
+on release testflight, publish for prod
+  needs Xcode
+  take build/ios/archive.tar
+  run Sign the app and send it to TestFlight = dart tool/release/upload_to_testflight.dart
+'''),
         ),
       );
       final readme = app.files[AppEntryRole.readmeFile]!.text;
@@ -498,6 +523,7 @@ on request staging
         allOf(
           contains('run Test = flutter test\n'),
           contains('--flavor dev\n'),
+          contains('--build-number \$(date -u +%y%j%H%M)\n'),
           isNot(contains('.env')),
         ),
       );
@@ -686,12 +712,19 @@ on request staging
         '    application.applicationSupportsShakeToEdit = true',
       );
       // The patterns of .gitignore in their order: the one that both modules
-      // give in the same words once, the one of the template of the env
-      // role, and the one that they give in other words under both
-      // comments.
+      // give in the same words once, those of the templates of the CI role
+      // and of the env role, and the one that they give in other words under
+      // both comments.
       expect(
         rendered(result, AppEntryRole.gitignore).values.single,
         '\n# The logs of the fixture\n*.fixture.log\n'
+        '\n# The keystore with your upload key, which stays out of git\n'
+        '*.jks\n'
+        '\n# The keystore with your upload key, which stays out of git\n'
+        '*.keystore\n'
+        '\n# A private key of your Apple Developer account, which stays out of '
+        'git\n'
+        '*.p8\n'
         '\n# The values of the app, which each developer fills in from '
         '.env.example\n'
         '.env\n'

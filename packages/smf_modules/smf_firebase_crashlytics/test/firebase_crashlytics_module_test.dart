@@ -455,7 +455,40 @@ void main() {
           contains('`flutter build ipa` needs one more change on macOS'),
           contains('ends each flavor with `$crashlyticsPhaseFixScript`'),
           contains('`${FirebaseCoreModule.configureScript}`'),
-          contains('flutterfire_cli 1.4.1 or a later 1.x'),
+        ),
+      );
+    });
+
+    test(
+        'tells in the README of the app what an app needs that an older '
+        'flutterfire_cli configured, whose build phase may lose the debug '
+        'symbols without an error', () {
+      expect(
+        readmeSection,
+        allOf(
+          contains('that of 1.4.1 may run while Xcode still writes the debug '
+              'symbols, which then never reach Crashlytics, without an error'),
+          contains('activate the flutterfire_cli of the section Firebase and '
+              'run `dart ${FirebaseCoreModule.configureScript} <flavor> '
+              '--project=<id>` again on a Mac. One flavor is enough'),
+          contains('The script warns as long as the phase is that of an older '
+              'version.'),
+        ),
+      );
+    });
+
+    test(
+        'tells in the README of the app that a build in CI may lose the debug '
+        'symbols without an error, and where they are then', () {
+      expect(
+        readmeSection,
+        allOf(
+          contains('the upload itself runs in the background, and its errors '
+              'are not in the output of the build'),
+          contains('A machine of CI may stop it at the end of the job'),
+          // A host keeps the archive packed.
+          contains('unpack it until you have `Runner.xcarchive`, make a zip '
+              'file of `Runner.xcarchive/dSYMs`'),
         ),
       );
     });

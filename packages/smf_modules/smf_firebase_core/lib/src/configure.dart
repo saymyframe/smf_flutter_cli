@@ -15,7 +15,7 @@ String configureCommandOf(AppFlavor flavor) =>
 /// and its Xcode build configurations.
 ///
 /// flutterfire would otherwise read the ids from the files of the app
-/// (`lib/src/flutter_app.dart` of flutterfire_cli 1.4.1): the first
+/// (`lib/src/flutter_app.dart` of flutterfire_cli 1.5.0): the first
 /// `PRODUCT_BUNDLE_IDENTIFIER` of the Xcode project and the `applicationId` of
 /// the Android project, which are those of one flavor at most, and it would
 /// register every flavor under them.
@@ -39,14 +39,14 @@ String flavorIdsCode(AppIdentity identity) {
 String _listCode(List<String> items) =>
     "[${items.map((item) => "'$item'").join(', ')}]";
 
-/// The Android application ids that flutterfire_cli 1.4.1 takes with
+/// The Android application ids that flutterfire_cli 1.5.0 takes with
 /// `--android-package-name`, as `validateAndroidPackageName` of its
 /// `lib/src/common/utils.dart` checks them: no underscore in the first part,
 /// among others. The script [configureScriptPath] stops at any other id, and
 /// the module refuses an app with one before it is generated.
 const androidIdPattern = r'^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z_][a-zA-Z0-9_]*)+$';
 
-/// The iOS bundle ids that flutterfire_cli 1.4.1 takes with
+/// The iOS bundle ids that flutterfire_cli 1.5.0 takes with
 /// `--ios-bundle-id`, as `validateAppBundleId` of the same file checks them:
 /// each part starts and ends with a letter or a digit, and has at most 63
 /// characters. As for [androidIdPattern], the script stops at any other id,

@@ -3,6 +3,7 @@
 The SMF module that creates the Flutter app every SMF app starts from. It provides the app entry role of SMF, which every app has exactly one provider of:
 
 - the Android and iOS projects of `flutter create`, with the flavors `dev`, `staging` and `prod` as plain text, which install next to each other on a device;
+- the signing of a release for Google Play: the Android project signs the release builds of `prod` with your upload key, once `android/key.properties` names it, and an app bundle of `prod` without one stops before anything compiles, with what to do;
 - `lib/main.dart`, whose `main()` awaits `bootstrap()` and runs the root widget inside the wrappers of other modules, or, when `bootstrap()` throws, shows the screen of a failed start instead;
 - `lib/bootstrap.dart`, where modules put their start-up code, phase by phase;
 - `lib/app.dart`, the root `MaterialApp`, which becomes `MaterialApp.router` when the app has a router;
@@ -39,6 +40,8 @@ The files in `bricks/flutter_core/__brick__` are those that `flutter create --pl
 - The names and ids come from the app. `CFBundleName` is its name in Pascal case. The Android namespace, application id and Kotlin package path, and the iOS bundle id are variables of the brick.
 - `android:label` is the placeholder `${appName}` and `CFBundleDisplayName` is `$(APP_DISPLAY_NAME)`, so each flavor has a name of its own on the device, the name of the app in title case with `Dev` or `Staging` after it, and without either for `prod`.
 - The Gradle file of the app has `flavorDimensions` and `productFlavors` after `defaultConfig`, with the id suffix and the name of each flavor.
+- The Gradle file of the app reads the upload key from `android/key.properties`, with two imports at its top, and has `signingConfigs` before `productFlavors`. `defaultConfig` signs with the debug key and `prod` with the upload key. The `buildTypes` block, whose debug key for `release` would win over the key of the flavor, is gone with its TODO.
+- The Gradle file of the app ends with the checks of a build for Google Play, and `ios/Runner/store_checks.sh`, which the first build phase of the Runner target runs, holds those of an archive for the App Store.
 - `project.pbxproj` has the setting `APP_DISPLAY_NAME` on the three plain configurations of the Runner target, and nine more build configurations in each of its three configuration lists. They are copies of the plain ones, whose object ids start with `F1A5`, unlike those of `flutter create`.
 - `xcshareddata/xcschemes/` has a scheme for each flavor, a copy of `Runner.xcscheme` with the names of the configurations replaced, including its pre-action.
 - `IPHONEOS_DEPLOYMENT_TARGET`, in each build configuration of `project.pbxproj`, is the tag of the minimum iOS version, and the project has no `DEVELOPMENT_TEAM`.

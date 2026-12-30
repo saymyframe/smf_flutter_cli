@@ -9,7 +9,7 @@ import 'package:smf_firebase_core/src/preflight/flutterfire_cli.dart';
 /// `check`, the name of its check of the machine as `smf create --explain`
 /// shows it ([FlutterfireCliCheck.description]), which names the versions
 /// that the check accepts:
-/// `{"version":"1.4.1","check":"FlutterFire CLI 1.4.1 or a later 1.x"}`.
+/// `{"version":"1.5.0","check":"FlutterFire CLI 1.5.0 or a later 1.x"}`.
 ///
 /// CI activates that version for the apps that it configures with
 /// Firebase, and finds that check in what `smf create --explain` says, so

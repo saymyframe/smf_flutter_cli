@@ -8,6 +8,10 @@
 // add a line of its own, so the script stops and writes nothing. It never prints
 // a value.
 //
+// A key without a value does not stop the script. It names such keys, also in
+// the summary of the run on a host that shows one, which names the file for it
+// in `RELEASE_SUMMARY`.
+//
 // It never replaces a value. When `.env` has one, the script stops and leaves
 // the file as it is, and a developer who wants it written again deletes it. A
 // missing `.env`, or one without values such as a copy of `.env.example`, is
@@ -69,7 +73,21 @@ void main() {
   }
   env.writeAsStringSync('${lines.join('\n')}\n');
   stdout.writeln('Wrote .env.');
-  if (empty.isNotEmpty) {
-    stdout.writeln('No value for: ${empty.join(', ')}.');
+  if (empty.isNotEmpty) _report('No value for: ${empty.join(', ')}. $_advice');
+}
+
+const _advice =
+    'A build in CI takes each value from the variables that you set there, and '
+    'not from the .env on your machine: README.md tells how to set them.';
+
+/// Prints [text], and adds it to the summary of the run.
+void _report(String text) {
+  stdout.writeln(text);
+  final summary = Platform.environment['RELEASE_SUMMARY'] ?? '';
+  if (summary.isEmpty) return;
+  try {
+    File(summary).writeAsStringSync('$text\n\n', mode: FileMode.append);
+  } on FileSystemException {
+    stdout.writeln('Could not add this to the summary of the run.');
   }
 }

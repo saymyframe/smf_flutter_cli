@@ -7,6 +7,7 @@ import 'package:smf_contracts/smf_contracts.dart';
 part 'app_entry_flavors.dart';
 part 'app_entry_guide.dart';
 part 'app_entry_native.dart';
+part 'app_entry_signing.dart';
 
 /// The app entry role; see [AppEntryRole].
 const appEntryRole = AppEntryRole._();
@@ -115,7 +116,18 @@ const appEntryRole = AppEntryRole._();
 /// ready to ship, such as while it has the sample id of a service, with a
 /// check of [androidStoreChecks] or [iosStoreChecks]. The checks run only on
 /// a build for a store of [releaseFlavor], so a release APK and an archive
-/// that Xcode does not sign still build, as CI builds them.
+/// that Xcode does not sign still build, as CI builds them. The archive of a
+/// release to TestFlight is one of those, so the scripts of the [CiRole] run
+/// the checks of [iosStoreChecksFile] before that build.
+///
+/// The developer signs what goes to Google Play with an upload key, which
+/// [uploadKeyFile] names, a file that a new app does not have. Every provider
+/// reads it in [gradleAppFile] and keeps to what [uploadKeyFile] says: which
+/// builds the key signs, and what a build for Google Play checks of the app
+/// itself before it compiles. The template of the role tells in the section
+/// [signingHeading] of [readmeFile] how to make the key, and the structural
+/// rule `app_entry.upload_key` checks that the Gradle file reads each name of
+/// the file.
 ///
 /// The role takes one kind of data, [AppEntryData], from every module: an
 /// [AndroidKeepRule] of a module whose library R8 would break in a release
@@ -240,8 +252,15 @@ final class AppEntryRole extends Role<AppEntryData> {
   static const flavorProjectsHeading = 'Flavors in the native projects';
 
   /// The heading of the section of [readmeFile] in which the template of
+  /// the role tells how the developer signs the app for Google Play (see
+  /// [uploadKeyFile]), and how to change the id of the app. The messages of
+  /// the checks of a provider name it. It follows the section
+  /// [flavorProjectsHeading].
+  static const signingHeading = 'Signing';
+
+  /// The heading of the section of [readmeFile] in which the template of
   /// the role tells what the app does when its start-up fails (see
-  /// [showFailedStart]). It follows the section [flavorProjectsHeading].
+  /// [showFailedStart]). It follows the section [signingHeading].
   static const failedStartHeading = 'When the start-up fails';
 
   /// The path of the guide for coding agents that work on the app; see
@@ -301,10 +320,81 @@ final class AppEntryRole extends Role<AppEntryData> {
   /// The Gradle task of a build of the app for Google Play: the app bundle
   /// of [releaseFlavor] in release mode, such as `bundleProdRelease`, which
   /// `flutter build appbundle --flavor prod` runs. The checks of
-  /// [androidStoreChecks] run before it.
+  /// [androidStoreChecks] run before it, between those of the provider (see
+  /// [uploadKeyFile]).
   static String get androidStoreBuildTask =>
       'bundle${releaseFlavor.name[0].toUpperCase()}'
       '${releaseFlavor.name.substring(1)}Release';
+
+  /// The path of the file that names the upload key of the app, the key that
+  /// signs what its developer uploads to Google Play: a Java properties file
+  /// in UTF-8 with the names of [uploadKeyProperties], those of the guide of
+  /// Flutter. The developer writes it on their machine, and CI on its own. A
+  /// new app does not have it, and the provider keeps it out of git.
+  ///
+  /// Every provider of the role reads it in [gradleAppFile], and takes none of
+  /// its values from anywhere else, such as from a variable of the process. A
+  /// name with an empty value counts as one without a value. A file that does
+  /// not load, such as one with the path `C:\Users\me\upload-keystore.jks`,
+  /// whose `\u` starts an escape there, stops every build with a message that
+  /// names the file and says to write its paths with `/`.
+  ///
+  /// With the file, the key signs each release build of [releaseFlavor], the
+  /// app bundle and the APK. The debug key signs every other build, and every
+  /// build of an app without the file. So `flutter run --release`, which
+  /// builds [defaultFlavor], installs over a debug build, and CI builds the
+  /// other flavors without the key.
+  ///
+  /// A build that asks for [androidStoreBuildTask] stops before anything
+  /// compiles, in this order, while
+  /// 1. the application id of the app is under [AppIdentity.exampleOrg]. The
+  ///    id comes first, since the setup that a check of a module asks for may
+  ///    depend on it, such as an app in the project of a service;
+  /// 2. a check of a module stops it ([androidStoreChecks]);
+  /// 3. the file names no key;
+  /// 4. the key does not open with the values of the file, with a message that
+  ///    starts with [uploadKeyDoesNotOpen].
+  ///
+  /// The last two do not stop a build that Android Studio signs with the key
+  /// that its wizard asks for, which it gives to Gradle as the property
+  /// `android.injected.signing.store.file`. Each message says what to do and
+  /// names the section [signingHeading] of [readmeFile], and none shows a
+  /// password. Only a build shows which key signs it, and that the checks
+  /// stop it.
+  static const uploadKeyFile = 'android/key.properties';
+
+  /// The name in [uploadKeyFile] of the path of the keystore with the upload
+  /// key. A relative path counts from the directory of [gradleAppFile].
+  static const storeFileProperty = 'storeFile';
+
+  /// The name in [uploadKeyFile] of the password of the keystore.
+  static const storePasswordProperty = 'storePassword';
+
+  /// The name in [uploadKeyFile] of the alias of the upload key in the
+  /// keystore.
+  static const keyAliasProperty = 'keyAlias';
+
+  /// The name in [uploadKeyFile] of the password of the upload key, which is
+  /// that of the keystore in a file without it.
+  static const keyPasswordProperty = 'keyPassword';
+
+  /// The names that a provider reads from [uploadKeyFile].
+  static const List<String> uploadKeyProperties = [
+    storeFileProperty,
+    storePasswordProperty,
+    keyAliasProperty,
+    keyPasswordProperty,
+  ];
+
+  /// The alias of the upload key that the command of the section
+  /// [signingHeading] makes. A developer may name another in [uploadKeyFile].
+  /// Code that writes the file without the developer, such as a release from
+  /// CI, takes this one, so that it asks for no alias.
+  static const uploadKeyAlias = 'upload';
+
+  /// What the message of a build for Google Play starts with whose upload key
+  /// does not open, as with a wrong password (see [uploadKeyFile]).
+  static const uploadKeyDoesNotOpen = 'The upload key does not open: ';
 
   /// The Xcode build configuration of an archive of the app for the App
   /// Store: that of [releaseFlavor] in release mode, such as `Release-prod`.
@@ -850,16 +940,22 @@ final class AppEntryRole extends Role<AppEntryData> {
   /// While the app is not ready to ship, it stops the build with
   /// `throw GradleException("<what to do>")`, a message that says what to
   /// change and where. Each contribution indents its statements by four
-  /// spaces, and the checks of one contribution follow those of another.
+  /// spaces, and the checks of one contribution follow those of another in
+  /// one block of Kotlin. So a check declares its variables in a block of its
+  /// own, such as `run { }`, since Kotlin takes no second variable with one
+  /// name in a block.
   ///
   /// Every provider of the role has the tag of the socket alone on a line of
-  /// its Gradle file of the app, inside such a condition, and keeps the file
-  /// free of warnings without checks, such as of a variable that no check
-  /// reads. The contract harness reports a provider without the tag, the
-  /// module rule `app_entry.tag_lines` a tag in another file or not alone
-  /// on its line, and the structural rule `app_entry.store_checks` a file
-  /// that does not name [androidStoreBuildTask]. Only a build shows that
-  /// the checks stop it.
+  /// its Gradle file of the app, inside such a condition, after its own check
+  /// of the id of the app and before those of the upload key (see
+  /// [uploadKeyFile]), so that a build names what a module lacks also in an app
+  /// without an upload key. The variables of its own checks are in a block of
+  /// their own too. It keeps the file free of warnings without
+  /// checks of modules, such as of a variable that no check reads. The
+  /// contract harness reports a provider without the tag, the module rule
+  /// `app_entry.tag_lines` a tag in another file or not alone on its line, and
+  /// the structural rule `app_entry.store_checks` a file that does not name
+  /// [androidStoreBuildTask]. Only a build shows that the checks stop it.
   static const androidStoreChecks = SocketRef<CodeSocket>.role(
     appEntryRole,
     'android_store_checks',
@@ -876,9 +972,19 @@ final class AppEntryRole extends Role<AppEntryData> {
   /// [iosStoreBuildConfiguration], with `ACTION` `install`, as Xcode sets it
   /// for an archive, and with code signing allowed. So they run on no other
   /// build, also not `flutter build ipa --no-codesign`, which CI runs. A
-  /// check reads files of the app, under `$SRCROOT`, the directory `ios/`,
-  /// such as `"$SRCROOT/Runner/Info.plist"`, never the network, and changes
-  /// nothing. While the app is not ready to ship, it prints a line
+  /// check reads files of the app, by their paths from `$SRCROOT`, the
+  /// directory `ios/`, such as `"$SRCROOT/Runner/Info.plist"` or
+  /// `"$SRCROOT/../lib/main.dart"`, never the network, and changes nothing.
+  ///
+  /// The file also runs by hand, on macOS and on Linux, with `/bin/sh` and the
+  /// four variables that Xcode sets in a build: `CONFIGURATION`, `ACTION`,
+  /// `CODE_SIGNING_ALLOWED` and `SRCROOT`. So CI without a Mac can ask whether
+  /// the app is ready to ship, as [CiRole.checkReleaseFile] does before a
+  /// release to TestFlight. A check therefore uses only tools that both
+  /// systems have, such as `grep`, `sed` and `tr`, by their names alone, and
+  /// not `PlistBuddy`, which only macOS has.
+  ///
+  /// While the app is not ready to ship, a check prints a line
   /// `error: <what to do>`, which Xcode shows as an error of the build, and
   /// stops the build with `exit 1`. Each contribution indents its lines by
   /// two spaces, and the checks of one contribution follow those of
@@ -887,13 +993,16 @@ final class AppEntryRole extends Role<AppEntryData> {
   /// Every provider of the role with an iOS project has [iosStoreChecksFile]
   /// with the tag of the socket alone on a line, inside such a condition,
   /// and keeps the file a script that the shell runs without checks too,
-  /// such as with a line `:` before the tag, since the shell refuses an
-  /// empty `then`. The contract harness reports a provider without the tag,
-  /// the module rule `app_entry.tag_lines` a tag in another file or not
-  /// alone on its line, and the structural rule `app_entry.store_checks` an
-  /// iOS project without the file, a file that does not name
-  /// [iosStoreBuildConfiguration], and an app target that runs it from no
-  /// shell script phase. Only an archive shows that the checks stop it.
+  /// since the shell refuses an empty `then`. Before the tag, it stops with a
+  /// line `error: <what to do>` when `SRCROOT` is not set or names another
+  /// directory, where a check would find nothing wrong.
+  ///
+  /// The contract harness reports a provider without the tag, the module rule
+  /// `app_entry.tag_lines` a tag in another file or not alone on its line,
+  /// and the structural rule `app_entry.store_checks` an iOS project without
+  /// the file, a file that does not name [iosStoreBuildConfiguration], and an
+  /// app target that runs it from no shell script phase. Only an archive
+  /// shows that the checks stop it.
   static const iosStoreChecks = SocketRef<CodeSocket>.role(
     appEntryRole,
     'ios_store_checks',
@@ -942,14 +1051,14 @@ final class AppEntryRole extends Role<AppEntryData> {
   /// They follow the description of the app as `## <heading>` sections, in
   /// the order of the contributions (see [SocketContribution]), but for the
   /// section [setupHeading] of the steps by hand, which comes first, and the
-  /// sections [flavorsHeading], [flavorProjectsHeading] and
+  /// sections [flavorsHeading], [flavorProjectsHeading], [signingHeading] and
   /// [failedStartHeading], which come next. A heading is one line without
   /// spaces around it, a section has text, and two different texts under
   /// one heading conflict. Only the template of the role contributes the
-  /// section [setupHeading]. The template puts the sections [flavorsHeading]
-  /// and [failedStartHeading] here in every app, so the template of every
-  /// provider's README has the tag of this socket, and the pipeline reports
-  /// a provider without it.
+  /// section [setupHeading]. The template puts the sections [flavorsHeading],
+  /// [signingHeading] and [failedStartHeading] here in every app, so the
+  /// template of every provider's README has the tag of this socket, and the
+  /// pipeline reports a provider without it.
   static const readmeSections = SocketRef<KeyedSocket<String>>.role(
     appEntryRole,
     'readme_sections',
@@ -1256,6 +1365,15 @@ final class AppEntryRole extends Role<AppEntryData> {
               'and a shell script phase of the app target runs it. Only a '
               'build shows that the checks of the modules stop it.',
           check: _checkStoreChecks,
+        ),
+        StructuralRule(
+          id: 'app_entry.upload_key',
+          description: 'android/app/build.gradle.kts names the file '
+              'key.properties, in which the developer names the upload key of '
+              'the app, and each of the names that it reads from it: '
+              'storeFile, storePassword, keyAlias and keyPassword. Only a '
+              'build shows which key signs it.',
+          check: _checkUploadKey,
         ),
         StructuralRule(
           id: 'app_entry.info_plist_texts',

@@ -598,8 +598,8 @@ void main() {
 
     test(
         'names the app, and Say My Frame as what generated it, in a README '
-        'whose sections are the two on the flavors and the one on a start-up '
-        'that fails', () {
+        'whose sections are the two on the flavors, and those on the signing '
+        'and on a start-up that fails', () {
       expect(
         texts['README.md'],
         startsWith(
@@ -619,8 +619,9 @@ void main() {
         [
           AppEntryRole.flavorsHeading,
           AppEntryRole.flavorProjectsHeading,
-          // The section of the template of the role on a start-up that
-          // fails.
+          // The sections of the template of the role on the signing and on a
+          // start-up that fails.
+          AppEntryRole.signingHeading,
           AppEntryRole.failedStartHeading,
         ],
       );
@@ -1047,6 +1048,7 @@ void main() {
           AppEntryRole.setupHeading,
           AppEntryRole.flavorsHeading,
           AppEntryRole.flavorProjectsHeading,
+          AppEntryRole.signingHeading,
           AppEntryRole.failedStartHeading,
           'Every socket',
         ],
