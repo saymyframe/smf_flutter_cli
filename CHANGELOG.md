@@ -3,6 +3,184 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-30
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - [`smf_admob` - `v0.11.0`](#smf_admob---v0110)
+ - [`smf_contracts` - `v0.12.0`](#smf_contracts---v0120)
+ - [`smf_firebase_auth` - `v0.8.0`](#smf_firebase_auth---v080)
+ - [`smf_firebase_core` - `v0.7.0`](#smf_firebase_core---v070)
+ - [`smf_firebase_crashlytics` - `v0.6.0`](#smf_firebase_crashlytics---v060)
+ - [`smf_flutter_cli` - `v0.12.0`](#smf_flutter_cli---v0120)
+ - [`smf_flutter_core` - `v0.10.0`](#smf_flutter_core---v0100)
+ - [`smf_gen_l10n` - `v0.8.0`](#smf_gen_l10n---v080)
+ - [`smf_github_actions` - `v0.9.0`](#smf_github_actions---v090)
+ - [`smf_pipeline` - `v0.12.0`](#smf_pipeline---v0120)
+
+Packages with other changes:
+
+ - [`smf_google_sign_in` - `v0.8.3`](#smf_google_sign_in---v083)
+ - [`smf_sentry` - `v0.9.3`](#smf_sentry---v093)
+ - [`smf_apple_sign_in` - `v0.7.4`](#smf_apple_sign_in---v074)
+ - [`smf_bloc` - `v0.4.3`](#smf_bloc---v043)
+ - [`smf_bottom_tabs` - `v0.6.2`](#smf_bottom_tabs---v062)
+ - [`smf_dart_define` - `v0.8.3`](#smf_dart_define---v083)
+ - [`smf_dio` - `v0.8.4`](#smf_dio---v084)
+ - [`smf_email_feedback` - `v0.9.3`](#smf_email_feedback---v093)
+ - [`smf_event_bus` - `v0.3.9`](#smf_event_bus---v039)
+ - [`smf_firebase_analytics` - `v0.8.1`](#smf_firebase_analytics---v081)
+ - [`smf_firebase_messaging` - `v0.8.2`](#smf_firebase_messaging---v082)
+ - [`smf_firebase_remote_config` - `v0.9.3`](#smf_firebase_remote_config---v093)
+ - [`smf_get_it` - `v0.4.8`](#smf_get_it---v048)
+ - [`smf_go_router` - `v0.8.2`](#smf_go_router---v082)
+ - [`smf_home_flutter` - `v0.6.3`](#smf_home_flutter---v063)
+ - [`smf_in_app_review` - `v0.9.3`](#smf_in_app_review---v093)
+ - [`smf_launcher_icons` - `v0.8.4`](#smf_launcher_icons---v084)
+ - [`smf_local_notifications` - `v0.6.6`](#smf_local_notifications---v066)
+ - [`smf_material_theme` - `v0.4.8`](#smf_material_theme---v048)
+ - [`smf_native_splash` - `v0.8.4`](#smf_native_splash---v084)
+ - [`smf_onboarding` - `v0.7.3`](#smf_onboarding---v073)
+ - [`smf_paywall` - `v0.8.3`](#smf_paywall---v083)
+ - [`smf_posthog` - `v0.10.1`](#smf_posthog---v0101)
+ - [`smf_revenuecat` - `v0.7.5`](#smf_revenuecat---v075)
+ - [`smf_riverpod` - `v0.4.3`](#smf_riverpod---v043)
+ - [`smf_settings` - `v0.5.3`](#smf_settings---v053)
+ - [`smf_shared_preferences` - `v0.4.9`](#smf_shared_preferences---v049)
+ - [`smf_sign_in` - `v0.8.3`](#smf_sign_in---v083)
+ - [`smf_update_required` - `v0.9.3`](#smf_update_required---v093)
+
+Packages with dependency updates only:
+
+> Packages listed below depend on other packages in this workspace that have had changes. Their versions have been incremented to bump the minimum dependency versions of the packages they depend upon in this project.
+
+ - `smf_apple_sign_in` - `v0.7.4`
+ - `smf_bloc` - `v0.4.3`
+ - `smf_bottom_tabs` - `v0.6.2`
+ - `smf_dart_define` - `v0.8.3`
+ - `smf_dio` - `v0.8.4`
+ - `smf_email_feedback` - `v0.9.3`
+ - `smf_event_bus` - `v0.3.9`
+ - `smf_firebase_analytics` - `v0.8.1`
+ - `smf_firebase_messaging` - `v0.8.2`
+ - `smf_firebase_remote_config` - `v0.9.3`
+ - `smf_get_it` - `v0.4.8`
+ - `smf_go_router` - `v0.8.2`
+ - `smf_home_flutter` - `v0.6.3`
+ - `smf_in_app_review` - `v0.9.3`
+ - `smf_launcher_icons` - `v0.8.4`
+ - `smf_local_notifications` - `v0.6.6`
+ - `smf_material_theme` - `v0.4.8`
+ - `smf_native_splash` - `v0.8.4`
+ - `smf_onboarding` - `v0.7.3`
+ - `smf_paywall` - `v0.8.3`
+ - `smf_posthog` - `v0.10.1`
+ - `smf_revenuecat` - `v0.7.5`
+ - `smf_riverpod` - `v0.4.3`
+ - `smf_settings` - `v0.5.3`
+ - `smf_shared_preferences` - `v0.4.9`
+ - `smf_sign_in` - `v0.8.3`
+ - `smf_update_required` - `v0.9.3`
+
+---
+
+#### `smf_admob` - `v0.11.0`
+
+ - **BREAKING** **FEAT**(contracts): sign the release build of prod with your upload key ([#450](https://github.com/saymyframe/smf_flutter_cli/issues/450)). ([42c208c6](https://github.com/saymyframe/smf_flutter_cli/commit/42c208c6b6adbed5a3524099d8cc78133d63496e))
+
+#### `smf_contracts` - `v0.12.0`
+
+ - **FIX**(contracts): correct what a release asks the stores and tells the developer ([#457](https://github.com/saymyframe/smf_flutter_cli/issues/457)). ([8bb49dfb](https://github.com/saymyframe/smf_flutter_cli/commit/8bb49dfb6d1847d92d1b195d8ed599fa0b5859c3))
+ - **FIX**(flutter_core): check the id of an app first in a build for Google Play ([#452](https://github.com/saymyframe/smf_flutter_cli/issues/452)). ([41190ddb](https://github.com/saymyframe/smf_flutter_cli/commit/41190ddbbb7ea5f4603504761c89cf369179e0f3))
+ - **FEAT**(firebase_core): stop a store build without Firebase for prod ([#453](https://github.com/saymyframe/smf_flutter_cli/issues/453)). ([a0b33cde](https://github.com/saymyframe/smf_flutter_cli/commit/a0b33cdeed70ae206b7e19e66bd9f034be75887b))
+ - **BREAKING** **FEAT**(contracts): let a module name a Dart tool that CI needs for iOS ([#456](https://github.com/saymyframe/smf_flutter_cli/issues/456)). ([b2d6ed20](https://github.com/saymyframe/smf_flutter_cli/commit/b2d6ed208019348eec9f2fcc155c684917c3361a))
+ - **BREAKING** **FEAT**(contracts,github_actions): release to TestFlight ([#455](https://github.com/saymyframe/smf_flutter_cli/issues/455)). ([1c8ef56b](https://github.com/saymyframe/smf_flutter_cli/commit/1c8ef56bb9f9b8d578bf648c1e50171eb42d9fa7))
+ - **BREAKING** **FEAT**(contracts,github_actions): release to the internal track of Google Play ([#454](https://github.com/saymyframe/smf_flutter_cli/issues/454)). ([5070c7cc](https://github.com/saymyframe/smf_flutter_cli/commit/5070c7cc7973cfc6ea949e28748348f1ffcbc10d))
+ - **BREAKING** **FEAT**(contracts): sign the release build of prod with your upload key ([#450](https://github.com/saymyframe/smf_flutter_cli/issues/450)). ([42c208c6](https://github.com/saymyframe/smf_flutter_cli/commit/42c208c6b6adbed5a3524099d8cc78133d63496e))
+ - **BREAKING** **FEAT**(contracts): tell CI which variables each command reads ([#448](https://github.com/saymyframe/smf_flutter_cli/issues/448)). ([ec3e0ba3](https://github.com/saymyframe/smf_flutter_cli/commit/ec3e0ba3f8fd6ea8d761b7491c3a21e4783ca46c))
+
+#### `smf_firebase_auth` - `v0.8.0`
+
+ - **FIX**(contracts): correct what a release asks the stores and tells the developer ([#457](https://github.com/saymyframe/smf_flutter_cli/issues/457)). ([8bb49dfb](https://github.com/saymyframe/smf_flutter_cli/commit/8bb49dfb6d1847d92d1b195d8ed599fa0b5859c3))
+ - **FIX**(firebase_core): configure the app with flutterfire_cli 1.5.0 ([#449](https://github.com/saymyframe/smf_flutter_cli/issues/449)). ([e3018e07](https://github.com/saymyframe/smf_flutter_cli/commit/e3018e078561fe11e4f89c896474b44e58ff0a79))
+ - **BREAKING** **FEAT**(contracts): sign the release build of prod with your upload key ([#450](https://github.com/saymyframe/smf_flutter_cli/issues/450)). ([42c208c6](https://github.com/saymyframe/smf_flutter_cli/commit/42c208c6b6adbed5a3524099d8cc78133d63496e))
+
+#### `smf_firebase_core` - `v0.7.0`
+
+ - **FIX**(contracts): correct what a release asks the stores and tells the developer ([#457](https://github.com/saymyframe/smf_flutter_cli/issues/457)). ([8bb49dfb](https://github.com/saymyframe/smf_flutter_cli/commit/8bb49dfb6d1847d92d1b195d8ed599fa0b5859c3))
+ - **FIX**(firebase_core): configure the app with flutterfire_cli 1.5.0 ([#449](https://github.com/saymyframe/smf_flutter_cli/issues/449)). ([e3018e07](https://github.com/saymyframe/smf_flutter_cli/commit/e3018e078561fe11e4f89c896474b44e58ff0a79))
+ - **FEAT**(firebase_core): stop a store build without Firebase for prod ([#453](https://github.com/saymyframe/smf_flutter_cli/issues/453)). ([a0b33cde](https://github.com/saymyframe/smf_flutter_cli/commit/a0b33cdeed70ae206b7e19e66bd9f034be75887b))
+ - **BREAKING** **FEAT**(contracts): let a module name a Dart tool that CI needs for iOS ([#456](https://github.com/saymyframe/smf_flutter_cli/issues/456)). ([b2d6ed20](https://github.com/saymyframe/smf_flutter_cli/commit/b2d6ed208019348eec9f2fcc155c684917c3361a))
+ - **BREAKING** **FEAT**(contracts): sign the release build of prod with your upload key ([#450](https://github.com/saymyframe/smf_flutter_cli/issues/450)). ([42c208c6](https://github.com/saymyframe/smf_flutter_cli/commit/42c208c6b6adbed5a3524099d8cc78133d63496e))
+
+#### `smf_firebase_crashlytics` - `v0.6.0`
+
+ - **FIX**(contracts): correct what a release asks the stores and tells the developer ([#457](https://github.com/saymyframe/smf_flutter_cli/issues/457)). ([8bb49dfb](https://github.com/saymyframe/smf_flutter_cli/commit/8bb49dfb6d1847d92d1b195d8ed599fa0b5859c3))
+ - **FIX**(firebase_core): configure the app with flutterfire_cli 1.5.0 ([#449](https://github.com/saymyframe/smf_flutter_cli/issues/449)). ([e3018e07](https://github.com/saymyframe/smf_flutter_cli/commit/e3018e078561fe11e4f89c896474b44e58ff0a79))
+ - **BREAKING** **FEAT**(contracts): let a module name a Dart tool that CI needs for iOS ([#456](https://github.com/saymyframe/smf_flutter_cli/issues/456)). ([b2d6ed20](https://github.com/saymyframe/smf_flutter_cli/commit/b2d6ed208019348eec9f2fcc155c684917c3361a))
+ - **BREAKING** **FEAT**(contracts,github_actions): release to TestFlight ([#455](https://github.com/saymyframe/smf_flutter_cli/issues/455)). ([1c8ef56b](https://github.com/saymyframe/smf_flutter_cli/commit/1c8ef56bb9f9b8d578bf648c1e50171eb42d9fa7))
+
+#### `smf_flutter_cli` - `v0.12.0`
+
+ - **FIX**(contracts): correct what a release asks the stores and tells the developer ([#457](https://github.com/saymyframe/smf_flutter_cli/issues/457)). ([8bb49dfb](https://github.com/saymyframe/smf_flutter_cli/commit/8bb49dfb6d1847d92d1b195d8ed599fa0b5859c3))
+ - **FIX**(flutter_core): check the id of an app first in a build for Google Play ([#452](https://github.com/saymyframe/smf_flutter_cli/issues/452)). ([41190ddb](https://github.com/saymyframe/smf_flutter_cli/commit/41190ddbbb7ea5f4603504761c89cf369179e0f3))
+ - **FIX**(firebase_core): configure the app with flutterfire_cli 1.5.0 ([#449](https://github.com/saymyframe/smf_flutter_cli/issues/449)). ([e3018e07](https://github.com/saymyframe/smf_flutter_cli/commit/e3018e078561fe11e4f89c896474b44e58ff0a79))
+ - **FEAT**(firebase_core): stop a store build without Firebase for prod ([#453](https://github.com/saymyframe/smf_flutter_cli/issues/453)). ([a0b33cde](https://github.com/saymyframe/smf_flutter_cli/commit/a0b33cdeed70ae206b7e19e66bd9f034be75887b))
+ - **DOCS**(cli): show the run of smf create of 0.12 in the READMEs. ([afff55eb](https://github.com/saymyframe/smf_flutter_cli/commit/afff55ebbd1cc2e595b58dcfbadebc370af0f9d3))
+ - **DOCS**(github_actions): tell what to do when GitHub had no Mac for a job of a release ([#458](https://github.com/saymyframe/smf_flutter_cli/issues/458)). ([632defad](https://github.com/saymyframe/smf_flutter_cli/commit/632defad3d7551d478e15497a1e77fc0f68707b1))
+ - **DOCS**(sentry): correct what --split-debug-info does ([#446](https://github.com/saymyframe/smf_flutter_cli/issues/446)). ([df095557](https://github.com/saymyframe/smf_flutter_cli/commit/df0955576996f078158140359de4082040af72d1))
+ - **BREAKING** **FEAT**(contracts): let a module name a Dart tool that CI needs for iOS ([#456](https://github.com/saymyframe/smf_flutter_cli/issues/456)). ([b2d6ed20](https://github.com/saymyframe/smf_flutter_cli/commit/b2d6ed208019348eec9f2fcc155c684917c3361a))
+ - **BREAKING** **FEAT**(contracts,github_actions): release to TestFlight ([#455](https://github.com/saymyframe/smf_flutter_cli/issues/455)). ([1c8ef56b](https://github.com/saymyframe/smf_flutter_cli/commit/1c8ef56bb9f9b8d578bf648c1e50171eb42d9fa7))
+ - **BREAKING** **FEAT**(contracts,github_actions): release to the internal track of Google Play ([#454](https://github.com/saymyframe/smf_flutter_cli/issues/454)). ([5070c7cc](https://github.com/saymyframe/smf_flutter_cli/commit/5070c7cc7973cfc6ea949e28748348f1ffcbc10d))
+ - **BREAKING** **FEAT**(contracts): sign the release build of prod with your upload key ([#450](https://github.com/saymyframe/smf_flutter_cli/issues/450)). ([42c208c6](https://github.com/saymyframe/smf_flutter_cli/commit/42c208c6b6adbed5a3524099d8cc78133d63496e))
+ - **BREAKING** **FEAT**(contracts): tell CI which variables each command reads ([#448](https://github.com/saymyframe/smf_flutter_cli/issues/448)). ([ec3e0ba3](https://github.com/saymyframe/smf_flutter_cli/commit/ec3e0ba3f8fd6ea8d761b7491c3a21e4783ca46c))
+
+#### `smf_flutter_core` - `v0.10.0`
+
+ - **FIX**(flutter_core): check the id of an app first in a build for Google Play ([#452](https://github.com/saymyframe/smf_flutter_cli/issues/452)). ([41190ddb](https://github.com/saymyframe/smf_flutter_cli/commit/41190ddbbb7ea5f4603504761c89cf369179e0f3))
+ - **BREAKING** **FEAT**(contracts): sign the release build of prod with your upload key ([#450](https://github.com/saymyframe/smf_flutter_cli/issues/450)). ([42c208c6](https://github.com/saymyframe/smf_flutter_cli/commit/42c208c6b6adbed5a3524099d8cc78133d63496e))
+
+#### `smf_gen_l10n` - `v0.8.0`
+
+ - **BREAKING** **FEAT**(contracts): sign the release build of prod with your upload key ([#450](https://github.com/saymyframe/smf_flutter_cli/issues/450)). ([42c208c6](https://github.com/saymyframe/smf_flutter_cli/commit/42c208c6b6adbed5a3524099d8cc78133d63496e))
+
+#### `smf_github_actions` - `v0.9.0`
+
+ - **FIX**(contracts): correct what a release asks the stores and tells the developer ([#457](https://github.com/saymyframe/smf_flutter_cli/issues/457)). ([8bb49dfb](https://github.com/saymyframe/smf_flutter_cli/commit/8bb49dfb6d1847d92d1b195d8ed599fa0b5859c3))
+ - **DOCS**(github_actions): tell what to do when GitHub had no Mac for a job of a release ([#458](https://github.com/saymyframe/smf_flutter_cli/issues/458)). ([632defad](https://github.com/saymyframe/smf_flutter_cli/commit/632defad3d7551d478e15497a1e77fc0f68707b1))
+ - **BREAKING** **FEAT**(contracts): let a module name a Dart tool that CI needs for iOS ([#456](https://github.com/saymyframe/smf_flutter_cli/issues/456)). ([b2d6ed20](https://github.com/saymyframe/smf_flutter_cli/commit/b2d6ed208019348eec9f2fcc155c684917c3361a))
+ - **BREAKING** **FEAT**(contracts,github_actions): release to TestFlight ([#455](https://github.com/saymyframe/smf_flutter_cli/issues/455)). ([1c8ef56b](https://github.com/saymyframe/smf_flutter_cli/commit/1c8ef56bb9f9b8d578bf648c1e50171eb42d9fa7))
+ - **BREAKING** **FEAT**(contracts,github_actions): release to the internal track of Google Play ([#454](https://github.com/saymyframe/smf_flutter_cli/issues/454)). ([5070c7cc](https://github.com/saymyframe/smf_flutter_cli/commit/5070c7cc7973cfc6ea949e28748348f1ffcbc10d))
+ - **BREAKING** **FEAT**(contracts): sign the release build of prod with your upload key ([#450](https://github.com/saymyframe/smf_flutter_cli/issues/450)). ([42c208c6](https://github.com/saymyframe/smf_flutter_cli/commit/42c208c6b6adbed5a3524099d8cc78133d63496e))
+ - **BREAKING** **FEAT**(contracts): tell CI which variables each command reads ([#448](https://github.com/saymyframe/smf_flutter_cli/issues/448)). ([ec3e0ba3](https://github.com/saymyframe/smf_flutter_cli/commit/ec3e0ba3f8fd6ea8d761b7491c3a21e4783ca46c))
+
+#### `smf_pipeline` - `v0.12.0`
+
+ - **FIX**(contracts): correct what a release asks the stores and tells the developer ([#457](https://github.com/saymyframe/smf_flutter_cli/issues/457)). ([8bb49dfb](https://github.com/saymyframe/smf_flutter_cli/commit/8bb49dfb6d1847d92d1b195d8ed599fa0b5859c3))
+ - **FIX**(flutter_core): check the id of an app first in a build for Google Play ([#452](https://github.com/saymyframe/smf_flutter_cli/issues/452)). ([41190ddb](https://github.com/saymyframe/smf_flutter_cli/commit/41190ddbbb7ea5f4603504761c89cf369179e0f3))
+ - **FIX**(firebase_core): configure the app with flutterfire_cli 1.5.0 ([#449](https://github.com/saymyframe/smf_flutter_cli/issues/449)). ([e3018e07](https://github.com/saymyframe/smf_flutter_cli/commit/e3018e078561fe11e4f89c896474b44e58ff0a79))
+ - **FEAT**(firebase_core): stop a store build without Firebase for prod ([#453](https://github.com/saymyframe/smf_flutter_cli/issues/453)). ([a0b33cde](https://github.com/saymyframe/smf_flutter_cli/commit/a0b33cdeed70ae206b7e19e66bd9f034be75887b))
+ - **DOCS**(sentry): correct what --split-debug-info does ([#446](https://github.com/saymyframe/smf_flutter_cli/issues/446)). ([df095557](https://github.com/saymyframe/smf_flutter_cli/commit/df0955576996f078158140359de4082040af72d1))
+ - **BREAKING** **FEAT**(contracts): let a module name a Dart tool that CI needs for iOS ([#456](https://github.com/saymyframe/smf_flutter_cli/issues/456)). ([b2d6ed20](https://github.com/saymyframe/smf_flutter_cli/commit/b2d6ed208019348eec9f2fcc155c684917c3361a))
+ - **BREAKING** **FEAT**(contracts,github_actions): release to TestFlight ([#455](https://github.com/saymyframe/smf_flutter_cli/issues/455)). ([1c8ef56b](https://github.com/saymyframe/smf_flutter_cli/commit/1c8ef56bb9f9b8d578bf648c1e50171eb42d9fa7))
+ - **BREAKING** **FEAT**(contracts,github_actions): release to the internal track of Google Play ([#454](https://github.com/saymyframe/smf_flutter_cli/issues/454)). ([5070c7cc](https://github.com/saymyframe/smf_flutter_cli/commit/5070c7cc7973cfc6ea949e28748348f1ffcbc10d))
+ - **BREAKING** **FEAT**(contracts): sign the release build of prod with your upload key ([#450](https://github.com/saymyframe/smf_flutter_cli/issues/450)). ([42c208c6](https://github.com/saymyframe/smf_flutter_cli/commit/42c208c6b6adbed5a3524099d8cc78133d63496e))
+ - **BREAKING** **FEAT**(contracts): tell CI which variables each command reads ([#448](https://github.com/saymyframe/smf_flutter_cli/issues/448)). ([ec3e0ba3](https://github.com/saymyframe/smf_flutter_cli/commit/ec3e0ba3f8fd6ea8d761b7491c3a21e4783ca46c))
+
+#### `smf_google_sign_in` - `v0.8.3`
+
+ - **FIX**(contracts): correct what a release asks the stores and tells the developer ([#457](https://github.com/saymyframe/smf_flutter_cli/issues/457)). ([8bb49dfb](https://github.com/saymyframe/smf_flutter_cli/commit/8bb49dfb6d1847d92d1b195d8ed599fa0b5859c3))
+
+#### `smf_sentry` - `v0.9.3`
+
+ - **FIX**(contracts): correct what a release asks the stores and tells the developer ([#457](https://github.com/saymyframe/smf_flutter_cli/issues/457)). ([8bb49dfb](https://github.com/saymyframe/smf_flutter_cli/commit/8bb49dfb6d1847d92d1b195d8ed599fa0b5859c3))
+ - **DOCS**(sentry): correct what --split-debug-info does ([#446](https://github.com/saymyframe/smf_flutter_cli/issues/446)). ([df095557](https://github.com/saymyframe/smf_flutter_cli/commit/df0955576996f078158140359de4082040af72d1))
+
+
 ## 2026-12-23
 
 ### Changes

@@ -12,7 +12,7 @@
 
 Say My Frame (SMF) generates Flutter apps from independent modules. You pick what the app needs, such as a router, tabs at the bottom, sign-in, dependency injection, a state manager, Firebase or a start screen, and `smf create` generates a Flutter project in which these parts already work together. The project does not depend on SMF at run time, so its code is yours from the first commit.
 
-![smf create in a terminal: it asks for the app name and the modules, among them the paywall, the screen that asks for an update, Google sign-in, Sign in with Apple, the onboarding, the notifications, the REST client, feedback by email, the app icon, the splash screen and GitHub Actions, adds the modules that the chosen ones need, such as go_router, the settings screen, Firebase Authentication, RevenueCat, remote config and the review dialog of the stores, asks who may use the app without an account, makes the app icon and the splash screen, and generates a Flutter app with an onboarding, a start screen, sign-in with email, Google and Apple, a paywall, a screen that asks for an update, tabs at the bottom, a theme, two languages, notifications, feedback by email, get_it, BLoC, dio and a CI workflow](https://doc.saymyframe.com/demo/0.11/smf_create.gif)
+![smf create in a terminal: it asks for the app name and the modules, among them the paywall, the screen that asks for an update, Google sign-in, Sign in with Apple, the onboarding, the notifications, the REST client, feedback by email, the app icon, the splash screen and GitHub Actions, adds the modules that the chosen ones need, such as go_router, the settings screen, Firebase Authentication, RevenueCat, remote config and the review dialog of the stores, asks who may use the app without an account, makes the app icon and the splash screen, and generates a Flutter app with an onboarding, a start screen, sign-in with email, Google and Apple, a paywall, a screen that asks for an update, tabs at the bottom, a theme, two languages, notifications, feedback by email, get_it, BLoC, dio and a CI workflow](https://doc.saymyframe.com/demo/0.12/smf_create.gif)
 
 With the modules `onboarding`, `sign_in`, `google_sign_in`, `apple_sign_in`, `paywall`, `home`, `bottom_tabs`, `material_theme`, `gen_l10n` and `local_notifications`, the app opens on an onboarding that asks how the user heard about the app, asks for the permission to show notifications and offers premium access, and then asks the user to sign in with Google, with Apple on iOS or with an email address. It has a start screen, an account screen, a paywall with the plans of a RevenueCat offering, a settings screen with the subscription, a theme mode, a language and the notifications, and a light and a dark theme:
 
@@ -54,7 +54,7 @@ smf create my_app --org com.example -m home,bottom_tabs,get_it,bloc --no-input
 | Option | What it does |
 | --- | --- |
 | `-m`, `--modules` | The modules, separated by commas. The modules of every `-m` add up. |
-| `--org` | The organization in reverse domain notation, `com.example` by default. |
+| `--org` | The organization in reverse domain notation, `com.example` by default. It becomes a part of the id of the app, and no store takes an app under `com.example`, so name your own for an app that you will release. |
 | `-o`, `--output` | The directory in which the app's directory is created. |
 | `--no-input` | Ask nothing; everything comes from the options. |
 | `--explain` | Print what would be generated and whether the machine is ready, then stop. It makes no choices, so `--strict` does not stop it on a warning that only a choice reports, such as an app without a route to start on. |
@@ -70,7 +70,7 @@ Every other option with a value is given once: a second value, even the same one
 
 `smf create` exits with 0 on success, 1 when generation failed, 64 for a wrong command line, 70 for an unexpected error and 130 when you cancel it. The [reference of `smf create`](https://doc.saymyframe.com/guides/smf-create) has the details.
 
-Every app has the native flavors `dev`, `staging` and `prod`, which install next to each other on a device. `flutter run` builds `dev`, and a build for a store names its flavor, as in `flutter build appbundle --flavor prod`. See [Flavors](https://doc.saymyframe.com/guides/flavors).
+Every app has the native flavors `dev`, `staging` and `prod`, which install next to each other on a device. `flutter run` builds `dev`, and a build for a store names its flavor, as in `flutter build appbundle --flavor prod`. That build needs an upload key of yours, and the section "Signing" of the README of the app has the command that makes it. See [Flavors](https://doc.saymyframe.com/guides/flavors).
 
 ## Modules
 

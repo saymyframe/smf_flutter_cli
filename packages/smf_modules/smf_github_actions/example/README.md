@@ -4,8 +4,10 @@
 
 ```bash
 dart pub global activate smf_flutter_cli
-smf create my_app -m github_actions --no-input
+smf create my_app --org com.yourcompany -m github_actions --no-input
 ```
+
+Put your own organization in place of `com.yourcompany`. It becomes a part of the id of the app, and no store takes an app under `com.example`, the default.
 
 The app gets `.github/workflows/ci.yml` and `.github/workflows/release.yml`. Push the app to a repository on GitHub, and each push runs these commands in a fresh copy of the repository:
 

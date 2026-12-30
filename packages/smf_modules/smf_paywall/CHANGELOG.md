@@ -1,3 +1,7 @@
+## 0.8.3
+
+ - Update a dependency to the latest release.
+
 ## 0.8.2
 
  - **FIX**(firebase_analytics): give Firebase the user who signed in or out while collection was off ([#439](https://github.com/saymyframe/smf_flutter_cli/issues/439)). ([07390fc8](https://github.com/saymyframe/smf_flutter_cli/commit/07390fc8cdfab7b29db051ce1da6037513ed3c12))

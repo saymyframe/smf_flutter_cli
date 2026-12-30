@@ -1,3 +1,8 @@
+## 0.9.3
+
+ - **FIX**(contracts): correct what a release asks the stores and tells the developer ([#457](https://github.com/saymyframe/smf_flutter_cli/issues/457)). ([8bb49dfb](https://github.com/saymyframe/smf_flutter_cli/commit/8bb49dfb6d1847d92d1b195d8ed599fa0b5859c3))
+ - **DOCS**(sentry): correct what --split-debug-info does ([#446](https://github.com/saymyframe/smf_flutter_cli/issues/446)). ([df095557](https://github.com/saymyframe/smf_flutter_cli/commit/df0955576996f078158140359de4082040af72d1))
+
 ## 0.9.2
 
  - Update a dependency to the latest release.

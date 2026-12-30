@@ -1,3 +1,7 @@
+## 0.8.3
+
+ - Update a dependency to the latest release.
+
 ## 0.8.2
 
  - **FIX**(contracts): take Reduce Motion of iOS for less motion in the whole app ([#431](https://github.com/saymyframe/smf_flutter_cli/issues/431)). ([4a447eed](https://github.com/saymyframe/smf_flutter_cli/commit/4a447eed22b438c3c335de838cdddbaf3c711180))

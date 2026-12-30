@@ -1,3 +1,7 @@
+## 0.5.3
+
+ - Update a dependency to the latest release.
+
 ## 0.5.2
 
  - **FIX**(settings): let a screen reader read each setting in its place ([#436](https://github.com/saymyframe/smf_flutter_cli/issues/436)). ([f0b93745](https://github.com/saymyframe/smf_flutter_cli/commit/f0b937459b3edaa855c847bd9d508d2cfc428423))
