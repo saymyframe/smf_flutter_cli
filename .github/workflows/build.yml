@@ -192,7 +192,11 @@ jobs:
       # Remote Config of the Firebase project of CI and checks that it
       # reaches the app, which every run of a pull request into main checks.
       shared_project_answers: true
-    secrets: inherit
+    secrets:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      CI_APP_ENV: ${{ secrets.CI_APP_ENV }}
+      REVENUECAT_SECRET_KEY: ${{ secrets.REVENUECAT_SECRET_KEY }}
+      MAC_CI_TOKEN: ${{ secrets.MAC_CI_TOKEN }}
 
   # The PowerShell script that installs the Firebase CLI, run for real: it
   # takes minutes, so it runs next to the job on Windows of apps.yml rather

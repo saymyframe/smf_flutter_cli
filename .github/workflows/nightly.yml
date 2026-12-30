@@ -103,4 +103,9 @@ jobs:
       # The CLI on pub.dev does not change with a pull request, so only this
       # workflow checks it.
       published_cli: true
-    secrets: inherit
+    # Without MAC_CI_TOKEN, the key of our own Mac: the jobs of the versions
+    # would ask the one Mac at once, and pull requests would wait behind them.
+    secrets:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      CI_APP_ENV: ${{ secrets.CI_APP_ENV }}
+      REVENUECAT_SECRET_KEY: ${{ secrets.REVENUECAT_SECRET_KEY }}

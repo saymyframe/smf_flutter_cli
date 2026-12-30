@@ -4,7 +4,8 @@ name: Requeue
 # as cancelled, with the annotation "The job was not acquired by Runner of
 # type hosted even after multiple attempts", and its run as failed, although
 # none of its steps ran. So once a run of Build or Nightly failed only for
-# such jobs, this workflow queues them again.
+# such jobs, this workflow queues them again. It does not ask our own Mac
+# again: the job Own Mac passed, also when it left the tests to GitHub.
 on:
   workflow_run:
     # Every workflow with jobs on macOS, by its name, which
