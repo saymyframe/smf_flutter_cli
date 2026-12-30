@@ -1,3 +1,7 @@
+## 0.8.2
+
+ - Update a dependency to the latest release.
+
 ## 0.8.1
 
  - **FIX**(firebase_messaging): ask Firebase for the push address again on Android after a registration that failed ([#423](https://github.com/saymyframe/smf_flutter_cli/issues/423)). ([da36d902](https://github.com/saymyframe/smf_flutter_cli/commit/da36d902db9818485833983650b9439fdf760fe4))

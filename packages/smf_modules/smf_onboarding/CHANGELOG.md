@@ -1,3 +1,7 @@
+## 0.7.3
+
+ - Update a dependency to the latest release.
+
 ## 0.7.2
 
  - **FIX**(onboarding): show the title of a page on a small phone, and keep the buttons where VoiceOver finds them after a turn ([#437](https://github.com/saymyframe/smf_flutter_cli/issues/437)). ([f19517a7](https://github.com/saymyframe/smf_flutter_cli/commit/f19517a717b6d7966d5862588265e8a24f0b2d04))
