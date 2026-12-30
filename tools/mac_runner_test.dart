@@ -1,5 +1,6 @@
 // Tests tools/mac_runner.dart, with which the job SMF Mac Runner of apps.yml
-// has each task for a Mac done by the first Mac that is free.
+// has each task for a Mac done by the first Mac that is free, and by our own
+// too when that has a place free.
 //
 // A GitHub of the tests, [_GitHub], plays both queues over the time of a clock
 // of its own, so that a wait of five hours takes no time: the Macs of GitHub
@@ -995,10 +996,21 @@ void main() {
       int own = 900,
       _Result ownResult = _Result.passed,
       _Result result = _Result.passed,
+      _Fault? Function(_Call call)? fault,
+      int listLate = 0,
+      List<int> macs = const [0, 0, 0, 0],
     }) {
       final github = _GitHub(
+        macs: macs,
+        fault: fault,
+        listLate: listLate,
         work: (run) => run.inputs == null
-            ? (others[int.parse(run.name.split('/').last) - 1], _Result.passed)
+            ? (
+                run.name.contains('/macos/')
+                    ? others[int.parse(run.name.split('/').last) - 1]
+                    : 900,
+                _Result.passed
+              )
             : run.side == _Side.ownMac
                 ? (own, ownResult)
                 : (2400, result),
@@ -1085,6 +1097,29 @@ void main() {
       // Once that is done, it is too late for the others.
       expect(_secondRunsOf(github), hasLength(1));
       expect(secondRuns(github, 'ios-firebase/1'), hasLength(1));
+
+      // GitHub has the tests of macOS since long before, so the build for iOS
+      // needs longer now, though it takes less time in all.
+      final later = busyFor([900, 9000], macs: [0, 840]);
+      expect((await _run(later, tasks: [_macos, _ios])).exitCode, 0);
+      expect(_secondRunsOf(later).first.name, contains('/ios/1'));
+    });
+
+    test('also while it does another task of the job', () async {
+      final github = _GitHub(
+        macs: [100, 100],
+        work: (run) => switch (run.name) {
+          _ when run.side == _Side.github => (2400, _Result.passed),
+          '100/3.44.9/ios/1' => (300, _Result.passed),
+          _ => (1500, _Result.passed),
+        },
+      );
+      final tasks = [_ios, _iosToStart, _macos, _firebase];
+      expect((await _run(github, tasks: tasks)).exitCode, 0);
+      final other = github.runsFor('ios/2', _Side.ownMac).single;
+      final second = _secondRunsOf(github).first;
+      expect(second.started, inInclusiveRange(300, 300 + 60));
+      expect(second.started, lessThan(other.ended!));
     });
 
     test('but not while any run waits for our own Mac', () async {
@@ -1135,6 +1170,165 @@ void main() {
       final done = await _run(github, tasks: [_macos]);
       expect(done.exitCode, 0);
       expect(github.of(_Side.ownMac), hasLength(1));
+    });
+
+    test('but gives up its place when it comes too late', () async {
+      // Our own Mac is off, and comes back when that of GitHub had more than
+      // half of its time.
+      final github = _GitHub(
+        ownMacs: [1500, 1500],
+        work: (run) => (run.side == _Side.github ? 2400 : 900, _Result.passed),
+      );
+      final done = await _run(github, tasks: [_macos]);
+      expect(done.exitCode, 0);
+      final second = secondRuns(github, 'macos/1').single;
+      expect(second.started, isNull);
+      expect(second.cancelled, inInclusiveRange(1200, 1200 + 180));
+      // No Mac of ours had it at any time.
+      expect(github.statuses.map((status) => status.text).skip(1), [
+        'Runs on a Mac of GitHub',
+        'Passed on a Mac of GitHub in 40 min',
+      ]);
+    });
+
+    test('but gives up its place when others were faster to ask', () async {
+      final asked = secondRuns(
+        await () async {
+          final github = busyFor([600, 600]);
+          await _run(github, tasks: [_macos]);
+          return github;
+        }(),
+        'macos/1',
+      ).single.created;
+      // Two runs of another job come after the look and before the request, and
+      // a third one later, which our own Mac would have to let wait.
+      final github = busyFor([600, 600]);
+      void addAt(int second, List<int> numbers) =>
+          github.events[second] = (github) {
+            for (final n in numbers) {
+              github.add(_Side.ownMac, '7/3.44.9/ios/$n');
+            }
+          };
+      addAt(asked, [1, 2]);
+      addAt(asked + 40, [3]);
+      final done = await _run(github, tasks: [_macos]);
+      expect(done.exitCode, 0);
+      final second = secondRuns(github, 'macos/1').first;
+      expect(second.created, asked);
+      expect(second.started, isNull);
+      expect(second.cancelled, lessThan(asked + 100));
+      final last = github.runs.firstWhere((run) => run.name.endsWith('ios/3'));
+      expect(last.started, lessThan(asked + 1000));
+    });
+
+    test('and keeps its place before the runs that came later', () async {
+      // Our own Mac is off for some minutes. If each job gave way to the runs
+      // of the others, all would leave and come back again and again.
+      final github = _GitHub(ownMacs: [400, 400]);
+      github.events[200] = (github) {
+        for (final n in [1, 2, 3]) {
+          github.add(_Side.ownMac, '7/3.44.9/ios/$n');
+        }
+      };
+      final done = await _run(github, tasks: [_macos]);
+      expect(done.exitCode, 0);
+      expect(done.table.single[2], 'our own Mac');
+      final own = github.of(_Side.ownMac).where((run) => run.inputs != null);
+      expect(own.last.created, lessThan(200));
+    });
+
+    test('and goes on when the Mac of GitHub gives no result', () async {
+      for (final ownResult in _Result.values.take(3)) {
+        // Someone cancels the run of GitHub, or it runs out of its time.
+        final github = busyFor(
+          [600, 600],
+          own: 2400,
+          ownResult: ownResult,
+          result: _Result.notRun,
+        );
+        final done = await _run(github, tasks: [_macos]);
+        final isPassed = ownResult == _Result.passed;
+        expect(done.exitCode, isPassed ? 0 : 1);
+        final second = secondRuns(github, 'macos/1').single;
+        expect(second.cancelled, isNull);
+        expect(second.ended! - second.started!, 2400);
+        final texts = github.statuses.map((status) => status.text);
+        expect(
+          texts,
+          containsAllInOrder([
+            'Runs on a Mac of GitHub and on our own Mac',
+            'Runs on our own Mac',
+          ]),
+        );
+        // Without a result of our own Mac either, GitHub does the task again,
+        // and only then the task fails.
+        final isAgain = ownResult == _Result.notRun;
+        expect(github.of(_Side.github), hasLength(isAgain ? 2 : 1));
+        expect(
+          done.table.single.take(3),
+          [
+            'macOS',
+            if (isPassed) 'passed' else 'failed',
+            if (isAgain) 'a Mac of GitHub' else 'our own Mac',
+          ],
+        );
+      }
+    });
+
+    test('and goes on when GitHub does not tell its result', () async {
+      final github = busyFor(
+        [600, 600],
+        own: 3600,
+        fault: (call) =>
+            call.side == _Side.github && call.kind == 'jobs' && call.at > 2400
+                ? _Fault.lost
+                : null,
+      );
+      final done = await _run(github, tasks: [_macos]);
+      expect(done.exitCode, 0);
+      expect(done.table.single.take(3), ['macOS', 'passed', 'our own Mac']);
+      expect(github.of(_Side.github), hasLength(1));
+    });
+
+    test('and loses no run there when an answer gets lost', () async {
+      /// Loses the answer to the request with [number] for our own Mac, whose
+      /// run the list has only after a while.
+      _Fault? Function(_Call) lost(int number) {
+        var count = 0;
+        return (call) {
+          if (call.side != _Side.ownMac || call.kind != 'dispatch') return null;
+          return ++count == number ? _Fault.lostAnswer : null;
+        };
+      }
+
+      // That for the first run: none is asked for until the list tells of it,
+      // and the end of the job leaves none open.
+      var github = _GitHub(
+        listLate: 100,
+        fault: lost(1),
+        work: (run) => (run.side == _Side.github ? 1800 : 9000, _Result.passed),
+      );
+      var done = await _run(github, tasks: [_macos]);
+      expect(done.exitCode, 0);
+      expect(github.of(_Side.ownMac), hasLength(2));
+
+      // That for the second run, which is not the first one of the same name.
+      github = busyFor([300, 300], fault: lost(2), listLate: 100);
+      done = await _run(github, tasks: [_macos]);
+      expect(done.exitCode, 0);
+      expect(done.warnings, isEmpty);
+      expect(done.table.single[2], 'our own Mac');
+      expect(secondRuns(github, 'macos/1').last.reallyPassed, isTrue);
+
+      // The run without an answer has one of the two places.
+      github = _GitHub(
+        ownMacs: [5000, 5000],
+        listLate: 100,
+        fault: lost(5),
+        work: (run) => (2400, _Result.passed),
+      );
+      expect((await _run(github)).exitCode, 0);
+      expect(_secondRunsOf(github), hasLength(2));
     });
 
     test('but not in a nightly run, for which nobody waits', () async {

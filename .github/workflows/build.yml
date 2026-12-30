@@ -242,7 +242,8 @@ jobs:
   # Android of apps.yml and iOS of mac.yml, an entry of the cache of what
   # Gradle downloads and of the cache of what Swift Package Manager downloads,
   # when the cache has none under its key yet (the input save_native_caches
-  # above). The key of an entry is its family, the hash of what the app
+  # above). Our own Mac writes none, so there is a new one for iOS only once a
+  # Mac of GitHub built an app for it. The key of an entry is its family, the hash of what the app
   # builds with, and the week: a new entry of a family replaces the entries
   # of the weeks before it, which no job restores any more. So this job
   # deletes every entry of a family but the newest: an entry of Gradle

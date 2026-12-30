@@ -18,9 +18,9 @@
 // goes on with it. A task passes only when a Mac ran it and its tests passed,
 // and the tool ends with 1 when a task failed.
 //
-// Our own Mac needs about half the time of a Mac of GitHub. So once it has
-// nothing else to do, it begins a task too that a Mac of GitHub has. The first
-// result of the two counts, and the tool cancels the other run.
+// Our own Mac needs about half the time of a Mac of GitHub. So once it has a
+// place that no run waits for, it begins a task too that a Mac of GitHub has.
+// The first result of the two counts, and the tool cancels the other run.
 //
 // GitHub takes the steps of a run from mac.yml of the branch, while the run
 // that asks checks a commit, such as the merge of a pull request into main. So
@@ -33,8 +33,8 @@
 // the Macs of GitHub.
 //
 // A nightly run lets the runs of Build go first: it hands over one task at a
-// time, and only while no run of a Build is open in mac.yml. No Mac begins a
-// task of it that another one has.
+// time, and only while no run of a Build is open in mac.yml. Our own Mac does
+// no task of it that it finds at a Mac of GitHub.
 //
 // GitHub shows the runs of the queues neither in a pull request nor in the mark
 // of a commit. So the tool gives the commit STATUS_SHA a status for each task,
@@ -488,7 +488,8 @@ final class _Place {
   DateTime? refusedSince;
   String refusal = '';
 
-  /// Since when a Mac works on the run, as far as the tool saw.
+  /// Since when a Mac works on the run, as far as the tool saw. Of our own Mac,
+  /// while one of GitHub has the task too, since when it has the run.
   DateTime? workingSince;
 
   /// Of a run that is over: since when GitHub tells of its jobs, and since when
@@ -595,7 +596,8 @@ final class _Task {
   /// [ownMac] tells (see [_Race._useFreeOwnMac]).
   _Place? worker;
 
-  /// Whether our own Mac had the task and gave no result for it.
+  /// Whether the tool gave up on our own Mac for the task, as when that gave no
+  /// result or could not be asked.
   bool isLeftByOwnMac = false;
 
   _End? end;
@@ -807,10 +809,23 @@ final class _Race {
 
   /// Has our own Mac begin tasks too that the Macs of GitHub have, those first
   /// that need the longest there. Only while it has a place that no other run
-  /// waits for, of whichever job: a task that no Mac has yet goes first.
+  /// waits for, of whichever job: a task that no Mac has yet goes first. It
+  /// does not stop such a run for a task that comes after it began.
   Future<void> _useFreeOwnMac() async {
     final runs = _ownMac.runs;
     if (runs == null) return;
+    for (final task in _open.where((task) => task.worker == task.github)) {
+      final run = runs.where((run) => run.id == task.ownMac.run).firstOrNull;
+      if (run == null || !run.isOpen || run.isWorking) continue;
+      // It still waits. Another job may have asked at the same time, or our own
+      // Mac is off.
+      final before = runs.where(
+        (other) => other.isOpen && (other.isWorking || other.id < run.id),
+      );
+      if (before.length < _ownMacPlaces && _hasTimeForOwnMac(task)) continue;
+      _outside.say('${task.name}: our own Mac did not begin it in time.');
+      task.ownMac.leave();
+    }
     // The list may lack a run that the tool started since then.
     final taken = {
       for (final run in runs)
@@ -821,14 +836,13 @@ final class _Race {
     final tasks = _tasks.where(_isWorthASecondRun).toList()
       ..sort((a, b) => _leftAtGitHub(b).compareTo(_leftAtGitHub(a)));
     for (final task in tasks.take(max(0, _ownMacPlaces - taken.length))) {
-      _outside.say('${task.name}: our own Mac is free, and does it too.');
+      _outside.say('${task.name}: our own Mac has a place free for it too.');
       task.ownMac.isWanted = true;
       await _askForRun(task.ownMac);
     }
   }
 
-  /// Whether our own Mac would most likely end [task], which a Mac of GitHub
-  /// has, before that one.
+  /// Whether our own Mac may begin [task] too, which a Mac of GitHub has.
   bool _isWorthASecondRun(_Task task) =>
       !_isNight &&
       task.isOpen &&
@@ -836,6 +850,11 @@ final class _Race {
       !task.isLeftByOwnMac &&
       !task.ownMac.isWanted &&
       task.ownMac.hasNothing &&
+      _hasTimeForOwnMac(task);
+
+  /// Whether our own Mac, which needs about half the time, may still end [task]
+  /// before the Mac of GitHub that has it. At the limit the two are about even.
+  bool _hasTimeForOwnMac(_Task task) =>
       _leftAtGitHub(task) >= task.kind.usual ~/ 2;
 
   /// How long the Mac of GitHub that has [task] still needs for it, if it takes
@@ -924,6 +943,9 @@ final class _Race {
       if (run != null && !run.isOpen) await _readResult(place, run);
       if (!task.isOpen) return;
     }
+    if (task.worker == github && (runs[ownMac]?.isWorking ?? false)) {
+      ownMac.workingSince ??= _outside.now();
+    }
     await _chooseWorker(task, runs[ownMac], runs[github]);
 
     if (task.worker == ownMac && _since(ownMac.workingSince!) >= _ownMacLimit) {
@@ -999,6 +1021,19 @@ final class _Race {
     task.github.isWanted = true;
   }
 
+  /// Leaves [task] to our own Mac, since the run of the Mac of GitHub that had
+  /// it ended without a result. Returns whether our own Mac has the task too.
+  bool _leaveGitHub(_Task task) {
+    if (task.ownMac.workingSince == null) return false;
+    _outside.say(
+      '${task.name}: a Mac of GitHub gave no result, and our own goes on.',
+    );
+    task
+      ..worker = null
+      ..github.leave();
+    return true;
+  }
+
   /// Ends the task of [place] with the result of [run], which is over, or has
   /// it go on when no Mac tested anything.
   Future<void> _readResult(_Place place, _Run run) async {
@@ -1010,6 +1045,7 @@ final class _Race {
       final silent = place.silentSince ??= _outside.now();
       if (_since(silent) < _silenceLimit) return;
       if (isOwnMac) return _leaveOwnMac(task, unknown);
+      if (_leaveGitHub(task)) return;
       return _fail(place, null, unknown, what: _notDone);
     }
     place.silentSince = null;
@@ -1048,8 +1084,11 @@ final class _Race {
       );
     }
 
-    if (passes && !isWhole) return _fail(place, null, unknown, what: _notDone);
     final job = jobs.where((job) => job.name == task.name).firstOrNull;
+    // Nobody tested anything when the job ran out of its time or someone
+    // cancelled it.
+    if (job?.conclusion != 'failure' && _leaveGitHub(task)) return;
+    if (passes && !isWhole) return _fail(place, null, unknown, what: _notDone);
     if (job != null && job.hasRunner) {
       return _fail(
         place,
@@ -1495,7 +1534,7 @@ final class _Race {
     }
     final worker = task.worker;
     if (worker?.run case final run?) {
-      final isBoth = worker == task.github && task.ownMac.isWanted;
+      final isBoth = worker == task.github && task.ownMac.workingSince != null;
       return (
         state: 'pending',
         text: 'Runs on ${worker!.queue.macs}'

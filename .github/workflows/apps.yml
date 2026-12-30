@@ -1265,9 +1265,10 @@ jobs:
   # each task over twice at once: to a run of mac.yml, which waits for a Mac of
   # GitHub, and to our own Mac, which takes its work from the private
   # repository saymyframe/mac-ci. Whoever is free first does the task, and the
-  # job cancels the other. It waits for every task, queues one again that
-  # GitHub gave up without a Mac, and fails when a task failed.
-  # tools/mac_runner.dart does it all.
+  # job cancels the other. Our own Mac is faster, so with a place free it also
+  # does a task that a Mac of GitHub has, and the first result counts. The job
+  # waits for every task, queues one again that GitHub gave up without a Mac,
+  # and fails when a task failed. tools/mac_runner.dart does it all.
   # Without the key of our own Mac, as in a pull request from a fork or of
   # Dependabot, or on a branch without the mac.yml of the commit, as when main
   # has a newer one, it hands over nothing and passes without the output raced,
