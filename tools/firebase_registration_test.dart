@@ -12,6 +12,10 @@
 // sets it: its run of the pull request that brings a new provider
 // registers the apps of the provider, one job for each platform. In any
 // other run, the test fails early when the project has no app with the id.
+// apps.yml, which build.yml calls, passes its input on to mac.yml, which has
+// the job on macOS, so the callers of apps.yml count as those of mac.yml.
+// The job SMF Mac Runner starts runs of mac.yml with the same value, which
+// tools/mac_workflow_test.dart checks.
 //
 // The test of firebase_auth that enables the sign-in methods of an app in
 // the project writes to the project too, in the run that gets
@@ -63,7 +67,9 @@ const _firstJob = 'strategy.job-index == 0';
 /// - a workflow with steps that may write to the project without the
 ///   input, or with the input true by default;
 /// - a workflow other than [registering] that calls it with the input, and
-///   [registering] calling it without the input true.
+///   [registering] calling it without the input true. A workflow that gives
+///   it its own input, such as apps.yml, is held to all of this itself, and
+///   one that has the input and does not pass it on is reported.
 List<String> problemsOf(Map<String, String> workflows) {
   final problems = <String>[];
   final roots = {
@@ -112,14 +118,29 @@ List<String> problemsOf(Map<String, String> workflows) {
         }
       }
     }
+  }
+  // A workflow that passes its input on to one of them, whose callers so
+  // decide for both.
+  bool passesOn(String file) =>
+      _inputsOf(roots[file]!, 'workflow_call').isNotEmpty &&
+      _jobsOf(roots[file]!).any((job) => configuring.contains(_calledBy(job)));
+  for (var found = true; found;) {
+    found = false;
+    for (final file in roots.keys) {
+      if (!configuring.contains(file) && passesOn(file)) {
+        found = configuring.add(file);
+      }
+    }
+  }
+  for (final MapEntry(key: file, value: root) in roots.entries) {
     if (!configuring.contains(file)) continue;
-    switch (root['on']) {
-      case {
-          'workflow_call': {
-            'inputs': {'register_firebase_apps': final YamlMap input},
-          },
-        }:
-        if (input['default'] == true) {
+    switch (_inputsOf(root, 'workflow_call')) {
+      case [_]:
+        // A run by hand has a default of its own.
+        if ([
+          ..._inputsOf(root, 'workflow_call'),
+          ..._inputsOf(root, 'workflow_dispatch'),
+        ].any((input) => input['default'] == true)) {
           problems.add(
             '$file sets its input register_firebase_apps by default, which '
             'only $registering may set.',
@@ -143,14 +164,21 @@ List<String> problemsOf(Map<String, String> workflows) {
   }
   for (final MapEntry(key: file, value: root) in roots.entries) {
     for (final MapEntry(key: job, :value) in _jobsOf(root)) {
-      if (value is! YamlMap) continue;
-      final called = '${value['uses'] ?? ''}'.split('/').last;
+      final called = _calledBy(MapEntry(job, value));
       if (!configuring.contains(called)) continue;
-      final register = switch (value['with']) {
-        {'register_firebase_apps': final Object register} => register,
+      final register = switch (value) {
+        {'with': {'register_firebase_apps': final Object register}} => register,
         _ => null,
       };
-      if (file == registering && register != true) {
+      if (configuring.contains(file)) {
+        if ('$register' != '\${{ $_input }}') {
+          problems.add(
+            '$file, job $job calls $called without its own input '
+            'register_firebase_apps, `\${{ $_input }}`, so $called does not '
+            'do what $registering says.',
+          );
+        }
+      } else if (file == registering && register != true) {
         problems.add(
           '$file, job $job calls $called without register_firebase_apps: '
           'true, so no run registers the apps of a new provider in the '
@@ -174,6 +202,24 @@ Iterable<MapEntry<Object?, Object?>> _jobsOf(YamlMap root) =>
 Iterable<YamlMap> _stepsOf(Object? job) => switch (job) {
       {'steps': final YamlList steps} => steps.cast<YamlMap>(),
       _ => const [],
+    };
+
+/// The input register_firebase_apps of the [trigger] of the workflow [root],
+/// or nothing when it has none.
+List<YamlMap> _inputsOf(YamlMap root, String trigger) => switch (root['on']) {
+      final YamlMap on => switch (on[trigger]) {
+          {'inputs': {'register_firebase_apps': final YamlMap input}} => [
+              input,
+            ],
+          _ => const [],
+        },
+      _ => const [],
+    };
+
+/// The file of the workflow that [job] calls, or an empty text.
+String _calledBy(MapEntry<Object?, Object?> job) => switch (job.value) {
+      {'uses': final Object uses} => '$uses'.split('/').last,
+      _ => '',
     };
 
 /// The value that [step] gives the variable [name] in its `env`, as text,
@@ -348,6 +394,106 @@ jobs:
     );
   });
 
+  group('a workflow that passes its input on to another one', () {
+    // As apps.yml, whose jobs on macOS are in mac.yml.
+    final mac = reusable.replaceFirst('jobs:', '''
+  workflow_dispatch:
+    inputs:
+      register_firebase_apps:
+        type: boolean
+        default: false
+jobs:''');
+    const passesOn = r'''
+on:
+  workflow_call:
+    inputs:
+      register_firebase_apps:
+        type: boolean
+        default: false
+jobs:
+  mac:
+    uses: ./.github/workflows/mac.yml
+    with:
+      register_firebase_apps: ${{ inputs.register_firebase_apps }}
+''';
+
+    test('passes, and its callers are held to the rules', () {
+      expect(
+        problemsOf({
+          'apps.yml': passesOn,
+          'build.yml': build,
+          'mac.yml': mac,
+          'nightly.yml': nightly,
+        }),
+        isEmpty,
+      );
+      expect(
+        problemsOf({
+          'apps.yml': passesOn,
+          'build.yml': nightly,
+          'mac.yml': mac,
+          'nightly.yml': build,
+        }),
+        [
+          startsWith(
+            'build.yml, job apps calls apps.yml without '
+            'register_firebase_apps: true,',
+          ),
+          startsWith(
+            'nightly.yml, job apps calls apps.yml with '
+            'register_firebase_apps, which only build.yml may set:',
+          ),
+        ],
+      );
+    });
+
+    test('is found when it passes something else on, or has it by default', () {
+      for (final other in ['true', 'false', r'${{ inputs.published_cli }}']) {
+        expect(
+          problemsOf({
+            'apps.yml': passesOn.replaceFirst(
+              r'${{ inputs.register_firebase_apps }}',
+              other,
+            ),
+            'build.yml': build,
+            'mac.yml': mac,
+          }),
+          [
+            equals(
+              'apps.yml, job mac calls mac.yml without its own input '
+              r'register_firebase_apps, `${{ inputs.register_firebase_apps '
+              '}}`, so mac.yml does not do what build.yml says.',
+            ),
+          ],
+          reason: other,
+        );
+      }
+      expect(
+        problemsOf({
+          'apps.yml': passesOn.replaceFirst('default: false', 'default: true'),
+          'build.yml': build,
+          'mac.yml': mac,
+        }),
+        [startsWith('apps.yml sets its input register_firebase_apps by ')],
+      );
+    });
+
+    test('is found when a run by hand has the input by default', () {
+      expect(
+        problemsOf({
+          'apps.yml': passesOn,
+          'build.yml': build,
+          'mac.yml': mac.replaceFirst(
+            'default: false',
+            'default: true',
+            mac.indexOf('workflow_dispatch'),
+          ),
+        }),
+        [startsWith('mac.yml sets its input register_firebase_apps by ')],
+      );
+    });
+  });
+
   group('the test of the sign-in methods', () {
     const step = 'apps.yml, job linux, step "Enable the sign-in methods"';
     const enable = r'SMF_FIREBASE_ENABLE_SIGN_IN: ${{ '
@@ -501,7 +647,10 @@ jobs:
           entity.uri.pathSegments.last: entity.readAsStringSync(),
     };
 
-    expect(workflows.keys, containsAll(['apps.yml', registering]));
+    expect(
+      workflows.keys,
+      containsAll(['apps.yml', 'mac.yml', registering]),
+    );
     expect(
       [
         for (final text in workflows.values)

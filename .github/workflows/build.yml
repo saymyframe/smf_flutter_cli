@@ -157,6 +157,12 @@ jobs:
   apps:
     name: Pinned Flutter
     if: &every_job ${{ github.event_name != 'pull_request' || github.base_ref == 'main' }}
+    # What the jobs of apps.yml may ask for. Only its job SMF Mac Runner asks
+    # for actions: write, to start and to cancel the runs of mac.yml: the
+    # others get contents: read. tools/mac_workflow_test.dart checks this.
+    permissions:
+      contents: read
+      actions: write
     uses: ./.github/workflows/apps.yml
     with:
       flutter_version: "3.44.9"
@@ -231,9 +237,9 @@ jobs:
         run: dart tools/test_annotations.dart
 
   # Each run on main writes, for each native stack of the apps of the jobs
-  # Android and iOS of apps.yml, an entry of the cache of what Gradle
-  # downloads and of the cache of what Swift Package Manager downloads, when
-  # the cache has none under its key yet (the input save_native_caches
+  # Android of apps.yml and iOS of mac.yml, an entry of the cache of what
+  # Gradle downloads and of the cache of what Swift Package Manager downloads,
+  # when the cache has none under its key yet (the input save_native_caches
   # above). The key of an entry is its family, the hash of what the app
   # builds with, and the week: a new entry of a family replaces the entries
   # of the weeks before it, which no job restores any more. So this job
@@ -248,11 +254,11 @@ jobs:
   # entries to the next one. It runs after the jobs with Flutter, also when
   # one of them failed, and its step only on main; in the other runs it
   # does nothing, so that CI, which needs it, does not find it skipped. The
-  # permission to delete caches is the only one it has, and no other job of
-  # this workflow has it: the jobs that build the apps run the code of their
-  # dependencies. A job of apps.yml could not ask for it either, since
-  # every workflow that calls apps.yml would then have to grant it.
-  # tools/build_workflow_test.dart runs its step with a stand-in for gh.
+  # permission to delete caches is the only one it has. Of the jobs of
+  # apps.yml only SMF Mac Runner has it too, which runs one script of the
+  # repository: the jobs that build the apps run the code of their
+  # dependencies. tools/build_workflow_test.dart runs its step with a stand-in
+  # for gh.
   native-caches:
     name: Native caches
     needs: apps
@@ -269,8 +275,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # The keys of the entries start with these, as the jobs of
-          # apps.yml save them, on Linux for Android and on macOS for iOS,
-          # and end with the week, such as 2026W43, after the family.
+          # apps.yml save them on Linux for Android and those of mac.yml on
+          # macOS for iOS, and end with the week, such as 2026W43, after the
+          # family.
           for prefix in Linux-gradle- macOS-swiftpm-; do
             if ! entries="$(gh api --method GET --paginate "repos/$GITHUB_REPOSITORY/actions/caches" \
                 -f key="$prefix" -f ref="$GITHUB_REF" -f sort=created_at -f direction=desc \

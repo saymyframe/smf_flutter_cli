@@ -5,7 +5,8 @@
 // fails, so CI is red without a failed test. A workflow that runs once a run
 // is completed, .github/workflows/requeue.yml, queues such jobs again:
 // - it listens to every workflow that runs jobs on macOS, itself or through
-//   a reusable workflow, by a name that a workflow has;
+//   a reusable workflow, by a name that a workflow has, but not to mac.yml,
+//   whose runs tools/mac_runner.dart starts, waits for and starts again;
 // - its script takes what the event says from the environment, as the
 //   branch of a pull request from a fork may have any name.
 //
@@ -13,20 +14,29 @@
 // does. When each job of a run that did not pass got no runner, but for CI,
 // which sums up the others, the step queues these jobs again: at once the
 // first time, half an hour later each further time, until the run had eight
-// attempts. A run stays as it is when a job failed on a runner, when a
-// newer run or cancel.yml cancelled it, when a newer run of the branch took
-// its place, whose run the queued jobs would cancel, when its pull request
-// is closed, and when someone ran the jobs again in the meantime.
+// attempts. So it does when the job SMF Mac Runner says that no test failed,
+// but that no Mac did a task. A run stays as it is when a job failed on a
+// runner, when a newer run or cancel.yml cancelled it, when a newer run of
+// the branch took its place, whose run the queued jobs would cancel, when its
+// pull request is closed, and when someone ran the jobs again in the
+// meantime.
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
+import 'mac_runner.dart' show nobodyDid;
 import 'workflow_runners.dart';
 
 /// The endpoint that queues the jobs of a run again that did not pass.
 const _rerun = '/rerun-failed-jobs';
+
+/// The workflows whose runs a job of another workflow starts and waits for,
+/// with the command of that job. It starts a run again that got no runner, so
+/// a second one, which queued its jobs again, would do the same work on a Mac
+/// once more.
+const _waitedFor = {'mac.yml': 'dart tools/mac_runner.dart'};
 
 /// The problems of the requeueing in [workflows], the texts of the workflows
 /// of GitHub Actions by the names of their files.
@@ -63,11 +73,27 @@ List<String> requeueProblemsOf(Map<String, String> workflows) {
   return [
     ...problems,
     for (final MapEntry(key: file, value: root) in roots.entries)
-      if (_startsByItself(root) &&
-          _runsOnMac(file, roots) &&
-          !heard.contains(names[file]))
-        _unheard(file),
+      if (_startsByItself(root) && _runsOnMac(file, roots))
+        if (_isWaitedFor(file, roots)) ...[
+          if (heard.contains(names[file])) _twice(file),
+        ] else if (!heard.contains(names[file]))
+          _unheard(file),
   ];
+}
+
+/// Whether [file], one of [workflows], is one of [_waitedFor]: a job of
+/// another workflow runs the command, and nothing else than a workflow or a
+/// run by hand starts it.
+bool _isWaitedFor(String file, Map<String, YamlMap> workflows) {
+  final on = workflows[file]!['on'];
+  return on is YamlMap &&
+      on.keys.every(const {'workflow_call', 'workflow_dispatch'}.contains) &&
+      workflows.entries.any(
+        (other) =>
+            other.key != file &&
+            _stepsOf(other.value)
+                .any((step) => '${step['run']}'.trim() == _waitedFor[file]),
+      );
 }
 
 /// The steps of the jobs of [workflow].
@@ -115,6 +141,11 @@ String _unheard(String file) =>
     '$file runs jobs on macOS, but no workflow queues them again when GitHub '
     'has no runner for them, so its run ends red without a failed test: add '
     'its name to the workflows of requeue.yml.';
+
+String _twice(String file) =>
+    '$file is among the workflows of requeue.yml, but the job that starts its '
+    'runs, with `${_waitedFor[file]}`, starts one again that got no runner: '
+    'two runs would do one task.';
 
 const _repository = 'saymyframe/smf_flutter_cli';
 
@@ -476,6 +507,46 @@ jobs:
       }
     });
 
+    test('passes mac.yml only while a job starts its runs and waits', () {
+      const mac = '''
+name: Mac
+on:
+  workflow_call:
+  workflow_dispatch:
+jobs:
+  ios:
+    runs-on: macos-26
+''';
+      const waits = '''
+  mac-runner:
+    runs-on: ubuntu-latest
+    steps:
+      - run: dart tools/mac_runner.dart
+''';
+      final waited = {...all, 'apps.yml': '$apps$waits', 'mac.yml': mac};
+
+      expect(requeueProblemsOf(waited), isEmpty);
+      expect(
+        requeueProblemsOf({
+          ...waited,
+          'requeue.yml': requeue.replaceFirst('[ Build ]', '[ Build, Mac ]'),
+        }),
+        [_twice('mac.yml')],
+      );
+      // Nobody waits for its runs.
+      expect(requeueProblemsOf({...all, 'mac.yml': mac}), [
+        _unheard('mac.yml'),
+      ]);
+      // Nobody waits for the run of a push.
+      expect(
+        requeueProblemsOf({
+          ...waited,
+          'mac.yml': mac.replaceFirst('on:', 'on:\n  push:'),
+        }),
+        [_unheard('mac.yml')],
+      );
+    });
+
     test('finds a name that no workflow has, as after a new name', () {
       expect(
         requeueProblemsOf({
@@ -515,8 +586,10 @@ jobs:
     () {
       final requeue = workflows['requeue.yml'] ?? '';
       final lost = [
-        _lost('Pinned Flutter / macOS'),
-        _lost('Pinned Flutter / iOS (every module (bloc))'),
+        _lost('Pinned Flutter / Mac / macOS'),
+        _lost(
+          'Pinned Flutter / Mac / iOS build and start (every module (bloc))',
+        ),
         _job('Pinned Flutter / Plan', 'SUCCESS'),
         _job('Pinned Flutter / CLI from pub.dev', 'SKIPPED'),
       ];
@@ -594,10 +667,11 @@ jobs:
         for (final other in [
           _job('Format, analyze, test', 'FAILURE', ['Expected: true']),
           // Out of its timeout-minutes, on a runner.
-          _job('Pinned Flutter / iOS start', 'CANCELLED', [
+          _job('Pinned Flutter / Mac / iOS build and start (start)',
+              'CANCELLED', [
             'The job has exceeded the maximum execution time of 1h15m0s',
           ]),
-          _job('Pinned Flutter / macOS', 'CANCELLED', [_superseded]),
+          _job('Pinned Flutter / Mac / macOS', 'CANCELLED', [_superseded]),
           _job('Pinned Flutter / Windows', 'TIMED_OUT'),
           // CI that did not get to its result.
           _job('CI', 'CANCELLED', ['The operation was canceled.']),
@@ -606,6 +680,46 @@ jobs:
           expect(result, _left('for another reason than a missing runner'));
           expect(result.output, contains('failed ${other['name']} ('));
         }
+      });
+
+      group('SMF Mac Runner', () {
+        final runner = ((loadYaml(workflows['apps.yml']!) as YamlMap)['jobs']
+            as YamlMap)['mac-runner'] as YamlMap;
+        final name = 'Pinned Flutter / ${runner['name']}';
+        const exit = 'Process completed with exit code 1.';
+
+        test('runs again when no Mac did a task and no test failed', () {
+          for (final attempt in [1, 2]) {
+            final result = _runRequeue(
+              requeue,
+              run: _run(attempt: attempt),
+              jobs: [
+                _job(name, 'FAILURE', [
+                  'The tasks did not end in 5 hours and a half.',
+                  '$nobodyDid: macOS.',
+                  exit,
+                ]),
+                _job('Pinned Flutter / Mac', 'SKIPPED'),
+                _ci,
+              ],
+            );
+            expect(result, _queued);
+            expect(result.slept, attempt == 1 ? isEmpty : [1800]);
+          }
+        });
+
+        test('waits for someone to look when a test failed', () {
+          for (final job in [
+            _job(name, 'FAILURE', ['macOS: The tests failed.', exit]),
+            // The words in the message of a failed test of another job.
+            _job('Format, analyze, test', 'FAILURE', ['Expected: $nobodyDid']),
+          ]) {
+            expect(
+              _runRequeue(requeue, jobs: [job, _ci]),
+              _left('for another reason than a missing runner'),
+            );
+          }
+        });
       });
 
       test('leaves a run whose CI alone failed', () {

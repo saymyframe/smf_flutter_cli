@@ -62,6 +62,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.versions.outputs.matrix) }}
+    # As in build.yml: for the job SMF Mac Runner of apps.yml alone.
+    permissions:
+      contents: read
+      actions: write
     uses: ./.github/workflows/apps.yml
     with:
       flutter_version: ${{ matrix.flutter }}
@@ -103,9 +107,12 @@ jobs:
       # The CLI on pub.dev does not change with a pull request, so only this
       # workflow checks it.
       published_cli: true
-    # Without MAC_CI_TOKEN, the key of our own Mac: the jobs of the versions
-    # would ask the one Mac at once, and pull requests would wait behind them.
+      # The versions of a night have more tasks for a Mac than GitHub gives the
+      # organization Macs, and nobody waits for them: those of a pull request
+      # go first.
+      night: true
     secrets:
       FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
       CI_APP_ENV: ${{ secrets.CI_APP_ENV }}
       REVENUECAT_SECRET_KEY: ${{ secrets.REVENUECAT_SECRET_KEY }}
+      MAC_CI_TOKEN: ${{ secrets.MAC_CI_TOKEN }}

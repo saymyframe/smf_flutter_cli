@@ -4,12 +4,18 @@ name: Requeue
 # as cancelled, with the annotation "The job was not acquired by Runner of
 # type hosted even after multiple attempts", and its run as failed, although
 # none of its steps ran. So once a run of Build or Nightly failed only for
-# such jobs, this workflow queues them again. It does not ask our own Mac
-# again: the job Own Mac passed, also when it left the tests to GitHub.
+# such jobs, this workflow queues them again: the jobs on macOS of a run that
+# could not ask our own Mac, such as that of a pull request from a fork, and
+# those of any run on another system. The job SMF Mac Runner of the other
+# runs starts the runs of the workflow Mac itself, and starts one again that
+# got no runner. It gives up after hours without a Mac, or when GitHub gives it
+# no answer. When no test failed until then, it says so, and this workflow runs
+# it again too: it then repeats only the tasks that nobody did.
 on:
   workflow_run:
-    # Every workflow with jobs on macOS, by its name, which
-    # tools/requeue_workflow_test.dart checks.
+    # Every workflow with jobs on macOS, by its name, but Mac, whose runs
+    # have the job SMF Mac Runner that waits for them: two runs would do one
+    # task. tools/requeue_workflow_test.dart checks this.
     workflows: [ Build, Nightly ]
     types: [ completed ]
 
@@ -75,7 +81,8 @@ jobs:
 
           # The jobs of the last attempt that did not pass, but for CI of
           # build.yml, which fails because another job did: those that got no
-          # runner as "lost <job>", and any other as "failed <job>". GraphQL
+          # runner, and SMF Mac Runner with the words of tools/mac_runner.dart
+          # for that, as "lost <job>", and any other as "failed <job>". GraphQL
           # gives only these jobs, with their annotations. The REST API gives
           # every job of the run, hundreds of a nightly run, and mostly
           # answered 502 for its second attempt.
@@ -94,8 +101,10 @@ jobs:
             }' --jq '
             .data.node.checkRuns.nodes[]
             | select((.name == "CI" and .conclusion == "FAILURE") | not)
-            | if .conclusion == "CANCELLED"
-                and any(.annotations.nodes[].message; contains("not acquired by Runner"))
+            | [.annotations.nodes[].message] as $messages
+            | if (.conclusion == "CANCELLED" and any($messages[]; contains("not acquired by Runner")))
+                or (.conclusion == "FAILURE" and (.name | endswith("SMF Mac Runner"))
+                  and any($messages[]; contains("No test failed, but no Mac did these tasks")))
               then "lost \(.name)"
               else "failed \(.name) (\(.conclusion))"
               end')"

@@ -1,4 +1,4 @@
-// Runs the step of .github/workflows/apps.yml that checks the Xcode of a job
+// Runs the step of .github/workflows/mac.yml that checks the Xcode of a job
 // on macOS, in a directory with the Xcodes and the links of an image of
 // GitHub.
 //
@@ -21,15 +21,15 @@ const _step = 'Check that Xcode is a final version';
 
 void main() {
   final top = Process.runSync('git', ['rev-parse', '--show-toplevel']);
-  final apps = loadYaml(
-    File('${'${top.stdout}'.trim()}/.github/workflows/apps.yml')
+  final mac = loadYaml(
+    File('${'${top.stdout}'.trim()}/.github/workflows/mac.yml')
         .readAsStringSync(),
   ) as YamlMap;
   // The scripts of the step in each job that chooses its Xcode, by job. The
   // jobs take the step from one YAML anchor.
   final scripts = {
     for (final MapEntry(key: name, value: job)
-        in (apps['jobs'] as YamlMap).entries)
+        in (mac['jobs'] as YamlMap).entries)
       if (((job as YamlMap)['env'] as YamlMap?)?['DEVELOPER_DIR'] != null)
         '$name': [
           for (final step in job['steps'] as YamlList)

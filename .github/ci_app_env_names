@@ -1,0 +1,11 @@
+# The names of the values that CI gives the apps that it starts, one on each
+# line: names alone, never a value.
+#
+# The values are lines KEY=value of the secret CI_APP_ENV, which this
+# repository has for the Macs of GitHub and saymyframe/mac-ci for our own Mac.
+# Nobody can read a secret, so without this list a value that one of them
+# lacks would go unseen: its app would start with less and pass.
+# tools/ci_app_env.dart fails when the secret has no value for a name, and
+# leaves out a value without a name here. So a new value goes into both
+# secrets first, and then its name into this file.
+REVENUECAT_TEST_KEY
