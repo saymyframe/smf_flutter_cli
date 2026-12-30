@@ -356,9 +356,11 @@ void main() {
 
   test('ends before the job does, whatever GitHub leaves unanswered', () {
     final result = run(
-      status: [(0, 'queued'), (2690, 'in_progress'), (7360, 'completed')],
+      status: [(0, 'queued'), (2690, 'in_progress'), (7346, 'completed')],
       busy: [(0, 1)],
-      silent: [(1800, 2690), (2700, 3580), (5400, 6200), (7350, 8240)],
+      // As long as it may, at the end of each wait.
+      silent: [(2686, 3580), (6452, 7345)],
+      noResult: [(0, 8240)],
     );
     final minutes = _ownMac(apps)['timeout-minutes'] as int;
     expect(result.seconds, lessThan(minutes * 60));
