@@ -508,6 +508,12 @@ final class MatrixShard {
         for (var index = 1; index <= count; index++) MatrixShard(index, count),
       ];
 
+  /// The shards for [items], such as the apps of a tool or their modules: as
+  /// many as it takes for each to have at most [perShard] of them on average,
+  /// and one at least.
+  static List<MatrixShard> allFor(int items, {required int perShard}) =>
+      allOf(max(1, (items / perShard).ceil()));
+
   /// The number of the shard, from 1.
   final int index;
 
@@ -977,9 +983,7 @@ Future<({Map<String, Object> plan, List<String> problems})> matrixPlanOf(
     plan: <String, Object>{
       'combinations': combinations.option,
       'shards': [
-        for (final shard in MatrixShard.allOf(
-          max(1, (checked / perShard).ceil()),
-        ))
+        for (final shard in MatrixShard.allFor(checked, perShard: perShard))
           '$shard',
       ],
       if (native != null) ...{

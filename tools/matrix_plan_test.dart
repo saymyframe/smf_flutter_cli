@@ -129,7 +129,8 @@ void main() {
       final plan = await _planOf(broken);
 
       expect(plan.keys, ['shards']);
-      expect(plan['shards'], _shards);
+      // One job for all of them would run into its limit on a slow runner.
+      expect(plan['shards'], allOf(_shards, hasLength(greaterThan(1))));
     },
     timeout: _planTimeout,
   );

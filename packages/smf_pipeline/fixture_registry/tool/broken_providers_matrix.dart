@@ -48,7 +48,7 @@ Future<void> main(List<String> arguments) async {
   ];
   switch (arguments) {
     case ['--plan']:
-      final shards = MatrixShard.allOf((apps.length / _appsPerShard).ceil());
+      final shards = MatrixShard.allFor(apps.length, perShard: _appsPerShard);
       stdout.writeln(
         jsonEncode({
           'shards': [for (final shard in shards) '$shard'],
