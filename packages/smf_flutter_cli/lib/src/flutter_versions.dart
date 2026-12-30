@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:pub_semver/pub_semver.dart';
 import 'package:smf_contracts/core.dart';
 import 'package:smf_pipeline/smf_pipeline.dart';
@@ -240,7 +242,8 @@ const nightsOfEveryVersion = 7;
 ///
 /// [night] is the number of the run, not a date: GitHub starts a scheduled
 /// run hours late, and may leave one out, and no version misses its turn by
-/// that.
+/// that. A run by hand takes a number too, and checks the versions of that
+/// number with all the others.
 List<FlutterVersion> flutterVersionsOfNight(
   List<FlutterVersion> versions,
   int night,
@@ -272,4 +275,56 @@ final class FlutterVersionsException implements Exception {
 
   @override
   String toString() => message;
+}
+
+/// What `tool/flutter_versions.dart` does with its [arguments], and its
+/// exit code: writes the [flutterVersionsMatrix] of the versions that the
+/// apps allow, or with `--night <number>` of those of that night (see
+/// [flutterVersionsOfNight]), as one line of JSON to [out], and what the
+/// versions are to [err]. [constraints] gives the versions that the apps
+/// allow, as [matrixSdkConstraints] does, and [releases] the releases of
+/// Flutter for each system; neither runs with wrong arguments.
+Future<int> printFlutterVersions(
+  List<String> arguments, {
+  required Future<({VersionConstraint flutter, VersionConstraint dart})>
+          Function()
+      constraints,
+  required Future<Map<FlutterSystem, Map<Version, FlutterRelease>>> Function()
+      releases,
+  required StringSink out,
+  required StringSink err,
+}) async {
+  final int? night;
+  switch (arguments) {
+    case []:
+      night = null;
+    case ['--night', final text] when int.tryParse(text) != null:
+      night = int.parse(text);
+    default:
+      err.writeln(
+        'Usage: dart run tool/flutter_versions.dart [--night <number>]',
+      );
+      return 64;
+  }
+  try {
+    final (:flutter, :dart) = await constraints();
+    var versions = flutterVersionsOf(
+      await releases(),
+      flutter: flutter,
+      dart: dart,
+    );
+    err.writeln(
+      'The apps allow Flutter $flutter and Dart $dart: '
+      '${versions.join(', ')}.',
+    );
+    if (night != null) {
+      versions = flutterVersionsOfNight(versions, night);
+      err.writeln('Those of night $night: ${versions.join(', ')}.');
+    }
+    out.writeln(jsonEncode(flutterVersionsMatrix(versions)));
+    return 0;
+  } on Exception catch (error) {
+    err.writeln(error);
+    return 1;
+  }
 }

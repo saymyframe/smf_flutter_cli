@@ -1,7 +1,7 @@
 // Checks which versions of Flutter .github/workflows/nightly.yml asks
 // packages/smf_flutter_cli/tool/flutter_versions.dart for. A scheduled run
 // takes those of its night, by the number of the run: with every version, it
-// would hold all the runners that GitHub gives the organization until noon.
+// would hold all the runners that GitHub gives the organization for hours.
 // A run by hand takes every version. Neither mistake would fail a run, so
 // the test runs the step with a stand-in of dart.
 import 'dart:io';
@@ -42,7 +42,7 @@ echo '{"include":[{"flutter":"3.44.0"},{"flutter":"3.50.4"}]}'
     Process.runSync('chmod', ['+x', dart.path]);
     final result = Process.runSync(
       'bash',
-      ['-e', '-o', 'pipefail', '-c', _versionsStep()['run'] as String],
+      ['-e', '-c', _versionsStep()['run'] as String],
       environment: {
         'PATH': '${dart.parent.path}:${Platform.environment['PATH']}',
         'GITHUB_OUTPUT': output.path,

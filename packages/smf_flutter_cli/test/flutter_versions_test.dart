@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:pub_semver/pub_semver.dart';
 import 'package:smf_contracts/smf_contracts.dart';
@@ -451,25 +450,104 @@ void main() {
     });
   });
 
-  test('the tool takes nothing but the number of a night', () async {
-    for (final arguments in [
-      ['--night'],
-      ['--night', 'x'],
-      ['93'],
-    ]) {
-      final result = await Process.run(Platform.resolvedExecutable, [
-        'run',
-        'tool/flutter_versions.dart',
-        ...arguments,
-      ]);
-
-      expect(result.exitCode, 64, reason: '$arguments');
-      expect(result.stdout, isEmpty);
-      expect(
-        '${result.stderr}'.trim(),
-        'Usage: dart run tool/flutter_versions.dart [--night <number>]',
+  group('printFlutterVersions', () {
+    /// Runs it with [arguments] for the apps that allow [flutter], and the
+    /// releases of [_versions].
+    Future<({int exitCode, String out, String err})> run(
+      List<String> arguments, {
+      String flutter = '>=3.44.0',
+    }) async {
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final exitCode = await printFlutterVersions(
+        arguments,
+        constraints: () async => (
+          flutter: VersionConstraint.parse(flutter),
+          dart: VersionConstraint.any,
+        ),
+        releases: () async => _everySystem(_versions),
+        out: out,
+        err: err,
       );
+      return (exitCode: exitCode, out: '$out', err: '$err');
     }
+
+    List<Object?> flutterOf(String out) => [
+          for (final entry
+              in (jsonDecode(out) as Map<String, Object?>)['include']! as List)
+            (entry as Map<String, Object?>)['flutter'],
+        ];
+
+    test('prints every version that the apps allow as one line of JSON',
+        () async {
+      final result = await run([]);
+
+      expect(result.exitCode, 0);
+      expect(result.out.trimRight(), isNot(contains('\n')));
+      expect(
+        flutterOf(result.out),
+        [
+          for (final version in flutterVersionsOf(
+            _everySystem(_versions),
+            flutter: VersionConstraint.parse('>=3.44.0'),
+            dart: VersionConstraint.any,
+          ))
+            '${version.release.version}',
+        ],
+      );
+      expect(result.err, startsWith('The apps allow Flutter >=3.44.0 and '));
+      expect(result.err, isNot(contains('night')));
+    });
+
+    test('prints only the versions of the night that it is given', () async {
+      final everyVersion = flutterOf((await run([])).out);
+      final nights = [
+        for (var night = 0; night < 7; night++)
+          await run(['--night', '$night']),
+      ];
+
+      for (final (night, result) in nights.indexed) {
+        expect(result.exitCode, 0);
+        expect(result.err, contains('\nThose of night $night: 3.44.0 '));
+        expect(
+          flutterOf(result.out),
+          hasLength(lessThan(everyVersion.length)),
+          reason: 'night $night',
+        );
+      }
+      expect(
+        {for (final result in nights) ...flutterOf(result.out)},
+        everyVersion.toSet(),
+      );
+    });
+
+    test('takes nothing but the number of a night', () async {
+      for (final arguments in [
+        ['--night'],
+        ['--night', 'x'],
+        ['93'],
+      ]) {
+        final result = await run(arguments);
+
+        expect(result.exitCode, 64, reason: '$arguments');
+        expect(result.out, isEmpty);
+        expect(
+          result.err.trimRight(),
+          'Usage: dart run tool/flutter_versions.dart [--night <number>]',
+        );
+      }
+    });
+
+    test('fails without a matrix when the apps allow no release', () async {
+      final result = await run([], flutter: '>=4.0.0');
+
+      expect(result.exitCode, 1);
+      expect(result.out, isEmpty);
+      expect(
+        result.err,
+        startsWith('No stable release of Flutter for Linux has a Flutter '),
+      );
+    });
   });
 
   test(

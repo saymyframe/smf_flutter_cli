@@ -1,7 +1,7 @@
 name: Generated apps
 # The jobs with Flutter, for one version of it: build.yml runs them with the
-# pinned Flutter, and nightly.yml with every stable release that the
-# generated apps allow.
+# pinned Flutter, and nightly.yml with the stable releases that the
+# generated apps allow, most of them once in seven nights.
 #
 # The apps with every module are one for each combination of the providers
 # of the roles that take one, the product of their numbers, such as 48 for
@@ -559,8 +559,8 @@ jobs:
       # .env, with the text of the env role, and builds with them, for x86_64
       # alone. The check of the role stops it only while the compiler of a
       # release build of Flutter evaluates its constant, which no test with
-      # the Dart SDK alone shows, so the nightly run checks it with each
-      # version of Flutter. The APK of the build with them has the values of
+      # the Dart SDK alone shows, so the nightly runs check it with
+      # each version of Flutter. The APK of the build with them has the values of
       # .env, and so has a second build after an edit of .env, without those
       # of the build before. Flutter 3.44.0 to 3.44.4 keep the libapp.so of
       # the release build before, such as that of the build for the cache of

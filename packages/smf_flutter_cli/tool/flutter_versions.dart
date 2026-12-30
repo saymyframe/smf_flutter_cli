@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:pub_semver/pub_semver.dart';
 import 'package:smf_flutter_cli/matrix.dart';
 import 'package:smf_flutter_cli/smf_flutter_cli.dart';
 
@@ -13,45 +14,26 @@ import 'package:smf_flutter_cli/smf_flutter_cli.dart';
 /// `flutterVersionsOfNight`. What the versions are goes to the standard
 /// error.
 Future<void> main(List<String> arguments) async {
-  final int? night;
-  switch (arguments) {
-    case []:
-      night = null;
-    case ['--night', final text] when int.tryParse(text) != null:
-      night = int.parse(text);
-    default:
-      stderr.writeln(
-        'Usage: dart run tool/flutter_versions.dart [--night <number>]',
-      );
-      exitCode = 64;
-      return;
-  }
+  exitCode = await printFlutterVersions(
+    arguments,
+    constraints: () => matrixSdkConstraints(smfModules),
+    releases: _releases,
+    out: stdout,
+    err: stderr,
+  );
+}
+
+/// The stable releases of Flutter for each system, from the lists that
+/// Flutter publishes.
+Future<Map<FlutterSystem, Map<Version, FlutterRelease>>> _releases() async {
+  final client = HttpClient();
   try {
-    final (:flutter, :dart) = await matrixSdkConstraints(smfModules);
-    final client = HttpClient();
-    final releases = {
+    return {
       for (final system in FlutterSystem.values)
         system: stableReleasesOf(await _json(client, system.releases), system),
     };
+  } finally {
     client.close();
-    final allowed = flutterVersionsOf(
-      releases,
-      flutter: flutter,
-      dart: dart,
-    );
-    stderr.writeln(
-      'The apps allow Flutter $flutter and Dart $dart: '
-      '${allowed.join(', ')}.',
-    );
-    final versions =
-        night == null ? allowed : flutterVersionsOfNight(allowed, night);
-    if (night != null) {
-      stderr.writeln('Those of night $night: ${versions.join(', ')}.');
-    }
-    stdout.writeln(jsonEncode(flutterVersionsMatrix(versions)));
-  } on Exception catch (error) {
-    stderr.writeln(error);
-    exitCode = 1;
   }
 }
 
