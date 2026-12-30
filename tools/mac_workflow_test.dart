@@ -76,11 +76,15 @@ const _variablesOfOwnMac = {
   'app': 'APP',
   'start': 'START',
   'default_output': 'DEFAULT_OUTPUT',
+  'register_firebase_apps': 'REGISTER_FIREBASE_APPS',
 };
 
-/// The keys that run.yml writes into the input of the script for the task ios,
-/// in this order and each with a zero byte at its end.
-const _keysOfOwnMac = ['CI_APP_ENV', 'REVENUECAT_SECRET_KEY'];
+/// The keys that run.yml writes into the input of the script for a task, in
+/// this order and each with a zero byte at its end.
+const _keysOfOwnMac = {
+  'ios': ['CI_APP_ENV', 'REVENUECAT_SECRET_KEY'],
+  'ios-firebase': ['FIREBASE_SERVICE_ACCOUNT'],
+};
 
 /// The inputs of run.yml that no variable of the script has: which task it
 /// runs, which commit the machine takes and whether that is one of ours, and
@@ -798,10 +802,10 @@ void main() {
           match[1]!,
       };
       expect(known, isNotEmpty);
-      for (final night in [false, true]) {
+      for (final (on, night) in [(true, false), (false, true)]) {
         final context = {
           ..._run,
-          ..._flags(on: true, night: night),
+          ..._flags(on: on, night: night),
           ...planned(),
         };
         final (:github, :ownMac, read: _) = await raced(context);
@@ -830,9 +834,16 @@ void main() {
           expect(run['flutter_version'], same['flutter_version']);
           expect(run['flutter_sha256'], same['macos_sha256']);
           expect(run['dart_version'], same['dart_version']);
+          // Only a task that needs one of these has it, so that a run.yml
+          // without a new input still takes the others.
           expect(
             run['default_output'],
             run['task'] == 'ios' ? same['default_output'] : null,
+          );
+          expect(same['register_firebase_apps'], '$on');
+          expect(
+            run['register_firebase_apps'],
+            run['task'] == 'ios-firebase' ? (on ? '1' : '0') : null,
           );
           // It tells run.yml that the commit is the merge of a branch of ours.
           expect(run['pull_request'], '7');
@@ -889,16 +900,15 @@ void main() {
       final context = {..._run, ..._flags(on: true), ...planned()};
       for (final inputs in (await raced(context)).ownMac) {
         final task = '${inputs['task']}';
-        final keys = _secretsIn(macJobs[task]);
-        expect(keys, task == 'ios' ? _keysOfOwnMac.toSet() : isEmpty);
+        final keys = _keysOfOwnMac[task] ?? const [];
+        expect(_secretsIn(macJobs[task]), keys.toSet(), reason: task);
         final variables = {
           for (final MapEntry(key: input, value: name)
               in _variablesOfOwnMac.entries)
             if (inputs[input] case final Object value) name: '$value',
         };
         List<String> given({String? without}) => [
-              for (final key in _keysOfOwnMac)
-                if (keys.contains(key)) key == without ? '' : 'no-key',
+              for (final key in keys) key == without ? '' : 'no-key',
             ];
         expect(run(task, variables, given()), ready);
         // Without a secret that the job has, the task would test less.

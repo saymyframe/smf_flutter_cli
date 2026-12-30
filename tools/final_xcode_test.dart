@@ -7,7 +7,8 @@
 // one: the image xcode-27 had Xcode 27.3 as
 // Xcode_27.3_Release_Candidate.app, and Xcode_27.3.app was a link to it. So
 // only the runner can tell, and the step reads the name of the bundle that
-// the path ends at.
+// the path ends at. Our own Mac takes the Xcode of the job and runs the step
+// too, with .github/scripts/mac_task.sh.
 @TestOn('!windows')
 library;
 
@@ -21,9 +22,9 @@ const _step = 'Check that Xcode is a final version';
 
 void main() {
   final top = Process.runSync('git', ['rev-parse', '--show-toplevel']);
+  final root = '${top.stdout}'.trim();
   final mac = loadYaml(
-    File('${'${top.stdout}'.trim()}/.github/workflows/mac.yml')
-        .readAsStringSync(),
+    File('$root/.github/workflows/mac.yml').readAsStringSync(),
   ) as YamlMap;
   // The scripts of the step in each job that chooses its Xcode, by job. The
   // jobs take the step from one YAML anchor.
@@ -76,6 +77,15 @@ void main() {
     expect(scripts.keys, containsAll(['macos', 'ios', 'ios-firebase']));
     expect(scripts.values, everyElement(hasLength(1)));
     expect({for (final script in scripts.values) ...script}, hasLength(1));
+  });
+
+  test('our own Mac takes the Xcode of the job, and checks it so too', () {
+    // tools/mac_task_test.dart runs the script. A version that it names itself
+    // would stay behind when a job gets another one.
+    final script = File('$root/.github/scripts/mac_task.sh').readAsStringSync();
+    expect(script, contains('run_step "$_step"'));
+    expect(script, contains(r'DEVELOPER_DIR="$(jq -r '));
+    expect(script, isNot(contains(RegExp(r'Xcode[_ ]?\d'))));
   });
 
   test('takes a final version, also by a link to its patch', () {

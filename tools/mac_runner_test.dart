@@ -767,7 +767,8 @@ void main() {
       // The tool waits for 5 hours and a half.
       'start_before': '${_start + 19800}',
     };
-    // Our own Mac has no Xcode 27 yet, which ios-firebase needs.
+    // GitHub refuses a run with an input that run.yml does not have, so each
+    // task has only those that it needs.
     expect(github.of(_Side.ownMac).map((run) => run.inputs), [
       {...common, 'task': 'macos', 'request': '100/3.44.9/macos/1'},
       {
@@ -784,6 +785,13 @@ void main() {
         'start': 'every module (c)',
         'default_output': 'false',
         'request': '100/3.44.9/ios/2',
+      },
+      {
+        ...common,
+        'task': 'ios-firebase',
+        'app': 'every module (a)',
+        'register_firebase_apps': '1',
+        'request': '100/3.44.9/ios-firebase/1',
       },
     ]);
   });
@@ -848,6 +856,11 @@ void main() {
           winner,
           reason: 'GitHub at $hosted, our own Mac at $own',
         );
+        // Long before the other gets to register an app with Firebase.
+        final other = github.runs
+            .singleWhere((run) => run.conclusion == 'cancelled')
+            .cancelled!;
+        expect(other - max(hosted, own), lessThan(60));
       }
     });
 
@@ -1244,12 +1257,18 @@ void main() {
 
   test('hands a task over only while main has mac.yml of the commit', () async {
     // A task of a night waits for hours, in which main may move on.
-    _GitHub movesOn(List<int> ownMacs) => _GitHub(
+    _GitHub movesOn(List<int> ownMacs, {String? refusal}) => _GitHub(
           ownMacs: ownMacs,
           workflow: (now) => now < 1000 ? _workflow : 'name: Mac\n',
+          refuse: (call) => call.side == _Side.ownMac ? refusal : null,
         );
     const night = {'NIGHT': 'true', 'REF': 'main'};
-    var github = movesOn(_off);
+    // As from a run.yml without the task.
+    var github = movesOn(
+      _off,
+      refusal: "gh: Provided value 'ios-firebase' for input 'task' not in the "
+          'list of allowed values (HTTP 422)',
+    );
     var done = await _run(
       github,
       tasks: [_macos, _firebase],
@@ -1347,10 +1366,10 @@ void main() {
         final done = await _run(github);
         expect(done.exitCode, 0);
         expect(done.outputs, {'raced': 'true'});
-        expect(lost, hasLength(7));
+        expect(lost, hasLength(8));
         expect(
           github.calls.where((call) => call.kind == 'dispatch'),
-          hasLength(7),
+          hasLength(8),
           reason: 'the list has a run after $listLate seconds',
         );
       }
@@ -1366,7 +1385,7 @@ void main() {
       );
       final done = await _run(github);
       expect(done.exitCode, 0);
-      expect(github.runs, hasLength(7));
+      expect(github.runs, hasLength(8));
       // It looked for the run before it asked again.
       for (final run in github.runs) {
         final request = run.name.split(' ').last;
@@ -1731,7 +1750,10 @@ void main() {
       final github = _GitHub(
         macs: _off,
         ownMacs: [0],
-        work: _workOn('macos', _Side.ownMac, _Result.failed),
+        // It cannot run the other task, which then waits for GitHub alone.
+        work: (run) => run.name.contains('/macos/')
+            ? (600, _Result.failed)
+            : (600, _Result.notRun),
       );
       final done = await _run(github, tasks: [_macos, _firebase]);
       expect(done.table.map((row) => row[1]), ['failed', 'not done']);
@@ -2068,7 +2090,7 @@ void main() {
           for (final call in github.calls)
             if (call.side == _Side.github) call.at,
         ];
-        expect(at.length, greaterThan(100));
+        expect(at.length, greaterThan(80));
         var hour = 0;
         for (final from in at) {
           final count = at.where((at) => at >= from && at < from + 3600).length;
@@ -2227,7 +2249,7 @@ void main() {
           );
       expect((await _run(github)).exitCode, 0);
       final mine = github.runs.where((run) => run.inputs != null);
-      expect(mine, hasLength(7));
+      expect(mine, hasLength(8));
       expect(mine.every((run) => run.created < 10), isTrue);
     });
   });

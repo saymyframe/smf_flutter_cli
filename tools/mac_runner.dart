@@ -381,17 +381,13 @@ final class _Job {
 
 /// The kinds of the tasks, which are the jobs of mac.yml.
 enum _Kind {
-  macos('macos', ownMac: true),
-  ios('ios', ownMac: true),
-  // mac_task.sh, which does the tasks of our own Mac, does not have it yet.
-  iosFirebase('ios-firebase', ownMac: false);
+  macos('macos'),
+  ios('ios'),
+  iosFirebase('ios-firebase');
 
-  const _Kind(this.id, {required this.ownMac});
+  const _Kind(this.id);
 
   final String id;
-
-  /// Whether our own Mac can do such a task.
-  final bool ownMac;
 }
 
 /// A queue for a Mac: the runs of [workflow] of [repository].
@@ -770,7 +766,7 @@ final class _Race {
       task
         ..isHandedOver = true
         ..handedOver = _outside.now();
-      if (task.kind.ownMac && !_isOwnMacGone) {
+      if (!_isOwnMacGone) {
         task.ownMac.isWanted = true;
         await _askForRun(task.ownMac);
       }
@@ -1202,6 +1198,17 @@ final class _Race {
         'task': task.kind.id,
         ...task._apps,
         if (task.kind == _Kind.ios) 'default_output': _flag('DEFAULT_OUTPUT'),
+        // The same as for a Mac of GitHub, so that a pull request with a new
+        // app passes on either. Both may have the task for about a minute,
+        // until the tool cancels one run. The step that registers the app
+        // comes much later, after an archive. If both still registered it at
+        // once, Firebase may refuse the second app with its id, and the task
+        // passes when the job runs again. If the project has two apps with the
+        // id afterwards, the test names them and fails until someone deletes
+        // one of them in the Firebase console.
+        if (task.kind == _Kind.iosFirebase)
+          'register_firebase_apps':
+              _flag('REGISTER_FIREBASE_APPS') == 'true' ? '1' : '0',
         'sha': _value('SHA'),
         'pull_request': _outside.environment['PULL_REQUEST'] ?? '',
         'flutter_version': _value('FLUTTER_VERSION'),

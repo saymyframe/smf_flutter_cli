@@ -14,8 +14,9 @@
 // other run, the test fails early when the project has no app with the id.
 // apps.yml, which build.yml calls, passes its input on to mac.yml, which has
 // the job on macOS, so the callers of apps.yml count as those of mac.yml.
-// The job SMF Mac Runner starts runs of mac.yml with the same value, which
-// tools/mac_workflow_test.dart checks.
+// The job SMF Mac Runner starts runs of mac.yml with the same value, and gives
+// it to our own Mac, which tools/mac_workflow_test.dart checks. There,
+// .github/scripts/mac_task.sh gives it to the test, from its environment.
 //
 // The test of firebase_auth that enables the sign-in methods of an app in
 // the project writes to the project too, in the run that gets
@@ -191,6 +192,45 @@ List<String> problemsOf(Map<String, String> workflows) {
           'of each version of Flutter, would register an app each.',
         );
       }
+    }
+  }
+  return problems;
+}
+
+/// The problems of [scripts], the texts of the scripts of .github/scripts by
+/// their file names, which no workflow calls with an input:
+/// - a script that gives a test SMF_FIREBASE_REGISTER with something else than
+///   REGISTER_FIREBASE_APPS of its environment, as it was given;
+/// - a script that lets a test enable the sign-in methods, which a job of a
+///   workflow does.
+List<String> scriptProblemsOf(Map<String, String> scripts) {
+  final problems = <String>[];
+  for (final MapEntry(key: file, value: text) in scripts.entries) {
+    final code = text.replaceAll(RegExp(r'^\s*#.*$', multiLine: true), '');
+
+    /// The values that the script gives the variable [name].
+    Iterable<String> given(String name) =>
+        RegExp('\\b$name=(\\S*)').allMatches(code).map((match) => match[1]!);
+
+    // The script takes the variable out of its environment, so that no step
+    // gets it, into one of its own.
+    final fromEnvironment = given('register_firebase_apps')
+            .every((value) => value == r'"${REGISTER_FIREBASE_APPS:-}"') &&
+        given('REGISTER_FIREBASE_APPS').isEmpty;
+    for (final value in given(_register)) {
+      if (value == r'"$register_firebase_apps"' && fromEnvironment) continue;
+      problems.add(
+        '$file gives a test $_register=$value, which is not '
+        'REGISTER_FIREBASE_APPS as the job SMF Mac Runner gives it: our own '
+        'Mac would not do what $registering says.',
+      );
+    }
+    if (code.contains(_enable)) {
+      problems.add(
+        '$file has $_enable: one job of a workflow enables the sign-in '
+        'methods in the Firebase project of CI, and the others ask the '
+        'project for them.',
+      );
     }
   }
   return problems;
@@ -633,6 +673,76 @@ jobs:
         ],
       );
     });
+  });
+
+  group('a script', () {
+    const script = r'''
+# With REGISTER_FIREBASE_APPS=1, flutterfire may register the app.
+register_firebase_apps="${REGISTER_FIREBASE_APPS:-}"
+unset REGISTER_FIREBASE_APPS
+SMF_FIREBASE_PLATFORM=ios \
+  SMF_FIREBASE_REGISTER="$register_firebase_apps" \
+  run_step "Configure"
+''';
+
+    test('passes when it gives the test what it was given', () {
+      expect(scriptProblemsOf({'a.sh': script, 'b.sh': 'echo'}), isEmpty);
+    });
+
+    test('is found when it decides itself whether the apps are registered', () {
+      for (final (from, to, given) in [
+        (r'"$register_firebase_apps"', '0', '0'),
+        (r'"$register_firebase_apps"', '"1"', '"1"'),
+        (
+          r'"${REGISTER_FIREBASE_APPS:-}"',
+          '1',
+          r'"$register_firebase_apps"',
+        ),
+        (
+          'unset REGISTER',
+          'REGISTER_FIREBASE_APPS=1; unset REGISTER',
+          r'"$register_firebase_apps"',
+        ),
+        (
+          'run_step',
+          'register_firebase_apps=0 run_step',
+          r'"$register_firebase_apps"',
+        ),
+      ]) {
+        expect(
+          scriptProblemsOf({'a.sh': script.replaceFirst(from, to)}),
+          [
+            equals(
+              'a.sh gives a test SMF_FIREBASE_REGISTER=$given, which is not '
+              'REGISTER_FIREBASE_APPS as the job SMF Mac Runner gives it: our '
+              'own Mac would not do what build.yml says.',
+            ),
+          ],
+          reason: to,
+        );
+      }
+    });
+
+    test('is found when it lets a test enable the sign-in methods', () {
+      expect(
+        scriptProblemsOf({'a.sh': '$script\nexport $_enable=1\n'}),
+        [startsWith('a.sh has SMF_FIREBASE_ENABLE_SIGN_IN: ')],
+      );
+    });
+  });
+
+  test('only build.yml lets the scripts of the repository register the apps',
+      () {
+    final top = Process.runSync('git', ['rev-parse', '--show-toplevel']);
+    final scripts = {
+      for (final entity
+          in Directory('${'${top.stdout}'.trim()}/.github/scripts').listSync())
+        if (entity is File && entity.path.endsWith('.sh'))
+          entity.uri.pathSegments.last: entity.readAsStringSync(),
+    };
+
+    expect(scripts['mac_task.sh'], contains('$_register='));
+    expect(scriptProblemsOf(scripts), isEmpty);
   });
 
   test('only build.yml lets the workflows of the repository register the apps',
