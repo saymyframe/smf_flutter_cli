@@ -243,7 +243,7 @@ const nightsOfEveryVersion = 7;
 /// [night] is the number of the run, not a date: GitHub starts a scheduled
 /// run hours late, and may leave one out, and no version misses its turn by
 /// that. A run by hand takes a number too, and checks the versions of that
-/// number with all the others.
+/// number with all the others, unless it is cancelled.
 List<FlutterVersion> flutterVersionsOfNight(
   List<FlutterVersion> versions,
   int night,

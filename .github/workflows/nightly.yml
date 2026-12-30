@@ -42,7 +42,10 @@ jobs:
       # number, and a run by hand takes them all. With all 25 releases of
       # December 2026 a run needed 9000 minutes of runners: it held all 20
       # that GitHub gives the organization at once for more than 7 hours,
-      # and every pull request waited for it.
+      # and every pull request waited for it. A version that takes turns
+      # comes back only seven runs later, so when one of its jobs fails for
+      # a reason outside the code, run the failed jobs of that run again: a
+      # run keeps its versions.
       - name: Find the versions of Flutter
         id: versions
         env:
