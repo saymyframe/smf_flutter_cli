@@ -1543,10 +1543,11 @@ String _restoresWhenNotFound(
 ///   caches or start and cancel runs.
 /// - A job that only runs [macRunner], which starts and cancels runs, with
 ///   other permissions than `contents: read`, for the checkout of the
-///   script, and `actions: write`; and a job that calls a workflow with such
-///   a job and gives it other permissions than these two: GitHub refuses the
-///   whole run when a job there asks for more, and each of the other jobs
-///   there has the `contents: read` of the top of its workflow.
+///   script, `actions: write`, and `statuses: write`, to show its tasks at
+///   the commit; and a job that calls a workflow with such a job and gives it
+///   other permissions than these three: GitHub refuses the whole run when a
+///   job there asks for more, and each of the other jobs there has the
+///   `contents: read` of the top of its workflow.
 List<String> nativeCacheWriterProblemsOf(Map<String, String> workflows) {
   final roots = {
     for (final MapEntry(:key, :value) in workflows.entries)
@@ -1771,12 +1772,14 @@ Map<Object?, YamlMap> _macRunnerJobsOf(YamlMap root) => {
           job: value,
     };
 
-/// Whether [permissions] are `contents: read` and `actions: write` alone.
+/// Whether [permissions] are `contents: read`, `actions: write` and
+/// `statuses: write` alone.
 bool _onlyForMacRunner(Object? permissions) =>
     permissions is YamlMap &&
-    permissions.length == 2 &&
+    permissions.length == 3 &&
     permissions['contents'] == 'read' &&
-    permissions['actions'] == 'write';
+    permissions['actions'] == 'write' &&
+    permissions['statuses'] == 'write';
 
 /// The problems of the permission `actions: write` in [roots], the
 /// workflows by the names of their files (see
@@ -1973,8 +1976,9 @@ String _macRunnerWithOtherPermissions(
 ) =>
     '$file, job $job ${called.isEmpty ? 'runs' : 'calls $called, which runs'} '
     '$macRunner, with the permissions ${permissions ?? 'of the workflow'}: '
-    'give it contents: read, for the checkout of the script, and actions: '
-    'write, to start and to cancel runs, and nothing else.';
+    'give it contents: read, for the checkout of the script, actions: write, '
+    'to start and to cancel runs, and statuses: write, to show its tasks at '
+    'the commit, and nothing else.';
 
 /// The problem that the job [job] of the workflow [file] deletes entries of
 /// the caches with [permissions] other than `actions: write` alone.
@@ -4998,9 +5002,9 @@ jobs: {}
     });
 
     test(
-        'lets the job that runs mac_runner.dart have contents: read and '
-        'actions: write, and the jobs that call its workflow grant them, and '
-        'nothing else', () {
+        'lets the job that runs mac_runner.dart have contents: read, '
+        'actions: write and statuses: write, and the jobs that call its '
+        'workflow grant them, and nothing else', () {
       final racing = apps.replaceFirst(
         '  windows:\n',
         '''
@@ -5009,6 +5013,7 @@ jobs: {}
     permissions:
       contents: read
       actions: write
+      statuses: write
     steps:
       - uses: actions/checkout@v7
       - uses: dart-lang/setup-dart@v1
@@ -5021,7 +5026,8 @@ jobs: {}
       const uses = '    uses: ./.github/workflows/apps.yml\n';
       const grants = '    permissions:\n'
           '      contents: read\n'
-          '      actions: write\n';
+          '      actions: write\n'
+          '      statuses: write\n';
       final callers = {
         'build.yml': build.replaceFirst(uses, '$grants$uses'),
         'nightly.yml': nightly.replaceFirst(uses, '$grants$uses'),
@@ -5045,8 +5051,9 @@ jobs: {}
           equals(
             'apps.yml, job mac-runner runs dart tools/mac_runner.dart, with '
             'the permissions {actions: write}: give it contents: read, for '
-            'the checkout of the script, and actions: write, to start and to '
-            'cancel runs, and nothing else.',
+            'the checkout of the script, actions: write, to start and to '
+            'cancel runs, and statuses: write, to show its tasks at the '
+            'commit, and nothing else.',
           ),
           startsWith(
             'nightly.yml, job apps calls apps.yml, which runs dart '

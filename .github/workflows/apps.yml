@@ -1281,12 +1281,14 @@ jobs:
     # open. When its tasks are done earlier, it may still wait until then for
     # GitHub to take the requests to cancel. GitHub ends a job after 6 hours.
     timeout-minutes: 350
-    # To start and to cancel the runs of mac.yml. The job runs no code but the
-    # script, which has no dependencies: a job that builds the apps runs the
-    # code of theirs, and must not get such a token.
+    # To start and to cancel the runs of mac.yml, and to show each task at the
+    # commit. The job runs no code but the script, which has no dependencies: a
+    # job that builds the apps runs the code of theirs, and must not get such a
+    # token.
     permissions:
       contents: read
       actions: write
+      statuses: write
     outputs:
       raced: ${{ steps.race.outputs.raced }}
 
@@ -1314,6 +1316,11 @@ jobs:
           # mac.yml, the script hands nothing over.
           REF: ${{ github.head_ref || github.ref_name }}
           SHA: ${{ github.sha }}
+          # The commit that shows the tasks: in a pull request not the merge,
+          # but the last one of its branch, also in the run that retarget.yml
+          # starts for it. A nightly run and any other one by hand show none,
+          # or they would write over those of a pull request.
+          STATUS_SHA: ${{ github.event.pull_request.head.sha || (github.event_name == 'push' || github.event.inputs.pull_request) && github.sha || '' }}
           PULL_REQUEST: ${{ github.event.pull_request.number }}
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}

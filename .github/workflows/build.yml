@@ -158,11 +158,13 @@ jobs:
     name: Pinned Flutter
     if: &every_job ${{ github.event_name != 'pull_request' || github.base_ref == 'main' }}
     # What the jobs of apps.yml may ask for. Only its job SMF Mac Runner asks
-    # for actions: write, to start and to cancel the runs of mac.yml: the
-    # others get contents: read. tools/mac_workflow_test.dart checks this.
+    # to write, to start and to cancel the runs of mac.yml and to show them at
+    # the commit: the others get contents: read. tools/mac_workflow_test.dart
+    # checks this.
     permissions:
       contents: read
       actions: write
+      statuses: write
     uses: ./.github/workflows/apps.yml
     with:
       flutter_version: "3.44.9"

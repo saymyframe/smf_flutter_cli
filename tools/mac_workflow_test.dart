@@ -43,9 +43,15 @@ const Map<String, Object> _plan = {
   'entries': ['entry (a)', 'entry (b)'],
 };
 
+/// The commit that shows the tasks of a run: the last one of the branch of a
+/// pull request, or that of main, or none.
+const _statusSha = 'github.event.pull_request.head.sha || '
+    "(github.event_name == 'push' || github.event.inputs.pull_request) && "
+    "github.sha || ''";
+
 /// What the expressions of apps.yml are in a run of a pull request, but for
 /// [_flags] and the outputs of its plan.
-const _run = {
+const Map<String, String> _run = {
   'inputs.flutter_version': '3.44.9',
   'inputs.dart_version': '3.12.2',
   'inputs.macos_sha256': 'cafe',
@@ -53,6 +59,7 @@ const _run = {
   'secrets.MAC_CI_TOKEN': 'the key',
   'github.head_ref || github.ref_name': 'feat/topic',
   'github.sha': 'the merge',
+  _statusSha: 'the head',
   'github.event.pull_request.number': '7',
   'github.run_id': '42',
   'github.run_attempt': '1',
@@ -242,6 +249,9 @@ void main() {
           final Object answer;
           if (path.contains('/contents/')) {
             return (exitCode: 0, stdout: texts['mac.yml']!, stderr: '');
+          }
+          if (path.contains('/statuses/')) {
+            return (exitCode: 0, stdout: '{}', stderr: '');
           }
           if (path.endsWith('/dispatches')) {
             final body = jsonDecode(input!) as Map<String, Object?>;
@@ -782,6 +792,12 @@ void main() {
       expect(givenBy('nightly.yml')['night'], isTrue);
       expect(givenBy('build.yml').keys, isNot(contains('night')));
     });
+
+    test('show their statuses at the commit that a pull request shows', () {
+      // Not at the merge, whose statuses nobody sees. A nightly run and a
+      // Build by hand for no pull request give none.
+      expect((race['env'] as YamlMap)['STATUS_SHA'], '\${{ $_statusSha }}');
+    });
   });
 
   group('our own Mac', () {
@@ -1004,14 +1020,18 @@ void main() {
                 when '$permissions'.contains('write'))
               '$file, $job': permissions,
       };
-      const both = {'contents': 'read', 'actions': 'write'};
+      const all = {
+        'contents': 'read',
+        'actions': 'write',
+        'statuses': 'write',
+      };
       const alone = {'actions': 'write'};
       expect(writing, {
-        'apps.yml, mac-runner': both,
+        'apps.yml, mac-runner': all,
         // They give apps.yml what its job asks for, and the top of apps.yml
         // gives each other job there contents: read.
-        'build.yml, apps': both,
-        'nightly.yml, apps': both,
+        'build.yml, apps': all,
+        'nightly.yml, apps': all,
         'build.yml, native-caches': alone,
         'requeue.yml, requeue': alone,
         'retarget.yml, build': alone,
