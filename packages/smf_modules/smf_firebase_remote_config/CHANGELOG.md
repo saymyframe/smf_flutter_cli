@@ -1,3 +1,7 @@
+## 0.9.3
+
+ - Update a dependency to the latest release.
+
 ## 0.9.2
 
  - **FIX**(firebase_remote_config): start the app without waiting for the network on Android ([#425](https://github.com/saymyframe/smf_flutter_cli/issues/425)). ([95308f60](https://github.com/saymyframe/smf_flutter_cli/commit/95308f6014d8f15e3f3f8c3f9c80a86f4345f992))

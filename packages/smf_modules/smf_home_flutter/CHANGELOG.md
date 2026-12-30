@@ -1,3 +1,7 @@
+## 0.6.3
+
+ - Update a dependency to the latest release.
+
 ## 0.6.2
 
  - **FIX**: mark the titles of the screens as headings for TalkBack and VoiceOver ([#429](https://github.com/saymyframe/smf_flutter_cli/issues/429)). ([eb903b0e](https://github.com/saymyframe/smf_flutter_cli/commit/eb903b0eaca41fdad61d5c96182e0ceb95b9a430))
