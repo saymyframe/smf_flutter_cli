@@ -84,6 +84,15 @@ case "$*" in
 esac | jq -r "$filter"
 ''';
 
+/// A stand-in for timeout, which not every macOS has: it notes the seconds
+/// and runs the command.
+const _timeout = r'''
+#!/usr/bin/env bash
+echo "$1" >> "$LOG.limits"
+shift
+exec "$@"
+''';
+
 const _sleep = r'''
 #!/usr/bin/env bash
 echo $(($(cat "$CLOCK") + $1)) > "$CLOCK"
@@ -134,6 +143,7 @@ void main() {
     try {
       for (final (name, text) in [
         ('gh', _gh),
+        ('timeout', _timeout),
         ('sleep', _sleep),
         ('date', _date),
       ]) {
@@ -185,6 +195,13 @@ void main() {
           'FLUTTER_SHA256': 'def',
           'DART_SDK': '3.12.2',
         },
+      );
+      final limits = File('${calls.path}.limits');
+      expect(
+        limits.existsSync() ? limits.readAsLinesSync() : const <String>[],
+        // gh would wait for an answer without an end.
+        List.filled(calls.readAsLinesSync().length, '60'),
+        reason: 'the limits of the calls of gh',
       );
       final request = File('${calls.path}.request');
       return (
@@ -362,8 +379,15 @@ void main() {
       silent: [(2686, 3580), (6452, 7345)],
       noResult: [(0, 8240)],
     );
+    final longest = run(
+      status: [(0, 'queued'), (2680, 'in_progress'), (5560, 'completed')],
+      busy: [(0, 1)],
+      noResult: [(0, 6450)],
+    );
+    expect(longest.outputs, contains('passed=true'));
     final minutes = _ownMac(apps)['timeout-minutes'] as int;
     expect(result.seconds, lessThan(minutes * 60));
+    expect(longest.seconds, lessThan(minutes * 60));
   });
 
   test('cancels the run once the job is cancelled', () {

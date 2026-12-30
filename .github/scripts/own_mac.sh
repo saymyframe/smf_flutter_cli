@@ -31,8 +31,7 @@ now() { date +%s; }
 
 # gh waits for an answer without an end, so each request has a minute.
 api() {
-  GH_TOKEN="$MAC_CI_TOKEN" perl -e 'alarm shift; exec @ARGV' 60 \
-    gh api -H "X-GitHub-Api-Version: 2022-11-28" "$@"
+  GH_TOKEN="$MAC_CI_TOKEN" timeout 60 gh api -H "X-GitHub-Api-Version: 2022-11-28" "$@"
 }
 
 # What GitHub answers, asked up to three times: it answers 502 now and then.
