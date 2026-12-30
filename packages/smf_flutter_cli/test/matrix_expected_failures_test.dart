@@ -845,10 +845,12 @@ void main() {
         List<MatrixFailingApp> apps, {
         required String report,
         int createCode = 0,
+        MatrixShard shard = const MatrixShard(1, 1),
       }) =>
           runFailingApps(
             apps,
             directory: '/apps',
+            shard: shard,
             appTests: MatrixAppTests([core]),
             commands: MatrixCommands(
               log: log.add,
@@ -887,6 +889,43 @@ void main() {
         ]);
         expect(log.first, '\n=== app_1: core with a bug (flutter_core)');
         expect(log.last, '\n1 apps generated in /apps.');
+      });
+
+      test(
+          'checks only the apps of its shard, each named after its place among '
+          'all of them', () async {
+        // The app of the other shard, whose case has errors, fails that run.
+        const broken = MatrixFailingApp(
+          'broken',
+          modules: [FlutterCoreModule(), _Broken()],
+          failures: [expected],
+        );
+        const apps = [failing, broken, failing];
+
+        final first = await run(
+          apps,
+          report: failingWith(_reason),
+          shard: const MatrixShard(1, 2),
+        );
+
+        expect(first, 0, reason: log.join('\n'));
+        expect(
+          commands.where((command) => command.startsWith('create ')),
+          ['create app_1 -m flutter_core', 'create app_3 -m flutter_core'],
+        );
+        expect(log.last, '\n2 apps generated in /apps.');
+
+        log.clear();
+        commands.clear();
+        final second = await run(
+          apps,
+          report: failingWith(_reason),
+          shard: const MatrixShard(2, 2),
+        );
+
+        expect(second, 1);
+        expect(commands, isEmpty);
+        expect(log, contains(startsWith('broken: every module: ')));
       });
 
       test('gives the tests of each app the values of the apps of the run',

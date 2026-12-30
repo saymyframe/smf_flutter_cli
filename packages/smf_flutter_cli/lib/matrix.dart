@@ -3080,6 +3080,10 @@ Future<(List<String>, String)> runFailingAppTests(
 ///
 /// The tests of an app give it values through [env], as in [runMatrix].
 ///
+/// With a [shard], a run checks only the share of [apps] that it takes (see
+/// [MatrixShard.takes]), all of them by default. Each app is named after its
+/// position in [apps], from `app_1`, also when a run checks only some.
+///
 /// The apps stay in [directory], with the tests. The log of [commands] gets
 /// what happens, and their create generates each app, by default from the
 /// registry of the app; [flutter] runs the commands of the tests on the
@@ -3088,6 +3092,7 @@ Future<(List<String>, String)> runFailingAppTests(
 Future<int> runFailingApps(
   List<MatrixFailingApp> apps, {
   required String directory,
+  MatrixShard shard = const MatrixShard(1, 1),
   MatrixAppTests appTests = const MatrixAppTests([]),
   MatrixEnv? env,
   MatrixCommands commands = const MatrixCommands(),
@@ -3102,6 +3107,7 @@ Future<int> runFailingApps(
   final problems = <String>[];
   var count = 0;
   for (final (index, failing) in apps.indexed) {
+    if (!shard.takes(index)) continue;
     final (:app, problems: checked) = await failing.check();
     if (app == null) {
       problems.addAll([

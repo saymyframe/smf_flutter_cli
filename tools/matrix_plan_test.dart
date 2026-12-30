@@ -1,13 +1,13 @@
 // Checks the plan that the matrix tools print with --plan, which the job
 // Plan of .github/workflows/apps.yml turns into the matrices of the other
 // jobs: the combinations of the providers that the apps with every module of
-// the matrices cover, the shards of each matrix, and, of the tool of the
-// CLI, the apps that CI builds, archives and starts on devices, one for
-// each job. So a new provider or module changes the plan, not the
-// workflow. None of those apps is the app of another value of a mode option
-// of a role, whose name ends with the option: what CI builds for a platform
-// and starts on a device has the first value of every such option, as an
-// app that a user generates without it.
+// the matrices cover, the shards of each matrix and of the apps of the broken
+// providers, and, of the tool of the CLI, the apps that CI builds, archives
+// and starts on devices, one for each job. So a new provider or module
+// changes the plan, not the workflow. None of those apps is the app of
+// another value of a mode option of a role, whose name ends with the option:
+// what CI builds for a platform and starts on a device has the first value of
+// every such option, as an app that a user generates without it.
 import 'dart:convert';
 import 'dart:io';
 
@@ -74,6 +74,8 @@ const _planTimeout = Timeout(Duration(minutes: 8));
 void main() {
   const cli = 'packages/smf_flutter_cli/tool/matrix.dart';
   const fixtures = 'packages/smf_pipeline/fixture_registry/tool/matrix.dart';
+  const broken = 'packages/smf_pipeline/fixture_registry/tool/'
+      'broken_providers_matrix.dart';
 
   test(
     'the tool of the CLI plans a pairwise covering of the apps with every '
@@ -116,6 +118,17 @@ void main() {
 
       expect(plan.keys, ['combinations', 'shards']);
       expect(plan['combinations'], 'pairwise');
+      expect(plan['shards'], _shards);
+    },
+    timeout: _planTimeout,
+  );
+
+  test(
+    'the tool of the broken providers plans the shards of their apps',
+    () async {
+      final plan = await _planOf(broken);
+
+      expect(plan.keys, ['shards']);
       expect(plan['shards'], _shards);
     },
     timeout: _planTimeout,
