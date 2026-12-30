@@ -1,4 +1,4 @@
-// Runs the step of .github/workflows/apps.yml that boots an iOS simulator,
+// Runs the step of .github/workflows/mac.yml that boots an iOS simulator,
 // with a stand-in for xcrun that has the runtimes of the images of GitHub.
 //
 // The step takes a new iPhone of the newest iOS runtime that the SDK of the
@@ -79,13 +79,13 @@ final Map<String, Object?> _ios272Duo =
 
 void main() {
   final top = Process.runSync('git', ['rev-parse', '--show-toplevel']);
-  final apps = loadYaml(
-    File('${'${top.stdout}'.trim()}/.github/workflows/apps.yml')
+  final mac = loadYaml(
+    File('${'${top.stdout}'.trim()}/.github/workflows/mac.yml')
         .readAsStringSync(),
   ) as YamlMap;
   // The jobs that start an app on iOS take the step from one YAML anchor.
   final scripts = {
-    for (final job in (apps['jobs'] as YamlMap).values)
+    for (final job in (mac['jobs'] as YamlMap).values)
       for (final step in (job as YamlMap)['steps'] as YamlList? ?? YamlList())
         if ((step as YamlMap)['id'] == 'simulator') '${step['run']}',
   };

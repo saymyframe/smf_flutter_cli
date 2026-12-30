@@ -1054,12 +1054,135 @@ final _fromPlan = RegExp(
   r'^\$\{\{\s*fromJSON\(\s*needs\.([\w-]+)\.outputs\.([\w-]+)\s*\)\s*\}\}$',
 );
 
+/// The same from an input of a reusable workflow, as mac.yml takes the lists
+/// of the plan of apps.yml: `${{ fromJSON(inputs.<list>) }}`, with the input.
+/// [planInputProblemsOf] checks what the workflows that call it give.
+final _fromInput = RegExp(
+  r'^\$\{\{\s*fromJSON\(\s*inputs\.([\w-]+)\s*\)\s*\}\}$',
+);
+
+/// An output of a job as it is, `${{ needs.<job>.outputs.<output> }}`, with
+/// the job and the output.
+final _output = RegExp(
+  r'^\$\{\{\s*needs\.([\w-]+)\.outputs\.([\w-]+)\s*\}\}$',
+);
+
+/// The inputs of [root], a workflow, when another workflow calls it.
+YamlMap _inputsOf(YamlMap root) => switch (root['on']) {
+      {'workflow_call': {'inputs': final YamlMap inputs}} => inputs,
+      _ => YamlMap(),
+    };
+
+/// The jobs that [job] needs.
+Set<String> _needsOf(YamlMap job) => switch (job['needs']) {
+      final String job => {job},
+      final YamlList list => {for (final job in list) '$job'},
+      _ => const {},
+    };
+
+/// The values of the matrix of [job] by their keys, `*` for a matrix, or an
+/// `include` of one, that is one expression.
+Map<String, String> _matrixOf(YamlMap job) =>
+    switch ((job['strategy'] as YamlMap?)?['matrix']) {
+      final YamlMap matrix => {
+          for (final MapEntry(:key, :value) in matrix.entries)
+            key == 'include' ? '*' : '$key': '$value',
+        },
+      final Object matrix => {'*': '$matrix'},
+      null => const {},
+    };
+
+/// The problem of [where], a job of [jobs] that needs the jobs [needs] and
+/// takes [what] from the output [output] of the job [needed], or `null`.
+String? _outputProblemOf(
+  String where,
+  String what,
+  YamlMap jobs,
+  Set<String> needs,
+  String needed,
+  String output,
+) {
+  final takes = '$where $what from needs.$needed.outputs.$output, but';
+  if (!needs.contains(needed)) {
+    return '$takes $needed is not among the needs of the job.';
+  }
+  final job = jobs[needed];
+  if (job is! YamlMap ||
+      !((job['outputs'] as YamlMap?)?.containsKey(output) ?? false)) {
+    return '$takes the job $needed has no output $output.';
+  }
+  return switch (_secretOf(job)) {
+    null => null,
+    final secret =>
+      '$takes the job $needed refers to the secret $secret. The runner hides '
+          'the lines of each secret that a job refers to in the outputs of '
+          'the job, and leaves out an output that has one of them, such as '
+          'the { of a key in JSON, so the matrix would have no value: refer '
+          'to the secret in a job of its own.',
+  };
+}
+
+/// The problems of the lists of the plan that [workflows], the texts of the
+/// workflows of GitHub Actions by their file names, give each other: a job
+/// that calls a workflow of the repository whose matrix takes one of its
+/// inputs has to give this input an output of a job that it needs, as the
+/// matrix of a job of its own takes one (see [planProblemsOf]).
+List<String> planInputProblemsOf(Map<String, String> workflows) {
+  final roots = {
+    for (final MapEntry(:key, :value) in workflows.entries)
+      key: loadYaml(value) as YamlMap,
+  };
+  // The inputs that the matrices of each workflow take.
+  final taken = {
+    for (final MapEntry(key: file, value: root) in roots.entries)
+      file: {
+        for (final job in _jobsOf(root).values)
+          for (final value in _matrixOf(job as YamlMap).values)
+            if (_fromInput.firstMatch(value) case final match?) match[1]!,
+      },
+  };
+  final problems = <String>[];
+  for (final MapEntry(key: file, value: root) in roots.entries) {
+    for (final MapEntry(key: job, :value) in _jobsOf(root).entries) {
+      final definition = value as YamlMap;
+      final called = _calledBy(definition);
+      for (final input in taken[called] ?? const <String>{}) {
+        final where = '$file, job $job';
+        final given = '${(definition['with'] as YamlMap?)?[input] ?? ''}';
+        final match = _output.firstMatch(given);
+        final problem = match == null
+            ? '$where gives $called its input $input as "$given", but the '
+                'matrix of a job there takes it: give it a list of the plan, '
+                r'${{ needs.<plan>.outputs.<list> }}.'
+            : _outputProblemOf(
+                where,
+                'gives $called its input $input',
+                _jobsOf(root),
+                _needsOf(definition),
+                match[1]!,
+                match[2]!,
+              );
+        if (problem != null) problems.add(problem);
+      }
+    }
+  }
+  return problems;
+}
+
+/// The file of the workflow of the repository that [job] calls, or an empty
+/// text.
+String _calledBy(YamlMap job) => switch (job['uses']) {
+      final String uses when uses.startsWith('./') => uses.split('/').last,
+      _ => '',
+    };
+
 /// The problems of the plan in [workflow], the text of the workflow [file]
 /// of GitHub Actions: a step that runs a matrix tool for a whole selection
 /// of apps in one job, or takes an --app or a --shard that does not come
 /// from the matrix of its job that the plan gives, a matrix that takes an
 /// output of a job that the job of the matrix does not need or that has no
-/// such output, and a job or a step that computes its timeout-minutes.
+/// such output, or an input that the workflow does not have, and a job or a
+/// step that computes its timeout-minutes.
 List<String> planProblemsOf(String workflow, {required String file}) {
   final problems = <String>[];
   final root = loadYaml(workflow) as YamlMap;
@@ -1067,49 +1190,29 @@ List<String> planProblemsOf(String workflow, {required String file}) {
   for (final MapEntry(key: job, :value) in jobs.entries) {
     final definition = value as YamlMap;
     final where = '$file, job $job';
-    final needs = switch (definition['needs']) {
-      final String job => {job},
-      final YamlList list => {for (final job in list) '$job'},
-      _ => const <String>{},
-    };
     // The keys of the matrix of the job that the plan gives, or * for all.
     final planKeys = <String>{};
-    void fromPlan(Object? text, String key) {
-      final match = _fromPlan.firstMatch('${text ?? ''}');
-      if (match == null) return;
-      final [needed, output] = [match[1]!, match[2]!];
-      if (!needs.contains(needed)) {
-        problems.add(
-          '$where takes its matrix from needs.$needed.outputs.$output, but '
-          '$needed is not among the needs of the job.',
+    for (final MapEntry(:key, :value) in _matrixOf(definition).entries) {
+      if (_fromPlan.firstMatch(value) case final match?) {
+        planKeys.add(key);
+        final problem = _outputProblemOf(
+          where,
+          'takes its matrix',
+          jobs,
+          _needsOf(definition),
+          match[1]!,
+          match[2]!,
         );
-      } else if (!(((jobs[needed] as YamlMap?)?['outputs'] as YamlMap?)
-              ?.containsKey(output) ??
-          false)) {
-        problems.add(
-          '$where takes its matrix from needs.$needed.outputs.$output, but '
-          'the job $needed has no output $output.',
-        );
-      } else if (_secretOf(jobs[needed] as YamlMap) case final secret?) {
-        problems.add(
-          '$where takes its matrix from needs.$needed.outputs.$output, but '
-          'the job $needed refers to the secret $secret. The runner hides the '
-          'lines of each secret that a job refers to in the outputs of the '
-          'job, and leaves out an output that has one of them, such as the { '
-          'of a key in JSON, so the matrix would have no value: refer to the '
-          'secret in a job of its own.',
-        );
-      }
-      planKeys.add(key);
-    }
-
-    switch ((definition['strategy'] as YamlMap?)?['matrix']) {
-      case final YamlMap matrix:
-        for (final MapEntry(:key, :value) in matrix.entries) {
-          fromPlan(value, key == 'include' ? '*' : '$key');
+        if (problem != null) problems.add(problem);
+      } else if (_fromInput.firstMatch(value) case final match?) {
+        planKeys.add(key);
+        if (!_inputsOf(root).containsKey(match[1])) {
+          problems.add(
+            '$where takes its matrix from inputs.${match[1]}, but $file has '
+            'no such input of workflow_call.',
+          );
         }
-      case final Object matrix:
-        fromPlan(matrix, '*');
+      }
     }
     if (definition['timeout-minutes'] case final Object minutes
         when minutes is! int) {
@@ -1424,7 +1527,9 @@ String _restoresWhenNotFound(
 ///   workflow that lets it save, whose writers would add the entries of
 ///   another version of Flutter, such as the nightly run. A run of a pull
 ///   request, or a run by hand on another branch, saves its caches for its
-///   own ref, where only its own later runs find them.
+///   own ref, where only its own later runs find them. A reusable workflow
+///   that gives another one its own input, as apps.yml gives it to mac.yml,
+///   leaves that to the workflow that calls it.
 /// - A workflow that lets the writers save without a job that deletes the
 ///   entries that a newer one of their family replaced, with
 ///   `gh api --method DELETE` of `repos/<repository>/actions/caches/<id>`,
@@ -1436,6 +1541,13 @@ String _restoresWhenNotFound(
 ///   with any other permission. The jobs that build the apps run the code
 ///   of their dependencies, which must not get a token that can delete
 ///   caches or start and cancel runs.
+/// - A job that only runs [macRunner], which starts and cancels runs, with
+///   other permissions than `contents: read`, for the checkout of the
+///   script, `actions: write`, and `statuses: write`, to show its tasks at
+///   the commit; and a job that calls a workflow with such a job and gives it
+///   other permissions than these three: GitHub refuses the whole run when a
+///   job there asks for more, and each of the other jobs there has the
+///   `contents: read` of the top of its workflow.
 List<String> nativeCacheWriterProblemsOf(Map<String, String> workflows) {
   final roots = {
     for (final MapEntry(:key, :value) in workflows.entries)
@@ -1540,14 +1652,22 @@ List<String> _saveInputProblemsOf(
   // The reusable workflows with the input.
   final saving = <String>{};
   for (final MapEntry(key: file, value: root) in roots.entries) {
-    final inputs = switch (root['on']) {
-      {'workflow_call': {'inputs': final YamlMap inputs}} => inputs,
-      _ => null,
-    };
-    final input = inputs?[nativeCacheSaveInput];
+    final input = _inputsOf(root)[nativeCacheSaveInput];
     if (input is! YamlMap) continue;
     saving.add(file);
-    if (input['default'] == true) problems.add(_savesByDefault(file));
+    // A run by hand has a default of its own.
+    final byHand = switch (root['on']) {
+      {
+        'workflow_dispatch': {
+          'inputs': {nativeCacheSaveInput: final YamlMap input},
+        },
+      } =>
+        input['default'],
+      _ => null,
+    };
+    if (input['default'] == true || byHand == true) {
+      problems.add(_savesByDefault(file));
+    }
     final permissions = root['permissions'];
     if (permissions is! YamlMap ||
         permissions.length != 1 ||
@@ -1562,6 +1682,11 @@ List<String> _saveInputProblemsOf(
       final called = '${(value as YamlMap)['uses'] ?? ''}'.split('/').last;
       final Object? given = (value['with'] as YamlMap?)?[nativeCacheSaveInput];
       if (!saving.contains(called) || given == null || given == false) {
+        continue;
+      }
+      // The workflows that call this one decide.
+      if (saving.contains(file) &&
+          given == '\${{ inputs.$nativeCacheSaveInput }}') {
         continue;
       }
       if (!'$given'.contains(_onMain)) {
@@ -1626,6 +1751,36 @@ Map<Object?, YamlMap> _startingJobsOf(YamlMap root) => {
           job: value,
     };
 
+/// The command of the job that hands the tasks for a Mac over to the Macs of
+/// GitHub and to our own, and starts and cancels the runs of both.
+const macRunner = 'dart tools/mac_runner.dart';
+
+/// The jobs of [root], a workflow, that only run [macRunner]: their steps run
+/// nothing else, and use no action but the checkout of the script and the
+/// setup of its Dart, so they run no code of a dependency, by their ids.
+Map<Object?, YamlMap> _macRunnerJobsOf(YamlMap root) => {
+      for (final MapEntry(key: job, :value) in _jobsOf(root).entries)
+        if (_stepsOf(value as YamlMap) case final steps
+            when steps.any((step) => '${step['run']}'.trim() == macRunner) &&
+                steps.every(
+                  (step) => step.containsKey('run')
+                      ? const {macRunner, '$macRunner cancel'}
+                          .contains('${step['run']}'.trim())
+                      : const {'actions/checkout', 'dart-lang/setup-dart'}
+                          .contains('${step['uses']}'.split('@').first),
+                ))
+          job: value,
+    };
+
+/// Whether [permissions] are `contents: read`, `actions: write` and
+/// `statuses: write` alone.
+bool _onlyForMacRunner(Object? permissions) =>
+    permissions is YamlMap &&
+    permissions.length == 3 &&
+    permissions['contents'] == 'read' &&
+    permissions['actions'] == 'write' &&
+    permissions['statuses'] == 'write';
+
 /// The problems of the permission `actions: write` in [roots], the
 /// workflows by the names of their files (see
 /// [nativeCacheWriterProblemsOf]).
@@ -1633,6 +1788,15 @@ List<String> _actionsWriteProblemsOf(Map<String, YamlMap> roots) {
   bool writesActions(Object? permissions) =>
       permissions == 'write-all' ||
       (permissions is YamlMap && permissions['actions'] == 'write');
+  // Whether a job of the workflow [file], or of one that it calls, runs
+  // [macRunner].
+  bool runsMacRunner(String file) => switch (roots[file]) {
+        null => false,
+        final root => _macRunnerJobsOf(root).isNotEmpty ||
+            _jobsOf(root)
+                .values
+                .any((job) => runsMacRunner(_calledBy(job as YamlMap))),
+      };
   final problems = <String>[];
   for (final MapEntry(key: file, value: root) in roots.entries) {
     if (writesActions(root['permissions'])) {
@@ -1640,9 +1804,17 @@ List<String> _actionsWriteProblemsOf(Map<String, YamlMap> roots) {
     }
     final deleting = _deletingJobsOf(root);
     final starting = _startingJobsOf(root);
+    final macRunners = _macRunnerJobsOf(root);
     for (final MapEntry(key: job, :value) in _jobsOf(root).entries) {
       final permissions = (value as YamlMap)['permissions'];
-      if (!deleting.containsKey(job) && !starting.containsKey(job)) {
+      final called = _calledBy(value);
+      if (macRunners.containsKey(job) || runsMacRunner(called)) {
+        if (!_onlyForMacRunner(permissions)) {
+          problems.add(
+            _macRunnerWithOtherPermissions(file, job, called, permissions),
+          );
+        }
+      } else if (!deleting.containsKey(job) && !starting.containsKey(job)) {
         if (writesActions(permissions)) {
           problems.add(_writesActions('$file, job $job'));
         }
@@ -1776,8 +1948,9 @@ String _notDeleted(
 /// starting runs of workflows or their jobs again.
 String _writesActions(String where) =>
     '$where has the permission actions: write, but neither deletes entries '
-    'of the caches nor only starts runs of workflows with gh workflow run '
-    'or jobs again with rerun-failed-jobs, the only jobs that need it. The '
+    'of the caches nor only starts runs of workflows, with gh workflow run '
+    'or $macRunner, or jobs again with rerun-failed-jobs, the only jobs '
+    'that need it. The '
     'jobs that build the apps run the code of their dependencies, which must '
     'not get a token that can delete caches or start and cancel runs.';
 
@@ -1791,6 +1964,21 @@ String _startsWithOtherPermissions(
     '$file, job $job starts runs of workflows with the permissions '
     '${permissions ?? 'of the workflow'}: give it actions: write, and '
     'nothing else.';
+
+/// The problem that the job [job] of the workflow [file] runs [macRunner], or
+/// calls the workflow [called] with a job that does, with [permissions] other
+/// than `contents: read` and `actions: write`.
+String _macRunnerWithOtherPermissions(
+  String file,
+  Object? job,
+  String called,
+  Object? permissions,
+) =>
+    '$file, job $job ${called.isEmpty ? 'runs' : 'calls $called, which runs'} '
+    '$macRunner, with the permissions ${permissions ?? 'of the workflow'}: '
+    'give it contents: read, for the checkout of the script, actions: write, '
+    'to start and to cancel runs, and statuses: write, to show its tasks at '
+    'the commit, and nothing else.';
 
 /// The problem that the job [job] of the workflow [file] deletes entries of
 /// the caches with [permissions] other than `actions: write` alone.
@@ -2633,6 +2821,10 @@ const defaultOutputInput = 'default_output';
 ///   input that generates apps with --create and [_dartFix] after their
 ///   name, an option of smf create, and a step after that one that starts
 ///   apps on the platform with start_app.sh.
+///
+/// A job of that workflow may do so in another reusable workflow, as the job
+/// for iOS does in mac.yml: its caller passes its own input on, and the
+/// workflow declares it the same way.
 List<String> defaultOutputProblemsOf(Map<String, String> workflows) {
   final problems = <String>[];
   final roots = {
@@ -2664,70 +2856,81 @@ List<String> defaultOutputProblemsOf(Map<String, String> workflows) {
     );
   }
   for (final file in called) {
-    final root = roots[file];
-    if (root == null) {
+    if (roots[file] == null) {
       problems.add(
         '$file, to which a nightly run passes $defaultOutputInput, is no '
         'workflow of the repository.',
       );
       continue;
     }
-    final declared = switch (root['on']) {
-      {
-        'workflow_call': {
-          'inputs': {defaultOutputInput: {'default': false}},
-        },
-      } =>
-        true,
-      _ => false,
-    };
-    if (!declared) {
-      problems.add(
-        '$file has no input $defaultOutputInput that is false by default, '
-        'for the runs that check the apps of the matrix alone.',
-      );
-    }
     var tested = false;
     final started = <String>{};
-    for (final MapEntry(key: job, :value) in _jobsOf(root).entries) {
-      final definition = value as YamlMap;
-      var created = false;
-      for (final step in _stepsOf(definition)) {
-        final under =
-            _mentions(definition['if'], 'inputs.$defaultOutputInput') ||
-                _mentions(step['if'], 'inputs.$defaultOutputInput');
-        final script = _Script(
-          '$file, job $job, step "${_nameOf(step)}"',
-          '${step['run'] ?? ''}',
-          powerShell: _isPowerShell(
-            step['shell'] ??
-                _default(definition, 'shell') ??
-                _default(root, 'shell'),
-          ),
-          environment: {
-            ..._map(root['env']),
-            ..._map(definition['env']),
-            ..._map(step['env']),
+    // The workflow, and those to which a job of it passes its input on.
+    final reached = [file];
+    for (var next = 0; next < reached.length; next++) {
+      final file = reached[next];
+      final root = roots[file]!;
+      final declared = switch (root['on']) {
+        {
+          'workflow_call': {
+            'inputs': {defaultOutputInput: {'default': false}},
           },
+        } =>
+          true,
+        _ => false,
+      };
+      if (!declared) {
+        problems.add(
+          '$file has no input $defaultOutputInput that is false by default, '
+          'for the runs that check the apps of the matrix alone.',
         );
-        for (final words in script.commands) {
-          final arguments = _argumentsOfTool(words, script._isTool) ?? [];
-          final rest = _choiceOf(arguments).arguments;
-          if (under) {
-            // _choiceOf takes --dart-fix out of the options before the
-            // directory, and leaves it after the name of --create, where the
-            // tool gives it to smf create.
-            int count(List<String> words) =>
-                words.where((word) => word == _dartFix).length;
-            tested |= rest.firstOrNull == '--every-module' &&
-                count(arguments) > count(rest);
-            created |=
-                rest.firstOrNull == '--create' && rest.contains(_dartFix);
-          }
-          final start =
-              words.indexWhere((word) => word.endsWith('start_app.sh'));
-          if (created && start >= 0 && start + 1 < words.length) {
-            started.add(words[start + 1]);
+      }
+      for (final MapEntry(key: job, :value) in _jobsOf(root).entries) {
+        final definition = value as YamlMap;
+        if (definition['with'] case {defaultOutputInput: final Object given}
+            when given == '\${{ inputs.$defaultOutputInput }}' &&
+                roots.containsKey(_calledBy(definition)) &&
+                !reached.contains(_calledBy(definition))) {
+          reached.add(_calledBy(definition));
+        }
+        var created = false;
+        for (final step in _stepsOf(definition)) {
+          final under =
+              _mentions(definition['if'], 'inputs.$defaultOutputInput') ||
+                  _mentions(step['if'], 'inputs.$defaultOutputInput');
+          final script = _Script(
+            '$file, job $job, step "${_nameOf(step)}"',
+            '${step['run'] ?? ''}',
+            powerShell: _isPowerShell(
+              step['shell'] ??
+                  _default(definition, 'shell') ??
+                  _default(root, 'shell'),
+            ),
+            environment: {
+              ..._map(root['env']),
+              ..._map(definition['env']),
+              ..._map(step['env']),
+            },
+          );
+          for (final words in script.commands) {
+            final arguments = _argumentsOfTool(words, script._isTool) ?? [];
+            final rest = _choiceOf(arguments).arguments;
+            if (under) {
+              // _choiceOf takes --dart-fix out of the options before the
+              // directory, and leaves it after the name of --create, where the
+              // tool gives it to smf create.
+              int count(List<String> words) =>
+                  words.where((word) => word == _dartFix).length;
+              tested |= rest.firstOrNull == '--every-module' &&
+                  count(arguments) > count(rest);
+              created |=
+                  rest.firstOrNull == '--create' && rest.contains(_dartFix);
+            }
+            final start =
+                words.indexWhere((word) => word.endsWith('start_app.sh'));
+            if (created && start >= 0 && start + 1 < words.length) {
+              started.add(words[start + 1]);
+            }
           }
         }
       }
@@ -3631,6 +3834,137 @@ jobs:
           ),
         ],
       );
+    });
+
+    group('that a reusable workflow takes from the one that calls it', () {
+      // As mac.yml, which apps.yml calls with the lists of its plan.
+      const mac = r'''
+on:
+  workflow_call:
+    inputs:
+      apps_and_start:
+        type: string
+      entries:
+        type: string
+jobs:
+  ios:
+    strategy:
+      matrix:
+        include: ${{ fromJSON(inputs.apps_and_start) }}
+    steps:
+      - run: dart run packages/smf_flutter_cli/tool/matrix.dart --create --app "${{ matrix.app }}" "$apps" ios_app
+  ios-firebase:
+    strategy:
+      matrix:
+        app: ${{ fromJSON(inputs.entries) }}
+    steps:
+      - env:
+          APP: ${{ matrix.app }}
+        run: dart run packages/smf_flutter_cli/tool/matrix.dart --create --app "$APP" "$apps" ios_app
+''';
+      const apps = r'''
+jobs:
+  plan:
+    outputs:
+      apps_and_start: ${{ steps.plan.outputs.apps_and_start }}
+      entries: ${{ steps.plan.outputs.entries }}
+    steps:
+      - id: plan
+        run: dart run packages/smf_flutter_cli/tool/matrix.dart --plan
+  mac:
+    needs: [plan]
+    uses: ./.github/workflows/mac.yml
+    with:
+      apps_and_start: ${{ needs.plan.outputs.apps_and_start }}
+      entries: ${{ needs.plan.outputs.entries }}
+''';
+
+      test('passes the lists of the plan', () {
+        expect(planProblemsOf(mac, file: 'mac.yml'), isEmpty);
+        expect(planProblemsOf(apps, file: 'apps.yml'), isEmpty);
+        expect(
+          planInputProblemsOf({'apps.yml': apps, 'mac.yml': mac}),
+          isEmpty,
+        );
+      });
+
+      test('finds a matrix of an input that the workflow does not have', () {
+        expect(
+          planProblemsOf(
+            mac.replaceFirst('      entries:', '      others:'),
+            file: 'mac.yml',
+          ),
+          [
+            equals(
+              'mac.yml, job ios-firebase takes its matrix from inputs.entries, '
+              'but mac.yml has no such input of workflow_call.',
+            ),
+          ],
+        );
+      });
+
+      test('finds an input that is no list of the plan', () {
+        for (final (given, problem) in [
+          (
+            "'[\"every module (bloc)\"]'",
+            'apps.yml, job mac gives mac.yml its input entries as "["every '
+                'module (bloc)"]", but the matrix of a job there takes it: '
+                r'give it a list of the plan, ${{ needs.<plan>.outputs.<list> '
+                '}}.',
+          ),
+          (
+            r'${{ needs.planned.outputs.entries }}',
+            'apps.yml, job mac gives mac.yml its input entries from '
+                'needs.planned.outputs.entries, but planned is not among the '
+                'needs of the job.',
+          ),
+          (
+            r'${{ needs.plan.outputs.devices }}',
+            'apps.yml, job mac gives mac.yml its input entries from '
+                'needs.plan.outputs.devices, but the job plan has no output '
+                'devices.',
+          ),
+        ]) {
+          expect(
+            planInputProblemsOf({
+              'apps.yml': apps.replaceFirst(
+                r'entries: ${{ needs.plan.outputs.entries }}',
+                'entries: $given',
+              ),
+              'mac.yml': mac,
+            }),
+            [problem],
+          );
+        }
+        // Without the input, and from a job that refers to a secret.
+        expect(
+          planInputProblemsOf({
+            'apps.yml': apps
+                .replaceFirst(
+                  r'      entries: ${{ needs.plan.outputs.entries }}',
+                  '',
+                  apps.indexOf('  mac:'),
+                )
+                .replaceFirst(
+                  '      - id: plan\n',
+                  '      - id: plan\n'
+                      r'        env: { KEY: "${{ secrets.KEY }}" }'
+                      '\n',
+                ),
+            'mac.yml': mac,
+          }),
+          [
+            startsWith(
+              'apps.yml, job mac gives mac.yml its input apps_and_start from '
+              'needs.plan.outputs.apps_and_start, but the job plan refers to '
+              'the secret ',
+            ),
+            startsWith(
+              'apps.yml, job mac gives mac.yml its input entries as "", but',
+            ),
+          ],
+        );
+      });
     });
 
     test(
@@ -4564,9 +4898,10 @@ jobs:
           ),
           equals(
             'apps.yml has the permission actions: write, but neither deletes '
-            'entries of the caches nor only starts runs of workflows with gh '
-            'workflow run or jobs again with rerun-failed-jobs, the only jobs '
-            'that need it. The jobs that build the apps run the code of their '
+            'entries of the caches nor only starts runs of workflows, with gh '
+            'workflow run or dart tools/mac_runner.dart, or jobs again with '
+            'rerun-failed-jobs, the only jobs that need it. The jobs that '
+            'build the apps run the code of their '
             'dependencies, which must not get a token that can delete caches '
             'or start and cancel runs.',
           ),
@@ -4596,6 +4931,170 @@ jobs:
           ),
         ],
       );
+    });
+
+    test(
+        'leaves the input of a workflow that passes it on to the workflow '
+        'that calls it, and finds one that saves by default in a run by hand',
+        () {
+      // As apps.yml, which calls mac.yml for the jobs on macOS.
+      final both = apps.replaceFirst(
+        '  windows:\n',
+        r'''
+  mac:
+    uses: ./.github/workflows/mac.yml
+    with:
+      save_native_caches: ${{ inputs.save_native_caches }}
+  windows:
+''',
+      );
+      const mac = '''
+on:
+  workflow_call:
+    inputs:
+      save_native_caches:
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      save_native_caches:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs: {}
+''';
+      expect(
+        nativeCacheWriterProblemsOf({
+          'apps.yml': both,
+          'build.yml': build,
+          'mac.yml': mac,
+          'nightly.yml': nightly,
+        }),
+        isEmpty,
+      );
+      expect(
+        nativeCacheWriterProblemsOf({
+          'apps.yml': both.replaceFirst(
+            r'${{ inputs.save_native_caches }}',
+            'true',
+            both.indexOf('/mac.yml'),
+          ),
+          'build.yml': build,
+          'mac.yml': mac,
+        }),
+        contains(
+          startsWith('apps.yml, job mac calls mac.yml with save_native_caches'),
+        ),
+      );
+      expect(
+        nativeCacheWriterProblemsOf({
+          'apps.yml': both,
+          'build.yml': build,
+          'mac.yml': mac.replaceFirst(
+            'default: false',
+            'default: true',
+            mac.indexOf('workflow_dispatch'),
+          ),
+        }),
+        [startsWith('mac.yml lets its jobs save the caches of the native ')],
+      );
+    });
+
+    test(
+        'lets the job that runs mac_runner.dart have contents: read, '
+        'actions: write and statuses: write, and the jobs that call its '
+        'workflow grant them, and nothing else', () {
+      final racing = apps.replaceFirst(
+        '  windows:\n',
+        '''
+  mac-runner:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dart-lang/setup-dart@v1
+      - run: dart tools/mac_runner.dart
+      - if: cancelled()
+        run: dart tools/mac_runner.dart cancel
+  windows:
+''',
+      );
+      const uses = '    uses: ./.github/workflows/apps.yml\n';
+      const grants = '    permissions:\n'
+          '      contents: read\n'
+          '      actions: write\n'
+          '      statuses: write\n';
+      final callers = {
+        'build.yml': build.replaceFirst(uses, '$grants$uses'),
+        'nightly.yml': nightly.replaceFirst(uses, '$grants$uses'),
+      };
+      expect(
+        nativeCacheWriterProblemsOf({'apps.yml': racing, ...callers}),
+        isEmpty,
+      );
+
+      // Other permissions, of the job and of the jobs that call it.
+      expect(
+        nativeCacheWriterProblemsOf({
+          'apps.yml': racing.replaceFirst(
+            grants,
+            '    permissions:\n      actions: write\n',
+          ),
+          ...callers,
+          'nightly.yml': nightly,
+        }),
+        [
+          equals(
+            'apps.yml, job mac-runner runs dart tools/mac_runner.dart, with '
+            'the permissions {actions: write}: give it contents: read, for '
+            'the checkout of the script, actions: write, to start and to '
+            'cancel runs, and statuses: write, to show its tasks at the '
+            'commit, and nothing else.',
+          ),
+          startsWith(
+            'nightly.yml, job apps calls apps.yml, which runs dart '
+            'tools/mac_runner.dart, with the permissions of the workflow:',
+          ),
+        ],
+      );
+      expect(
+        nativeCacheWriterProblemsOf({
+          'apps.yml': racing,
+          ...callers,
+          'nightly.yml': callers['nightly.yml']!.replaceFirst(
+            '      actions: write\n',
+            '      actions: write\n      packages: write\n',
+          ),
+        }),
+        [startsWith('nightly.yml, job apps calls apps.yml, which runs dart ')],
+      );
+
+      // A job that runs or uses something else too gets no such token.
+      for (final other in [
+        '      - uses: actions/cache@v6\n',
+        '      - run: dart pub get\n',
+      ]) {
+        expect(
+          nativeCacheWriterProblemsOf({
+            'apps.yml': racing.replaceFirst(
+              '      - run: dart tools/mac_runner.dart\n',
+              '$other      - run: dart tools/mac_runner.dart\n',
+            ),
+            'build.yml': build,
+          }),
+          [
+            startsWith(
+              'apps.yml, job mac-runner has the permission actions: write, '
+              'but neither',
+            ),
+          ],
+          reason: other,
+        );
+      }
     });
 
     test(
@@ -4913,6 +5412,47 @@ jobs:
     });
 
     test(
+        'follow the input into a workflow that a job passes it on to, as '
+        'apps.yml does to mac.yml', () {
+      final jobs = apps.indexOf('jobs:');
+      final ios = apps.indexOf('  ios-start:');
+      final mac = '${apps.substring(0, jobs)}jobs:\n${apps.substring(ios)}';
+      final calls = '${apps.substring(0, ios)}'
+          r'''
+  mac:
+    uses: ./.github/workflows/mac.yml
+    with:
+      default_output: ${{ inputs.default_output }}
+''';
+      List<String> problemsOf({String? apps, String? called}) =>
+          defaultOutputProblemsOf({
+            'nightly.yml': nightly,
+            'apps.yml': apps ?? calls,
+            'mac.yml': called ?? mac,
+          });
+
+      expect(problemsOf(), isEmpty);
+      final noStart = startsWith('apps.yml has no job that starts on ios an');
+      expect(
+        problemsOf(
+          apps: calls.replaceFirst(
+            r'default_output: ${{ inputs.default_output }}',
+            'tasks: ios',
+          ),
+        ),
+        [noStart],
+      );
+      expect(
+        problemsOf(called: mac.replaceFirst(' --dart-fix', '')),
+        [noStart],
+      );
+      expect(
+        problemsOf(called: mac.replaceFirst('default: false', 'default: true')),
+        [startsWith('mac.yml has no input default_output that is false by ')],
+      );
+    });
+
+    test(
         'fail when the workflow of the jobs with Flutter does not test or '
         'start the apps with the full dart fix under the input', () {
       String without(String text) =>
@@ -5086,27 +5626,29 @@ jobs:
       'the jobs with Flutter ask for no more macOS runners than their checks '
       'need: one for the tests, one for each app that CI builds, with the app '
       'that it starts, and one for each provider of the app entry', () {
-    final jobs = _jobsOf(
-      loadYaml(
-        File('${repositoryRoot()}/.github/workflows/apps.yml')
-            .readAsStringSync(),
-      ) as YamlMap,
-    );
+    // The matrices of the jobs on macOS, by the file and the job.
     final matrices = {
-      for (final MapEntry(key: job, :value) in jobs.entries)
-        if (runnerSystemOf(value as YamlMap) == RunnerSystem.macos)
-          job: (value['strategy'] as YamlMap?)?['matrix'],
+      for (final file in ['apps.yml', 'mac.yml'])
+        for (final MapEntry(key: job, :value) in _jobsOf(
+          loadYaml(
+            File('${repositoryRoot()}/.github/workflows/$file')
+                .readAsStringSync(),
+          ) as YamlMap,
+        ).entries)
+          if (runnerSystemOf(value as YamlMap) == RunnerSystem.macos)
+            '$file, $job': (value['strategy'] as YamlMap?)?['matrix'],
     };
 
     expect(
       matrices,
       {
-        'macos': null,
-        'ios': {
-          'include': r'${{ fromJSON(needs.plan.outputs.apps_and_start) }}',
+        'mac.yml, macos': null,
+        // The lists of the plan, as apps.yml passes them on.
+        'mac.yml, ios': {
+          'include': r'${{ fromJSON(inputs.apps_and_start) }}',
         },
-        'ios-firebase': {
-          'app': r'${{ fromJSON(needs.plan.outputs.entries) }}',
+        'mac.yml, ios-firebase': {
+          'app': r'${{ fromJSON(inputs.entries) }}',
         },
       },
       reason: 'GitHub has fewer macOS runners than jobs that ask for them, and '
@@ -5122,7 +5664,7 @@ jobs:
       'image with that Xcode', () {
     final jobs = _jobsOf(
       loadYaml(
-        File('${repositoryRoot()}/.github/workflows/apps.yml')
+        File('${repositoryRoot()}/.github/workflows/mac.yml')
             .readAsStringSync(),
       ) as YamlMap,
     );
@@ -5940,14 +6482,14 @@ jobs:
     );
   });
 
-  for (final (app, variable, steps) in [
-    ('an app with an upload key', 'SMF_SIGNED_APP', 2),
-    ('an app with an archive', 'SMF_ARCHIVED_APP', 1),
+  for (final (app, variable, workflow, steps) in [
+    ('an app with an upload key', 'SMF_SIGNED_APP', 'apps.yml', 2),
+    ('an app with an archive', 'SMF_ARCHIVED_APP', 'mac.yml', 1),
   ]) {
     test(
         'the steps that look at $app fail when the test gets no app, where it '
         'would skip itself and pass', () {
-      final file = File('${repositoryRoot()}/.github/workflows/apps.yml');
+      final file = File('${repositoryRoot()}/.github/workflows/$workflow');
       final jobs =
           (loadYaml(file.readAsStringSync()) as YamlMap)['jobs'] as YamlMap;
       final commands = [
@@ -6031,19 +6573,25 @@ jobs:
     }
     // The check sees the release builds of the workflows, of a step and of a
     // test, which take the tool arguments from each_app.sh.
-    final withoutToolArguments = releaseBuildProblemsOf(
-      File('$root/.github/workflows/apps.yml')
-          .readAsStringSync()
-          .replaceAll(' $toolArgumentsOption', ''),
-      file: 'apps.yml',
-      testSource: testSource,
-    );
+    List<String> withoutToolArguments(String file) => releaseBuildProblemsOf(
+          File('$root/.github/workflows/$file')
+              .readAsStringSync()
+              .replaceAll(' $toolArgumentsOption', ''),
+          file: file,
+          testSource: testSource,
+        );
     expect(
-      withoutToolArguments,
+      withoutToolArguments('apps.yml'),
       containsAll([
         contains(' builds the app as a release with flutter build '),
         contains(', which builds the app as a release with flutter build '),
       ]),
+    );
+    expect(
+      withoutToolArguments('mac.yml'),
+      contains(
+        contains(', which builds the app as a release with flutter build '),
+      ),
     );
     // Each script that may build a release does.
     for (final script in releaseBuildScripts.keys) {
@@ -6055,13 +6603,12 @@ jobs:
     }
     expect(File('$root/$mavenCentralMirror').existsSync(), isTrue);
     expect(File('$root/$buildApk').existsSync(), isTrue);
-    expect(
-      nativeCacheWriterProblemsOf({
-        for (final file in workflows)
-          file.uri.pathSegments.last: file.readAsStringSync(),
-      }),
-      isEmpty,
-    );
+    final texts = {
+      for (final file in workflows)
+        file.uri.pathSegments.last: file.readAsStringSync(),
+    };
+    expect(planInputProblemsOf(texts), isEmpty);
+    expect(nativeCacheWriterProblemsOf(texts), isEmpty);
     for (final file in scripts) {
       final name = '.github/scripts/${file.uri.pathSegments.last}';
       final powerShell = name.endsWith('.ps1');
