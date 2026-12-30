@@ -93,6 +93,9 @@ on:
       REVENUECAT_SECRET_KEY:
         description: A V2 secret key of the RevenueCat project of CI, with which a test of smf_revenuecat grants premium access to the apps that CI starts without external services, as the probe of the module asks. Without it, the jobs grant nothing.
         required: false
+      MAC_CI_TOKEN:
+        description: A key for the Actions of the private repository saymyframe/mac-ci alone, with which the job Own Mac has our own Mac run the tests of the job macOS. Without it, as in a pull request from a fork, a Mac of GitHub runs them.
+        required: false
 
 env:
   FLUTTER_VERSION: ${{ inputs.flutter_version }}
@@ -105,6 +108,44 @@ permissions:
   contents: read
 
 jobs:
+  # Has our own Mac run the tests of the job macOS, for which GitHub may have
+  # no Mac for hours: .github/scripts/own_mac.sh asks the Mac and waits. The
+  # job fails only when tests failed there. When they passed, the job macOS is
+  # skipped; when the Mac is off, busy for too long or could not run them, a
+  # Mac of GitHub runs them in that job, as without the key. It needs no other
+  # job, so that the Mac starts with the run.
+  own-mac:
+    name: Own Mac
+    if: inputs.macos_and_windows
+    runs-on: ubuntu-latest
+    # Above all the limits of own_mac.sh together, as a job that runs out of
+    # its time ends as cancelled, and CI with it.
+    # tools/own_mac_test.dart checks this.
+    timeout-minutes: 125
+    outputs:
+      passed: ${{ steps.mac.outputs.passed }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run the tests of the job macOS on our own Mac
+        id: mac
+        env:
+          MAC_CI_TOKEN: ${{ secrets.MAC_CI_TOKEN }}
+          TASK: macos
+          SHA: ${{ github.sha }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          FLUTTER_SHA256: ${{ inputs.macos_sha256 }}
+        run: .github/scripts/own_mac.sh
+
+      # As when a newer commit replaces the run: the Mac is free for the next.
+      - name: Cancel the run of our own Mac
+        if: cancelled()
+        env:
+          MAC_CI_TOKEN: ${{ secrets.MAC_CI_TOKEN }}
+          RUN_ID: ${{ steps.mac.outputs.run }}
+        run: .github/scripts/own_mac.sh cancel
+
   plan:
     name: Plan
     runs-on: ubuntu-latest
@@ -1238,10 +1279,13 @@ jobs:
           .github/scripts/each_app.sh "$apps" "$GITHUB_WORKSPACE/.github/scripts/build_apk.sh" --debug
 
   # The tests of every package and of tools/ on macOS, where a test of
-  # something that only macOS does runs too.
+  # something that only macOS does runs too, unless our own Mac ran them in
+  # the job Own Mac. .github/scripts/mac_task.sh does there what the steps
+  # here do.
   macos:
     name: macOS
-    if: inputs.macos_and_windows
+    needs: own-mac
+    if: ${{ !cancelled() && inputs.macos_and_windows && needs.own-mac.result != 'failure' && needs.own-mac.outputs.passed != 'true' }}
     runs-on: macos-26
     # About 50 minutes, and more on a slow runner: the same tests on the same
     # image took 46 and 50 minutes in one run, and ran out of 60 minutes on
