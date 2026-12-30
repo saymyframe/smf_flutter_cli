@@ -96,6 +96,33 @@ void main() {
     }
   }
 
+  test('the job macOS has no step that the script does not know', () {
+    // The job is skipped once the script passed, so what a new step or a
+    // value for a step checks has to go into mac_task.sh too.
+    expect([
+      for (final step in steps) step['name'] ?? step['uses'],
+    ], [
+      'actions/checkout@v7',
+      'Setup Flutter',
+      'Check the versions of the tools',
+      'Get the packages of the workspace',
+      'Test the packages',
+      'Test the tools',
+      'Annotate the failed tests',
+    ]);
+    for (final name in ['Test the packages', 'Test the tools']) {
+      final step = steps.singleWhere((step) => step['name'] == name);
+      expect(step['env'], isNull, reason: name);
+    }
+    expect(
+      ((apps['jobs'] as YamlMap)['macos'] as YamlMap)['env'],
+      {
+        'FLUTTER_SHA256': r'${{ inputs.macos_sha256 }}',
+        'DEVELOPER_DIR': anything,
+      },
+    );
+  });
+
   test('runs the tests of the job macOS, and then their annotations', () {
     final result = run();
     expect(result.exitCode, 0, reason: result.output);
@@ -131,7 +158,14 @@ void main() {
   });
 
   test('does not take a failure before the tests for a failed test', () {
-    for (final fails in ['curl', 'unzip', 'flutter --version', 'pub get']) {
+    for (final fails in [
+      'curl',
+      'unzip',
+      'flutter --version',
+      // The tests that need the gem would skip themselves without it.
+      'ruby -e',
+      'pub get',
+    ]) {
       final result = run(fails: fails);
       expect(result.exitCode, 3, reason: fails);
       expect(result.output, contains('The tests could not run'));

@@ -78,7 +78,7 @@ case "$*" in
   *runs/77/cancel*) echo '{}' ;;
   *workflows/run.yml/runs*)
     of '{workflow_runs: ([{status: "queued"}] + [range([.busy[] | select(.[0] <= $at)] | last[1]) | {status: "in_progress"}])}' ;;
-  *runs/77/jobs*) of '{jobs: [{id: 5, status: "completed", steps: [.steps | to_entries[] | {name: .key, conclusion: .value}]}]}' ;;
+  *runs/77/jobs*) of '($at >= .resultFrom) as $there | {jobs: [{id: 5, status: "completed", steps: [.steps | to_entries[] | {name: .key, conclusion: (if $there then .value else null end)}]}]}' ;;
   *runs/77*) of '{status: ([.status[] | select(.[0] <= $at)] | last[1])}' ;;
   *) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
 esac | jq -r "$filter"
@@ -124,6 +124,7 @@ void main() {
     List<(int, int)> silent = const [],
     List<(int, int)> noResult = const [],
     Map<String, String?> steps = _passed,
+    int resultFrom = 0,
     String log = _log,
     String? refusal,
     String key = 'the-key',
@@ -157,6 +158,7 @@ void main() {
               for (final (from, to) in noResult) [from, to],
             ],
             'steps': steps,
+            'resultFrom': resultFrom,
             'log': log,
             'refusal': refusal,
           }),
@@ -309,15 +311,15 @@ void main() {
     });
 
     test('when GitHub refuses the key, and says so', () {
-      for (final code in [401, 403, 404]) {
-        expect(
-          run(refusal: 'gh: No (HTTP $code)'),
-          leaves('GitHub refuses the key MAC_CI_TOKEN of our own Mac: renew'),
-        );
-      }
       expect(
-        run(refusal: 'gh: Server Error (HTTP 502)'),
-        leaves('Our own Mac could not be asked'),
+        run(refusal: 'gh: Bad credentials (HTTP 401)'),
+        leaves('GitHub refuses the key MAC_CI_TOKEN of our own Mac: renew'),
+      );
+      // Also the answer to too many requests, with a key that is fine.
+      const other = 'gh: API rate limit exceeded (HTTP 403)';
+      expect(
+        run(refusal: other),
+        leaves('Our own Mac could not be asked ($other)'),
       );
     });
 
@@ -347,6 +349,21 @@ void main() {
     expect(run(noResult: [(0, 1600)]).outputs, contains('passed=true'));
   });
 
+  test('waits a minute for the results of the steps of a completed run', () {
+    expect(run(resultFrom: 1040).outputs, contains('passed=true'));
+    expect(run(resultFrom: 100000), leaves('could not run the tests'));
+  });
+
+  test('ends before the job does, whatever GitHub leaves unanswered', () {
+    final result = run(
+      status: [(0, 'queued'), (2690, 'in_progress'), (7360, 'completed')],
+      busy: [(0, 1)],
+      silent: [(1800, 2690), (2700, 3580), (5400, 6200), (7350, 8240)],
+    );
+    final minutes = _ownMac(apps)['timeout-minutes'] as int;
+    expect(result.seconds, lessThan(minutes * 60));
+  });
+
   test('cancels the run once the job is cancelled', () {
     final result = run(arguments: ['cancel']);
     expect(result.exitCode, 0);
@@ -356,7 +373,7 @@ void main() {
 
   group('the jobs of apps.yml', () {
     final jobs = apps['jobs'] as YamlMap;
-    final ownMac = jobs['own-mac'] as YamlMap;
+    final ownMac = _ownMac(apps);
     final macos = jobs['macos'] as YamlMap;
 
     test('give the script the time for all its limits', () {
@@ -393,6 +410,32 @@ void main() {
       expect(runs(result: 'skipped', systems: false), isFalse);
     });
 
+    test('pass on the commit, the result and the run to cancel', () {
+      const key = r'${{ secrets.MAC_CI_TOKEN }}';
+      expect(ownMac['outputs'], {'passed': r'${{ steps.mac.outputs.passed }}'});
+      final [checkout, mac, cancel] =
+          (ownMac['steps'] as YamlList).cast<YamlMap>();
+      // A checkout that failed is no failed test.
+      expect(checkout['continue-on-error'], isTrue);
+      expect(mac['id'], 'mac');
+      expect(mac['if'], "steps.${checkout['id']}.outcome == 'success'");
+      expect(mac['run'], '.github/scripts/own_mac.sh');
+      expect(mac['env'], {
+        'MAC_CI_TOKEN': key,
+        'TASK': 'macos',
+        // The merge in a pull request, which the other jobs test too.
+        'SHA': r'${{ github.sha }}',
+        'PULL_REQUEST': r'${{ github.event.pull_request.number }}',
+        'FLUTTER_SHA256': r'${{ inputs.macos_sha256 }}',
+      });
+      expect(cancel['if'], 'cancelled()');
+      expect(cancel['run'], '.github/scripts/own_mac.sh cancel');
+      expect(cancel['env'], {
+        'MAC_CI_TOKEN': key,
+        'RUN_ID': r'${{ steps.mac.outputs.run }}',
+      });
+    });
+
     test('start the Mac with the run, before any other job', () {
       expect(ownMac['needs'], isNull);
       expect(ownMac['if'], 'inputs.macos_and_windows');
@@ -420,6 +463,9 @@ void main() {
     });
   });
 }
+
+YamlMap _ownMac(YamlMap workflow) =>
+    (workflow['jobs'] as YamlMap)['own-mac'] as YamlMap;
 
 /// Whether [condition], the `if` of a job, holds with [values]: terms joined
 /// by `&&`, each a value, one with a `!` before it, or a comparison with a

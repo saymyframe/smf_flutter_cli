@@ -126,10 +126,14 @@ jobs:
       passed: ${{ steps.mac.outputs.passed }}
 
     steps:
+      # Without the script, a Mac of GitHub takes the tests too.
       - uses: actions/checkout@v7
+        id: checkout
+        continue-on-error: true
 
       - name: Run the tests of the job macOS on our own Mac
         id: mac
+        if: steps.checkout.outcome == 'success'
         env:
           MAC_CI_TOKEN: ${{ secrets.MAC_CI_TOKEN }}
           TASK: macos

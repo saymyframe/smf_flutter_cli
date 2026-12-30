@@ -29,8 +29,10 @@ silence_limit=900
 
 now() { date +%s; }
 
+# gh waits for an answer without an end, so each request has a minute.
 api() {
-  GH_TOKEN="$MAC_CI_TOKEN" gh api -H "X-GitHub-Api-Version: 2022-11-28" "$@"
+  GH_TOKEN="$MAC_CI_TOKEN" perl -e 'alarm shift; exec @ARGV' 60 \
+    gh api -H "X-GitHub-Api-Version: 2022-11-28" "$@"
 }
 
 # What GitHub answers, asked up to three times: it answers 502 now and then.
@@ -77,10 +79,9 @@ run="$(jq -n --arg before "$((asked + busy_limit))" '{
   api --method POST "repos/$repository/actions/workflows/run.yml/dispatches" --input - --jq .workflow_run_id 2> "$refusal")"
 if ! [[ "$run" =~ ^[0-9]+$ ]]; then
   cat "$refusal"
-  case "$(cat "$refusal")" in
-    *"HTTP 401"* | *"HTTP 403"* | *"HTTP 404"*) leave "GitHub refuses the key MAC_CI_TOKEN of our own Mac: renew it." ;;
-    *) leave "Our own Mac could not be asked." ;;
-  esac
+  ! grep -q "HTTP 401" "$refusal" ||
+    leave "GitHub refuses the key MAC_CI_TOKEN of our own Mac: renew it."
+  leave "Our own Mac could not be asked ($(tail -n 1 "$refusal"))."
 fi
 echo "run=$run" >> "$GITHUB_OUTPUT"
 echo "Our own Mac has the task, as the run $run of $repository."
@@ -89,32 +90,32 @@ started='' idle_since="$asked" heard="$asked"
 while true; do
   sleep 15
   time="$(now)"
-  if ! status="$(api "repos/$repository/actions/runs/$run" --jq .status 2> /dev/null)"; then
+  if status="$(api "repos/$repository/actions/runs/$run" --jq .status 2> /dev/null)"; then
+    heard="$time"
+  else
+    status=''
     [ $((time - heard)) -lt "$silence_limit" ] ||
       { cancel "$run"; leave "GitHub does not tell how the run of our own Mac goes."; }
-    continue
   fi
-  heard="$time"
   [ "$status" != completed ] || break
+  if [ -z "$started" ] && [ "$status" = in_progress ]; then
+    started="$time"
+    echo "It started after $((started - asked)) seconds."
+  fi
   if [ -n "$started" ]; then
     [ $((time - started)) -lt "$run_limit" ] ||
       { cancel "$run"; leave "Our own Mac took too long."; }
     continue
   fi
-  if [ "$status" = in_progress ]; then
-    started="$time"
-    echo "It started after $((started - asked)) seconds."
-    continue
-  fi
-  # Counted here rather than with the filter status=in_progress, which now and
-  # then finds no run while one is in progress. No answer is no idle Mac.
+  [ $((time - asked)) -lt "$busy_limit" ] ||
+    { cancel "$run"; leave "Our own Mac is busy."; }
+  # Counted here rather than with the filter status=in_progress, which GitHub
+  # does not keep exact. No answer is no idle Mac.
   busy="$(api "repos/$repository/actions/workflows/run.yml/runs?per_page=50" \
     --jq '[.workflow_runs[] | select(.status == "in_progress")] | length' 2> /dev/null)" || busy=1
   [ "$busy" = 0 ] || idle_since="$time"
   [ $((time - idle_since)) -lt "$idle_limit" ] ||
     { cancel "$run"; leave "Our own Mac is off."; }
-  [ $((time - asked)) -lt "$busy_limit" ] ||
-    { cancel "$run"; leave "Our own Mac is busy."; }
 done
 
 # The job with its steps, once GitHub has the result of each of them.

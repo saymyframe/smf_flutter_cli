@@ -48,8 +48,10 @@ check_tools() {
   which -a ruby
   ruby --version
   # The tests that change an Xcode project need it. The image of GitHub has it.
-  ruby -e "require 'xcodeproj'; puts \"xcodeproj #{Xcodeproj::VERSION}\"" 2> /dev/null ||
-    gem install xcodeproj --no-document
+  # Without it they skip themselves, so ruby has to find it after the install.
+  local version="require 'xcodeproj'; puts \"xcodeproj #{Xcodeproj::VERSION}\""
+  ruby -e "$version" 2> /dev/null ||
+    { gem install xcodeproj --no-document && ruby -e "$version"; }
 }
 
 macos() {
