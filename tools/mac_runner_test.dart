@@ -112,6 +112,15 @@ enum _Fault {
   lostAnswer,
 }
 
+/// A status of the commit, and when it got it.
+typedef _Shown = ({
+  int at,
+  String name,
+  String state,
+  String text,
+  String link,
+});
+
 /// A request of the tool.
 typedef _Call = ({int at, _Side side, String kind, String target});
 
@@ -233,6 +242,13 @@ final class _GitHub {
   final calls = <_Call>[];
   int _lastId = 100;
 
+  /// Every status of the commit, the newest at the end.
+  final statuses = <_Shown>[];
+
+  /// What the commit shows now, by the names.
+  Map<String, _Shown> get shown =>
+      {for (final status in statuses) status.name: status};
+
   /// The runs that have a Mac, by the number of the Mac.
   final Map<_Side, Map<int, _SimRun>> _busy = {
     for (final side in _Side.values) side: {},
@@ -338,7 +354,9 @@ final class _GitHub {
     expect(token, side.token);
     expect(
       arguments.contains('POST'),
-      path.endsWith('/dispatches') || path.endsWith('/cancel'),
+      path.endsWith('/dispatches') ||
+          path.endsWith('/cancel') ||
+          path.contains('/statuses/'),
     );
     final route = path.substring('repos/${side.repository}/'.length);
     final body =
@@ -347,7 +365,8 @@ final class _GitHub {
     final match = RegExp(
       '^(?:actions/(?:workflows/${side.workflow}/(dispatches|runs)'
       r'(?:\?per_page=100&page=(\d+))?|runs/(\d+)(/cancel|/jobs)?|jobs/(\d+)/logs)'
-      r'|contents/\.github/workflows/mac\.yml\?ref=(.+))$',
+      r'|contents/\.github/workflows/mac\.yml\?ref=(.+)'
+      r'|(statuses/head)|commits/head/status\?per_page=100)$',
     ).firstMatch(route);
     if (match == null) fail('No such request of GitHub: $path');
     final id = int.parse(match[3] ?? match[5] ?? '0');
@@ -356,6 +375,8 @@ final class _GitHub {
       _ when match[1] == 'runs' => 'list',
       _ when match[5] != null => 'log',
       _ when match[6] != null => 'workflow',
+      _ when match[7] != null => 'tell',
+      _ when route.startsWith('commits/') => 'told',
       _ => match[4]?.substring(1) ?? 'run',
     };
     final call = (
@@ -365,6 +386,7 @@ final class _GitHub {
       target: switch (kind) {
         'dispatch' => '${inputs!['request']}',
         'workflow' => Uri.decodeQueryComponent(match[6]!),
+        'tell' => '${body!['context']}',
         _ => '$id',
       },
     );
@@ -418,6 +440,29 @@ final class _GitHub {
         answer = <String, Object?>{};
       case 'jobs':
         answer = {'jobs': _jobsOf(_run(id))};
+      case 'tell':
+        // GitHub takes no longer text.
+        expect('${body!['description']}'.length, lessThanOrEqualTo(140));
+        final status = (
+          at: now,
+          name: call.target,
+          state: '${body['state']}',
+          text: '${body['description']}',
+          link: '${body['target_url']}',
+        );
+        statuses.add(status);
+        answer = <String, Object?>{};
+      case 'told':
+        answer = {
+          'statuses': [
+            for (final status in shown.values)
+              {
+                'context': status.name,
+                'state': status.state,
+                'target_url': status.link,
+              },
+          ],
+        };
       case 'workflow':
         // Without this, GitHub answers with JSON, which has the text in base64.
         expect(arguments, contains('Accept: application/vnd.github.raw+json'));
@@ -629,6 +674,8 @@ Future<_Done> _run(
       'REGISTER_FIREBASE_APPS': 'true',
       'DEFAULT_OUTPUT': 'false',
       'NIGHT': 'false',
+      // As apps.yml, which has none in a nightly run.
+      'STATUS_SHA': environment['NIGHT'] == 'true' ? '' : 'head',
       ...environment,
     },
     workflow: () => _workflow,
@@ -672,6 +719,15 @@ Future<_Done> _run(
         if (run.inputs != null) run,
     ];
     expect(asked, isEmpty, reason: 'nobody waits for them any more');
+  }
+  for (final MapEntry(key: name, value: status) in github.shown.entries) {
+    if (status.state != 'success') continue;
+    final task = _jobNames.entries.firstWhere((job) => job.value == name).key;
+    expect(
+      github.runs.any((run) => run.name.endsWith(task) && run.reallyPassed),
+      isTrue,
+      reason: 'the commit shows $name as passed, so a Mac ran it',
+    );
   }
   if (done.outputs['raced'] == 'true' && done.exitCode == 0) {
     for (final task in _requestsOf(tasks, environment)) {
@@ -1042,6 +1098,304 @@ void main() {
         'Our own Mac could not be asked ($other). '
         'A Mac of GitHub takes the task.',
       );
+    });
+  });
+
+  group('shows each task at the commit', () {
+    const run = 'https://github.com/saymyframe/smf_flutter_cli/actions/runs';
+    const ownRun = 'https://github.com/saymyframe/mac-ci/actions/runs';
+    List<(String, String, String)> told(_GitHub github, String task) => [
+          for (final status in github.statuses)
+            if (status.name == _jobNames[task])
+              (status.state, status.text, status.link),
+        ];
+
+    test('from the queue to the Mac that did it', () async {
+      final github = _GitHub(macs: [600], ownMacs: [100]);
+      await _run(github, tasks: [_macos, _firebase]);
+      expect(told(github, 'macos/1'), [
+        ('pending', 'Waits for our own Mac or a Mac of GitHub', '$run/100'),
+        ('pending', 'Runs on our own Mac', '$ownRun/102'),
+        ('success', 'Passed on our own Mac in 15 min', '$ownRun/102'),
+      ]);
+      expect(told(github, 'ios-firebase/1'), [
+        ('pending', 'Waits for a Mac of GitHub', '$run/100'),
+        ('pending', 'Runs on a Mac of GitHub', '$run/103'),
+        ('success', 'Passed on a Mac of GitHub in 30 min', '$run/103'),
+      ]);
+      // At once, rather than after the first look at the queues.
+      expect(github.statuses[1].at, lessThan(30));
+    });
+
+    test('with the log of tests that failed', () async {
+      // The repository of our own Mac is private, and this job prints its log.
+      for (final (side, macs, link) in [
+        (_Side.ownMac, 'our own Mac', '$run/100'),
+        (_Side.github, 'a Mac of GitHub', '$run/101'),
+      ]) {
+        final github = _GitHub(
+          macs: side == _Side.github ? [0] : _off,
+          ownMacs: side == _Side.ownMac ? [0] : _off,
+          work: _workOn('macos', side, _Result.failed),
+        );
+        expect((await _run(github, tasks: [_macos])).exitCode, 1);
+        expect(
+          told(github, 'macos/1').last,
+          ('failure', 'Failed on $macs', link),
+        );
+      }
+    });
+
+    test('that has no result, and then the one of the next attempt', () async {
+      final github = _GitHub(macs: [30000], ownMacs: _off);
+      expect((await _run(github, tasks: [_macos])).exitCode, 1);
+      expect(
+        told(github, 'macos/1').last,
+        ('error', 'Has no result', '$run/100'),
+      );
+      github.pass(10000);
+      const again = {'RUN_ATTEMPT': '2'};
+      final done = await _run(github, tasks: [_macos], environment: again);
+      expect(done.exitCode, 0);
+      expect(github.shown['macOS']!.state, 'success');
+      // Nor does an attempt that finds every result hand anything over.
+      github.statuses.clear();
+      await _run(github, tasks: [_macos], environment: again);
+      expect(told(github, 'macos/1').single.$1, 'success');
+    });
+
+    test('that goes back to the queue of GitHub', () async {
+      final github = _GitHub(
+        macs: [2000],
+        ownMacs: [100],
+        work: _workOn('macos', _Side.ownMac, _Result.notRun),
+      );
+      await _run(github, tasks: [_macos]);
+      expect(told(github, 'macos/1').map((status) => status.$2), [
+        'Waits for our own Mac or a Mac of GitHub',
+        'Runs on our own Mac',
+        'Waits for a Mac of GitHub',
+        'Runs on a Mac of GitHub',
+        'Passed on a Mac of GitHub in 30 min',
+      ]);
+    });
+
+    test('again when GitHub did not take it', () async {
+      var asked = 0;
+      final github = _GitHub(
+        macs: _off,
+        ownMacs: [100],
+        fault: (call) =>
+            call.kind == 'tell' && asked++ < 2 ? _Fault.lost : null,
+      );
+      expect((await _run(github, tasks: [_macos])).exitCode, 0);
+      expect(
+        told(github, 'macos/1').map((status) => status.$1),
+        ['pending', 'success'],
+      );
+    });
+
+    test('unless GitHub takes none, which changes no result', () async {
+      final github = _GitHub(
+        refuse: (call) => call.kind == 'tell'
+            ? 'gh: Resource not accessible by integration (HTTP 403)'
+            : null,
+      );
+      final done = await _run(github);
+      expect(done.exitCode, 0);
+      expect(
+        done.warnings.single,
+        'The commit does not show the tasks: GitHub takes no status (gh: '
+        'Resource not accessible by integration (HTTP 403)).',
+      );
+      expect(github.calls.where((call) => call.kind == 'tell'), hasLength(1));
+    });
+
+    test('but not when the job Mac takes the tasks', () async {
+      final github = _GitHub(workflow: (_) => 'name: Another\n');
+      expect((await _run(github)).outputs, isEmpty);
+      expect(github.statuses, isEmpty);
+      // Nor when GitHub refuses the first run only after an answer got lost,
+      // so that the tool looks at the queues before it gives up.
+      var asked = 0;
+      final late = _GitHub(
+        macs: _off,
+        ownMacs: _off,
+        fault: (call) =>
+            call.kind == 'dispatch' && asked++ == 0 ? _Fault.lost : null,
+        refuse: (call) => call.kind == 'dispatch' && asked > 0
+            ? 'gh: Not Found (HTTP 404)'
+            : null,
+      );
+      final done = await _run(late);
+      expect(done.exitCode, 0);
+      expect(done.outputs, isEmpty);
+      expect(late.statuses, isEmpty);
+    });
+
+    test('but not without a commit for them', () async {
+      final github = _GitHub();
+      await _run(github, environment: {'STATUS_SHA': ''});
+      await _run(
+        github,
+        environment: {'STATUS_SHA': ''},
+        arguments: ['cancel'],
+      );
+      expect(
+        github.calls.where((call) => call.kind.startsWith('t')),
+        isEmpty,
+      );
+    });
+
+    test('with its end after a fault of GitHub', () async {
+      // Our own Mac ends the task at second 1000. No look comes after that, and
+      // the status would say for good that it runs.
+      Future<(_Done, _Shown)> end({
+        _Fault? Function(_Call call)? fault,
+        String? Function(_Call call)? refuse,
+      }) async {
+        final github = _GitHub(
+          macs: _off,
+          ownMacs: [100],
+          fault: (call) => call.kind == 'tell' ? fault?.call(call) : null,
+          refuse: (call) => call.kind == 'tell' ? refuse?.call(call) : null,
+        );
+        final done = await _run(github, tasks: [_macos]);
+        expect(done.exitCode, 0);
+        return (done, github.shown['macOS']!);
+      }
+
+      var (done, shown) = await end(
+        fault: (call) =>
+            call.at > 900 && call.at < 1030 ? _Fault.lostAnswer : null,
+      );
+      expect(shown.state, 'success');
+      expect(done.warnings, isEmpty);
+      // One status refused, while GitHub took the others.
+      var isFirst = true;
+      (_, shown) = await end(
+        refuse: (call) {
+          if (call.at < 100 || !isFirst) return null;
+          isFirst = false;
+          return 'gh: Not Found (HTTP 404)';
+        },
+      );
+      expect(shown.state, 'success');
+      // A limit may last for an hour, which no status is worth.
+      (done, shown) = await end(
+        refuse: (call) => call.at > 900 ? _tooMany : null,
+      );
+      expect(shown.state, 'pending');
+      expect(done.warnings, [
+        'The commit does not show how each task ended: GitHub took no status.',
+      ]);
+      expect(done.seconds, lessThan(1100));
+    });
+
+    test('with a rest when there were too many requests', () async {
+      // Only our own Mac works, so the tool asks GitHub for nothing else.
+      final github = _GitHub(
+        macs: _off,
+        ownMacs: [100],
+        refuse: (call) => call.kind == 'tell' && call.at > 105 && call.at < 700
+            ? _tooMany
+            : null,
+      );
+      await _run(github, tasks: [_macos]);
+      final at = [
+        for (final call in github.calls)
+          if (call.kind == 'tell' && call.at > 105) call.at,
+      ];
+      expect(at.length, inInclusiveRange(4, 8));
+      for (var i = 1; i < at.length && at[i] < 700; i++) {
+        expect(at[i] - at[i - 1], greaterThanOrEqualTo(120));
+      }
+      expect(github.shown['macOS']!.state, 'success');
+    });
+
+    test('with one request at a time while GitHub is silent', () async {
+      final github = _GitHub(
+        macs: _off,
+        ownMacs: _off,
+        fault: (call) =>
+            call.kind == 'tell' && call.at < 600 ? _Fault.lost : null,
+      );
+      await _run(github, killedAt: 40);
+      // Each takes a minute, in which the tool cannot look at the queues.
+      final kinds = [
+        for (final call in github.calls)
+          if (call.at < 600) call.kind,
+      ].join(' ');
+      expect(kinds, contains('tell list'));
+      expect(kinds, isNot(contains('tell tell')));
+    });
+
+    test('and gives its refusal as no reason of the queue', () async {
+      final github = _GitHub(
+        macs: _off,
+        ownMacs: _off,
+        refuse: (call) => call.kind == 'tell'
+            ? 'gh: Resource not accessible by integration (HTTP 403)'
+            : null,
+        fault: (call) =>
+            call.side == _Side.github && call.at > 10 && call.at < 1000
+                ? _Fault.lost
+                : null,
+      );
+      final done = await _run(github, tasks: [_macos]);
+      expect(done.errors, ['GitHub gives no answer for 15 minutes.']);
+    });
+
+    test('that was cancelled, but none of another run', () async {
+      final github = _GitHub(macs: _off, ownMacs: [0]);
+      // One task passed by now, one has a Mac, and two wait.
+      await _run(github, killedAt: 90);
+      expect(github.shown.values.map((status) => status.text), [
+        'Passed on our own Mac in 15 min',
+        'Runs on our own Mac',
+        'Waits for our own Mac or a Mac of GitHub',
+        'Waits for a Mac of GitHub',
+      ]);
+      final other = (
+        at: 0,
+        name: _jobNames['ios/2']!,
+        state: 'pending',
+        text: 'Runs on a Mac of GitHub',
+        link: '$run/999',
+      );
+      github.statuses.add(other);
+      await _run(github, arguments: ['cancel']);
+      expect(
+        github.shown.map((name, status) => MapEntry(name, status.text)),
+        {
+          _jobNames['macos/1']: 'Passed on our own Mac in 15 min',
+          _jobNames['ios/1']: 'Was cancelled',
+          _jobNames['ios/2']: other.text,
+          _jobNames['ios-firebase/1']: 'Was cancelled',
+        },
+      );
+      expect(github.shown[_jobNames['ios/1']]!.state, 'error');
+    });
+
+    test('that was cancelled, also after a fault of GitHub', () async {
+      for (final kind in ['told', 'tell']) {
+        var asked = 0;
+        final github = _GitHub(macs: _off, ownMacs: _off);
+        await _run(github, tasks: [_macos], killedAt: 12);
+        final faulty = _GitHub(
+          macs: _off,
+          ownMacs: _off,
+          fault: (call) =>
+              call.kind == kind && asked++ == 0 ? _Fault.lost : null,
+        )
+          ..now = github.now
+          ..statuses.addAll(github.statuses);
+        expect(faulty.shown['macOS']!.state, 'pending');
+        final done = await _run(faulty, arguments: ['cancel']);
+        expect(asked, 2, reason: kind);
+        expect(faulty.shown['macOS']!.text, 'Was cancelled');
+        expect(done.seconds, lessThan(240));
+      }
     });
   });
 
@@ -1719,6 +2073,7 @@ void main() {
         // No test is known to have failed, so requeue.yml runs the job again.
         expect(done.notices, ['$noResult: macOS.']);
         expect(done.table.single.take(2), ['macOS', 'not done']);
+        expect(github.shown['macOS']!.text, 'Has no result');
         github.pass(9100 - github.now);
         final again = await _run(
           github,
@@ -1967,6 +2322,11 @@ void main() {
           // the list.
           expect(cancel.seconds, inInclusiveRange(60, 90));
           expect(github.open, isEmpty, reason: 'request $killedAt, $isAfter');
+          expect(
+            github.shown.values.where((status) => status.state == 'pending'),
+            isEmpty,
+            reason: 'request $killedAt, $isAfter',
+          );
         }
       }
     });

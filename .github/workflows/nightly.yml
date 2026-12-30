@@ -66,6 +66,7 @@ jobs:
     permissions:
       contents: read
       actions: write
+      statuses: write
     uses: ./.github/workflows/apps.yml
     with:
       flutter_version: ${{ matrix.flutter }}

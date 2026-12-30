@@ -31,6 +31,12 @@
 // A nightly run lets the runs of Build go first: it hands over one task at a
 // time, and only while no run of a Build is open in mac.yml.
 //
+// GitHub shows the runs of the queues neither in a pull request nor in the mark
+// of a commit. So the tool gives the commit STATUS_SHA a status for each task,
+// with the name of its job in mac.yml and a link to its run. A nightly run and
+// a Build by hand have no STATUS_SHA: their results belong to no pull request,
+// and would write over the ones of the run that checks it.
+//
 // The name of a run in both queues ends with the request that it is for,
 //   <run id>/<version of Flutter>/<task>/<number>
 // and /night after it in a nightly run. One nightly run has a job for each of
@@ -512,6 +518,10 @@ typedef _End = ({
   _Job? job,
 });
 
+/// What the commit shows of a task: a state of GitHub, which is `pending`,
+/// `success`, `failure` or `error`, a text, and where a click leads.
+typedef _Status = ({String state, String text, String link});
+
 /// A task for a Mac.
 final class _Task {
   _Task(this.kind, this.app, this.start, this.request);
@@ -626,7 +636,7 @@ final class _Race {
   /// What the requests of the job begin with.
   String get _prefix => '${_value('RUN_ID')}/${_value('FLUTTER_VERSION')}/';
 
-  /// Whether GitHub took the first task.
+  /// Whether GitHub took the first task, or every task passed before.
   bool _isRaced = false;
 
   /// The warnings that the tool gave. What is wrong with our own Mac is so for
@@ -665,6 +675,7 @@ final class _Race {
       // whether a Build waits for a Mac.
       if (_isNight) await _look();
       await _handOver();
+      await _tell();
       while (_open.isNotEmpty) {
         final isLate = _isNight || _since(_begun) >= _soon;
         await _outside.pause(isLate ? _laterPause : _pause);
@@ -675,6 +686,7 @@ final class _Race {
           await _follow(task);
         }
         await _handOver();
+        await _tell();
       }
     } on _GaveUp catch (end) {
       if (!_isRaced) {
@@ -691,7 +703,10 @@ final class _Race {
       }
     }
     if (!_isRaced) _outside.output('raced', 'true');
+    _isRaced = true;
+    await _tell();
     await _sweep();
+    await _tellTheEnd();
     _summarize();
     final others = _tasks.where((task) => !task.end!.passed);
     if (others.isEmpty) return 0;
@@ -802,8 +817,9 @@ final class _Race {
       if (!waits && !_placesIn(queue).any((place) => place.needsLook)) {
         queue
           ..runs = null
-          ..refusal = null
           ..heard = _outside.now();
+        // The statuses still ask GitHub, and rest after too many requests.
+        if (!queue.isLimited) queue.refusal = null;
         continue;
       }
       queue.runs = await _runsOf(queue);
@@ -1312,6 +1328,15 @@ final class _Race {
   Future<int> cancel() async {
     _outside.markCancelled();
     _rests = false;
+    final links = {_ownLink};
+    await _cancelAll(links);
+    await _tellCancelled(links);
+    return 0;
+  }
+
+  /// Cancels the open runs of this job, and adds the links of all its runs to
+  /// [links].
+  Future<void> _cancelAll(Set<String> links) async {
     final taken = <int>{};
     while (true) {
       // The last request of the cancelled step may start a run after the first
@@ -1319,13 +1344,15 @@ final class _Race {
       var isDone = _since(_begun) >= _late;
       for (final queue in [_github, _ownMac]) {
         if (queue.token.isEmpty) continue;
-        if (_since(_begun) >= _cancelLimit) return 0;
+        if (_since(_begun) >= _cancelLimit) return;
         final runs = await _allRunsOf(queue);
         if (runs == null) isDone = false;
         for (final run in runs ?? const <_Run>[]) {
           final isOurs = run.request?.startsWith(_prefix) ?? false;
-          if (!isOurs || !run.isOpen || taken.contains(run.id)) continue;
-          if (_since(_begun) >= _cancelLimit) return 0;
+          if (!isOurs) continue;
+          links.add(queue.linkOf(run.id));
+          if (!run.isOpen || taken.contains(run.id)) continue;
+          if (_since(_begun) >= _cancelLimit) return;
           isDone = false;
           if (await _cancelRun(queue, run.id)) {
             taken.add(run.id);
@@ -1333,7 +1360,166 @@ final class _Race {
           }
         }
       }
-      if (isDone) return 0;
+      if (isDone) return;
+      await _outside.pause(const Duration(seconds: 10));
+    }
+  }
+
+  // The statuses of the commit.
+
+  /// The commit that shows the tasks, or an empty text when none does.
+  late final String _commit = _outside.environment['STATUS_SHA'] ?? '';
+
+  /// The run of this job, whose log and summary have every task.
+  late final String _ownLink = _github.linkOf(int.parse(_value('RUN_ID')));
+
+  /// What the commit shows of each task, as far as the tool told it.
+  final _told = <_Task, _Status>{};
+
+  /// Whether GitHub takes statuses from the job.
+  bool _mayTell = true;
+
+  /// Has the commit show how each task goes. A status changes nothing for the
+  /// result of the job. So without an answer the tool goes on, and tries again
+  /// after its next look. When the job Mac takes the tasks, it shows them
+  /// itself.
+  ///
+  /// Returns whether another try would tell nothing more.
+  Future<bool> _tell() async {
+    if (!_isRaced || _commit.isEmpty) return true;
+    for (final task in _tasks) {
+      final status = _statusOf(task);
+      if (_told[task] == status) continue;
+      if (!_mayTell || _outside.isCancelled()) return true;
+      if (!await _show(task.name, status)) return !_mayTell;
+      _told[task] = status;
+    }
+    return true;
+  }
+
+  /// Has the commit show how each task ended. No look comes after it, and a
+  /// status that says that a task runs would stay for good. So it tries for
+  /// [_late], also when GitHub refused one of several statuses before. It does
+  /// not wait for up to an hour until GitHub takes requests again.
+  Future<void> _tellTheEnd() async {
+    final begun = _outside.now();
+    if (_told.isNotEmpty) _mayTell = true;
+    while (!await _tell()) {
+      if (_github.isLimited || _since(begun) >= _late) {
+        _warn('The commit does not show how each task ended: GitHub took no '
+            'status.');
+        return;
+      }
+      await _outside.pause(const Duration(seconds: 10));
+    }
+  }
+
+  _Status _statusOf(_Task task) {
+    if (task.end case final end?) {
+      final run = end.run;
+      final macs = end.queue?.macs;
+      if (end.what == _notDone || run == null) {
+        return (state: 'error', text: 'Has no result', link: _ownLink);
+      }
+      if (end.passed) {
+        final job = end.job;
+        return (
+          state: 'success',
+          text: 'Passed on $macs in ${_timeBetween(job?.started, job?.ended)}',
+          link: end.queue!.linkOf(run),
+        );
+      }
+      // The log of our own Mac is in this job: its repository is private.
+      return (
+        state: 'failure',
+        text: 'Failed on $macs',
+        link: end.queue == _ownMac ? _ownLink : _github.linkOf(run),
+      );
+    }
+    final worker = task.worker;
+    if (worker?.run case final run?) {
+      return (
+        state: 'pending',
+        text: 'Runs on ${worker!.queue.macs}',
+        link: worker.queue.linkOf(run),
+      );
+    }
+    final macs = [
+      for (final place in task.places)
+        if (place.isWanted) place.queue.macs,
+    ];
+    // Without the link of a run: each new one after GitHub gave up would take
+    // requests to tell it.
+    return (
+      state: 'pending',
+      text: 'Waits for ${macs.isEmpty ? 'a Mac' : macs.join(' or ')}',
+      link: _ownLink,
+    );
+  }
+
+  /// Gives the commit [status] under [name], and returns whether GitHub took
+  /// it.
+  Future<bool> _show(String name, _Status status) async {
+    final answer = await _api(
+      _github,
+      [
+        '--method',
+        'POST',
+        'repos/${_github.repository}/statuses/$_commit',
+        '--input',
+        '-',
+      ],
+      body: {
+        'context': name,
+        'state': status.state,
+        'description': status.text,
+        'target_url': status.link,
+      },
+    );
+    if (answer is _Refused && !answer.isForLater) {
+      _mayTell = false;
+      // It is no reason for anything that happens to the queue.
+      _github.refusal = null;
+      _warn(
+        'The commit does not show the tasks: GitHub takes no status '
+        '(${answer.reason}).',
+      );
+    }
+    return answer is _Said;
+  }
+
+  /// Has the commit no longer say that a task of this job waits or runs.
+  /// Another run for the same commit may have told of its own tasks since then,
+  /// so only a status with one of [links], those of this job, changes.
+  Future<void> _tellCancelled(Set<String> links) async {
+    if (_commit.isEmpty) return;
+    while (_mayTell && _since(_begun) < _cancelLimit) {
+      final answer = await _api(_github, [
+        'repos/${_github.repository}/commits/$_commit/status?per_page=100',
+      ]);
+      final json = answer is _Said ? answer.json : null;
+      if (json case {'statuses': final List<Object?> statuses}) {
+        final names = [
+          for (final status in statuses)
+            if (status
+                case {
+                  'state': 'pending',
+                  'context': final String name,
+                  'target_url': final String link,
+                } when links.contains(link))
+              name,
+        ];
+        var isDone = true;
+        for (final name in names) {
+          const text = 'Was cancelled';
+          isDone = await _show(
+            name,
+            (state: 'error', text: text, link: _ownLink),
+          );
+          if (!isDone) break;
+        }
+        if (isDone) return;
+      }
       await _outside.pause(const Duration(seconds: 10));
     }
   }
