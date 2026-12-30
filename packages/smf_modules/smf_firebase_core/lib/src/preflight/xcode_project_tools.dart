@@ -10,7 +10,7 @@ const minimumXcodeprojVersion = '1.23.0';
 /// in its Xcode project: Ruby and its gem xcodeproj, which must open the
 /// Xcode project of the app, [minimumXcodeprojVersion] or newer.
 ///
-/// Without them, flutterfire_cli 1.4 fails on macOS with an error of Ruby
+/// Without them, flutterfire_cli 1.5 fails on macOS with an error of Ruby
 /// when it reads the build configurations of the Xcode project for
 /// `--ios-build-config`, which the script of the app gives it, once it has
 /// listed the Firebase projects. So the step that runs the script needs this

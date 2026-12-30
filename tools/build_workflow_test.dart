@@ -36,8 +36,9 @@
 // pull request from a fork could pass.
 //
 // It also checks that the job of the checks gives its tests a pinned
-// actionlint, since the test that runs it over the workflow that SMF generates
-// skips without it, and a run with that test skipped looks like any other.
+// actionlint, since the test that runs it over the workflows that SMF
+// generates skips without it, and a run with that test skipped looks like any
+// other.
 //
 // And it checks that Build runs again when the base branch of a pull request
 // changes to main. Which jobs a run of Build runs, and what CI accepts,

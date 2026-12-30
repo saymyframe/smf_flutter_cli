@@ -10,6 +10,16 @@ final class AppIdentity {
     required this.androidNamespace,
   });
 
+  /// The organization of an app whose developer named none, in reverse domain
+  /// notation: that of the examples of Android and Flutter, which is
+  /// nobody's. Google Play takes no app with an id under it.
+  static const exampleOrg = 'com.example';
+
+  /// Whether the ids of the app are under [exampleOrg], so that the app needs
+  /// other ids before its first release, after which no store lets its
+  /// developer change them.
+  bool get isExample => androidApplicationId.startsWith('$exampleOrg.');
+
   /// The platforms of the app, by the names of `flutter create --platforms`,
   /// such as `android`.
   final List<String> platforms;

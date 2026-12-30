@@ -32,6 +32,26 @@
       ]
     },
     {
+      "id": "ci.google_play_release",
+      "title": "Before releasing to Google Play from CI, set up the release",
+      "owner": "ci",
+      "ownerKind": "role",
+      "ownerName": "CI",
+      "neededBy": [
+        "github_actions"
+      ]
+    },
+    {
+      "id": "ci.testflight_release",
+      "title": "Before releasing to TestFlight from CI, set up the release",
+      "owner": "ci",
+      "ownerKind": "role",
+      "ownerName": "CI",
+      "neededBy": [
+        "github_actions"
+      ]
+    },
+    {
       "id": "purchases.store_agreements",
       "title": "Set up payments in App Store Connect and Google Play Console",
       "owner": "purchases",

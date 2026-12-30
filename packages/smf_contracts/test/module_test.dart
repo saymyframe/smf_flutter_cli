@@ -264,6 +264,21 @@ void main() {
     });
   });
 
+  test('the ids of an app under com.example are an example', () {
+    AppIdentity identityOf(String id) => AppIdentity(
+          platforms: const ['android', 'ios'],
+          androidApplicationId: id,
+          iosBundleId: id,
+          androidNamespace: id,
+        );
+
+    expect(AppIdentity.exampleOrg, 'com.example');
+    expect(identityOf('com.example.my_app').isExample, isTrue);
+    expect(identityOf('com.example.team.my_app').isExample, isTrue);
+    expect(identityOf('com.examples.my_app').isExample, isFalse);
+    expect(identityOf('org.example.my_app').isExample, isFalse);
+  });
+
   test('ModuleContext describes the app', () {
     expect(testContext.appName, 'my_app');
     expect(testContext.orgName, 'com.example');

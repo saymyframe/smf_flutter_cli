@@ -173,7 +173,7 @@ Iterable<SmfIssue> _gradleFlavorIssues(
         path: path,
       );
 
-  final code = text.replaceAll(RegExp(r'/\*.*?\*/|//[^\n]*', dotAll: true), '');
+  final code = _withoutKotlinComments(text);
   if (!RegExp(r'\bflavorDimensions\b').hasMatch(code)) {
     yield issue('$path has no flavorDimensions, which product flavors need.');
   }

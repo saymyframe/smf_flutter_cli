@@ -1,7 +1,7 @@
 // The script of the app that configures a flavor, as firebase_core generates
 // it, with what this module adds to an app, and a stand-in for
 // `flutterfire configure` that writes the build phase for Crashlytics again in
-// each run, as flutterfire_cli 1.4.1 does on macOS. flutterfire runs once for
+// each run, as flutterfire_cli 1.5.0 does on macOS. flutterfire runs once for
 // each build configuration of a flavor only there, and only there it changes
 // the Xcode project, so the test runs only there. A stand-in for Ruby answers
 // the check of the gem xcodeproj that the script makes there first.
@@ -64,12 +64,12 @@ void main() {
     root = Directory.systemTemp.createTempSync('smf_configure_phase');
     pubCache = '${root.path}/pub_cache';
     phase = File('${root.path}/phase.txt')
-      ..writeAsStringSync(crashlyticsPhases['1.4.1']!);
+      ..writeAsStringSync(crashlyticsPhases['1.5.0']!);
 
     final standIn = Directory('${root.path}/flutterfire_cli')..createSync();
     File('${standIn.path}/pubspec.yaml').writeAsStringSync('''
 name: flutterfire_cli
-version: 1.4.1
+version: 1.5.0
 environment:
   sdk: ">=3.6.0 <4.0.0"
 executables:

@@ -157,7 +157,7 @@ final class FirebaseAuthModule extends SmfModule {
   /// certificate of the Android app, such as one of Google, in which the
   /// developer gives the Android app in the Firebase project the SHA of the
   /// keys that sign a release before the first release on Google Play: the
-  /// upload key and the app signing key of Google Play. The script of the
+  /// upload key and the app signing keys of Google Play. The script of the
   /// app registers only the debug key of the machine that runs it.
   static const googleReleaseShaStep = ManualStep(
     ManualStepId(id, 'google_release_sha'),

@@ -1,4 +1,4 @@
-/// What `flutterfire configure` of flutterfire_cli 1.4 does with the files
+/// What `flutterfire configure` of flutterfire_cli 1.5 does with the files
 /// of the app that SMF generates, repeated in the tests: it finds places in
 /// them with regular expressions, and leaves out without an error what it
 /// finds no place for.
@@ -7,21 +7,23 @@
 /// files), `lib/src/flutter_app.dart` (the application id and the bundle
 /// id), `lib/src/common/utils.dart` (the ids that it takes) and
 /// `lib/src/firebase/firebase_dart_configuration_write.dart` (the options)
-/// of flutterfire_cli 1.4.1, the version that the module activates and the
-/// lowest that it accepts; 1.4.0 has the same files, byte for byte.
-/// When the module activates or accepts another flutterfire_cli, compare
-/// these files of the two versions, update this file and add the version to
-/// [emulatedFlutterfireVersions]; a test checks that the list has both.
+/// of flutterfire_cli 1.5.0, the version that the module activates and the
+/// lowest that it accepts. In 1.4.0 and 1.4.1, the first and the last of these
+/// files are the same, byte for byte, and what this file repeats of the other
+/// two is the same too. When the module activates or accepts another
+/// flutterfire_cli, compare these files of the two versions, update this file
+/// and add the version to [emulatedFlutterfireVersions]; a test checks that
+/// the list has both.
 library;
 
 /// The versions of flutterfire_cli whose files this file repeats, compared
 /// file by file.
-const emulatedFlutterfireVersions = {'1.4.0', '1.4.1'};
+const emulatedFlutterfireVersions = {'1.4.0', '1.4.1', '1.5.0'};
 
 /// The file of the options of [flavor] that the app has until flutterfire
 /// fills it in: the form of the file that `flutterfire configure` writes for an
 /// app with no options for any platform, as `FirebaseDartConfigurationWrite` of
-/// flutterfire_cli 1.4 writes it without options, where every platform throws,
+/// flutterfire_cli 1.5 writes it without options, where every platform throws,
 /// with a message that gives the command.
 String flutterfirePlaceholderOf(String flavor) {
   String thrown(String platform, String indent) => '''
@@ -323,7 +325,7 @@ bool fillsOptionsInPlace(String options, String platform) {
 /// file gets the constant of the platform.
 ///
 /// It follows `lib/src/firebase/firebase_dart_configuration_write.dart` of
-/// flutterfire_cli 1.4.1, as [fillsOptionsInPlace] does.
+/// flutterfire_cli 1.5.0, as [fillsOptionsInPlace] does.
 String fillOptions(
   String options,
   String project, {

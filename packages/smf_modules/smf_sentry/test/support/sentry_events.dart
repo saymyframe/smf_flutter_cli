@@ -229,7 +229,7 @@ Future<String> checkEvent(
 /// gave, for the event of [request]: its environment, an exception whose
 /// text has the nonce, with the mechanism of `recordError()` of the reporter
 /// of the app and handled, the SDK of Sentry for Flutter, and an in-app frame
-/// with a function and a file, which a build without `--obfuscate` has.
+/// with a function and a file, which a build without `--split-debug-info` has.
 List<String> problemsOfEvent(Object? event, EventRequest request) {
   if (event is! Map<String, Object?>) return ['The event is no object.'];
   final environment = [
@@ -298,8 +298,8 @@ List<String> problemsOfEvent(Object? event, EventRequest request) {
   if (!frames.any(_isReadable)) {
     problems.add(
       'Its exception has no frame of the app with a function and a Dart '
-      'file, as a build without --obfuscate has: the stack trace is not '
-      'readable.',
+      'file, as a build without --split-debug-info has: the stack trace is '
+      'not readable.',
     );
   }
   return problems;

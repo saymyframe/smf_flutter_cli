@@ -147,15 +147,51 @@ final _storeChecksBlock = RegExp(
   dotAll: true,
 );
 
-/// The flavors in the Gradle file of the app, up to the next block.
+/// The flavors in the Gradle file of the app, up to the end of the `android`
+/// block, with the empty line before them.
 final _productFlavors = RegExp(
-  r'    flavorDimensions \+= "default"\n    productFlavors \{\n.*?\n    \}\n\n',
+  r'\n    flavorDimensions \+= "default"\n'
+  r'    productFlavors \{\n.*?\n    \}\n',
   dotAll: true,
 );
 
-/// What the brick adds for its flavors, for the checks of a build for a
-/// store of the flavor for a release, and for the texts of Info.plist in
-/// other languages, to the file of `flutter create` at
+/// The imports of the Gradle file of the app, which `flutter create` writes
+/// none of, up to its first block.
+final _gradleImports = RegExp(r'^(?:import [\w.]+\n)+\n');
+
+/// What the Gradle file of the app reads of the upload key, up to the
+/// `android` block.
+final _uploadKeyValues = RegExp(
+  r'// Your upload key,.*?\nval uploadKeyPassword = [^\n]+\n\n',
+  dotAll: true,
+);
+
+/// The debug key as the key of every flavor without one of its own, with its
+/// comment, in the `defaultConfig` of the Gradle file of the app.
+final _defaultSigning = RegExp(
+  r'        // The key of a flavor without one of its own\.\n'
+  r'        signingConfig = signingConfigs\.getByName\("debug"\)\n',
+);
+
+/// The signing config of the upload key in the Gradle file of the app, with
+/// the empty line before it.
+final _signingConfigs = RegExp(
+  r'\n    signingConfigs \{\n.*?\n    \}\n',
+  dotAll: true,
+);
+
+/// The build types of the Gradle file of `flutter create`, with the empty line
+/// before them: the debug key for every release build, which would win over
+/// the key of a flavor.
+final _buildTypes = RegExp(
+  r'\n    buildTypes \{\n        release \{\n(?:            //[^\n]*\n)*'
+  r'            signingConfig = signingConfigs\.getByName\("debug"\)\n'
+  r'        \}\n    \}\n',
+);
+
+/// What the brick adds for its flavors, for the upload key, for the checks of
+/// a build for a store of the flavor for a release, and for the texts of
+/// Info.plist in other languages, to the file of `flutter create` at
 /// [path], as the list of what comes out of it and how many times.
 List<(RegExp, int)> _flavorsIn(String path) => switch (path) {
       AppEntryRole.xcodeProjectFile => [
@@ -167,6 +203,10 @@ List<(RegExp, int)> _flavorsIn(String path) => switch (path) {
           (_infoPlistTextsLine, 4),
         ],
       AppEntryRole.gradleAppFile => [
+          (_gradleImports, 1),
+          (_uploadKeyValues, 1),
+          (_defaultSigning, 1),
+          (_signingConfigs, 1),
           (_productFlavors, 1),
           (_storeChecksBlock, 1),
         ],
@@ -174,10 +214,10 @@ List<(RegExp, int)> _flavorsIn(String path) => switch (path) {
     };
 
 /// [text] of the file at [path] of the brick without what the brick adds for
-/// its flavors and for the checks of a build for a store. Each pattern takes
-/// as much as it is known to, so a pattern that takes too much or too little
-/// fails here, and not as a difference from `flutter create` that says
-/// nothing of the cause.
+/// its flavors, for the upload key and for the checks of a build for a store.
+/// Each pattern takes as much as it is known to, so a pattern that takes too
+/// much or too little fails here, and not as a difference from
+/// `flutter create` that says nothing of the cause.
 String _withoutFlavors(String path, String text) {
   var stripped = text;
   for (final (pattern, count) in _flavorsIn(path)) {
@@ -204,6 +244,8 @@ String _withoutFlavors(String path, String text) {
 ///   project shows in the group of the target;
 /// - the empty `dependencies` block of the app's Gradle file holds a
 ///   socket;
+/// - that file has no build types, whose signing config would win over that
+///   of a flavor;
 /// - the versions of Gradle, the Android Gradle plugin and the Kotlin Gradle
 ///   plugin may be later (see [_androidBuildVersions]).
 String _normalized(String path, String text) {
@@ -241,8 +283,9 @@ String _normalized(String path, String text) {
         .replaceAll(RegExp(r'\n\t*DEVELOPMENT_TEAM = \w+;'), '')
         .replaceAll(_signsWithEntitlements, '')
         .replaceAll(_entitlementsReference, ''),
-    'android/app/build.gradle.kts' =>
-      text.replaceAll('\n\ndependencies {\n}\n', '\n'),
+    'android/app/build.gradle.kts' => text
+        .replaceAll('\n\ndependencies {\n}\n', '\n')
+        .replaceAll(_buildTypes, ''),
     _ => text,
   };
 }
@@ -251,8 +294,9 @@ void main() {
   final created = Platform.environment[_createdApp];
 
   test(
-      'takes the flavors and the checks of a build for a store out of the '
-      'brick, and only those, without the app of flutter create', () async {
+      'takes the flavors, the upload key and the checks of a build for a '
+      'store out of the brick, and only those, without the app of flutter '
+      'create', () async {
     final result = await ContractHarness(
       ModuleRegistry(const [FlutterCoreModule()]),
     ).check(
@@ -284,14 +328,18 @@ void main() {
       AppEntryRole.gradleAppFile,
       texts[AppEntryRole.gradleAppFile]!,
     );
+    expect(gradle, startsWith('plugins {\n'));
     expect(gradle, isNot(contains('lavor')));
+    expect(gradle, isNot(contains('igning')));
+    expect(gradle, isNot(contains('upload')));
     expect(
       gradle,
       contains(
         '        versionName = flutter.versionName\n'
         '    }\n'
+        '}\n'
         '\n'
-        '    buildTypes {\n',
+        'kotlin {\n',
       ),
     );
   });

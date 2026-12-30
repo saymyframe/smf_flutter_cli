@@ -7,7 +7,7 @@ import 'package:smf_contracts/core.dart';
 /// [SmfUsageException] for names that cannot become valid identifiers.
 abstract final class AppNames {
   /// The organization used when none is given.
-  static const defaultOrg = 'com.example';
+  static const String defaultOrg = AppIdentity.exampleOrg;
 
   static final RegExp _separators = RegExp('[^A-Za-z0-9]+');
 

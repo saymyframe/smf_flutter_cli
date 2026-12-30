@@ -4,7 +4,7 @@ The SMF module of [Sentry](https://sentry.io) with [sentry_flutter](https://pub.
 
 An app can have several modules that provide crash reporting, and the reporter of the app forwards each report to all of them. The handlers of the errors that nothing catches belong to the crash reporting of the app, so the module keeps Sentry from installing its own: each error reaches Sentry once, even next to another crash reporter.
 
-The DSN of the Sentry project goes into `.env` of the app, through the env role, which the module requires: `SENTRY_DSN`. While it is empty, the app starts without Sentry and a debug build prints why. The environment of each event is the flavor of the build, and debug builds send their events too. The README of the app tells what reaches Sentry, what to put in the privacy policy of the app, and how to make the stack traces of a release readable: the dSYMs of iOS, the mapping of R8 on Android, and the symbols of a Dart build with `--obfuscate`.
+The DSN of the Sentry project goes into `.env` of the app, through the env role, which the module requires: `SENTRY_DSN`. While it is empty, the app starts without Sentry and a debug build prints why. The environment of each event is the flavor of the build, and debug builds send their events too. The README of the app tells what reaches Sentry, what to put in the privacy policy of the app, and how to make the stack traces of a release readable: the dSYMs of iOS, the mapping of R8 on Android, and the symbols of a Dart build with `--split-debug-info`.
 
 ## Use with the SMF CLI
 

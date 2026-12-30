@@ -28,7 +28,7 @@ The app signs in with Google on Android and iOS: `googleCredential()` in `$googl
 
 Google sign-in needs the Google project of the app to know the app, and the app to know the clients of Google:
 
-- On Android, Google knows the app by the name of its package and the SHA-1 of each key that signs it: the debug key of each machine that builds the app, the upload key, and the app signing key of Google Play.
+- On Android, Google knows the app by the name of its package and the SHA-1 of each key that signs it: the debug key of each machine that builds the app, the upload key, and each app signing key of Google Play.
 - On iOS, the app needs the id of its iOS client of Google, and the reversed id of that client as a URL scheme in `CFBundleURLTypes` of `${AppEntryRole.infoPlistFile}`, through which the sheet of Google returns to the app.
 - On both, Google issues the ID token to the web client of the Google project, the server client, against which the backend of the provider of sign-in checks the token.
 
@@ -38,7 +38,7 @@ On iOS, the Google Sign-In SDK stops the app instead of failing when the app has
 
 On Android, when the setup is the cause, the `developerHint` has one of these two answers of Credential Manager:
 
-- `[16] Account reauth failed.`, after the user picked an account: Google does not know the SHA-1 of the key that signed this build of the app. Register the SHA-1 of that key; for a release, that is the upload key or the app signing key of Google Play. A device that cannot reach Google gets the same answer.
+- `[16] Account reauth failed.`, after the user picked an account: Google does not know the SHA-1 of the key that signed this build of the app. Register the SHA-1 of that key; for a release, that is the upload key or an app signing key of Google Play. A device that cannot reach Google gets the same answer.
 - `[28444] Developer console is not set up correctly.`: Google does not take the server client of the app as a web client of the Google project, as when `initialize()` gets the id of the Android client as its `serverClientId`. Use the id of the web client.
 
 The icon of the button, `GoogleSignInIcon` in `$googleSignInFile`, shows the "G" of Google from `$googleLogoFile`, the logo of the Google Sign-In SDK (Apache License 2.0). The [branding guidelines of Sign in with Google]($_branding) ask a custom button to show that logo in its own colours, on a light background, without a change: keep the image as it is.

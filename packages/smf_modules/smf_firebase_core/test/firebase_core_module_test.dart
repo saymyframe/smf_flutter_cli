@@ -5,7 +5,9 @@ import 'package:smf_contracts/smf_contracts.dart';
 import 'package:smf_firebase_core/smf_firebase_core.dart';
 import 'package:smf_firebase_core/src/agents.dart';
 import 'package:smf_firebase_core/src/configure.dart';
+import 'package:smf_firebase_core/src/preflight/flutterfire_cli.dart';
 import 'package:smf_firebase_core/src/readme.dart';
+import 'package:smf_firebase_core/src/store_checks.dart';
 import 'package:smf_flutter_core/smf_flutter_core.dart';
 import 'package:smf_pipeline/smf_pipeline.dart';
 import 'package:smf_pipeline/testing.dart';
@@ -17,6 +19,52 @@ import 'support/flutterfire.dart';
 /// The modules of the tests: flutter_core, which creates the app, and this
 /// module.
 const List<SmfModule> _modules = [FlutterCoreModule(), FirebaseCoreModule()];
+
+/// A provider of the CI role for the tests, in a format of no host: each
+/// command, each environment and each file on a line of its own.
+final class _CiModule extends SmfModule {
+  const _CiModule();
+
+  static const id = ModuleId('ci_of_test');
+
+  @override
+  ModuleDescriptor get descriptor => const ModuleDescriptor(
+        id: id,
+        description: 'CI in a format of no host (test)',
+        kind: ModuleKinds.infrastructure,
+        providers: [_CiProvider()],
+      );
+}
+
+final class _CiProvider extends RoleProvider<CiData> {
+  const _CiProvider();
+
+  @override
+  Role<CiData> get role => ciRole;
+
+  @override
+  RoleOutput render(RoleHookInput<CiData> input) {
+    final CiPipeline(:checks, :build, :release) = ciRole.pipelineIn(input);
+    return RoleOutput(
+      files: {
+        'ci.txt': [
+          for (final command in [...checks, ...build.prepare]) command.command,
+          for (final environment in build.environments) ...[
+            environment,
+            build.command.of(environment),
+            build.artifact.of(environment),
+          ],
+          for (final CiStoreRelease(:check, :build, :publish, :artifact)
+              in release.stores) ...[
+            for (final command in [check, ...build, ...publish])
+              command.command,
+            artifact,
+          ],
+        ].join('\n'),
+      },
+    );
+  }
+}
 
 /// The path of the options of the Firebase apps of [flavor].
 String _optionsOf(AppFlavor flavor) =>
@@ -97,7 +145,8 @@ void main() {
   const module = FirebaseCoreModule();
 
   group('FirebaseCoreModule', () {
-    test('is infrastructure without roles or dependencies', () {
+    test('is infrastructure without dependencies, which only feeds the CI role',
+        () {
       final descriptor = module.descriptor;
 
       expect(descriptor.id, const ModuleId('firebase_core'));
@@ -106,11 +155,44 @@ void main() {
       expect(descriptor.dependsOn, isEmpty);
       expect(descriptor.requires, isEmpty);
       expect(descriptor.uses, isEmpty);
+      expect(descriptor.feeds, {ciRole});
       expect(descriptor.variants, isNull);
     });
 
     test('forms a valid registry with the app entry', () {
       expect(ModuleRegistry.problemsOf(_modules), isEmpty);
+    });
+
+    test(
+        'has the FlutterFire CLI of its check installed before the iOS build '
+        'of CI, whose phases call it, whichever module provides CI', () async {
+      Future<ContractResult> appOf(List<ModuleId> modules) =>
+          ContractHarness(ModuleRegistry([..._modules, const _CiModule()]))
+              .check(ContractCase(modules.join(', '), requested: modules));
+      List<String> buildIn(ContractResult result) => [
+            for (final command in ciRole
+                .pipelineIn(ciRole.hookInput(result.hook!))
+                .release
+                .stores
+                .singleWhere((store) => store.needsXcode)
+                .build)
+              command.command,
+          ];
+
+      final app = await appOf([FirebaseCoreModule.id, _CiModule.id]);
+      final withoutModule = await appOf([_CiModule.id]);
+
+      expect(app.errors.map((issue) => '$issue'), isEmpty);
+      final build = buildIn(app);
+      const install =
+          'dart pub global activate flutterfire_cli $flutterfireVersion';
+      expect(build, contains(install));
+      expect(
+        build.indexOf(install),
+        build.indexWhere((text) => text.startsWith('flutter build ipa ')) - 1,
+      );
+      expect([...build]..remove(install), buildIn(withoutModule));
+      expect(app.app!.files['ci.txt']!.text, contains('\n$install\n'));
     });
 
     test(
@@ -281,7 +363,12 @@ void main() {
 
     test(
         'is the app without Firebase but for its options, script, start-up, '
-        'README, guide for coding agents and firebase_core', () {
+        'checks of a build for a store, README, guide for coding agents and '
+        'firebase_core', () {
+      final checks = {
+        AppEntryRole.gradleAppFile: androidStoreCheck,
+        AppEntryRole.iosStoreChecksFile: iosStoreCheck,
+      };
       expect(
         withFirebase.files.keys.toSet(),
         {...without.files.keys, ..._files},
@@ -301,9 +388,16 @@ void main() {
             _holdsCodeOfModule(withFirebase.files[path]!)) {
           continue;
         }
+        if (checks.remove(path) case final check?) {
+          final text = withFirebase.files[path]!.text;
+          expect('$check\n'.allMatches(text), hasLength(1), reason: path);
+          expect(text.replaceFirst('$check\n', ''), file.text, reason: path);
+          continue;
+        }
         expect(withFirebase.files[path]!.bytes, file.bytes, reason: path);
         expect(withFirebase.files[path]!.owner, file.owner, reason: path);
       }
+      expect(checks, isEmpty);
 
       final pubspec = _yamlOf(withFirebase.files['pubspec.yaml']!.text);
       final dependencies = {
@@ -333,13 +427,13 @@ void main() {
         allOf(
           contains(
             '```bash\n'
-            'dart pub global activate flutterfire_cli 1.4.1\n'
+            'dart pub global activate flutterfire_cli 1.5.0\n'
             'firebase login\n'
             'dart tool/configure_firebase.dart staging --project=<id>\n'
             '```\n',
           ),
           contains('`smf create` offers to configure `dev`'),
-          contains('flutterfire_cli 1.4.1 or a later 1.x'),
+          contains('flutterfire_cli 1.5.0 or a later 1.x'),
           contains('`lib/firebase_options_of_flavor.dart`'),
           // The screen of the app entry role, which shows the error with
           // the command in a debug build.
@@ -358,7 +452,19 @@ void main() {
           // A run from Xcode, whose flavor the file of Flutter tells.
           contains('`ios/Flutter/Generated.xcconfig`'),
           contains('`flutter build ios --config-only --flavor <flavor>`'),
+          contains('Ignore it unless you ran `flutterfire configure` yourself'),
         ),
+      );
+      // The same text with CI and without it: the module does not see the role.
+      expect(
+        readme.text,
+        contains('that CI activates 1.5.0 itself before it builds the app'),
+      );
+      // flutterfire says that it left the file among the resources of the
+      // app, whether it is there or not.
+      expect(
+        withFirebase.files[AppEntryRole.xcodeProjectFile]!.text,
+        isNot(contains('GoogleService-Info.plist')),
       );
       expect(
         AppEntryRole.flavors.map((flavor) => flavor.name),
@@ -386,7 +492,7 @@ void main() {
       const named = {
         'firebase_cli': '[Firebase CLI](https://firebase.google.com/docs/cli)',
         'firebase_login': '\nfirebase login\n',
-        'flutterfire_cli': 'dart pub global activate flutterfire_cli 1.4.1',
+        'flutterfire_cli': 'dart pub global activate flutterfire_cli 1.5.0',
         'xcode_project_tools': 'On macOS it also needs Ruby and its gem '
             'xcodeproj 1.23.0 or newer, with which it changes the Xcode '
             'project, and the script checks them before it runs flutterfire: '
@@ -495,6 +601,63 @@ void main() {
           expect(part, contains('`$place`'), reason: place);
         }
         expect(part, contains('`_flavors`'));
+      }
+    });
+
+    test(
+        'tells in the README to commit all that a run of the script changes, '
+        'not only the files of the flavor: without the Gradle files, a build '
+        'from a clone has no Google services plugin', () {
+      expect(
+        readmeSection,
+        allOf(
+          contains('flutterfire also changes the Gradle files and, on macOS, '
+              'the Xcode project, so commit every file that the run wrote or '
+              'changed: once the app is in git, `git status` shows them.'),
+          isNot(contains('Commit them.')),
+        ),
+      );
+    });
+
+    test(
+        'tells in the README what stops a build for a store until the flavor '
+        'for a release is configured, and in the README and the guide that a '
+        'new name of that flavor changes the checks', () {
+      final release = AppEntryRole.releaseFlavor.name;
+      final checks = {
+        AppEntryRole.gradleAppFile: androidStoreCheck,
+        AppEntryRole.iosStoreChecksFile: iosStoreCheck,
+      };
+
+      // The file of the flavor that each check says is missing.
+      final files = [
+        for (final check in checks.values)
+          RegExp(r'(\S+) is missing').firstMatch(check)![1]!,
+      ];
+      expect(files, everyElement(contains('/$release/')));
+      for (final file in files) {
+        expect(readmeSection, contains('while `$file` is missing'));
+      }
+      // The other file that the check for Android reads.
+      final options = _optionsOf(AppEntryRole.releaseFlavor);
+      expect(
+        androidStoreCheck,
+        contains('or $options has no options for Android.'),
+      );
+      expect(
+        readmeSection,
+        contains('or `$options` has no options for Android'),
+      );
+      expect(
+        agentNote,
+        contains('A build of `$release` for a store stops until the script '
+            'has configured `$release`.'),
+      );
+      for (final text in [readmeSection, agentNote]) {
+        final part = _newFlavorPartOf(text);
+        for (final file in checks.keys) {
+          expect(part, contains('`$file`'), reason: file);
+        }
       }
     });
 

@@ -58,6 +58,8 @@ void main() {
         'my_app',
         '-o',
         '/work',
+        '--org',
+        'com.acme',
         '-m',
         'extra',
         '--no-input',
@@ -241,6 +243,8 @@ void main() {
       'my_app',
       '-o',
       '/work',
+      '--org',
+      'com.acme',
       '-m',
       'extra',
       '--skip-external-setup',
@@ -324,7 +328,7 @@ void main() {
           '-o',
           '/work',
           '--org',
-          'com.example',
+          'com.acme',
           '-m',
           'extra,other',
           '--skip-external-setup',
@@ -360,6 +364,8 @@ void main() {
           'my_app',
           '-o',
           r'C:\work\my apps',
+          '--org',
+          'com.acme',
           '-m',
           'extra',
           '--skip-external-setup',
@@ -393,7 +399,7 @@ void main() {
       '-o',
       '/work',
       '--org',
-      'com.example',
+      'com.acme',
     ];
     const notDone = 'Setting up is not done, because it exited with code 1. '
         'Run it in the app: dart run first';
@@ -521,7 +527,7 @@ void main() {
       '-o',
       '/work',
       '--org',
-      'com.example',
+      'com.acme',
       '-m',
       'auth',
     ];
@@ -726,6 +732,8 @@ void main() {
       'my_app',
       '-o',
       '/work',
+      '--org',
+      'com.acme',
       '-m',
       'extra',
       '--no-input',
@@ -810,7 +818,7 @@ void main() {
           '-o',
           '/work',
           '--org',
-          'com.example',
+          'com.acme',
           '-m',
           'extra',
         ]),
@@ -863,6 +871,71 @@ void main() {
         ),
       );
       expect(created, isEmpty);
+    });
+  });
+
+  group('an app with an id under com.example', () {
+    const line = 'info: No store takes an app with an id under com.example: '
+        'before the first release of the app, create it again with an '
+        'organization of your own, such as --org com.yourcompany.';
+    const create = ['create', 'my_app', '-o', '/work', '--no-input'];
+
+    test(
+        'is told so at the end of the run, after the steps that are left, '
+        'before the lines on running the app', () async {
+      setupLink = guideOf;
+      modules = modulesWith([
+        const PostGenStep(
+          ToolRef('firebase'),
+          ['login'],
+          description: 'Log in to Firebase',
+          external: true,
+          skippable: true,
+        ),
+        const ManualStep(
+          ManualStepId(ModuleId('extra'), 'apns_key'),
+          'Give Firebase your Apple push key (APNs key)',
+        ),
+      ]);
+
+      expect(
+        await smf([...create, '-m', 'extra', '--skip-external-setup']),
+        SmfExitCodes.success,
+      );
+
+      expect(end(), [
+        'success: Created my_app in /work/my_app.',
+        startsWith('info: One step is left for later.'),
+        startsWith('info: Finish the setup by hand in one step:'),
+        line,
+        'info: Then run the app:\n  cd /work/my_app\n  flutter run',
+      ]);
+      expect(created.single.hasExampleId, isTrue);
+    });
+
+    test('is no warning, so a run with --strict creates it', () async {
+      expect(await smf([...create, '--strict']), SmfExitCodes.success);
+
+      expect(host.logger.warnings, isEmpty);
+      expect(end(), [
+        'success: Created my_app in /work/my_app.',
+        line,
+        'info: Run it:\n  cd /work/my_app\n  flutter run',
+      ]);
+    });
+
+    test('is one of com.example alone, not of an organization with its name',
+        () async {
+      expect(
+        await smf([...create, '--org', 'com.examples']),
+        SmfExitCodes.success,
+      );
+
+      expect(end(), [
+        'success: Created my_app in /work/my_app.',
+        'info: Run it:\n  cd /work/my_app\n  flutter run',
+      ]);
+      expect(created.single.hasExampleId, isFalse);
     });
   });
 

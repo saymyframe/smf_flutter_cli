@@ -2874,7 +2874,8 @@ void main() {
               '${AuthRole.readmeHeading}), and Google and Apple for the ways '
               'to sign in of the app.'),
           contains('It never disables a method, and it changes no file of '
-              'the app but those that Google needs, as told below.'),
+              'the app but those that Google needs, as told below: commit '
+              'them after a run.'),
           // The brand goes to whichever project the script enables the
           // methods in, and the rest only to the apps of firebase.json.
           contains('\n\nFor Google sign-in, the script also gives Google the '
@@ -2915,8 +2916,15 @@ void main() {
               'If you change a `GoogleService-Info.plist` some other way, run '
               'it yourself:\n\n```bash\n$urlSchemesCommand\n```\n'),
           isNot(contains('flutterfire')),
-          contains('under Test and release > App integrity in the Play '
-              'Console.'),
+          // Google makes several app signing keys for a new app.
+          contains('\n\nA release of the Android app is signed with other '
+              'keys, and Google needs the SHA-1 of each of them: the upload '
+              'key, and each app signing key of Google Play, of which a new '
+              'app has several. In the Play Console, under Protected with '
+              'Play > Play Store protection > Manage Play app signing, **Copy '
+              'all certificate fingerprints** gives those of every app '
+              'signing key, also of the ones under Previous app signing keys, '
+              'which still sign the app for older devices. Add each'),
           contains('```bash\nfirebase apps:android:sha:create <appId> <sha> '
               '--project=<id>\n```\n\nThe section '
               '${AppEntryRole.setupHeading} lists this among the steps that '

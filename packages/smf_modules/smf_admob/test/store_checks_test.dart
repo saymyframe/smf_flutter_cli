@@ -1,9 +1,9 @@
 // The check of the module in the checks of an archive of the iOS app for the
 // App Store, which Xcode runs with /bin/sh from the first build phase of the
-// app: it stops an archive of the flavor for a release that Xcode signs while
-// Info.plist has Google's sample App ID, and no other build. It reads
-// Info.plist with PlistBuddy, which only macOS has.
-@TestOn('mac-os')
+// app, and CI without a Mac by hand: it stops an archive of the flavor for a
+// release that Xcode signs while Info.plist has Google's sample App ID, and no
+// other build. Windows has no /bin/sh.
+@TestOn('!windows')
 library;
 
 import 'dart:io';
@@ -44,28 +44,44 @@ void main() {
 
   tearDownAll(() => root.deleteSync(recursive: true));
 
-  /// Runs the checks as Xcode runs them for a build in [configuration], with
-  /// [action], and with code signing allowed unless [signed] is `false`, on
-  /// an Info.plist with [appId] in place of the sample App ID.
+  /// Runs the checks with [shell], as Xcode runs them for a build in
+  /// [configuration], with [action], and with code signing allowed unless
+  /// [signed] is `false`, on an Info.plist with [appId] in place of the sample
+  /// App ID, or on [plist], and with [path] as the `PATH` when it is given.
   Future<ProcessResult> runChecks({
     String configuration = 'Release-prod',
     String action = 'install',
     bool signed = true,
     String appId = AdMobModule.iosSampleAppId,
+    String? plist,
+    List<String> shell = const ['/bin/sh'],
+    String? path,
   }) {
     File('${root.path}/${AppEntryRole.infoPlistFile}').writeAsStringSync(
-      infoPlist.replaceAll(AdMobModule.iosSampleAppId, appId),
+      plist ?? infoPlist.replaceAll(AdMobModule.iosSampleAppId, appId),
     );
     return Process.run(
-      '/bin/sh',
-      ['${root.path}/${AppEntryRole.iosStoreChecksFile}'],
+      shell.first,
+      [...shell.skip(1), '${root.path}/${AppEntryRole.iosStoreChecksFile}'],
       environment: {
         'SRCROOT': '${root.path}/ios',
         'CONFIGURATION': configuration,
         'ACTION': action,
         'CODE_SIGNING_ALLOWED': signed ? 'YES' : 'NO',
+        if (path != null) 'PATH': path,
       },
     );
+  }
+
+  /// The Info.plist of the app with [entry] in place of the key of the App ID
+  /// and its value.
+  String plistWith(String entry) {
+    final sample = RegExp(
+      '<key>${AdMobModule.iosAppIdKey}</key>\\s*'
+      '<string>${AdMobModule.iosSampleAppId}</string>',
+    );
+    expect(sample.allMatches(infoPlist), hasLength(1));
+    return infoPlist.replaceFirst(sample, entry);
   }
 
   test(
@@ -80,6 +96,52 @@ void main() {
           'which shows no ads of yours. Put the App ID of your iOS app in '
           'AdMob there: see the section AdMob of README.md.\n',
     );
+  });
+
+  test(
+      'uses only tools that Linux has too, which it finds on the PATH, not '
+      'PlistBuddy of macOS', () async {
+    // The tools of POSIX alone, each where this machine has it.
+    final bin = Directory('${root.path}/bin')..createSync();
+    addTearDown(() => bin.deleteSync(recursive: true));
+    for (final tool in const ['cat', 'grep', 'sed', 'tr']) {
+      final found = ['/usr/bin/$tool', '/bin/$tool']
+          .firstWhere((file) => File(file).existsSync());
+      Link('${bin.path}/$tool').createSync(found);
+    }
+    // A restricted bash runs no command by a path, such as
+    // /usr/libexec/PlistBuddy.
+    final result = await runChecks(
+      shell: const ['/bin/bash', '-r'],
+      path: bin.path,
+    );
+
+    expect(result.stderr, isEmpty);
+    expect(result.exitCode, 1);
+    expect(result.stdout, startsWith('error: The AdMob App ID in '));
+  });
+
+  test('reads the value of the key, on its line too, and no comment', () async {
+    const key = '<key>${AdMobModule.iosAppIdKey}</key>';
+    const sample = '<string>${AdMobModule.iosSampleAppId}</string>';
+    const own = '<string>ca-app-pub-1234567890123456~1234567890</string>';
+    for (final (name, entry, exitCode) in [
+      ('the key and the value on one line', '$key$sample', 1),
+      ('a comment between them', '$key<!-- mine: $own -->\n\t$sample', 1),
+      ('the sample in a comment', '<!-- $key$sample -->\n\t$key$own', 0),
+      (
+        'the sample in a comment of two lines between them',
+        '$key\n\t<!-- was\n\t$sample -->\n\t$own',
+        0,
+      ),
+      ('the sample under another key', '<key>Other</key>$sample$key$own', 0),
+      ('no key', '', 0),
+    ]) {
+      final result = await runChecks(plist: plistWith(entry));
+
+      expect(result.exitCode, exitCode, reason: name);
+      expect(result.stderr, isEmpty, reason: name);
+    }
   });
 
   test(
