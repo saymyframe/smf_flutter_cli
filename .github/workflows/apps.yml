@@ -1249,7 +1249,8 @@ jobs:
     timeout-minutes: 75
     env: &macos_env
       FLUTTER_SHA256: ${{ inputs.macos_sha256 }}
-      # The Xcode of the image that builds the apps.
+      # The Xcode of the image macos-26 that builds the apps. The job
+      # ios-firebase has a newer one.
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
 
     steps:
@@ -1281,6 +1282,20 @@ jobs:
           ruby --version
           ruby -e "require 'xcodeproj'; puts \"xcodeproj #{Xcodeproj::VERSION}\""
           /usr/bin/ruby --version
+
+      # GitHub removes a beta or a release candidate from an image again, and
+      # the short path of a version may be a link to one, as Xcode_27.3.app
+      # was to Xcode_27.3_Release_Candidate.app. So the step reads the name
+      # of the bundle that the path ends at. tools/final_xcode_test.dart runs
+      # it.
+      - &check_xcode_macos
+        name: Check that Xcode is a final version
+        run: |
+          xcode="$(cd "$DEVELOPER_DIR/../.." && pwd -P)"
+          if [[ ! "${xcode##*/}" =~ ^Xcode_[0-9.]+\.app$ ]]; then
+            echo "::error::The Xcode of DEVELOPER_DIR is $xcode, which is not a final version."
+            exit 1
+          fi
 
       - *pub_get
 
@@ -1345,6 +1360,7 @@ jobs:
       - uses: actions/checkout@v7
       - *setup_flutter_macos
       - *check_tools_macos
+      - *check_xcode_macos
 
       # The week of the entries, as for Gradle.
       - &swiftpm_week
@@ -1464,7 +1480,13 @@ jobs:
           done
 
       # A new iPhone of the newest iOS runtime of the image that the SDK of
-      # the Xcode of the job runs apps on; the image has several of each.
+      # the Xcode of the job runs apps on; the image has several of each. But
+      # not an iPhone Duo, on whose inner screen an app of Flutter may stay
+      # blank (https://github.com/flutter/flutter/issues/195401). Some
+      # runtimes have no other iPhone, such as that of iOS 27.1 and one of
+      # the two of iOS 27.2, so the step takes the newest runtime with
+      # another one. tools/boot_simulator_test.dart runs this step with a
+      # stand-in for xcrun.
       - name: Boot an iOS simulator
         id: simulator
         if: ${{ !cancelled() && steps.start_app.outcome == 'success' }}
@@ -1473,14 +1495,16 @@ jobs:
           sdk="$(xcrun --sdk iphonesimulator --show-sdk-version)"
           runtime="$(xcrun simctl list runtimes available --json | jq -c --arg sdk "$sdk" '
             def version: split(".") | map(tonumber);
-            [.runtimes[] | select(.platform == "iOS" and (.version | version) <= ($sdk | version))]
+            [.runtimes[] | select(.platform == "iOS" and (.version | version) <= ($sdk | version))
+              | .iphones = [.supportedDeviceTypes[] | select(.productFamily == "iPhone" and (.name | startswith("iPhone Duo") | not)) | .identifier]
+              | select(.iphones != [])]
             | sort_by(.version | version) | last // empty')"
           if [ -z "$runtime" ]; then
-            echo "::error::The image has no iOS runtime for the iOS $sdk SDK of Xcode."
+            echo "::error::The image has no iOS runtime with an iPhone other than the iPhone Duo for the iOS $sdk SDK of Xcode."
             xcrun simctl list runtimes
             exit 1
           fi
-          device_type="$(jq -r '[.supportedDeviceTypes[] | select(.productFamily == "iPhone")] | first | .identifier' <<< "$runtime")"
+          device_type="$(jq -r '.iphones[0]' <<< "$runtime")"
           udid="$(xcrun simctl create 'SMF start' "$device_type" "$(jq -r .identifier <<< "$runtime")")"
           echo "iOS $(jq -r .version <<< "$runtime"), $device_type: $udid"
           xcrun simctl bootstatus "$udid" -b
@@ -1573,26 +1597,41 @@ jobs:
     name: iOS archive and Firebase (${{ matrix.app }})
     needs: [plan, firebase-key]
     if: inputs.macos_and_windows
-    runs-on: macos-26
-    # About 37 minutes: 15 for the first app, its archive and the release of
-    # that; and for the second one its generation, its configuration, its
-    # sign-in methods, the simulator, the build, which takes up to 15 minutes
-    # on a busy runner, its install, which start_app.sh gives the simulator
-    # up to 8 minutes for, and its start, which the script gives 240 s once
-    # the simulator has the app. On a busy runner the steps of the second app
-    # before its start take up to 13 minutes, and the job leaves the start its
-    # own 24.
-    timeout-minutes: 70
+    # The image of macOS with Xcode 27, whose label GitHub names after its
+    # Xcode: from April 2027, App Store Connect takes only apps built with an
+    # SDK of iOS 27, which Xcode 27 alone has, and no image macos-* has
+    # Xcode 27. The other jobs on macOS build with Xcode 26, so CI covers
+    # both. tools/workflow_apps_test.dart checks this.
+    runs-on: xcode-27
+    # About 42 minutes: 14 for the first app, its archive and the release of
+    # that; and for the second one 4 for its generation, its configuration
+    # and its sign-in methods, and 24 for the simulator, the build, its
+    # install, which start_app.sh gives the simulator up to 8 minutes for,
+    # and its start, which the script gives 240 s once the simulator has the
+    # app. On a busy runner the steps of the second app before its start take
+    # up to 13 minutes, and the job leaves the start its own 34.
+    timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:
         app: ${{ fromJSON(needs.plan.outputs.entries) }}
-    env: *macos_env
+    env:
+      FLUTTER_SHA256: ${{ inputs.macos_sha256 }}
+      # A final version of Xcode, since GitHub removes a beta or a release
+      # candidate from the image again. Not the default Xcode of the image,
+      # 27.1: the runtime of iOS 27.1 has the iPhone Duo alone, while iOS
+      # 27.2 has a runtime with the other iPhones too. The image keeps every
+      # minor version of Xcode 27, but the platforms and the simulator
+      # runtimes of only three, betas and release candidates among them. So
+      # this has to name a newer final version before iOS 27.2 is no longer
+      # one of the three.
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 
     steps:
       - uses: actions/checkout@v7
       - *setup_flutter_macos
       - *check_tools_macos
+      - *check_xcode_macos
       - *swiftpm_week
       - *pub_get
 
@@ -1604,6 +1643,10 @@ jobs:
 
       # The cache of Swift packages, as in the job ios, in a job that writes
       # no entry. The second app of the job builds with the same packages.
+      # The builds of the job ios, with Xcode 26, wrote the entries, and
+      # Xcode 27 can take them: the clones and the archives of the packages
+      # are the same for every Xcode, and Swift Package Manager keeps what it
+      # read from the manifest of a package under a key with its own version.
       - name: Find what the app builds with for iOS
         run: dart tools/native_build.dart ios "$RUNNER_TEMP/SMF apps застосунки é/archive" build/native_build/ios.txt
 
@@ -1722,9 +1765,17 @@ jobs:
       # the value of remote config, and the iOS simulator on the virtual
       # machine of CI never gets the token of the Apple Push Notification
       # service, so the app has no address for a push message.
+      # The step took 23 minutes twice and ran out of 24 once, where it takes
+      # 15 with Xcode 26: on the image 20261216.0451 a simulator of iOS 27
+      # slows the Mac down for some 12 minutes once it booted
+      # (https://github.com/actions/runner-images/issues/15553), so Flutter
+      # and Swift Package Manager take 10 to 14 minutes, rather than 4,
+      # before Xcode builds the app. The simulator boots before the build all
+      # the same: right after its boot, the app would start on the slow Mac,
+      # where its start check has a minute for the probes.
       - name: Start the app with every module on the iOS simulator
         if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
-        timeout-minutes: 24
+        timeout-minutes: 34
         run: |
           .github/scripts/each_app.sh "$RUNNER_TEMP/SMF apps застосунки é/firebase" \
             "$GITHUB_WORKSPACE/.github/scripts/start_app.sh" ios "$SIMULATOR" 240
