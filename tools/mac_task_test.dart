@@ -216,7 +216,8 @@ void main() {
       '${steps.singleWhere((step) => step['name'] == name)['run']}'.trim();
 
   /// Runs the script for [task], where the calls that contain [fails] fail,
-  /// without the variable [without].
+  /// without the variable [without]. Its input stays open and says nothing, so
+  /// a script that waits for one ends after a minute, by a signal.
   ({int exitCode, String output, List<String> calls}) run({
     String task = 'macos',
     String fails = '',
@@ -251,7 +252,16 @@ void main() {
       final log = File('${temp.path}/log')..createSync();
       final result = Process.runSync(
         'bash',
-        [script, task],
+        [
+          '-c',
+          r'''
+mkfifo "$LOG.input"
+exec perl -e 'alarm 60; exec @ARGV' bash "$@" <> "$LOG.input"
+''',
+          'run',
+          script,
+          task,
+        ],
         environment: {
           'PATH': '${temp.path}/bin:${Platform.environment['PATH']}',
           'LOG': log.path,
@@ -443,7 +453,8 @@ void main() {
     /// Runs the script for the task ios, on a Mac with the Xcode [xcode], by
     /// default that of the job, and with the archive of Flutter in the image
     /// when [image] tells whether its hash is right. [change] changes the job
-    /// of mac.yml.
+    /// of mac.yml. [keys] is what the script gets as its input, as the format
+    /// with which printf writes the two keys.
     ({
       int exitCode,
       String output,
@@ -456,6 +467,8 @@ void main() {
       String defaultOutput = 'false',
       String ciAppEnv = appEnv,
       String revenuecat = secretKey,
+      String keys = r'%s\0%s\0',
+      Map<String, String> environment = const {},
       String fails = '',
       String hangs = '',
       String? xcode,
@@ -483,7 +496,14 @@ void main() {
         final seconds = File('${temp.path}/log.seconds')..createSync();
         final result = Process.runSync(
           'bash',
-          ['.github/scripts/mac_task.sh', 'ios'],
+          [
+            '-c',
+            r'printf "$@" | bash .github/scripts/mac_task.sh ios',
+            'run',
+            keys,
+            ciAppEnv,
+            revenuecat,
+          ],
           workingDirectory: '${shared.path}/checkout',
           environment: {
             'PATH': '${shared.path}/bin:${Platform.environment['PATH']}',
@@ -500,10 +520,9 @@ void main() {
             'APP': app,
             'START': start,
             'DEFAULT_OUTPUT': defaultOutput,
-            'CI_APP_ENV': ciAppEnv,
-            'REVENUECAT_SECRET_KEY': revenuecat,
             // As in a job of GitHub, where these tests run too.
             'GITHUB_ACTIONS': 'true',
+            ...environment,
           },
         );
         return (
@@ -783,6 +802,32 @@ void main() {
         expect(result.exitCode, 3, reason: result.output);
         expect(result.output, startsWith('The tests could not run: '));
         // It ends before the download of Flutter.
+        expect(result.calls, isEmpty);
+      }
+    });
+
+    test('takes a key only from its input, and only a whole one', () {
+      const noAppEnv = 'the task ios got no key CI_APP_ENV';
+      const noSecretKey = 'the task ios got no key REVENUECAT_SECRET_KEY';
+      for (final (result, reason) in [
+        // Every process of the machine could read them there.
+        (
+          runIos(
+            keys: '',
+            environment: {
+              'CI_APP_ENV': appEnv,
+              'REVENUECAT_SECRET_KEY': secretKey,
+            },
+          ),
+          noAppEnv,
+        ),
+        // An input that breaks off, within a key or between the two.
+        (runIos(keys: '%.9s'), noAppEnv),
+        (runIos(keys: r'%s\0%.9s'), noSecretKey),
+        (runIos(keys: r'%s\0%.0s'), noSecretKey),
+      ]) {
+        expect(result.exitCode, 3, reason: result.output);
+        expect(result.output, 'The tests could not run: $reason.\n');
         expect(result.calls, isEmpty);
       }
     });

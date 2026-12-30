@@ -1278,7 +1278,8 @@ jobs:
     if: inputs.macos_and_windows
     runs-on: ubuntu-latest
     # The script gives up after 5 hours and a half, and then cancels what is
-    # open. GitHub ends a job after 6 hours.
+    # open. When its tasks are done earlier, it may still wait until then for
+    # GitHub to take the requests to cancel. GitHub ends a job after 6 hours.
     timeout-minutes: 350
     # To start and to cancel the runs of mac.yml. The job runs no code but the
     # script, which has no dependencies: a job that builds the apps runs the
@@ -1331,12 +1332,13 @@ jobs:
         run: dart tools/mac_runner.dart cancel
 
   # The same tasks on the Macs of GitHub alone, when the job SMF Mac Runner
-  # handed none over. Its output alone decides: a job that failed after it
-  # handed the tasks over has their result already.
+  # passed and handed none over. When that job failed or got no runner, the run
+  # fails whatever these jobs do, and the job has the tasks done once it runs
+  # again.
   mac:
     name: Mac
     needs: [plan, mac-runner]
-    if: ${{ !cancelled() && inputs.macos_and_windows && needs.plan.result == 'success' && needs.mac-runner.outputs.raced != 'true' }}
+    if: ${{ !cancelled() && inputs.macos_and_windows && needs.plan.result == 'success' && needs.mac-runner.result == 'success' && needs.mac-runner.outputs.raced != 'true' }}
     uses: ./.github/workflows/mac.yml
     with:
       tasks: '["macos", "ios", "ios-firebase"]'

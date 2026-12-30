@@ -10,7 +10,7 @@ name: Requeue
 # runs starts the runs of the workflow Mac itself, and starts one again that
 # got no runner. It gives up after hours without a Mac, or when GitHub gives it
 # no answer. When no test failed until then, it says so, and this workflow runs
-# it again too: it then repeats only the tasks that nobody did.
+# it again too: it then repeats only the tasks without a result.
 on:
   workflow_run:
     # Every workflow with jobs on macOS, by its name, but Mac, whose runs
@@ -104,7 +104,7 @@ jobs:
             | [.annotations.nodes[].message] as $messages
             | if (.conclusion == "CANCELLED" and any($messages[]; contains("not acquired by Runner")))
                 or (.conclusion == "FAILURE" and (.name | endswith("SMF Mac Runner"))
-                  and any($messages[]; contains("No test failed, but no Mac did these tasks")))
+                  and any($messages[]; contains("No test failed, but these tasks have no result")))
               then "lost \(.name)"
               else "failed \(.name) (\(.conclusion))"
               end')"

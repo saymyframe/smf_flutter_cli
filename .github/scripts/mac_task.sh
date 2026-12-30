@@ -11,8 +11,9 @@
 # The Mac makes the machine from an image of macOS 26, for macos with the
 # Command Line Tools and without Xcode, and for ios with the Xcode of the
 # job. It takes the commit there, and runs this script with FLUTTER_VERSION,
-# FLUTTER_SHA256 and DART_SDK as the job has them, with RUNNER_TEMP, and for
-# ios with the keys CI_APP_ENV and REVENUECAT_SECRET_KEY. An image may have
+# FLUTTER_SHA256 and DART_SDK as the job has them, and with RUNNER_TEMP. For
+# ios, the script reads the keys CI_APP_ENV and REVENUECAT_SECRET_KEY from its
+# input, in this order and each with a zero byte at its end. An image may have
 # the archive of Flutter in ~/flutter, by the name that it has on the server.
 #
 # Ends with 0 when all tests passed and with 1 when some failed, both of which
@@ -22,14 +23,23 @@
 # tools/mac_task_test.dart checks that the script does what the jobs do.
 set -uo pipefail
 
-# The keys and the apps leave the environment before anything else runs, so
-# that a step gets what its env in mac.yml has and nothing more: the steps run
-# packages of others, which need no key. With GITHUB_ACTIONS, the matrix tool
-# would print each value of CI_APP_ENV as a mask for the runner. No runner
-# reads the output of the machine as commands, so the log would show the value.
-ci_app_env="${CI_APP_ENV:-}" revenuecat_secret_key="${REVENUECAT_SECRET_KEY:-}"
+# The keys come first, into variables that are not exported. In the machine,
+# every process can read the environment that another one started with, and
+# this script runs until the end of the task. The steps run packages of others,
+# which need no key, so only the step that needs one gets it there.
+ci_app_env="" revenuecat_secret_key=""
+if [ "${1:-}" = ios ]; then
+  # Without its zero byte, a key may lack its end, and so it does not count.
+  IFS= read -r -d '' ci_app_env || ci_app_env=""
+  IFS= read -r -d '' revenuecat_secret_key || revenuecat_secret_key=""
+fi
+
+# The apps leave the environment, so that a step gets what its env in mac.yml
+# has and nothing more. With GITHUB_ACTIONS, the matrix tool would print each
+# value of CI_APP_ENV as a mask for the runner. No runner reads the output of
+# the machine as commands, so the log would show the value.
 to_build="${APP:-}" to_start="${START:-}" default_output="${DEFAULT_OUTPUT:-}"
-unset CI_APP_ENV REVENUECAT_SECRET_KEY APP START DEFAULT_OUTPUT GITHUB_ACTIONS
+unset APP START DEFAULT_OUTPUT GITHUB_ACTIONS
 
 task="${1:-}"
 # 1 once a test failed.

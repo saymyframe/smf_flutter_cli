@@ -54,8 +54,8 @@ const _pause = Duration(seconds: 30);
 const _laterPause = Duration(minutes: 1);
 const _soon = Duration(minutes: 20);
 
-/// How long GitHub may give no answer. It has faults of a few minutes now and
-/// then, and the runs go on meanwhile.
+/// How long GitHub may give no answer, also about the result of one run. It has
+/// faults of a few minutes now and then, and the runs go on meanwhile.
 const _silenceLimit = Duration(minutes: 15);
 
 /// How long GitHub may refuse requests because there were too many. It counts
@@ -68,11 +68,24 @@ const _rest = Duration(minutes: 2);
 /// How long the tool waits in all. GitHub ends a job after 6 hours, as
 /// cancelled and without a word, and SMF Mac Runner has 350 minutes. The 20
 /// minutes between are for the requests that GitHub leaves unanswered, a
-/// minute each, and for [_sweepLimit].
+/// minute each, and for the end of the tool.
 const _limit = Duration(hours: 5, minutes: 30);
 
-/// How long the tool tries to cancel what is still open at its end.
+/// How long the tool tries to cancel what is still open at its end, while
+/// GitHub gives no answer.
 const _sweepLimit = Duration(minutes: 5);
+
+/// When, counted from its begin, the tool at its end no longer waits until
+/// GitHub takes requests again. It still tries for [_sweepLimit] then.
+const _sweepWaitsUntil = Duration(hours: 5, minutes: 35);
+
+/// How long a cancelled job tries to cancel its runs. GitHub ends it after 5
+/// minutes, and a request may take one of them.
+const _cancelLimit = Duration(minutes: 4);
+
+/// How long a job that runs again asks for the runs of its earlier attempts,
+/// for each queue.
+const _recallLimit = Duration(minutes: 5);
 
 /// The time between two runs of one task for a Mac of GitHub, when the first
 /// one got none.
@@ -95,9 +108,10 @@ const _giveWayLimit = Duration(hours: 2, minutes: 30);
 /// of their run.
 const _late = Duration(minutes: 1);
 
-/// What the tool says when no task failed, but not every one was done, before
-/// the names of those. .github/workflows/requeue.yml runs the job again then.
-const nobodyDid = 'No test failed, but no Mac did these tasks';
+/// What the tool says when no task failed, but not every one has a result,
+/// before the names of those. .github/workflows/requeue.yml runs the job again
+/// then.
+const noResult = 'No test failed, but these tasks have no result';
 
 /// How such a task ended.
 const _notDone = 'not done';
@@ -402,9 +416,11 @@ final class _Queue {
   _Refused? refusal;
   DateTime? refused;
 
+  /// Whether GitHub refuses requests now because there were too many.
+  bool get isLimited => refusal?.isForLater ?? false;
+
   /// How long GitHub may leave the queue without an answer.
-  Duration get patience =>
-      refusal?.isForLater ?? false ? _requestsLimit : _silenceLimit;
+  Duration get patience => isLimited ? _requestsLimit : _silenceLimit;
 
   /// The newest runs, or `null` when GitHub did not answer the last time.
   List<_Run>? runs;
@@ -458,10 +474,13 @@ final class _Place {
   DateTime? refusedSince;
   String refusal = '';
 
-  /// Since when a Mac works on the run, and since when the run is over, as far
-  /// as the tool saw.
+  /// Since when a Mac works on the run, as far as the tool saw.
   DateTime? workingSince;
-  DateTime? endedSince;
+
+  /// Of a run that is over: since when GitHub tells of its jobs, and since when
+  /// it answers for the run, but not for its jobs.
+  DateTime? toldSince;
+  DateTime? silentSince;
 
   bool get hasNothing => run == null && lost == null;
 
@@ -476,14 +495,15 @@ final class _Place {
   void takes(int id) {
     run = id;
     known.add(id);
-    lost = askAt = refusedSince = workingSince = endedSince = null;
+    lost = askAt = refusedSince = null;
+    workingSince = toldSince = silentSince = null;
   }
 
   /// Has the run here cancelled, if there is one.
   void leave() {
     isWanted = false;
     if (run case final id?) unneeded[id] = _Unneeded();
-    run = askAt = workingSince = endedSince = null;
+    run = askAt = workingSince = toldSince = silentSince = null;
   }
 }
 
@@ -681,7 +701,7 @@ final class _Race {
     if (others.isEmpty) return 0;
     if (others.every((task) => task.end!.what == _notDone)) {
       final names = others.map((task) => task.name).join(', ');
-      _outside.say('::notice::${_escaped('$nobodyDid: $names.')}');
+      _outside.say('::notice::${_escaped('$noResult: $names.')}');
     }
     return 1;
   }
@@ -690,7 +710,19 @@ final class _Race {
   /// request begins with the id of the run, whose attempts all have one commit.
   Future<void> _recall() async {
     for (final queue in [_github, _ownMac]) {
-      for (final run in await _allRunsOf(queue) ?? const <_Run>[]) {
+      final begun = _outside.now();
+      var runs = await _allRunsOf(queue);
+      while (runs == null && _since(begun) < _recallLimit) {
+        await _outside.pause(_pause);
+        runs = await _allRunsOf(queue);
+      }
+      if (runs == null) {
+        _warn(
+          'GitHub does not tell of the runs of the earlier attempts for '
+          '${queue.macs}. A task that passed then may be done again.',
+        );
+      }
+      for (final run in runs ?? const <_Run>[]) {
         for (final task in _tasks) {
           if (run.request != task.request) continue;
           final place = queue == _github ? task.github : task.ownMac;
@@ -819,6 +851,9 @@ final class _Race {
     final runs = <_Place, _Run?>{};
     for (final place in task.places) {
       final run = runs[place] = await _runOf(place);
+      // GitHub tells nothing at all, as when there were too many requests, so
+      // it is not silent about the jobs of the run alone.
+      if (run == null) place.silentSince = null;
       if (run != null && !run.isOpen) await _readResult(place, run);
       if (!task.isOpen) return;
     }
@@ -898,15 +933,17 @@ final class _Race {
   /// it go on when no Mac tested anything.
   Future<void> _readResult(_Place place, _Run run) async {
     final _Place(:task, :queue) = place;
-    final ended = place.endedSince ??= _outside.now();
     final jobs = await _jobsOf(queue, run.id);
     final isOwnMac = place == task.ownMac;
+    final unknown = 'GitHub does not tell the result of ${queue.macs}.';
     if (jobs == null) {
-      if (_since(ended) < queue.patience) return;
-      final reason = 'GitHub does not tell the result of ${queue.macs}.';
-      if (isOwnMac) return _leaveOwnMac(task, reason);
-      return _fail(place, null, reason);
+      final silent = place.silentSince ??= _outside.now();
+      if (_since(silent) < _silenceLimit) return;
+      if (isOwnMac) return _leaveOwnMac(task, unknown);
+      return _fail(place, null, unknown, what: _notDone);
     }
+    place.silentSince = null;
+    final told = place.toldSince ??= _outside.now();
     final passes = run.conclusion == 'success';
     if (passes) {
       if (_passedJobOf(place, jobs) case final job?) {
@@ -921,14 +958,14 @@ final class _Race {
       }
     }
     // GitHub may tell of the end of a run before it has the results of its
-    // jobs and steps. Of our own Mac they need not come: GitHub has the task
-    // done again. Of its own they would fail the task.
+    // jobs and steps. Of our own Mac they need not come: a Mac of GitHub does
+    // the task again at once. Of its own, only another run of this job would.
     final isWhole = jobs.isNotEmpty &&
         jobs.every(
           (job) => job.conclusion != null && !job.steps.containsValue(null),
         );
-    final patience = isWhole || isOwnMac ? _late : queue.patience;
-    if ((passes || !isWhole) && _since(ended) < patience) return;
+    final patience = isWhole || isOwnMac ? _late : _silenceLimit;
+    if ((passes || !isWhole) && _since(told) < patience) return;
 
     if (isOwnMac) {
       final job = jobs
@@ -941,6 +978,7 @@ final class _Race {
       );
     }
 
+    if (passes && !isWhole) return _fail(place, null, unknown, what: _notDone);
     final job = jobs.where((job) => job.name == task.name).firstOrNull;
     if (job != null && job.hasRunner) {
       return _fail(
@@ -959,7 +997,7 @@ final class _Race {
     final again = place.asked!.add(_againAfter);
     place
       ..run = null
-      ..endedSince = null
+      ..toldSince = null
       ..askAt = again;
     _outside.say('${task.name}: GitHub gave up on its run without a Mac.');
   }
@@ -1015,7 +1053,13 @@ final class _Race {
     log.where(_annotation.hasMatch).forEach(_outside.say);
   }
 
-  void _fail(_Place place, _Job? job, String reason) {
+  /// Ends the task of [place] without success, for [reason].
+  void _fail(
+    _Place place,
+    _Job? job,
+    String reason, {
+    String what = 'failed',
+  }) {
     final link = place.queue.linkOf(place.run!);
     _outside.say(
       '::error::${_escaped('${place.task.name}: $reason $link')}',
@@ -1023,7 +1067,7 @@ final class _Race {
     _finish(
       place.task,
       passed: false,
-      what: 'failed',
+      what: what,
       place: place,
       job: job,
     );
@@ -1223,9 +1267,12 @@ final class _Race {
     };
   }
 
-  /// Cancels what is still open once every task has its end.
+  /// Cancels what is still open once every task has its end. The Macs would do
+  /// it for nobody, so the job also waits until GitHub takes requests again,
+  /// but not while the job Mac waits to take the tasks.
   Future<void> _sweep() async {
-    final begun = _outside.now();
+    var begun = _outside.now();
+    var isToldWhy = false;
     while (true) {
       for (final place in _places.where((place) => place.mayLeaveRun)) {
         if (_since(begun) >= _sweepLimit) return;
@@ -1234,6 +1281,20 @@ final class _Race {
           await _findLostRun(place);
         }
         await _cancelUnneeded(place);
+        final waits = place.mayLeaveRun &&
+            place.queue.isLimited &&
+            _open.isEmpty &&
+            _since(_begun) < _sweepWaitsUntil;
+        if (!waits) continue;
+        begun = _outside.now();
+        if (!isToldWhy) {
+          _outside.say(
+            'Every task has its end. The job still waits until GitHub takes '
+            'requests again, to cancel the runs that nobody needs any more '
+            '(${place.queue.refusal!.reason}).',
+          );
+          isToldWhy = true;
+        }
       }
       if (!_places.any((place) => place.mayLeaveRun)) return;
       await _outside.pause(const Duration(seconds: 10));
@@ -1243,19 +1304,21 @@ final class _Race {
   /// Cancels the open runs of this job, which was cancelled.
   Future<int> cancel() async {
     _outside.markCancelled();
+    _rests = false;
     final taken = <int>{};
-    // Twice at least: the last request of the cancelled step may start a run
-    // after the first look, and a new run may be missing in the list.
-    for (var i = 0; i < 4; i++) {
-      if (i > 0) await _outside.pause(const Duration(seconds: 10));
-      var isDone = i > 0;
+    while (true) {
+      // The last request of the cancelled step may start a run after the first
+      // look, and a new run may be missing in the list.
+      var isDone = _since(_begun) >= _late;
       for (final queue in [_github, _ownMac]) {
         if (queue.token.isEmpty) continue;
+        if (_since(_begun) >= _cancelLimit) return 0;
         final runs = await _allRunsOf(queue);
         if (runs == null) isDone = false;
         for (final run in runs ?? const <_Run>[]) {
           final isOurs = run.request?.startsWith(_prefix) ?? false;
           if (!isOurs || !run.isOpen || taken.contains(run.id)) continue;
+          if (_since(_begun) >= _cancelLimit) return 0;
           isDone = false;
           if (await _cancelRun(queue, run.id)) {
             taken.add(run.id);
@@ -1263,9 +1326,9 @@ final class _Race {
           }
         }
       }
-      if (isDone) break;
+      if (isDone) return 0;
+      await _outside.pause(const Duration(seconds: 10));
     }
-    return 0;
   }
 
   // The requests.
@@ -1304,8 +1367,7 @@ final class _Race {
     final begun = int.parse(_value('RUN_ID'));
     final all = <_Run>[];
     for (var page = 1; page <= 5; page++) {
-      final runs =
-          await _runsOf(queue, page: page) ?? await _runsOf(queue, page: page);
+      final runs = await _runsOf(queue, page: page);
       if (runs == null) return null;
       all.addAll(runs);
       if (runs.length < 100 || runs.last.id < begun) break;
@@ -1326,14 +1388,18 @@ final class _Race {
     };
   }
 
+  /// Whether the tool asks nothing for [_rest] when there were too many
+  /// requests. A cancelled job has no time for that.
+  bool _rests = true;
+
   Future<_Answer> _api(
     _Queue queue,
     List<String> arguments, {
     Object? body,
   }) async {
     // Each request while there were too many could make GitHub refuse longer.
-    if (queue case _Queue(:final refusal?, :final refused?)
-        when refusal.isForLater && _since(refused) < _rest) {
+    if (queue case _Queue(:final refusal?, :final refused?, isLimited: true)
+        when _rests && _since(refused) < _rest) {
       return refusal;
     }
     final result = await _outside.gh(

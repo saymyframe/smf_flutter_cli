@@ -15,7 +15,7 @@
 // which sums up the others, the step queues these jobs again: at once the
 // first time, half an hour later each further time, until the run had eight
 // attempts. So it does when the job SMF Mac Runner says that no test failed,
-// but that no Mac did a task. A run stays as it is when a job failed on a
+// but that a task has no result. A run stays as it is when a job failed on a
 // runner, when a newer run or cancel.yml cancelled it, when a newer run of
 // the branch took its place, whose run the queued jobs would cancel, when its
 // pull request is closed, and when someone ran the jobs again in the
@@ -26,7 +26,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
-import 'mac_runner.dart' show nobodyDid;
+import 'mac_runner.dart' show noResult;
 import 'workflow_runners.dart';
 
 /// The endpoint that queues the jobs of a run again that did not pass.
@@ -688,7 +688,7 @@ jobs:
         final name = 'Pinned Flutter / ${runner['name']}';
         const exit = 'Process completed with exit code 1.';
 
-        test('runs again when no Mac did a task and no test failed', () {
+        test('runs again when a task has no result and no test failed', () {
           for (final attempt in [1, 2]) {
             final result = _runRequeue(
               requeue,
@@ -696,7 +696,7 @@ jobs:
               jobs: [
                 _job(name, 'FAILURE', [
                   'The tasks did not end in 5 hours and a half.',
-                  '$nobodyDid: macOS.',
+                  '$noResult: macOS.',
                   exit,
                 ]),
                 _job('Pinned Flutter / Mac', 'SKIPPED'),
@@ -708,11 +708,22 @@ jobs:
           }
         });
 
+        test('runs again when it got no runner itself', () {
+          // The job mac does not run then.
+          expect(
+            _runRequeue(
+              requeue,
+              jobs: [_lost(name), _job('Pinned Flutter / Mac', 'SKIPPED'), _ci],
+            ),
+            _queued,
+          );
+        });
+
         test('waits for someone to look when a test failed', () {
           for (final job in [
             _job(name, 'FAILURE', ['macOS: The tests failed.', exit]),
             // The words in the message of a failed test of another job.
-            _job('Format, analyze, test', 'FAILURE', ['Expected: $nobodyDid']),
+            _job('Format, analyze, test', 'FAILURE', ['Expected: $noResult']),
           ]) {
             expect(
               _runRequeue(requeue, jobs: [job, _ci]),

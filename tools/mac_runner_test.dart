@@ -1461,7 +1461,7 @@ void main() {
       );
       expect(done.exitCode, 1);
       expect(done.errors, ['GitHub gives no answer for 15 minutes.']);
-      expect(done.notices, ['$nobodyDid: macOS.']);
+      expect(done.notices, ['$noResult: macOS.']);
       expect(done.seconds, inInclusiveRange(900, 1300));
       expect(done.table.single, ['macOS', 'not done', 'none', '–', '–']);
     });
@@ -1553,6 +1553,44 @@ void main() {
       expect(done.table.single[2], 'a Mac of GitHub');
     });
 
+    test('waits for the next one to cancel what is open at its end', () async {
+      // Our own Mac does the tasks while GitHub takes no request.
+      final github = _GitHub(
+        macs: _off,
+        ownMacs: [400, 400],
+        refuse: tooMany(300, 3900),
+      );
+      // _run checks that no run stays open.
+      final done = await _run(github, tasks: [_macos, _ios]);
+      expect(done.exitCode, 0);
+      expect(done.table.map((row) => row[2]).toSet(), {'our own Mac'});
+      expect(done.seconds, inInclusiveRange(3900, 3900 + 180));
+      expect(
+        done.lines.where((line) => line.contains('still waits')).single,
+        'Every task has its end. The job still waits until GitHub takes '
+        'requests again, to cancel the runs that nobody needs any more '
+        '($_tooMany).',
+      );
+      final refused = github.calls.where(
+        (call) => call.side == _Side.github && call.at >= 300 && call.at < 3900,
+      );
+      expect(refused, hasLength(lessThan(35)));
+    });
+
+    test('does not wait so while the job Mac waits for the tasks', () async {
+      // The answer to the first request got lost, so a run may be open.
+      final github = _GitHub(
+        macs: _off,
+        ownMacs: _off,
+        fault: (call) =>
+            call.at < 60 && call.kind == 'dispatch' ? _Fault.lostAnswer : null,
+        refuse: tooMany(60, _never),
+      );
+      // _run reports that the run stays open: nobody could cancel it.
+      await expectLater(_run(github), throwsA(isA<TestFailure>()));
+      expect(github.now, inInclusiveRange(65 * 60, 75 * 60));
+    });
+
     test('ends when it still refuses after more than an hour', () async {
       final github = _GitHub(
         ownMacs: _off,
@@ -1606,19 +1644,71 @@ void main() {
         tasks: [_macos],
       );
       expect(done.exitCode, 0);
-      final never = await _run(
+    });
+
+    test('of GitHub, whatever kept it from telling them before', () async {
+      for (final (refusal, fault, seconds) in [
+        (_tooMany, null, 2400),
+        (null, _Fault.lost, 800),
+      ]) {
+        // GitHub answers nothing for so long, from the first request for the
+        // jobs of the ended run on. Then it loses one more of these requests.
+        int? from;
+        var isLost = false;
+        bool isIn(_Call call) => from != null && call.at < from! + seconds;
+        final github = _GitHub(
+          ownMacs: _off,
+          // The jobs still lack them when GitHub tells of these at last.
+          resultsLate: seconds + 300,
+          refuse: (call) {
+            if (call.kind == 'jobs' && call.at > 1816) from ??= call.at;
+            return isIn(call) ? refusal : null;
+          },
+          fault: (call) {
+            if (isIn(call)) return fault;
+            if (from == null || isLost || call.kind != 'jobs') return null;
+            isLost = true;
+            return _Fault.lost;
+          },
+        );
+        final done = await _run(github, tasks: [_macos]);
+        expect(isLost, isTrue);
+        expect(done.exitCode, 0, reason: '${done.errors}');
+        expect(done.table.single.take(2), ['macOS', 'passed']);
+      }
+    });
+
+    test('of GitHub that never come, and calls the task not done', () async {
+      for (final github in [
         _GitHub(
           ownMacs: _off,
           fault: (call) =>
-              call.at > 1800 && call.kind == 'jobs' ? _Fault.lost : null,
+              call.kind == 'jobs' && call.at > 1800 && call.at < 9000
+                  ? _Fault.lost
+                  : null,
         ),
-        tasks: [_macos],
-      );
-      expect(never.exitCode, 1);
-      expect(
-        never.errors.single,
-        contains('GitHub does not tell the result of a Mac of GitHub'),
-      );
+        _GitHub(ownMacs: _off, resultsLate: 7200),
+      ]) {
+        final done = await _run(github, tasks: [_macos]);
+        expect(done.exitCode, 1);
+        expect(done.seconds, inInclusiveRange(1800 + 900, 1800 + 1200));
+        expect(
+          done.errors.single,
+          'macOS: GitHub does not tell the result of a Mac of GitHub. '
+          'https://github.com/saymyframe/smf_flutter_cli/actions/runs/101',
+        );
+        // No test is known to have failed, so requeue.yml runs the job again.
+        expect(done.notices, ['$noResult: macOS.']);
+        expect(done.table.single.take(2), ['macOS', 'not done']);
+        github.pass(9100 - github.now);
+        final again = await _run(
+          github,
+          tasks: [_macos],
+          environment: {'RUN_ATTEMPT': '2'},
+        );
+        expect(again.exitCode, 0);
+        expect(again.table.single[1], 'passed before');
+      }
     });
   });
 
@@ -1633,7 +1723,7 @@ void main() {
       // requeue.yml runs the job again for this.
       expect(
         done.notices.single,
-        '$nobodyDid: ${_jobNames.values.join(', ')}.',
+        '$noResult: ${_jobNames.values.join(', ')}.',
       );
     });
 
@@ -1661,6 +1751,25 @@ void main() {
         await expectLater(done, throwsA(isA<TestFailure>()));
         expect(github.now, lessThan(_jobMinutes * 60 + 60), reason: '$from');
       }
+    });
+
+    test('however long GitHub refuses the last requests', () async {
+      final github = _GitHub(
+        macs: _off,
+        ownMacs: [400],
+        refuse: (call) =>
+            call.side == _Side.github && call.at >= 300 ? _tooMany : null,
+      );
+      await expectLater(
+        _run(github, tasks: [_macos]),
+        throwsA(isA<TestFailure>()),
+      );
+      // Ten minutes are left for the steps before the tool, and for a request
+      // that gets no answer.
+      expect(
+        github.now,
+        inInclusiveRange(335 * 60, (_jobMinutes - 10) * 60 + 90),
+      );
     });
   });
 
@@ -1690,6 +1799,34 @@ void main() {
         done.table.map((row) => row[1]),
         ['passed before', 'passed', 'passed before', 'passed before'],
       );
+    });
+
+    test('asks for the earlier runs for some minutes', () async {
+      for (final (minutes, isRepeated) in [(4, false), (12, true)]) {
+        int? from;
+        final github = _GitHub(
+          ownMacs: _off,
+          fault: (call) => call.side == _Side.github &&
+                  call.kind == 'list' &&
+                  from != null &&
+                  call.at < from + minutes * 60
+              ? _Fault.lost
+              : null,
+        );
+        await _run(github);
+        final before = github.of(_Side.github).length;
+        from = github.now;
+        final done = await _run(github, environment: {'RUN_ATTEMPT': '2'});
+        expect(done.exitCode, 0);
+        expect(
+          github.of(_Side.github),
+          hasLength(isRepeated ? before + 4 : before),
+        );
+        const warning = 'GitHub does not tell of the runs of the earlier '
+            'attempts for a Mac of GitHub. A task that passed then may be '
+            'done again.';
+        expect(done.warnings, isRepeated ? [warning] : isEmpty);
+      }
     });
 
     test('hands over nothing when every task passed', () async {
@@ -1804,8 +1941,9 @@ void main() {
           expect(done.exitCode, isNull);
           final cancel = await _run(github, arguments: ['cancel']);
           expect(cancel.exitCode, 0);
-          // GitHub gives the steps of a cancelled job five minutes.
-          expect(cancel.seconds, lessThan(300));
+          // It ends soon after the minute in which a new run may be missing in
+          // the list.
+          expect(cancel.seconds, inInclusiveRange(60, 90));
           expect(github.open, isEmpty, reason: 'request $killedAt, $isAfter');
         }
       }
@@ -1858,12 +1996,51 @@ void main() {
       final github = _GitHub(
         macs: _off,
         ownMacs: _off,
-        fault: (call) => call.at > 300 && lost++ < 8 ? _Fault.lost : null,
+        fault: (call) => call.at > 300 && lost++ < 3 ? _Fault.lost : null,
       );
       await _run(github, killedAt: 20);
       github.pass(300);
       await _run(github, arguments: ['cancel']);
       expect(github.open, isEmpty);
+    });
+
+    test('finds a run that is late in the list', () async {
+      for (final listLate in [20, 45]) {
+        final github = _GitHub(macs: _off, ownMacs: _off, listLate: listLate);
+        // The first request for a run. GitHub starts it, and the job ends
+        // before the answer.
+        await _run(github, killedAt: 2, isAfter: true);
+        expect(github.open, hasLength(1));
+        await _run(github, arguments: ['cancel']);
+        expect(github.open, isEmpty, reason: '$listLate seconds');
+      }
+    });
+
+    test('goes on for minutes when there were too many requests', () async {
+      for (final seconds in [70, 180, 3600]) {
+        int? from;
+        final github = _GitHub(
+          macs: _off,
+          ownMacs: _off,
+          refuse: (call) => call.side == _Side.github &&
+                  from != null &&
+                  call.at < from + seconds
+              ? _tooMany
+              : null,
+        );
+        await _run(github, killedAt: 20);
+        from = github.now;
+        final cancel = _run(github, arguments: ['cancel']);
+        if (seconds < 240) {
+          expect((await cancel).seconds, lessThan(240));
+          expect(github.open, isEmpty, reason: '$seconds seconds');
+        } else {
+          // _run reports the runs that stay open.
+          await expectLater(cancel, throwsA(isA<TestFailure>()));
+          // GitHub ends the steps of a cancelled job after five minutes.
+          expect(github.now - from, inInclusiveRange(240 + 60, 300 + 60));
+        }
+      }
     });
   });
 
@@ -1943,6 +2120,15 @@ void main() {
             .any((run) => run.name.endsWith(request) && run.reallyPassed);
         final isPassed = done.table[i][1] == 'passed';
         if (isPassed) expect(passed, isTrue, reason: 'seed $seed, $request');
+        // And none failed unless a Mac ran it and its tests did not pass.
+        final failed = github.runs.any(
+          (run) =>
+              run.name.endsWith(request) &&
+              run.started != null &&
+              run.result != _Result.passed,
+        );
+        final isFailed = done.table[i][1] == 'failed';
+        if (isFailed) expect(failed, isTrue, reason: 'seed $seed, $request');
       }
     }
     // The faults are neither all nor none of what the seeds show.

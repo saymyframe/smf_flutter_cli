@@ -19,6 +19,7 @@ library;
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
@@ -76,6 +77,10 @@ const _variablesOfOwnMac = {
   'start': 'START',
   'default_output': 'DEFAULT_OUTPUT',
 };
+
+/// The keys that run.yml writes into the input of the script for the task ios,
+/// in this order and each with a zero byte at its end.
+const _keysOfOwnMac = ['CI_APP_ENV', 'REVENUECAT_SECRET_KEY'];
 
 /// The inputs of run.yml that no variable of the script has: which task it
 /// runs, which commit the machine takes and whether that is one of ours, and
@@ -692,6 +697,7 @@ void main() {
       bool runs({
         String raced = '',
         String plan = 'success',
+        String result = 'success',
         bool cancelled = false,
         bool systems = true,
       }) =>
@@ -699,9 +705,7 @@ void main() {
             'cancelled()': cancelled,
             'inputs.macos_and_windows': systems,
             'needs.plan.result': plan,
-            // The result of SMF Mac Runner is not here: a job that failed or
-            // ran out of its time after it handed the tasks over has their
-            // result, and one that failed before has none.
+            'needs.mac-runner.result': result,
             'needs.mac-runner.outputs.raced': raced,
           });
       expect(runs(), isTrue);
@@ -709,8 +713,12 @@ void main() {
       expect(runs(cancelled: true), isFalse);
       expect(runs(systems: false), isFalse);
       expect(runs(plan: 'failure'), isFalse);
-      // Without !cancelled(), a failed SMF Mac Runner would skip the job.
-      expect('${call['if']}', contains('!cancelled()'));
+      // When SMF Mac Runner failed, or got no runner, the run fails whatever
+      // the job mac does. Once SMF Mac Runner runs again, it hands every task
+      // over, also those that the job mac did.
+      for (final result in ['failure', 'cancelled', 'skipped']) {
+        expect(runs(result: result), isFalse, reason: result);
+      }
     });
 
     test('wait for the plan, and SMF Mac Runner has the time for its limits',
@@ -725,9 +733,13 @@ void main() {
               .firstMatch(script)!;
       final sweep = RegExp(r'const _sweepLimit = Duration\(minutes: (\d+)\);')
           .firstMatch(script)!;
-      final minutes = int.parse(limit[1]!) * 60 +
-          int.parse(limit[2]!) +
-          int.parse(sweep[1]!);
+      final last = RegExp(
+        r'const _sweepWaitsUntil = Duration\(hours: (\d+), minutes: (\d+)\);',
+      ).firstMatch(script)!;
+      int minutesOf(Match time) =>
+          int.parse(time[1]!) * 60 + int.parse(time[2]!);
+      final minutes =
+          max(minutesOf(limit), minutesOf(last)) + int.parse(sweep[1]!);
       // 10 minutes for the steps before, and for the requests that GitHub
       // leaves unanswered. GitHub ends a job after 6 hours, without the step
       // that cancels the runs.
@@ -845,10 +857,21 @@ void main() {
 
       // The last line of the script, which gets no further than to the
       // download of Flutter, since curl fails.
-      String run(String task, Map<String, String> variables) {
+      String run(
+        String task,
+        Map<String, String> variables,
+        List<String> keys,
+      ) {
         final result = Process.runSync(
           'bash',
-          [script, task],
+          [
+            '-c',
+            r'printf "%s\0" "${@:3}" | bash "$1" "$2"',
+            'run',
+            script,
+            task,
+            ...keys,
+          ],
           environment: {
             'PATH': '${temp.path}/bin:${Platform.environment['PATH']}',
             'HOME': temp.path,
@@ -867,18 +890,21 @@ void main() {
       for (final inputs in (await raced(context)).ownMac) {
         final task = '${inputs['task']}';
         final keys = _secretsIn(macJobs[task]);
-        expect(keys, hasLength(task == 'ios' ? 2 : 0));
+        expect(keys, task == 'ios' ? _keysOfOwnMac.toSet() : isEmpty);
         final variables = {
           for (final MapEntry(key: input, value: name)
               in _variablesOfOwnMac.entries)
             if (inputs[input] case final Object value) name: '$value',
-          for (final key in keys) key: 'no-key',
         };
-        expect(run(task, variables), ready);
+        List<String> given({String? without}) => [
+              for (final key in _keysOfOwnMac)
+                if (keys.contains(key)) key == without ? '' : 'no-key',
+            ];
+        expect(run(task, variables, given()), ready);
         // Without a secret that the job has, the task would test less.
         for (final key in keys) {
           expect(
-            run(task, {...variables, key: ''}),
+            run(task, variables, given(without: key)),
             'The tests could not run: the task $task got no key $key.',
           );
         }
