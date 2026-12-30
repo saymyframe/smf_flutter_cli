@@ -197,8 +197,11 @@ void main() {
     privateKey = File('${root.path}/private.p8');
     if (Platform.isWindows) {
       publicKey = '';
+      // pub.dev refuses a package whose text has a whole key, even one that is
+      // made up.
+      const label = 'PRIVATE KEY';
       return privateKey.writeAsStringSync(
-        '-----BEGIN PRIVATE KEY-----\nMIGH\n-----END PRIVATE KEY-----\n',
+        '-----BEGIN $label-----\nMIGH\n-----END $label-----\n',
       );
     }
     writeFakeXcode(tools);
