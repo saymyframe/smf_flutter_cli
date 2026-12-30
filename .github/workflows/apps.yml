@@ -1603,15 +1603,14 @@ jobs:
     # Xcode 27. The other jobs on macOS build with Xcode 26, so CI covers
     # both. tools/workflow_apps_test.dart checks this.
     runs-on: xcode-27
-    # About 37 minutes, measured with Xcode 26.6 on macos-26: 15 for the
-    # first app, its archive and the release of that; and for the second one
-    # its generation, its configuration, its sign-in methods, the simulator,
-    # the build, which takes up to 15 minutes on a busy runner, its install,
-    # which start_app.sh gives the simulator up to 8 minutes for, and its
-    # start, which the script gives 240 s once the simulator has the app. On a
-    # busy runner the steps of the second app before its start take up to 13
-    # minutes, and the job leaves the start its own 24.
-    timeout-minutes: 70
+    # About 42 minutes: 14 for the first app, its archive and the release of
+    # that; and for the second one 4 for its generation, its configuration
+    # and its sign-in methods, and 24 for the simulator, the build, its
+    # install, which start_app.sh gives the simulator up to 8 minutes for,
+    # and its start, which the script gives 240 s once the simulator has the
+    # app. On a busy runner the steps of the second app before its start take
+    # up to 13 minutes, and the job leaves the start its own 34.
+    timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:
@@ -1766,9 +1765,17 @@ jobs:
       # the value of remote config, and the iOS simulator on the virtual
       # machine of CI never gets the token of the Apple Push Notification
       # service, so the app has no address for a push message.
+      # The step took 23 minutes twice and ran out of 24 once, where it takes
+      # 15 with Xcode 26: on the image 20261216.0451 a simulator of iOS 27
+      # slows the Mac down for some 12 minutes once it booted
+      # (https://github.com/actions/runner-images/issues/15553), so Flutter
+      # and Swift Package Manager take 10 to 14 minutes, rather than 4,
+      # before Xcode builds the app. The simulator boots before the build all
+      # the same: right after its boot, the app would start on the slow Mac,
+      # where its start check has a minute for the probes.
       - name: Start the app with every module on the iOS simulator
         if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
-        timeout-minutes: 24
+        timeout-minutes: 34
         run: |
           .github/scripts/each_app.sh "$RUNNER_TEMP/SMF apps застосунки é/firebase" \
             "$GITHUB_WORKSPACE/.github/scripts/start_app.sh" ios "$SIMULATOR" 240
