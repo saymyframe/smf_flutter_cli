@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:pub_semver/pub_semver.dart';
 import 'package:smf_flutter_cli/matrix.dart';
 import 'package:smf_flutter_cli/smf_flutter_cli.dart';
 
@@ -8,30 +9,31 @@ import 'package:smf_flutter_cli/smf_flutter_cli.dart';
 /// versions of Flutter that the nightly workflow of CI checks the apps of
 /// the modules of `smf create` with: every stable release that the apps
 /// allow, from the lists of releases of Flutter for Linux, macOS and
-/// Windows; see `flutterVersionsOf`. What the versions are goes to the
-/// standard error.
-Future<void> main() async {
+/// Windows; see `flutterVersionsOf`. With `--night <number>`, which a
+/// scheduled run gives, only those of its night; see
+/// `flutterVersionsOfNight`. What the versions are goes to the standard
+/// error.
+Future<void> main(List<String> arguments) async {
+  exitCode = await printFlutterVersions(
+    arguments,
+    constraints: () => matrixSdkConstraints(smfModules),
+    releases: _releases,
+    out: stdout,
+    err: stderr,
+  );
+}
+
+/// The stable releases of Flutter for each system, from the lists that
+/// Flutter publishes.
+Future<Map<FlutterSystem, Map<Version, FlutterRelease>>> _releases() async {
+  final client = HttpClient();
   try {
-    final (:flutter, :dart) = await matrixSdkConstraints(smfModules);
-    final client = HttpClient();
-    final releases = {
+    return {
       for (final system in FlutterSystem.values)
         system: stableReleasesOf(await _json(client, system.releases), system),
     };
+  } finally {
     client.close();
-    final versions = flutterVersionsOf(
-      releases,
-      flutter: flutter,
-      dart: dart,
-    );
-    stderr.writeln(
-      'The apps allow Flutter $flutter and Dart $dart: '
-      '${versions.join(', ')}.',
-    );
-    stdout.writeln(jsonEncode(flutterVersionsMatrix(versions)));
-  } on Exception catch (error) {
-    stderr.writeln(error);
-    exitCode = 1;
   }
 }
 

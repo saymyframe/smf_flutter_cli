@@ -76,7 +76,7 @@ jobs:
           # build.yml, which fails because another job did: those that got no
           # runner as "lost <job>", and any other as "failed <job>". GraphQL
           # gives only these jobs, with their annotations. The REST API gives
-          # every job of the run, about 770 of a nightly run, and mostly
+          # every job of the run, hundreds of a nightly run, and mostly
           # answered 502 for its second attempt.
           jobs="$(ask graphql -f suite="$CHECK_SUITE" -f query='
             query($suite: ID!) {

@@ -357,6 +357,199 @@ void main() {
     });
   });
 
+  group('flutterVersionsOfNight', () {
+    /// The stable releases of December 2026 that the apps allowed, of which
+    /// 3.44.0, 3.44.9, 3.47.9 and 3.50.4 also run on macOS and Windows.
+    final versions = flutterVersionsOf(
+      _everySystem([
+        for (final (minor, dart, latest) in [
+          (44, 12, 9),
+          (47, 13, 9),
+          (50, 14, 4),
+        ])
+          for (var patch = 0; patch <= latest; patch++)
+            ('3.$minor.$patch', '3.$dart.$patch'),
+      ]),
+      flutter: VersionConstraint.any,
+      dart: VersionConstraint.any,
+    );
+    List<String> ofNight(List<FlutterVersion> versions, int night) => [
+          for (final version in flutterVersionsOfNight(versions, night))
+            '${version.release.version}',
+        ];
+    const everyNight = ['3.44.0', '3.44.9', '3.47.9', '3.50.4'];
+
+    test(
+        'has the versions that also run on macOS and Windows every night, and '
+        'each other one once in seven nights in a row', () {
+      for (final first in [0, 1, 93]) {
+        final times = <String, int>{};
+        for (var night = first; night < first + 7; night++) {
+          for (final version in ofNight(versions, night)) {
+            times.update(version, (count) => count + 1, ifAbsent: () => 1);
+          }
+        }
+
+        expect(
+          times,
+          {
+            for (final version in versions)
+              '${version.release.version}':
+                  everyNight.contains('${version.release.version}') ? 7 : 1,
+          },
+          reason: 'the nights from $first on',
+        );
+      }
+    });
+
+    test('has at most a third of the versions of December 2026', () {
+      expect(versions, hasLength(25));
+      for (var night = 0; night < 7; night++) {
+        expect(
+          ofNight(versions, night).length,
+          inInclusiveRange(6, 8),
+          reason: 'night $night',
+        );
+      }
+    });
+
+    test(
+        'keeps the order, so that the last version of a night is the latest '
+        'release, which nightly.yml gives the inputs of the latest', () {
+      expect(ofNight(versions, 0), [
+        '3.44.0',
+        '3.44.5',
+        '3.44.9',
+        '3.47.2',
+        '3.47.9',
+        '3.50.4',
+      ]);
+    });
+
+    test('a new release moves no other version to another night', () {
+      final withNew = flutterVersionsOf(
+        _everySystem([
+          for (final version in versions)
+            ('${version.release.version}', '${version.release.dart}'),
+          ('3.44.10', '3.12.10'),
+          ('3.50.5', '3.14.5'),
+        ]),
+        flutter: VersionConstraint.any,
+        dart: VersionConstraint.any,
+      );
+
+      for (var night = 0; night < 7; night++) {
+        expect(
+          ofNight(withNew, night).toSet().difference(
+            {'3.44.9', '3.44.10', '3.50.4', '3.50.5'},
+          ),
+          ofNight(versions, night).toSet().difference({'3.44.9', '3.50.4'}),
+          reason: 'night $night',
+        );
+      }
+    });
+  });
+
+  group('printFlutterVersions', () {
+    /// Runs it with [arguments] for the apps that allow [flutter], and the
+    /// releases of [_versions].
+    Future<({int exitCode, String out, String err})> run(
+      List<String> arguments, {
+      String flutter = '>=3.44.0',
+    }) async {
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final exitCode = await printFlutterVersions(
+        arguments,
+        constraints: () async => (
+          flutter: VersionConstraint.parse(flutter),
+          dart: VersionConstraint.any,
+        ),
+        releases: () async => _everySystem(_versions),
+        out: out,
+        err: err,
+      );
+      return (exitCode: exitCode, out: '$out', err: '$err');
+    }
+
+    List<Object?> flutterOf(String out) => [
+          for (final entry
+              in (jsonDecode(out) as Map<String, Object?>)['include']! as List)
+            (entry as Map<String, Object?>)['flutter'],
+        ];
+
+    test('prints every version that the apps allow as one line of JSON',
+        () async {
+      final result = await run([]);
+
+      expect(result.exitCode, 0);
+      expect(result.out.trimRight(), isNot(contains('\n')));
+      expect(
+        flutterOf(result.out),
+        [
+          for (final version in flutterVersionsOf(
+            _everySystem(_versions),
+            flutter: VersionConstraint.parse('>=3.44.0'),
+            dart: VersionConstraint.any,
+          ))
+            '${version.release.version}',
+        ],
+      );
+      expect(result.err, startsWith('The apps allow Flutter >=3.44.0 and '));
+      expect(result.err, isNot(contains('night')));
+    });
+
+    test('prints only the versions of the night that it is given', () async {
+      final everyVersion = flutterOf((await run([])).out);
+      final nights = [
+        for (var night = 0; night < 7; night++)
+          await run(['--night', '$night']),
+      ];
+
+      for (final (night, result) in nights.indexed) {
+        expect(result.exitCode, 0);
+        expect(result.err, contains('\nThose of night $night: 3.44.0 '));
+        expect(
+          flutterOf(result.out),
+          hasLength(lessThan(everyVersion.length)),
+          reason: 'night $night',
+        );
+      }
+      expect(
+        {for (final result in nights) ...flutterOf(result.out)},
+        everyVersion.toSet(),
+      );
+    });
+
+    test('takes nothing but the number of a night', () async {
+      for (final arguments in [
+        ['--night'],
+        ['--night', 'x'],
+        ['93'],
+      ]) {
+        final result = await run(arguments);
+
+        expect(result.exitCode, 64, reason: '$arguments');
+        expect(result.out, isEmpty);
+        expect(
+          result.err.trimRight(),
+          'Usage: dart run tool/flutter_versions.dart [--night <number>]',
+        );
+      }
+    });
+
+    test('fails without a matrix when the apps allow no release', () async {
+      final result = await run([], flutter: '>=4.0.0');
+
+      expect(result.exitCode, 1);
+      expect(result.out, isEmpty);
+      expect(
+        result.err,
+        startsWith('No stable release of Flutter for Linux has a Flutter '),
+      );
+    });
+  });
+
   test(
       'the matrix of the nightly workflow has the inputs of apps.yml for each '
       'version, with the archives of macOS and Windows only for the versions '
