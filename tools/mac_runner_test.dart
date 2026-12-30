@@ -1119,7 +1119,7 @@ void main() {
         ('success', 'Passed on our own Mac in 15 min', '$ownRun/102'),
       ]);
       expect(told(github, 'ios-firebase/1'), [
-        ('pending', 'Waits for a Mac of GitHub', '$run/100'),
+        ('pending', 'Waits for our own Mac or a Mac of GitHub', '$run/100'),
         ('pending', 'Runs on a Mac of GitHub', '$run/103'),
         ('success', 'Passed on a Mac of GitHub in 30 min', '$run/103'),
       ]);
@@ -1354,7 +1354,7 @@ void main() {
         'Passed on our own Mac in 15 min',
         'Runs on our own Mac',
         'Waits for our own Mac or a Mac of GitHub',
-        'Waits for a Mac of GitHub',
+        'Waits for our own Mac or a Mac of GitHub',
       ]);
       final other = (
         at: 0,
