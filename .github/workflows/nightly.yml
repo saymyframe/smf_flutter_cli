@@ -1,5 +1,5 @@
 name: Nightly
-# The jobs with Flutter, with every stable release of Flutter that the
+# The jobs with Flutter, with the stable releases of Flutter that the
 # generated apps allow, so that a release that breaks them shows up before
 # users run into it.
 on:
@@ -38,10 +38,20 @@ jobs:
       # Every stable release that the Flutter and Dart constraints of the
       # apps of the matrix of the CLI allow; the jobs on macOS and Windows
       # run with the oldest and with the latest patch of each minor version.
+      # A scheduled run takes these and a seventh of the others, by its
+      # number, and a run by hand takes them all. With all 25 releases of
+      # December 2026 a run needed 9000 minutes of runners: it held all 20
+      # that GitHub gives the organization at once for more than 7 hours,
+      # and every pull request waited for it. A version that takes turns
+      # comes back only seven runs later, so when one of its jobs fails for
+      # a reason outside the code, run the failed jobs of that run again: a
+      # run keeps its versions.
       - name: Find the versions of Flutter
         id: versions
+        env:
+          NIGHT: ${{ github.event_name == 'schedule' && github.run_number || '' }}
         run: |
-          matrix="$(dart run packages/smf_flutter_cli/tool/flutter_versions.dart)"
+          matrix="$(dart run packages/smf_flutter_cli/tool/flutter_versions.dart ${NIGHT:+--night "$NIGHT"})"
           jq . <<< "$matrix"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           echo "latest=$(jq -er '.include[-1].flutter' <<< "$matrix")" >> "$GITHUB_OUTPUT"
