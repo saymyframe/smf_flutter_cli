@@ -23,6 +23,8 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
+import 'workflow_runners.dart';
+
 /// The endpoint that queues the jobs of a run again that did not pass.
 const _rerun = '/rerun-failed-jobs';
 
@@ -91,7 +93,7 @@ bool _runsOnMac(String file, Map<String, YamlMap> workflows) {
   final jobs = workflows[file]?['jobs'] as YamlMap? ?? YamlMap();
   return jobs.values.cast<YamlMap>().any((job) {
     final uses = '${job['uses'] ?? ''}';
-    return '${job['runs-on'] ?? ''}'.contains('macos') ||
+    return runnerSystemOf(job) == RunnerSystem.macos ||
         uses.startsWith(local) &&
             _runsOnMac(uses.substring(local.length), workflows);
   });
@@ -462,13 +464,16 @@ jobs:
     });
 
     test('finds a workflow with jobs on macOS that it does not hear of', () {
-      expect(
-        requeueProblemsOf({
-          ...all,
-          'mac.yml': 'on: [push]\njobs:\n  a:\n    runs-on: macos-26\n',
-        }),
-        [_unheard('mac.yml')],
-      );
+      for (final label in ['macos-26', 'xcode-27']) {
+        expect(
+          requeueProblemsOf({
+            ...all,
+            'mac.yml': 'on: [push]\njobs:\n  a:\n    runs-on: $label\n',
+          }),
+          [_unheard('mac.yml')],
+          reason: label,
+        );
+      }
     });
 
     test('finds a name that no workflow has, as after a new name', () {

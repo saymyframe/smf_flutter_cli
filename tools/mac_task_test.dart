@@ -105,6 +105,8 @@ void main() {
       'actions/checkout@v7',
       'Setup Flutter',
       'Check the versions of the tools',
+      // Of the image of GitHub, which this checks; that of our Mac is ours.
+      'Check that Xcode is a final version',
       'Get the packages of the workspace',
       'Test the packages',
       'Test the tools',
