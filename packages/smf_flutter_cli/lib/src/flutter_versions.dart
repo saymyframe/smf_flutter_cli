@@ -132,7 +132,7 @@ Version? _version(String text) {
   }
 }
 
-/// A version of Flutter that the nightly run of CI checks the apps with.
+/// A version of Flutter that the nightly runs of CI check the apps with.
 final class FlutterVersion {
   /// Creates the version from its [release] for Linux.
   const FlutterVersion(
@@ -171,7 +171,7 @@ final class FlutterVersion {
       '${macos != null ? ' (also on macOS and Windows)' : ''}';
 }
 
-/// The versions of Flutter that the nightly run of CI checks the apps
+/// The versions of Flutter that the nightly runs of CI check the apps
 /// with, the oldest first: every stable release for Linux among
 /// [releases] (see [stableReleasesOf]) whose Flutter [flutter] allows and
 /// whose Dart [dart] allows, such as those of [matrixSdkConstraints].
@@ -222,6 +222,39 @@ List<FlutterVersion> flutterVersionsOf(
 
 bool _sameMinor(Version a, Version b) =>
     a.major == b.major && a.minor == b.minor;
+
+/// The number of nights in a row in which the scheduled nightly runs check
+/// the apps with every version of Flutter; see [flutterVersionsOfNight].
+const nightsOfEveryVersion = 7;
+
+/// The versions of [versions] that the scheduled nightly run number [night]
+/// checks the apps with, in the same order: every night those that the jobs
+/// on macOS and Windows run with, the oldest and the latest patch of each
+/// minor version (see [flutterVersionsOf]), and each other version once in
+/// [nightsOfEveryVersion] nights.
+///
+/// The night of a version follows from its minor and its patch number
+/// alone, so a new release of Flutter moves no other version to another
+/// night, and the patches of a minor version, whose numbers follow each
+/// other, spread over the nights.
+///
+/// [night] is the number of the run, not a date: GitHub starts a scheduled
+/// run hours late, and may leave one out, and no version misses its turn by
+/// that.
+List<FlutterVersion> flutterVersionsOfNight(
+  List<FlutterVersion> versions,
+  int night,
+) =>
+    [
+      for (final version in versions)
+        if (version.macos != null ||
+            (version.release.version.minor +
+                        version.release.version.patch -
+                        night) %
+                    nightsOfEveryVersion ==
+                0)
+          version,
+    ];
 
 /// The matrix of the nightly workflow for [versions]: the
 /// [FlutterVersion.toJson] of each.

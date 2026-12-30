@@ -832,8 +832,8 @@ jobs:
       # fails in a release app though it works in a debug one, as
       # shared_preferences_android 2.5.0 did when the app opened the
       # preferences. Such a plugin release breaks the apps without a change
-      # of SMF, and the nightly run starts the app with each version of
-      # Flutter, so it shows up within a day. Only the first app of the plan
+      # of SMF, and every nightly run starts the app, with several versions
+      # of Flutter, so it shows up within a day. Only the first app of the plan
       # starts so, which keeps the other jobs as they are; start_app.sh
       # builds it for the ABI of the emulator only. The timeout of the step
       # limits the build with R8, a few minutes longer than that of a debug

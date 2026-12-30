@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:pub_semver/pub_semver.dart';
 import 'package:smf_contracts/smf_contracts.dart';
@@ -355,6 +356,120 @@ void main() {
         ),
       );
     });
+  });
+
+  group('flutterVersionsOfNight', () {
+    /// The stable releases of December 2026 that the apps allowed, of which
+    /// 3.44.0, 3.44.9, 3.47.9 and 3.50.4 also run on macOS and Windows.
+    final versions = flutterVersionsOf(
+      _everySystem([
+        for (final (minor, dart, latest) in [
+          (44, 12, 9),
+          (47, 13, 9),
+          (50, 14, 4),
+        ])
+          for (var patch = 0; patch <= latest; patch++)
+            ('3.$minor.$patch', '3.$dart.$patch'),
+      ]),
+      flutter: VersionConstraint.any,
+      dart: VersionConstraint.any,
+    );
+    List<String> ofNight(List<FlutterVersion> versions, int night) => [
+          for (final version in flutterVersionsOfNight(versions, night))
+            '${version.release.version}',
+        ];
+    const everyNight = ['3.44.0', '3.44.9', '3.47.9', '3.50.4'];
+
+    test(
+        'has the versions that also run on macOS and Windows every night, and '
+        'each other one once in seven nights in a row', () {
+      for (final first in [0, 1, 93]) {
+        final times = <String, int>{};
+        for (var night = first; night < first + 7; night++) {
+          for (final version in ofNight(versions, night)) {
+            times.update(version, (count) => count + 1, ifAbsent: () => 1);
+          }
+        }
+
+        expect(
+          times,
+          {
+            for (final version in versions)
+              '${version.release.version}':
+                  everyNight.contains('${version.release.version}') ? 7 : 1,
+          },
+          reason: 'the nights from $first on',
+        );
+      }
+    });
+
+    test('has at most a third of the versions of December 2026', () {
+      expect(versions, hasLength(25));
+      for (var night = 0; night < 7; night++) {
+        expect(
+          ofNight(versions, night).length,
+          inInclusiveRange(6, 8),
+          reason: 'night $night',
+        );
+      }
+    });
+
+    test(
+        'keeps the order, so that the last version of a night is the latest '
+        'release, which nightly.yml gives the inputs of the latest', () {
+      expect(ofNight(versions, 0), [
+        '3.44.0',
+        '3.44.5',
+        '3.44.9',
+        '3.47.2',
+        '3.47.9',
+        '3.50.4',
+      ]);
+    });
+
+    test('a new release moves no other version to another night', () {
+      final withNew = flutterVersionsOf(
+        _everySystem([
+          for (final version in versions)
+            ('${version.release.version}', '${version.release.dart}'),
+          ('3.44.10', '3.12.10'),
+          ('3.50.5', '3.14.5'),
+        ]),
+        flutter: VersionConstraint.any,
+        dart: VersionConstraint.any,
+      );
+
+      for (var night = 0; night < 7; night++) {
+        expect(
+          ofNight(withNew, night).toSet().difference(
+            {'3.44.9', '3.44.10', '3.50.4', '3.50.5'},
+          ),
+          ofNight(versions, night).toSet().difference({'3.44.9', '3.50.4'}),
+          reason: 'night $night',
+        );
+      }
+    });
+  });
+
+  test('the tool takes nothing but the number of a night', () async {
+    for (final arguments in [
+      ['--night'],
+      ['--night', 'x'],
+      ['93'],
+    ]) {
+      final result = await Process.run(Platform.resolvedExecutable, [
+        'run',
+        'tool/flutter_versions.dart',
+        ...arguments,
+      ]);
+
+      expect(result.exitCode, 64, reason: '$arguments');
+      expect(result.stdout, isEmpty);
+      expect(
+        '${result.stderr}'.trim(),
+        'Usage: dart run tool/flutter_versions.dart [--night <number>]',
+      );
+    }
   });
 
   test(
