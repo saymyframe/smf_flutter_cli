@@ -34,6 +34,13 @@ const _fetchFlag = ' -clonedSourcePackagesDirPath ';
 /// cache: `flutter pub get` in the place of the app, and every build, fetch
 /// again.
 ///
+/// Stage 10 stops the fetch of that last `flutter pub get` too, which would
+/// break the next command: `flutter pub add` and every build delete the
+/// links to the plugins in `ios/Flutter/ephemeral/Packages/.packages` and
+/// create them again, and a fetch that writes into a plugin in between makes
+/// a directory where its link belongs, so that the command fails with
+/// "PathExistsException: Cannot create link".
+///
 /// It finds a fetch with `ps`, by the directory in its command line, which
 /// is in `build/` of [directory] as given or without symbolic links: the
 /// fetch takes the path from its working directory, such as
@@ -90,6 +97,9 @@ typedef _Process = ({int pid, int parent, String command});
 final _processLine = RegExp(r'^[ \t]*(\d+)[ \t]+(\d+)[ \t]+(.*?)\r?$');
 
 /// The processes of the machine, or `null` if `ps` cannot list them.
+///
+/// In a locale without UTF-8, `ps` of macOS escapes the letters of a path
+/// beyond ASCII, so it gets one with it.
 Future<List<_Process>?> _processes(
   PipelineEnvironment environment,
   String ps,
@@ -99,6 +109,7 @@ Future<List<_Process>?> _processes(
     result = await environment.processRunner.run(
       ps,
       const ['-A', '-ww', '-o', 'pid=', '-o', 'ppid=', '-o', 'command='],
+      environment: const {'LC_ALL': 'en_US.UTF-8'},
     );
   } on SmfCancelledException {
     rethrow;

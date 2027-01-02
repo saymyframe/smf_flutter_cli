@@ -10,7 +10,10 @@
 // as on a device of CI whose network is not up yet: the probe fetches again
 // after a fetch that Firebase fails for the network, and finds nothing when
 // no fetch reached the backend in its time, failed for the network or
-// unanswered. Nor does a fetch that Firebase throttles, as for a while
+// unanswered. Firebase for Android does not name the network when it has no
+// token of the installation, so the probe then asks whether the device
+// reaches Firebase, which the test answers, without a network of its own.
+// Nor does a fetch that Firebase throttles, as for a while
 // after the backend failed a fetch as unavailable, which it does now and
 // then. The test asks problemsOfFetch, whose problems the probe
 // returns, since the probe also starts the check of a value of remote config
@@ -77,12 +80,18 @@ void main() {
         device.calls.clear();
         fetching = await problemsOfFetch();
         methods = device.methods;
+        // What the plugin sends when Firebase gives the app no token, as
+        // with an API key that the project refuses.
         device.failNext(
           'fetch',
           code: 'internal',
           message: 'Failed to get installations token.',
+          times: 2,
         );
-        failing = await problemsOfFetch();
+        failing = await problemsOfFetch(
+          interval: const Duration(milliseconds: 50),
+          reachesFirebase: () async => true,
+        );
         // What the plugin on iOS sends for a project whose Firebase Remote
         // Config API is not enabled, which the backend answers with 403.
         device.failNext(
@@ -215,6 +224,72 @@ void main() {
         reason: 'The probes of the start check share a minute, so the probe '
             'waits for a fetch only as long as it says.',
       );
+    },
+    timeout: timeout,
+  );
+
+  testWidgets(
+    'the probe fetches again after a fetch that Firebase fails without a '
+    'token of the installation, as Firebase for Android does without the '
+    'network, and finds nothing while the device does not reach Firebase',
+    (tester) async {
+      await startUp(tester);
+      // What the plugin on Android sends then. The message names no network,
+      // so the plugin keeps the code internal.
+      void failWithoutToken({int times = 1}) => device.failNext(
+            'fetch',
+            code: 'internal',
+            message: 'Firebase Installations failed to get installation auth '
+                'token for fetch.',
+            times: times,
+          );
+      late List<String> offline;
+      late List<String> late;
+      late List<String> fetches;
+
+      final printedOffline = await probing(tester, () async {
+        failWithoutToken(times: 100);
+        offline = await problemsOfFetch(
+          timeout: const Duration(milliseconds: 300),
+          interval: const Duration(milliseconds: 50),
+          reachesFirebase: () async => false,
+        );
+      });
+      await probing(tester, () async {
+        device.calls.clear();
+        // The network comes up between the fetch and the question whether
+        // the device reaches Firebase.
+        failWithoutToken();
+        late = await problemsOfFetch(
+          interval: const Duration(milliseconds: 50),
+          reachesFirebase: () async => true,
+        );
+        fetches = [
+          for (final method in device.methods)
+            if (method == 'fetch') method,
+        ];
+      });
+
+      expect(
+        offline,
+        isEmpty,
+        reason: 'A device without a network tells nothing of the project.',
+      );
+      expect(
+        printedOffline.last,
+        'The probe of firebase_remote_config finds nothing of the Firebase '
+        'project: no fetch reached Firebase Remote Config in 300 ms, as on a '
+        'device whose network is not up yet, since Firebase failed its last '
+        'fetch on a device that does not reach Firebase with '
+        '[firebase_remote_config/internal] Firebase Installations failed to '
+        'get installation auth token for fetch.',
+      );
+      expect(
+        late,
+        isEmpty,
+        reason: 'Once the network is up, the next fetch ends.',
+      );
+      expect(fetches, ['fetch', 'fetch']);
     },
     timeout: timeout,
   );

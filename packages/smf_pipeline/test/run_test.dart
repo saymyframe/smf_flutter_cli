@@ -523,9 +523,10 @@ void main() {
   });
 
   test(
-      'on macOS, stops the fetch of Swift packages that flutter pub get left '
-      'writing into build/ of the temporary app, before it moves the app',
-      () async {
+      'on macOS, stops the fetch of Swift packages that each flutter pub get '
+      'left running: the one that writes into build/ of the temporary app '
+      'before it moves the app, and the one of the app in its place at the '
+      'end, which would break the next flutter command', () async {
     host = FakeHost(
       processRunner: runner,
       operatingSystem: HostOperatingSystem.macos,
@@ -536,6 +537,7 @@ void main() {
     }
     // The temporary app whose build/ the fetch writes to, until it stops.
     String? fetching;
+    var fetchingInPlace = false;
     runner.onRun = (call) {
       final line = call.arguments.join(' ');
       final directory = call.workingDirectory;
@@ -546,8 +548,14 @@ void main() {
             .createSync(recursive: true);
         fetching = directory;
       }
+      if (line == 'pub get' && directory == '/work/my_app') {
+        fetchingInPlace = true;
+      }
       if (call.executable == '/bin/kill' && line == '-TERM 500') {
         fetching = null;
+      }
+      if (call.executable == '/bin/kill' && line == '-TERM 510') {
+        fetchingInPlace = false;
       }
       if (call.executable != '/bin/ps') {
         return const SmfProcessResult(exitCode: 0);
@@ -565,6 +573,7 @@ void main() {
             fetchOf(500, app),
             '  501   500 /usr/bin/git fetch origin',
           ],
+          if (fetchingInPlace) fetchOf(510, '/work/my_app'),
           // The fetch of another app, which goes on.
           fetchOf(600, '/work/other_app'),
           '',
@@ -589,15 +598,18 @@ void main() {
       for (final line in runner.lines)
         if (line.startsWith('ps ') || line.startsWith('kill ')) line,
     ];
+    const listing = 'ps -A -ww -o pid= -o ppid= -o command=';
     expect(stops, [
-      'ps -A -ww -o pid= -o ppid= -o command=',
+      listing,
       'kill -TERM 500',
-      'ps -A -ww -o pid= -o ppid= -o command=',
+      listing,
+      listing,
+      'kill -TERM 510',
+      listing,
     ]);
-    expect(
-      runner.lines.indexOf('kill -TERM 500'),
-      lessThan(runner.lines.lastIndexOf('flutter pub get')),
-    );
+    final inPlace = runner.lines.lastIndexOf('flutter pub get');
+    expect(runner.lines.indexOf('kill -TERM 500'), lessThan(inPlace));
+    expect(runner.lines.indexOf('kill -TERM 510'), greaterThan(inPlace));
   });
 
   test('a temporary directory that cannot be deleted after the move warns',

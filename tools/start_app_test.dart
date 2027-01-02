@@ -106,7 +106,10 @@ perl() {
   /// the list of the answers next to its start check, unless it has no such
   /// list, [listsAnswers] `false`. The line of an answer there has its name,
   /// and after it what [verdicts] gives for the name, if anything, such as
-  /// `exit-code` for an answer whose exit code is its verdict. Each sleep of
+  /// `exit-code` for an answer whose exit code is its verdict. The emulator
+  /// has no route to the internet the first [offline] times that the script
+  /// asks for one, but with [wifiHelps] only until its Wi-Fi is turned on
+  /// again. Each sleep of
   /// the script stands for [sleepSeconds], so that a test of a wait of
   /// minutes polls the device a dozen times rather than hundreds.
   ProcessResult run({
@@ -129,6 +132,8 @@ perl() {
     List<String>? asked,
     Map<String, String> verdicts = const {},
     bool listsAnswers = true,
+    int offline = 0,
+    bool wifiHelps = false,
     int sleepSeconds = 1,
   }) {
     if (listsAnswers) {
@@ -195,7 +200,8 @@ echo "launchable-activity: name='com.example.app.MainActivity'"''');
     // log also has the line of the start check of an earlier run, of
     // another process, as the debug app that CI starts before the release
     // one leaves it there: `logcat --pid=` leaves the lines of the other
-    // processes out.
+    // processes out. ip prints the route to an address as that of Android
+    // does, and the error of the kernel when there is none.
     final deviceResult = '${temp.path}/device/code_cache/smf_start_check';
     command('sdk/platform-tools/adb', '''
 shift 2
@@ -203,12 +209,27 @@ case "\$1 \$2" in
   "install -r") echo "\$3" > "${temp.path}/installed" ;;
   "shell getprop") echo $abi ;;
   "shell pidof") ${stopped ? ':' : 'echo 4242'} ;;
+  "shell svc") echo "\$3 \$4" >> "${temp.path}/svc" ;;
+  "shell ip")
+    if [ "\$3" = route ]; then
+      echo "\$*" >> "${temp.path}/routes"
+      if [ "\$(wc -l < "${temp.path}/routes" | tr -d " ")" -le $offline ] &&
+        ! { $wifiHelps && grep -qs 'wifi enable' "${temp.path}/svc"; }; then
+        echo 'RTNETLINK answers: Network is unreachable' >&2
+        exit 2
+      fi
+      echo '8.8.8.8 via 10.0.2.2 dev wlan0 table 1016 src 10.0.2.16 uid 2000'
+    else
+      echo '12: wlan0: <BROADCAST,MULTICAST,UP,LOWER_UP>'
+    fi
+    ;;
   "shell pm")
     rm -rf "${temp.path}/device/code_cache"
     mkdir -p "${temp.path}/device/code_cache"
     ;;
   "shell am")
     if [ "\$3" = start ]; then
+      touch "${temp.path}/launched"
       mkdir -p "${temp.path}/device/code_cache"
       cp -R "${temp.path}/written/." "${temp.path}/device/code_cache/" 2> /dev/null || true
     fi
@@ -400,6 +421,51 @@ esac''');
           contains('xcrun simctl uninstall took '),
           contains('The start check of the app passed '),
         ),
+      );
+    },
+    testOn: 'mac-os',
+  );
+
+  test(
+    'stops the fetch of Swift packages that an earlier flutter command left '
+    'running for the app before it builds the app for an iOS simulator',
+    () async {
+      // What `flutter pub add` of Flutter 3.44.0 leaves running once the
+      // matrix tool added the start check: the build would fail on what it
+      // writes among the links of the plugins. It notes its end where the
+      // command in place of flutter notes the builds.
+      const notesItsEnd = r'''
+$SIG{TERM} = sub {
+  open(my $builds, ">>", $ARGV[0]);
+  print $builds "the fetch ended\n";
+  close($builds);
+  exit;
+};
+$| = 1;
+print "runs\n";
+sleep 1 for 1 .. 60;''';
+      final fetch = await Process.start('perl', [
+        '-e',
+        notesItsEnd,
+        '--',
+        '${temp.path}/builds',
+        'xcodebuild',
+        '-clonedSourcePackagesDirPath',
+        '$app/build/ios/SourcePackages',
+        '-resolvePackageDependencies',
+      ]);
+      addTearDown(() => fetch.kill(ProcessSignal.sigkill));
+      await fetch.stdout.first;
+
+      final result = run(platform: 'ios', seconds: 30, result: 'passed');
+
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(
+        File('${temp.path}/builds').readAsLinesSync(),
+        [
+          'the fetch ended',
+          'build ios --simulator --debug -t integration_test/start_check.dart',
+        ],
       );
     },
     testOn: 'mac-os',
@@ -833,6 +899,94 @@ esac''');
       expect(profile.exitCode, 64);
       expect('${profile.stderr}', startsWith('Usage: '));
       expect(File('${temp.path}/builds').existsSync(), isFalse);
+    });
+  });
+
+  group('on an emulator without a route to the internet', () {
+    /// What the script did with the Wi-Fi of the emulator, in order.
+    List<String> wifi() {
+      final file = File('${temp.path}/svc');
+      return file.existsSync() ? file.readAsLinesSync() : const [];
+    }
+
+    bool launched() => File('${temp.path}/launched').existsSync();
+
+    test(
+        'waits for the route before it launches the app, and leaves the Wi-Fi '
+        'alone', () {
+      final result = run(seconds: 30, offline: 10, result: 'passed');
+
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(File('${temp.path}/routes').readAsLinesSync(), hasLength(11));
+      expect(wifi(), isEmpty);
+      expect('${result.stdout}', isNot(contains('::')));
+    });
+
+    test('turns the Wi-Fi off and on when no route comes', () {
+      final result = run(
+        seconds: 30,
+        offline: 1000,
+        wifiHelps: true,
+        result: 'passed',
+      );
+
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(wifi(), ['wifi disable', 'wifi enable']);
+      expect(
+        '${result.stdout}',
+        allOf(
+          contains(
+            '::warning::emulator-5554 has no route to the internet after '
+            '30 s; turning its Wi-Fi off and on.\n',
+          ),
+          contains('emulator-5554 has a route to the internet again.\n'),
+          contains('The start check of the app passed '),
+        ),
+      );
+    });
+
+    test(
+        'fails before it launches an app that gets answers when the Wi-Fi '
+        'does not help, since an answer comes over the network', () {
+      final result = run(
+        seconds: 30,
+        offline: 1000,
+        result: 'passed',
+        answers: ['messages=true'],
+      );
+
+      expect(result.exitCode, 1);
+      expect(launched(), isFalse);
+      expect(
+        '${result.stdout}',
+        allOf(
+          contains('12: wlan0: <BROADCAST,MULTICAST,UP,LOWER_UP>\n'),
+          endsWith(
+            '::error::emulator-5554 has no route to the internet, also 60 s '
+            'after its Wi-Fi was turned off and on. The answers of the app '
+            '(messages) need the network, so the script does not start the '
+            'app. This tells nothing of the app or of its services.\n',
+          ),
+        ),
+      );
+    });
+
+    test('starts an app without answers all the same, with a warning', () {
+      final result = run(seconds: 30, offline: 1000, result: 'passed');
+
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(launched(), isTrue);
+      expect(
+        '${result.stdout}',
+        allOf(
+          contains(
+            '::warning::emulator-5554 has no route to the internet, also 60 s '
+            'after its Wi-Fi was turned off and on; starting the app without '
+            'the network.\n',
+          ),
+          contains('The start check of the app passed '),
+        ),
+      );
     });
   });
 

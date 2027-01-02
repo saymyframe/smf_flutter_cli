@@ -9,6 +9,7 @@ import 'package:smf_pipeline/src/order.dart';
 import 'package:smf_pipeline/src/preflight.dart';
 import 'package:smf_pipeline/src/shell.dart';
 import 'package:smf_pipeline/src/steps.dart';
+import 'package:smf_pipeline/src/swift_package_fetch.dart';
 import 'package:yaml/yaml.dart';
 
 /// A post-generation step that did not run or did not succeed, with the
@@ -521,6 +522,9 @@ String _unmetReason(List<CheckResult> unmet) {
 
 /// Runs `flutter pub get` in [directory], the app in its final place, so
 /// Flutter writes its files with the right paths; see `flutterToolFiles`.
+/// Then stops the fetch of Swift packages that the command may leave running,
+/// since the next `flutter` command in the app could fail on it; see
+/// [stopSwiftPackageFetches].
 ///
 /// It only warns if the command fails or the user interrupts it, since the
 /// app is complete and the next `flutter` command in it runs it again.
@@ -534,6 +538,7 @@ Future<void> getPackagesInPlace(
       const ToolRef('flutter'),
       const ['pub', 'get'],
     );
+    await stopSwiftPackageFetches(environment, directory);
   } on SmfCancelledException {
     environment.logger.warn(
       'The app is complete, but getting its packages was interrupted; run '

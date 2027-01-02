@@ -11,7 +11,12 @@
 // an Android emulator resolves no host. So the probe fetches again after a
 // fetch that Firebase fails for the network (`network-error`), for at most
 // 30 seconds of the minute that the probes share, and finds no problem when
-// no fetch reached the backend in that time. A fetch that Firebase throttles
+// no fetch reached the backend in that time. Firebase for Android fails a
+// fetch for which it has no token of the installation with `internal`, and
+// does not say whether that was for the network or for the project. So the
+// probe then asks whether the device reaches the server of the tokens, and
+// takes the error for a problem only when a fetch fails so once the device
+// reached that server. A fetch that Firebase throttles
 // (`throttled`) tells nothing of the project either: the SDK has the app
 // wait a minute or more once the backend refused a fetch for too many
 // requests (429), or failed one as unavailable (503), as it does now and
@@ -66,6 +71,10 @@ const Duration fetchTimeout = Duration(seconds: 30);
 /// Firebase failed for the network.
 const Duration fetchRetryInterval = Duration(seconds: 2);
 
+/// The server that gives the installation of the app its token, without
+/// which Firebase fetches nothing.
+const String installationsHost = 'firebaseinstallations.googleapis.com';
+
 /// The name of the exchange of the check with start_app.sh, in the names of
 /// its files and of the answer that the script is given.
 const String exchangeName = 'firebase_remote_config';
@@ -108,9 +117,14 @@ Future<List<String>> probeFirebaseRemoteConfig(
 /// and when no fetch reached the backend in that time, failed for the
 /// network or unanswered, it finds nothing either and prints why. Nor does
 /// it find anything when Firebase throttles the fetch, which it prints too.
+///
+/// A fetch that Firebase fails with `internal` may have failed for the
+/// network too, so the probe fetches again after it as well, until
+/// [reachesFirebase] told before the fetch that the device has its network.
 Future<List<String>> problemsOfFetch({
   Duration timeout = fetchTimeout,
   Duration interval = fetchRetryInterval,
+  Future<bool> Function() reachesFirebase = reachesInstallations,
 }) async {
   List<String> failed(Object error) => [
         'A fetch of Firebase Remote Config failed: ${_firstLineOf(error)} '
@@ -121,6 +135,7 @@ Future<List<String>> problemsOfFetch({
   final service = createRemoteConfigService();
   final until = DateTime.now().add(timeout);
   var why = 'it made no fetch.';
+  var reached = false;
   for (var left = timeout;
       left > Duration.zero;
       left = until.difference(DateTime.now())) {
@@ -138,9 +153,19 @@ Future<List<String>> problemsOfFetch({
             'requests or failed as unavailable, with ${_firstLineOf(error)}');
         return const [];
       }
-      if (error.code != 'network-error') return failed(error);
-      why = 'Firebase failed its last fetch for the network with '
-          '${_firstLineOf(error)}';
+      if (error.code == 'internal' && !reached) {
+        reached = await reachesFirebase();
+        final device = reached
+            ? 'before the device was known to reach Firebase'
+            : 'on a device that does not reach Firebase';
+        why = 'Firebase failed its last fetch $device with '
+            '${_firstLineOf(error)}';
+      } else if (error.code == 'network-error') {
+        why = 'Firebase failed its last fetch for the network with '
+            '${_firstLineOf(error)}';
+      } else {
+        return failed(error);
+      }
     } on Object catch (error) {
       return failed(error);
     }
@@ -154,6 +179,22 @@ Future<List<String>> problemsOfFetch({
       '${_timeOf(timeout)}, as on a device whose network is not up yet, '
       'since $why');
   return const [];
+}
+
+/// Whether the device reaches the server of the tokens of Firebase, with a
+/// connection that it closes at once.
+Future<bool> reachesInstallations() async {
+  try {
+    final socket = await Socket.connect(
+      installationsHost,
+      443,
+      timeout: const Duration(seconds: 5),
+    );
+    socket.destroy();
+    return true;
+  } on SocketException {
+    return false;
+  }
 }
 
 /// The first line of what [error] says.

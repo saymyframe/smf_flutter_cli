@@ -132,6 +132,30 @@ void main() {
     expect(runner.lines, [listing, 'kill -TERM 800', listing]);
   });
 
+  test(
+      'finds the fetch of an app whose path has other letters than those of '
+      'ASCII, which ps of macOS escapes unless the locale is one of UTF-8',
+      () async {
+    const app = '/work/застосунки/my_app';
+    final environment = environmentOf();
+    host.fileSystem.directory(app).createSync(recursive: true);
+    processes[900] = _fetch(900, app);
+    final answer = runner.onRun!;
+    runner.onRun = (call) {
+      final result = answer(call);
+      // As with LC_ALL=C, such as in a shell of a server.
+      if (call.environment['LC_ALL'] == 'en_US.UTF-8') return result;
+      return SmfProcessResult(
+        exitCode: result.exitCode,
+        stdout: result.stdout.replaceAll('застосунки', 'M-PM-7M-PM-0'),
+      );
+    };
+
+    await stopSwiftPackageFetches(environment, app);
+
+    expect(runner.lines, [listing, 'kill -TERM 900', listing]);
+  });
+
   test('waits for the fetch to end once it got SIGTERM', () async {
     var looks = 0;
     final listed = runner.onRun!;

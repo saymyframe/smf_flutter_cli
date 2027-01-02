@@ -98,8 +98,9 @@
 # without them, it is done once the start check passed.
 # tools/start_app_test.dart tests this protocol.
 set -euo pipefail
+scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=build_apk.sh
-source "$(dirname "${BASH_SOURCE[0]}")/build_apk.sh"
+source "$scripts/build_apk.sh"
 
 usage() {
   echo "Usage: $0 <android|ios> <device> <seconds> [debug|release] [<name>=<command>]..." >&2
@@ -473,6 +474,7 @@ android() {
   # pm clear stops the app and deletes its data, with the result of an
   # earlier run.
   step 'adb shell pm clear' "${adb[@]}" shell pm clear "$id"
+  android_network
   within 30 "${adb[@]}" logcat -c || true
   allow "$seconds" 'of the start of the app'
   step 'adb shell am start' "${adb[@]}" shell am start -W -n "$id/$activity"
@@ -486,6 +488,57 @@ android() {
   fi
   answer_all
   android_printed
+}
+
+# Waits until the device has a route to the internet, and turns its Wi-Fi
+# off and on when it has none after 30 s, which makes Android set the network
+# up anew. Without a route 60 s after that, it fails for an app that gets
+# answers, since those come over the network, as a push message does: the
+# probes would fail one after another and blame the services of the app. An
+# app without answers starts all the same, as its probes find nothing wrong
+# with a service that they do not reach.
+android_network() {
+  if android_online_in 30; then
+    return
+  fi
+  echo "::warning::$device has no route to the internet after 30 s; turning its Wi-Fi off and on."
+  within 30 "${adb[@]}" shell svc wifi disable || true
+  sleep 2
+  within 30 "${adb[@]}" shell svc wifi enable || true
+  if android_online_in 60; then
+    echo "$device has a route to the internet again."
+    return
+  fi
+  local state="$device has no route to the internet, also 60 s after its Wi-Fi was turned off and on"
+  # What the next one to read the log needs to find out why.
+  within 30 "${adb[@]}" shell ip address || true
+  if [ ${#answers[@]} -gt 0 ]; then
+    echo "::error::$state. The answers of the app (${answers[*]}) need the network, so the script does not start the app. This tells nothing of the app or of its services."
+    exit 1
+  fi
+  echo "::warning::$state; starting the app without the network."
+}
+
+# Whether the device gets a route to the internet in $1 seconds.
+android_online_in() {
+  local until=$((SECONDS + $1))
+  while android_offline; do
+    if [ "$SECONDS" -ge "$until" ]; then
+      return 1
+    fi
+    sleep 1
+  done
+}
+
+# Whether the kernel of the device has no route to the internet. The
+# question is not whether Android has a network: an emulator of CI had one
+# without a route, so that each lookup of a host failed (ENETUNREACH), and
+# `dumpsys connectivity` named it as the default network. Only the answer of
+# the kernel counts, so that a device that cannot be asked starts the app.
+android_offline() {
+  local route
+  route="$(within 30 "${adb[@]}" shell ip route get 8.8.8.8 2>&1)" || true
+  [[ "$route" == *'Network is unreachable'* ]]
 }
 
 # Sets apk to the APK that the build left for the build mode: app-debug.apk,
@@ -562,6 +615,9 @@ android_log() {
 }
 
 ios() {
+  # The matrix tool adds the start check with flutter pub add, which may
+  # leave a fetch of Swift packages running that breaks the build.
+  "$scripts/stop_swift_package_fetch.sh"
   # For the architecture of the Mac only, which the simulator runs, as
   # flutter run and flutter test build an app for a simulator: Flutter
   # passes FLUTTER_XCODE_ARCHS to Xcode as ARCHS. (With Xcode 27, Flutter
