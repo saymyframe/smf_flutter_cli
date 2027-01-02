@@ -105,7 +105,8 @@ final class MockFirebaseRemoteConfig {
   DateTime? _lastFetch;
   String _lastFetchStatus = 'noFetchYet';
 
-  final Map<String, _Failure> _failures = {};
+  /// What the next calls of each method fail with.
+  final Map<String, List<_Failure>> _failures = {};
 
   /// What the next calls of each method wait for before they answer.
   final Map<String, List<Completer<void>>> _holds = {};
@@ -121,16 +122,21 @@ final class MockFirebaseRemoteConfig {
   /// The methods of the [calls], in their order.
   List<String> get methods => [for (final call in calls) call.first! as String];
 
-  /// Answers the next call of [method], such as `fetch`, with an error with
-  /// [code] and [message], as the platform sends them: the plugin turns it
-  /// into a FirebaseException with that code and message. The call changes
-  /// nothing.
+  /// Answers the next call of [method], such as `fetch`, or the next
+  /// [times] calls of it, with an error with [code] and [message], as the
+  /// platform sends them: the plugin turns it into a FirebaseException with
+  /// that code and message. Such a call changes nothing.
   void failNext(
     String method, {
     required String code,
     required String message,
+    int times = 1,
   }) =>
-      _failures[method] = _Failure(code, message);
+      _failures[method] = List.filled(
+        times,
+        _Failure(code, message),
+        growable: true,
+      );
 
   /// Holds back the next call of [method] that no hold has yet: it answers
   /// once the completer that this returns completes, as a platform without
@@ -240,7 +246,8 @@ final class MockFirebaseRemoteConfig {
         calls.add([method, ...arguments]);
         final holds = _holds[method];
         if (holds != null && holds.isNotEmpty) await holds.removeAt(0).future;
-        if (_failures.remove(method) case final failure?) {
+        if (_failures[method] case final failures? when failures.isNotEmpty) {
+          final failure = failures.removeLast();
           if (method == 'fetch') _lastFetchStatus = 'failure';
           return codec.encodeMessage(<Object?>[
             'firebase_remote_config',
